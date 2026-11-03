@@ -1,7 +1,7 @@
 ;(function(root, factory) {
-  if (typeof module !== 'undefined' && module.exports) module.exports = factory()
-  else root.CreditCardCycles = factory()
-})(typeof globalThis !== 'undefined' ? globalThis : this, function() {
+  if (typeof module !== 'undefined' && module.exports) module.exports = factory(() => require('./ledger.js'))
+  else root.CreditCardCycles = factory(() => root.MTLedger)
+})(typeof globalThis !== 'undefined' ? globalThis : this, function(ledger) {
   const DAY_MS = 86400000
 
   function pad2(n) { return String(n).padStart(2, '0') }
@@ -210,7 +210,9 @@
       }
       // Freeze every closed boundary, even empty periods, before settings change.
       let cursor = refDate
-      const earliest = relevant.map(tx => String(tx.date || '')).filter(d => parseDate(d) && d <= refDate).sort()[0] || refDate
+      const firstTxDate = relevant.map(tx => tx.date).sort()[0] || refDate
+      const adjustments = ledger()?.getPostedCreditBalanceAdjustments?.(card, refDate) || []
+      const earliest = adjustments.reduce((date, row) => row.date < date ? row.date : date, firstTxDate)
       for (let i=0; i<2400; i++) {
         const p = getStatementPeriod(card,cursor)
         if (!p) break
@@ -223,12 +225,13 @@
         ? {...oldOpening} : null
       if (!opening) {
         const tagged = relevant.map(tx=>parseStatementId(card,tx.statementId)).filter(Boolean).sort((a,b)=>a.end.localeCompare(b.end))[0]
-        const period = tagged || getStatementPeriod(card,earliest)
+        const period = tagged || getStatementPeriod(card,firstTxDate)
         opening={statementId:tagged?.id || statementId(card.id,period.start,period.end),start:period.start,end:period.end,dueDate:tagged?.dueDate || resolveDueDate(card,period.end),provenance:'inferred'}
       }
       periods.set(opening.statementId,{id:opening.statementId,start:opening.start,end:opening.end,dueDate:opening.dueDate})
       const ccBilling={version:2,opening,periods:[...periods.values()].sort((a,b)=>a.end.localeCompare(b.end)||a.id.localeCompare(b.id))}
       if (Array.isArray(card.ccBilling?.carryovers) && card.ccBilling.carryovers.length) ccBilling.carryovers=card.ccBilling.carryovers
+      if (Array.isArray(card.ccBilling?.balanceAdjustments) && card.ccBilling.balanceAdjustments.length) ccBilling.balanceAdjustments=card.ccBilling.balanceAdjustments
       if (JSON.stringify(card.ccBilling) === JSON.stringify(ccBilling)) return card
       changed=true
       diagnostics.push({cardId:card.id,code:'BILLING_METADATA_PREPARED'})
@@ -265,13 +268,13 @@
     baselineRow.openingDebtIncluded=baseline<0
     baselineRow._balance=Math.max(0,-baseline)
     const pools=baseline>0 ? [{transactionId:'opening-credit',remaining:baseline,kind:'credit'}] : []
-    const addAllocation = (pool,row,amount,tx) => {
+    const addAllocation = (pool,row,amount) => {
       if (!(amount>0)) return
       row._balance-=amount
       row[pool.kind==='payment'?'paidTotal':'creditTotal']+=baht(amount)
       allocations.push({transactionId:pool.transactionId,statementId:row.id,amount:baht(amount),kind:pool.kind})
       const list=pool.kind==='payment'?row.payments:row.credits
-      const source=tx || pool.tx
+      const source=pool.tx
       if (source && !list.some(t=>t.id===source.id)) list.push(source)
     }
     const spendCredit = row => {
@@ -281,37 +284,43 @@
         pool.remaining-=amount
       }
     }
+    const rowForDate = date => ensure([...rows.values()].filter(p=>date>=p.start && date<=p.end).sort((a,b)=>a.end.localeCompare(b.end))[0] || getStatementPeriod(card,date,{includeOpen:true}))
     const events=transactions.filter(t=>t && (t.walletId===card.id || t.toWalletId===card.id) && isPostedAt(t,refDate,isPostedTx) && (!t.date || String(t.date)<=refDate))
-      .slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')) || Number(a.createdSequence||0)-Number(b.createdSequence||0) || String(a.createdAt||'').localeCompare(String(b.createdAt||'')) || String(a.id||'').localeCompare(String(b.id||'')))
+    for (const adjustment of ledger()?.getPostedCreditBalanceAdjustments?.(card, refDate) || []) events.push({...adjustment,type:'balance_adjustment'})
+    events.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')) || Number(a.createdSequence||0)-Number(b.createdSequence||0) || String(a.createdAt||'').localeCompare(String(b.createdAt||'')) || String(a.id||'').localeCompare(String(b.id||'')))
     let signed=-baseline
     for (const tx of events) {
-      const amount=cents(tx.type==='expense' && typeof amountForTx==='function' ? amountForTx(tx) : tx.ledgerAmount ?? tx.amount)
+      const adjustment=tx.type==='balance_adjustment'
+      const amount=adjustment ? Math.abs(cents(tx.amount)) : cents(tx.type==='expense' && typeof amountForTx==='function' ? amountForTx(tx) : tx.ledgerAmount ?? tx.amount)
       if (!Number.isFinite(Number(tx.amount)) || amount<0) {diagnostics.push({transactionId:tx.id,code:'INVALID_AMOUNT'});continue}
       if(tx.type==='transfer' && tx.walletId===card.id && tx.toWalletId===card.id) continue
-      let direction=0,kind='credit'
+      let direction=0
+      if (adjustment) direction=tx.amount<0 ? 1 : -1
       if (tx.walletId===card.id && (tx.type==='expense' || tx.type==='transfer')) direction=1
       if ((tx.type==='income' && tx.walletId===card.id) || (['transfer','cc_payment'].includes(tx.type) && tx.toWalletId===card.id)) direction=-1
       if (!direction || !amount) continue
       signed+=direction*amount
+      const adjustmentRow=adjustment ? rowForDate(tx.date) : null
+      if (adjustmentRow) adjustmentRow.balanceAdjustment=baht(cents(adjustmentRow.balanceAdjustment)+direction*amount)
       if (direction>0) {
-        const date=parseDate(tx.date)?tx.date:refDate
-        const period=[...rows.values()].filter(p=>date>=p.start && date<=p.end).sort((a,b)=>a.end.localeCompare(b.end))[0] || getStatementPeriod(card,date,{includeOpen:true})
-        const row=ensure(period)
+        const row=adjustmentRow || rowForDate(parseDate(tx.date)?tx.date:refDate)
         row._balance+=amount
-        row.purchaseTotal+=baht(amount)
-        row.purchases.push(tx)
+        if (!adjustment) {
+          row.purchaseTotal+=baht(amount)
+          row.purchases.push(tx)
+        }
         spendCredit(row)
       } else {
-        kind=tx.type==='cc_payment'?'payment':'credit'
-        const pool={transactionId:tx.id,kind,remaining:amount,tx}
+        const kind=tx.type==='cc_payment'?'payment':'credit'
+        const pool={transactionId:tx.id,kind,remaining:amount,tx:adjustment ? null : tx}
         const tagged=tx.statementId ? parseStatementId(card,tx.statementId) : null
         if (tx.statementId && !tagged) diagnostics.push({transactionId:tx.id,code:'INVALID_STATEMENT_REFERENCE'})
-        const target=tagged ? ensure(tagged) : null
+        const target=adjustmentRow || (tagged ? ensure(tagged) : null)
         const eligible=[...rows.values()].filter(r=>r._balance>0).sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||a.start.localeCompare(b.start)||a.id.localeCompare(b.id))
         const ordered=target ? [target,...eligible.filter(r=>r.id!==target.id)] : eligible
         for (const row of ordered) {
           const used=Math.min(pool.remaining,row._balance)
-          addAllocation(pool,row,used,tx)
+          addAllocation(pool,row,used)
           pool.remaining-=used
           if (!pool.remaining) break
         }
@@ -341,7 +350,7 @@
       row.carriedIn=baht(cents(row.carriedIn));row.carriedOut=baht(cents(row.carriedOut))
       row.daysLeft=daysBetween(row.dueDate,refDate)
       const isOpen=row.end>=refDate
-      row.paid=row.balanceDue<=0 && (row.purchaseTotal+row.openingDebt)>0
+      row.paid=row.balanceDue<=0 && (row.purchaseTotal+row.openingDebt+Math.max(0,row.balanceAdjustment || 0))>0
       row.status=isOpen?'open':row.balanceDue<=0?(row.carriedOut>0?'carried':'paid'):row.daysLeft<0?'overdue':(row.paidTotal+row.creditTotal)>0?'partial':'unpaid'
       row.reward=row.purchases.reduce((sum,tx)=> {
         const reward=typeof rewardForTx==='function'?rewardForTx(tx):{}

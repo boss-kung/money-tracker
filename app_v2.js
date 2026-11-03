@@ -10791,6 +10791,7 @@ App._pickMerchant = function(name, opts = {}) {
         ${(isCC || isBNPL) ? `<div class="form-group" id="wf-cc-balance-group">
           <label class="form-label">ยอดคงเหลือบัตร (฿) · ติดลบ = หนี้, บวก = เครดิต</label>
           <input class="form-input" type="number" step="0.01" id="wf-cc-balance" value="${w ? Number(w.balance || 0) : ''}">
+          ${w?.type === 'credit' ? '<div class="form-hint">ส่วนต่างของยอดที่แก้จะลงในรอบล่าสุด</div>' : ''}
         </div>` : ''}
       `)}
       <div id="wf-cc-fields" style="${isCC?'':'display:none'}">${ccExtraHtml}</div>
@@ -11012,16 +11013,21 @@ App._pickMerchant = function(name, opts = {}) {
     const wId = S.editingWalletId || null
     const previousWallet = wId ? (S.wallets || []).find(w => w.id === wId) : null
     const previousPayDay = previousWallet?.type === 'bnpl' ? (previousWallet.payDay || null) : null
-    const rawBalance = parseFloat(document.getElementById(isDebt ? 'wf-cc-balance' : 'wf-balance')?.value) || 0
+    const balanceInputId = isDebt ? 'wf-cc-balance' : 'wf-balance'
+    const rawBalance = readNumberInput(balanceInputId, isCC ? NaN : 0)
+    const editingCredit = isCC && previousWallet?.type === 'credit'
     const ICONS = { bank:'🏦', cash:'💵', ewallet:'📱', credit:'💳', bnpl:'🛍️', saving:'🏦', gold:'🥇', fcd:'💱' }
 
     if (!name) { notify('กรุณากรอกชื่อกระเป๋า', 'error'); return }
+    if (isCC && (!Number.isSafeInteger(Math.round(rawBalance * 100)) || (editingCredit && !document.getElementById(balanceInputId)?.value.trim()))) {
+      notify('กรุณาระบุยอดคงเหลือบัตรให้ถูกต้อง', 'error'); return
+    }
     const _wErr = _fieldTooLong(name, FIELD_MAX.name, 'ชื่อกระเป๋า')
     if (_wErr) { notify(_wErr, 'error'); return }
 
     // Credit-card balances are signed: negative means debt, positive means
     // overpayment/credit. BNPL remains a debt-only wallet.
-    let balance = isCC ? rawBalance : (isBNPL ? -Math.abs(rawBalance) : rawBalance)
+    const balance = isCC ? Math.round(rawBalance * 100) / 100 : (isBNPL ? -Math.abs(rawBalance) : rawBalance)
 
     const data = { name, type, color, icon: ICONS[type] || '💳', balance }
 
@@ -11113,6 +11119,8 @@ App._pickMerchant = function(name, opts = {}) {
       Object.assign(data, { symbol, currency:type==='fcd'?(symbol||'USD'):undefined, units, manualPrice })
     }
 
+    const balanceEdited = editingCredit && Math.round(Number(previousWallet.balance || 0) * 100) !== Math.round(balance * 100)
+    if (balanceEdited && typeof MT_BOOT_FAST_LEDGER !== 'undefined') MT_BOOT_FAST_LEDGER = false
     // Ledger-based opening balance
     const flows = typeof App._ledgerFlows === 'function' ? App._ledgerFlows() : { cash:{}, units:{} }
     const r2 = n => Math.round((Number(n)||0)*100)/100
@@ -11122,6 +11130,19 @@ App._pickMerchant = function(name, opts = {}) {
       data.openingUnits = r8((data.units||0) - flowU)
       const price = App._investmentUnitPriceTHB?.(data) || data.manualPrice || 0
       if (price && data.units) data.balance = r2(data.units * price)
+    } else if (editingCredit) {
+      const flowC = Number(flows.cash?.[wId] || 0)
+      const openingBalance = previousWallet.openingBalance ?? r2(Number(previousWallet.balance || 0) - flowC)
+      const amount = r2(balance - r2(openingBalance + flowC))
+      data.openingBalance = openingBalance
+      if (balanceEdited && amount) {
+        const date = today()
+        // Put this edit after existing transactions and before the next one on the same day.
+        const createdSequence = (S.transactions || []).reduce((max, tx) => Math.max(max, Number(tx.createdSequence) || 0), 0) + 0.5
+        const ccBilling = previousWallet.ccBilling
+        const adjustments = Array.isArray(ccBilling?.balanceAdjustments) ? ccBilling.balanceAdjustments : []
+        data.ccBilling = {...ccBilling, balanceAdjustments:[...adjustments, {id:genId(), date, amount, createdAt:nowISO(), createdSequence}]}
+      }
     } else {
       const flowC = wId ? Number(flows.cash?.[wId]||0) : 0
       data.openingBalance = r2(balance - flowC)
@@ -11171,6 +11192,7 @@ App._pickMerchant = function(name, opts = {}) {
       onSuccess: () => {
         App.closeOverlay('overlay-wallet-form')
         if (isCC && _savedEditId && _ccDetailCardId === _savedEditId) {
+          if (data.ccBilling && S.ccDetailCycleOffsets) S.ccDetailCycleOffsets[_savedEditId] = 0
           App.openCCDetail(_savedEditId)
         }
         App.render()
@@ -16541,6 +16563,7 @@ App._pickMerchant = function(name, opts = {}) {
       ${walletById(cardId)?.ccBilling?.opening?.statementId===st.id?`<div class="form-hint">${st.openingDebt>0?`หนี้ตั้งต้น ${money(st.openingDebt)}`:'รอบเริ่มต้นของบัตร'}${walletById(cardId)?.ccBilling?.opening?.provenance==='inferred'?' · วันครบกำหนดประมาณการ':''}</div><button class="btn btn-secondary btn-sm" onclick="App.openCreditOpeningForm(${MTSafeRender.jsArg(cardId)})">แก้หนี้ตั้งต้น</button>`:''}
       ${st.carriedIn>0?`<div class="form-hint">รวมยอดยกมาจากรอบก่อน ${money(st.carriedIn)}</div>`:''}
       ${st.carriedOut>0?`<div class="form-hint">ยกยอด ${money(st.carriedOut)} ไปรอบถัดไปแล้ว</div><button class="btn btn-secondary btn-sm" onclick="App.undoCreditCarryForward(${MTSafeRender.jsArg(cardId)},${MTSafeRender.jsArg(st.id)})">ยกเลิกการยกยอด</button>`:''}
+      ${st.balanceAdjustment ? `<div class="form-hint">ปรับยอดหนี้รอบนี้ ${st.balanceAdjustment > 0 ? '+' : ''}${money(st.balanceAdjustment)}</div>` : ''}
       ${carryTarget?`<button class="btn btn-secondary btn-sm" onclick="App.carryForwardCreditStatement(${MTSafeRender.jsArg(cardId)},${MTSafeRender.jsArg(st.id)})">ยกยอดค้างไปรอบถัดไป</button>`:''}
       <div class="statement-metrics">
         <div><span>ยอดใช้ในรอบ</span><strong>${money(st.purchaseTotal)}</strong></div>

@@ -131,11 +131,21 @@
     return discount > 0 ? round2(Math.max(0, baseAmount - discount)) : baseAmount
   }
 
+  function getPostedCreditBalanceAdjustments(wallet, today) {
+    const adjustments = wallet?.ccBilling?.balanceAdjustments
+    if (!Array.isArray(adjustments)) return []
+    return adjustments.filter(row => /^\d{4}-\d{2}-\d{2}$/.test(row?.date) && row.date <= today && Number.isFinite(row.amount) && row.amount !== 0)
+  }
+
   function compute({ transactions = [], wallets = [], loans = [], today = todayLocalISO(), rewardForTx = null } = {}) {
     const cash = {}
     const units = {}
     const addCash = (id, value) => { if (id) cash[id] = round2((cash[id] || 0) + Number(value || 0)) }
     const addUnits = (id, value) => { if (id) units[id] = round8((units[id] || 0) + Number(value || 0)) }
+
+    for (const wallet of wallets || []) {
+      for (const row of getPostedCreditBalanceAdjustments(wallet, today)) addCash(wallet.id, row.amount)
+    }
 
     ;(transactions || []).forEach(tx => {
       if (!isPostedTx(tx, today)) return
@@ -266,6 +276,7 @@
     isPostedTx,
     isDatedActivityPosted,
     getLedgerAmountForTx,
+    getPostedCreditBalanceAdjustments,
     getCCPaymentCashAmount,
     TRANSACTION_WALLET_REFERENCE_SCHEMA,
     getTransactionWalletReferenceSpec,

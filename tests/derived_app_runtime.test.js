@@ -79,6 +79,66 @@ test('billing, statement, due and cycle detail reuse one engine result', () => {
   assert.equal(r.counts().builds, 1)
 })
 
+function cardEditor() {
+  const r = runtime()
+  r.setDate('2026-11-03')
+  Object.assign(r.card, {name:'Test card', openingBalance:-500, balance:-700})
+  r.state.editingWalletId = r.card.id
+  r.state.transactions.push(
+    {id:'old', type:'expense', walletId:'c', amount:200, date:'2026-10-05'},
+    {id:'payment', type:'cc_payment', walletId:'cash', toWalletId:'c', amount:100, date:'2026-10-24'},
+    {id:'new', type:'expense', walletId:'c', amount:100, date:'2026-10-29'},
+  )
+  Object.assign(r.card, Cycles.prepareBillingMigration({wallets:r.state.wallets, transactions:r.state.transactions, refDate:'2026-11-03'}).wallets[0])
+  r.context.App.recalculateWalletBalances()
+  const fields = {'wf-name':'Test card', 'wf-type':'credit', 'wf-cycle-day':'25'}
+  Object.assign(r.context, {
+    document:{getElementById:id => ({value:fields[id] || ''}), querySelector:() => null},
+    cloneCommitValue:value => JSON.parse(JSON.stringify(value)),
+    _fieldTooLong:() => '', FIELD_MAX:{name:100}, notify() {},
+    genId:() => 'adjustment', nowISO:() => '2026-11-03T08:30:00.000Z',
+    commitMutation:({onSuccess}) => onSuccess(),
+  })
+  Object.assign(r.context.App, {closeOverlay() {}, render() {}})
+  vm.runInContext(section('function stripNumberCommas(', "document.addEventListener('pointerdown'"), r.context)
+  vm.runInContext(section('  App.saveWallet = function()', '  // ── Updated saveCCBenefit'), r.context)
+  return { ...r, save(value) { fields['wf-cc-balance'] = value; r.context.App.saveWallet(); return r.state.wallets[0] } }
+}
+
+test('editing a formatted card balance posts only the difference to the latest cycle', () => {
+  const r = cardEditor()
+  const card = r.save('-1,250.75')
+  const billing = r.context.App.getCreditCardBillingState(card)
+  assert.equal(card.balance, -1250.75)
+  assert.equal(card.openingBalance, -500)
+  assert.equal(billing.openStatement.balanceDue, 650.75)
+  assert.equal(billing.openStatement.purchaseTotal, 100)
+  assert.deepEqual(billing.payableStatements.map(row => row.balanceDue), [400, 200])
+  assert.equal(r.context.App.getCreditCardBillingState(card, '2026-11-02').openStatement.balanceDue, 100)
+  r.state.transactions.push({id:'later', type:'cc_payment', walletId:'cash', toWalletId:'c', amount:300, date:'2026-11-04', statementId:billing.openStatement.id})
+  r.setDate('2026-11-04')
+  r.context.App.recalculateWalletBalances()
+  assert.equal(r.context.App.getCreditCardBillingState(card).openStatement.balanceDue, 350.75)
+  const restored = JSON.parse(JSON.stringify(card))
+  const wallets = Cycles.prepareBillingMigration({wallets:[restored], transactions:r.state.transactions, refDate:'2026-12-01'}).wallets
+  const rolled = r.context.App.getCreditCardBillingState(wallets[0], '2026-12-01')
+  assert.equal(rolled.openStatement.balanceDue, 0)
+  assert.equal(rolled.payableStatements.find(row => row.id === billing.openStatement.id).balanceDue, 350.75)
+})
+
+test('lowering the balance can clear the card and preserve excess as credit', () => {
+  const r = cardEditor()
+  const card = r.save('25')
+  const billing = r.context.App.getCreditCardBillingState(card)
+  assert.equal(card.balance, 25)
+  assert.equal(billing.creditBalance, 25)
+  assert.equal(billing.openStatement.balanceDue, 0)
+  assert.equal(billing.openStatement.paidTotal, 0)
+  assert.equal(billing.payableStatements.length, 0)
+  assert.equal(r.save('25').balance, 25)
+  assert.equal(r.save('-').balance, 25)
+})
+
 test('reconciliation invalidates cached bills after an in-place transaction edit before persist', () => {
   const r = runtime()
   const tx = { id:'t', type:'expense', walletId:'c', amount:100, date:'2026-10-01' }

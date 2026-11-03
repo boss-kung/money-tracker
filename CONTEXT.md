@@ -48,4 +48,6 @@ _Avoid_: Cloud state, notification cache
 
 Credit statement balances derive from opening baselines and posted Ledger events in chronological order. Version 2 wallet billing metadata freezes opening debt attribution and closed statement boundaries/due dates. An inferred opening due date can be corrected by the user. Explicit payment targets allocate first, then older remaining obligations; excess payment is carried as card credit. Statement opening debt is separate from purchases and rewards.
 
+Editing an existing card's current balance posts the difference as a dated balance adjustment in the current cycle. It does not change the Wallet Baseline or count as a purchase or payment.
+
 Future payments are cash plans, not settlement of actual debt. The upcoming calendar retains unpaid bills while subtracting linked planned settlement from the unplanned cash requirement. Notifications use signed numeric days and server revisions, separate due/overdue modes, and retryable delivery leases. Financial amounts and names are excluded from notification debt snapshots.
