@@ -6,51 +6,90 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src 'self';">
   <title>นโยบายความเป็นส่วนตัว — Financial Tracker</title>
   <style>
-    *, *::before, *::after { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 24px 20px 60px;
-      max-width: 720px;
-      margin-inline: auto;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      font-size: 16px;
-      line-height: 1.65;
-      color: #0f172a;
-      background: #f8fafc;
+    /* Calm Minimal (docs/UI_DESIGN_SPEC.md §2). This page loads no app CSS
+       (CSP allows inline style only), so the tokens are copied from
+       ui_v2.css html.ui-v2 / html.ui-v2.dark and used through var() only. */
+    @font-face { font-family: "LINE Seed Sans TH"; src: url("./assets/fonts/LINESeedSansTH_Rg.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+    @font-face { font-family: "LINE Seed Sans TH"; src: url("./assets/fonts/LINESeedSansTH_Bd.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+    :root {
+      color-scheme: light dark;
+      --bg: #F6F7FB;
+      --surface: #FFFFFF;
+      --elevated: #F1F3F7;
+      --text: #0F172A;
+      --muted: #4B5565;
+      --border: #E7EAF0;
+      --primary: #2563EB;
+      --primary-soft: #EEF3FE;
+      --shadow-xs: 0 1px 1px rgba(15, 23, 42, .05);
     }
     @media (prefers-color-scheme: dark) {
-      body { background: #0f172a; color: #e2e8f0; }
-      a { color: #60a5fa; }
-      .card { background: #1e293b; border-color: #334155; }
-      h2 { border-color: #334155; }
+      :root {
+        --bg: #0B0F17;
+        --surface: #141A24;
+        --elevated: #1C2331;
+        --text: #F1F5F9;
+        --muted: #B4BECC;
+        --border: #242C3A;
+        --primary: #6B9BFF;
+        --primary-soft: rgba(107, 155, 255, .15);
+        --shadow-xs: 0 1px 1px rgba(0, 0, 0, .35);
+      }
     }
-    .back { display:inline-flex; align-items:center; gap:6px; color:#2563eb; text-decoration:none; font-size:14px; margin-bottom:24px; }
-    h1 { font-size: clamp(22px, 5vw, 30px); font-weight: 800; margin: 0 0 6px; }
-    .meta { font-size: 13px; color: #64748b; margin-bottom: 32px; }
-    h2 { font-size: 18px; font-weight: 700; margin: 32px 0 12px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; }
-    h3 { font-size: 15px; font-weight: 600; margin: 20px 0 8px; }
-    p, ul, ol { margin: 0 0 14px; }
-    ul, ol { padding-left: 22px; }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0 auto;
+      padding: max(12px, env(safe-area-inset-top)) 16px calc(48px + env(safe-area-inset-bottom));
+      max-width: 720px;
+      font-family: "LINE Seed Sans TH", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      font-size: 16px;
+      line-height: 1.65;
+      color: var(--text);
+      background: var(--bg);
+      overflow-wrap: break-word;
+    }
+    a { color: var(--primary); }
+    .back {
+      display: inline-flex; align-items: center; gap: 2px;
+      min-height: 44px; padding: 0 8px 0 0;
+      color: var(--primary); text-decoration: none; font-size: 15px; font-weight: 700;
+    }
+    .back svg { width: 22px; height: 22px; flex: none; }
+    h1 { font-size: clamp(24px, 6vw, 30px); font-weight: 700; line-height: 1.25; margin: 12px 0 4px; letter-spacing: -.01em; }
+    .meta { font-size: 13px; color: var(--muted); margin: 0 0 20px; }
+    h2 { font-size: 13px; font-weight: 700; color: var(--muted); margin: 28px 4px 8px; letter-spacing: .02em; }
+    h3 { font-size: 15px; font-weight: 700; margin: 16px 0 6px; }
+    h3:first-child { margin-top: 0; }
+    p, ul, ol { margin: 0 0 12px; }
+    ul, ol { padding-left: 20px; }
     li { margin-bottom: 6px; }
-    .card {
-      background: #fff;
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 18px 20px;
-      margin-bottom: 12px;
+    li:last-child, p:last-child, ul:last-child { margin-bottom: 0; }
+    .card, .sec {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 10px;
+      box-shadow: var(--shadow-xs);
     }
-    .highlight { background: #eff6ff; border-left: 3px solid #2563eb; padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 16px 0; font-size: 14px; }
-    @media (prefers-color-scheme: dark) { .highlight { background: #1e3a5f; border-color: #3b82f6; } }
-    table { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 16px; }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; }
-    th { font-weight: 600; background: #f1f5f9; }
-    @media (prefers-color-scheme: dark) { th { background: #1e293b; } td, th { border-color: #334155; } }
-    .footer { margin-top: 48px; font-size: 13px; color: #64748b; text-align: center; }
+    .highlight {
+      background: var(--primary-soft); color: var(--text);
+      padding: 14px 16px; border-radius: 16px; margin: 0 0 8px; font-size: 14px; line-height: 1.6;
+    }
+    .highlight strong { color: var(--primary); }
+    .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; overflow-x: auto; margin-bottom: 10px; box-shadow: var(--shadow-xs); }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.5; }
+    th, td { text-align: left; vertical-align: top; padding: 12px 14px; overflow-wrap: normal; word-break: normal; border-bottom: 1px solid var(--border); }
+    tr:last-child td { border-bottom: 0; }
+    th { font-weight: 700; font-size: 13px; color: var(--muted); background: var(--elevated); }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9em; background: var(--elevated); padding: 1px 6px; border-radius: 6px; }
+    .footer { margin-top: 40px; font-size: 13px; color: var(--muted); text-align: center; }
   </style>
 </head>
 <body>
 
-  <a class="back" href="./index.html">← กลับแอป</a>
+  <a class="back" href="./index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>กลับแอป</a>
 
   <h1>นโยบายความเป็นส่วนตัว</h1>
   <p class="meta">Privacy Policy &nbsp;·&nbsp; อัปเดตล่าสุด: 25 ตุลาคม 2026</p>
@@ -83,7 +122,7 @@
   </ul>
 
   <h2>2. วัตถุประสงค์ในการใช้ข้อมูล</h2>
-  <table>
+  <div class="table-wrap"><table>
     <tr><th>ข้อมูล</th><th>ใช้เพื่อ</th></tr>
     <tr><td>Email / Google ID</td><td>ยืนยันตัวตน, เชื่อม vault</td></tr>
     <tr><td>Vault (encrypted)</td><td>Sync ข้ามอุปกรณ์ (ข้อมูลอ่านไม่ได้จากฝั่งเรา)</td></tr>
@@ -91,7 +130,7 @@
     <tr><td>สัญญาณตัวเลข</td><td>ตรวจสอบว่าควรส่งการแจ้งเตือนหรือไม่</td></tr>
     <tr><td>Shortcut notification text</td><td>แยกรายการเข้า Inbox เพื่อให้เจ้าของตรวจและกดบันทึกเอง; ไม่ใช่ Vault end-to-end encryption</td></tr>
     <tr><td>Compiled profile rule</td><td>จับรูปแบบแอปธนาคารที่ผู้ใช้สร้างจากตัวอย่าง 2 รายการ; เก็บเป็น ciphertext ฝั่งเซิร์ฟเวอร์</td></tr>
-  </table>
+  </table></div>
   <p>เราไม่ขาย แชร์ หรือนำข้อมูลของคุณไปใช้เพื่อโฆษณาหรือวัตถุประสงค์อื่น</p>
 
   <h2>2.1 เส้นทาง Shortcut และโปรไฟล์แจ้งเตือน</h2>
@@ -103,7 +142,7 @@
   </ul>
 
   <h2>3. บริการบุคคลที่สาม</h2>
-  <table>
+  <div class="table-wrap"><table>
     <tr><th>บริการ</th><th>วัตถุประสงค์</th><th>ข้อมูลที่แชร์</th></tr>
     <tr><td><a href="https://supabase.com/privacy" target="_blank" rel="noopener">Supabase</a></td><td>Authentication, Edge Function processing, encrypted cloud storage</td><td>Email, encrypted vault blob, encrypted Shortcut Inbox/profile staging</td></tr>
     <tr><td><a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google OAuth</a></td><td>Sign-in</td><td>Email, Google ID</td></tr>
@@ -111,7 +150,7 @@
     <tr><td>CoinGecko / CoinCap</td><td>ราคาสินทรัพย์ดิจิทัล</td><td>รหัสสินทรัพย์ (ไม่มีข้อมูลส่วนตัว)</td></tr>
     <tr><td>Frankfurter API</td><td>อัตราแลกเปลี่ยนเงิน</td><td>รหัสสกุลเงิน (ไม่มีข้อมูลส่วนตัว)</td></tr>
     <tr><td>Anthropic Claude API</td><td>ค้นหาโปรโมชันบัตรเครดิต</td><td>ชื่อธนาคาร, เดือนที่ค้นหา (ไม่มีข้อมูลส่วนตัว)</td></tr>
-  </table>
+  </table></div>
 
   <h2>4. การเก็บรักษาข้อมูล</h2>
   <ul>
@@ -122,15 +161,15 @@
 
   <h2>5. สิทธิ์ของคุณ (PDPA / สิทธิ์ผู้ใช้)</h2>
   <div class="card">
-    <h3 style="margin-top:0">📤 ส่งออกข้อมูล (Data Portability)</h3>
+    <h3>ส่งออกข้อมูล (Data Portability)</h3>
     <p>ใช้ฟีเจอร์ <strong>"ส่งออกข้อมูล (JSON)"</strong> ในแท็บตั้งค่าของแอป เพื่อดาวน์โหลดข้อมูลทั้งหมดของคุณในรูปแบบ JSON ที่อ่านได้</p>
   </div>
   <div class="card">
-    <h3 style="margin-top:0">🗑️ ลบข้อมูล (Right to Erasure)</h3>
+    <h3>ลบข้อมูล (Right to Erasure)</h3>
     <p>กด <strong>"รีเซ็ตข้อมูลทั้งหมด"</strong> ในแท็บตั้งค่า เพื่อลบข้อมูลทั้งหมดบนอุปกรณ์ และลบ vault บน cloud ผ่านเมนูบัญชี (ลบ vault) หรือติดต่อเราเพื่อขอลบข้อมูลทั้งหมด</p>
   </div>
   <div class="card">
-    <h3 style="margin-top:0">👁️ เข้าถึงข้อมูล (Right of Access)</h3>
+    <h3>เข้าถึงข้อมูล (Right of Access)</h3>
     <p>ข้อมูลการเงินทั้งหมดอยู่ในอุปกรณ์ของคุณและใน vault ที่คุณถอดรหัสได้เอง ใช้ฟีเจอร์ Export เพื่อดูข้อมูลทั้งหมด</p>
   </div>
 
