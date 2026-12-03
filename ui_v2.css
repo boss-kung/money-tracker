@@ -1726,3 +1726,13 @@ html.ui-v2.dark {
 .ui-v2 .wallet-detail-history-inner { padding: 0 16px; }
 .ui-v2 .wallet-detail-history-inner > .cm-empty { padding: 24px 0; }
 .ui-v2 .wallet-detail-edit { width: auto; margin-left: auto; padding: 0 8px; }
+.ui-v2 .wallet-detail-actions { display: flex; gap: 10px; margin: 0 0 8px; }
+.ui-v2 .wallet-detail-actions > .cm-btn { flex: 1 1 0; min-height: 48px; }
+.ui-v2 .wallet-gold-price { margin-top: 12px; padding: 12px 0 4px; }
+.ui-v2 .wallet-gold-price .cm-stat b { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ui-v2 .wallet-gold-price-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 4px 0 14px; }
+.ui-v2 .invest-trade { display: grid; gap: 4px; }
+.ui-v2 .invest-trade-side { margin-bottom: 8px; }
+.ui-v2 .invest-trade-err:not([hidden]) { color: var(--expense); }
+.ui-v2 .invest-trade .form-input[aria-invalid="true"] { border-color: var(--expense) !important; }
+.ui-v2 .invest-trade-save { width: 100%; margin-top: 8px; }

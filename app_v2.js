@@ -1716,7 +1716,7 @@ const App = {
   },
 
   _txTypeLabel(type) {
-    const m = { expense:'รายจ่าย', income:'รายรับ', transfer:'โอน', cc_payment:'ชำระบัตร', bnpl_payment:'จ่าย BNPL' }
+    const m = { expense:'รายจ่าย', income:'รายรับ', transfer:'โอน', cc_payment:'ชำระบัตร', bnpl_payment:'จ่าย BNPL', investment_buy:'ซื้อสินทรัพย์', investment_sell:'ขายสินทรัพย์', investment_adjust:'ปรับหน่วยลงทุน' }
     return m[type] || type
   },
 }
@@ -2537,7 +2537,7 @@ App.pickEmoji=(p,e)=>{
     if (range === 'year') start = `${today.getFullYear()}-01-01`
     if (range === 'custom') { start = S.walletTxStart || ''; end = S.walletTxEnd || '' }
     return S.transactions
-      .filter(t => t.walletId === walletId || t.toWalletId === walletId)
+      .filter(t => t.walletId === walletId || t.toWalletId === walletId || t.cashWalletId === walletId)
       .filter(t => (!start || t.date >= start) && (!end || t.date <= end))
       .sort((a,b) => b.date.localeCompare(a.date))
   }
@@ -2657,12 +2657,12 @@ App.pickEmoji=(p,e)=>{
     if (S.settings?.hideMoney) {
       if (type === 'income') return '+฿*****'
       if (type === 'expense') return '-฿*****'
-      if (type === 'transfer' || type === 'cc_payment' || type === 'bnpl_payment') return '↔ ฿*****'
+      if (type === 'transfer' || type === 'cc_payment' || type === 'bnpl_payment' || type === 'investment_buy' || type === 'investment_sell') return '↔ ฿*****'
       return '฿*****'
     }
     if (type === 'income') return '+' + Calc.fmt(n)
     if (type === 'expense') return '-' + Calc.fmt(n)
-    if (type === 'transfer' || type === 'cc_payment' || type === 'bnpl_payment') return '↔ ' + Calc.fmt(n)
+    if (type === 'transfer' || type === 'cc_payment' || type === 'bnpl_payment' || type === 'investment_buy' || type === 'investment_sell') return '↔ ' + Calc.fmt(n)
     return Calc.fmt(n)
   }
   const cssAmountColor = type => type === 'income' ? 'var(--income)' : type === 'transfer' ? 'var(--primary)' : 'var(--expense)'
@@ -2808,6 +2808,11 @@ App.pickEmoji=(p,e)=>{
     // Card payments have a second amount (the cash actually debited when a
     // discount/promotion is used). Route them through the dedicated form so
     // editing cannot silently discard that relationship.
+    if ((tx.type === 'investment_buy' || tx.type === 'investment_sell') && App.openInvestTrade && document.documentElement.classList.contains('ui-v2')) {
+      App.closeOverlay('overlay-tx-detail')
+      App.openInvestTrade(tx.walletId, tx.type === 'investment_sell' ? 'sell' : 'buy', { txId: tx.id })
+      return
+    }
     if (tx.type === 'cc_payment') {
       App.openCCPay(tx.toWalletId, tx.id)
       return
@@ -2823,6 +2828,11 @@ App.pickEmoji=(p,e)=>{
   App.openDuplicateTx = function(id) {
     const tx = S.transactions.find(t => t.id === id)
     if (!tx) return
+    if ((tx.type === 'investment_buy' || tx.type === 'investment_sell') && App.openInvestTrade && document.documentElement.classList.contains('ui-v2')) {
+      App.closeOverlay('overlay-tx-detail')
+      App.openInvestTrade(tx.walletId, tx.type === 'investment_sell' ? 'sell' : 'buy', { copyFrom: tx.id })
+      return
+    }
     S.txMode = 'duplicate'
     S.editingTxId = null
     S.tx = { step:'amount', type:tx.type, amount:String(tx.benefitBaseAmount || tx.amount), calcOp:'', calcLeft:'', walletId:tx.walletId || '', toWalletId:tx.toWalletId || '', categoryId:tx.categoryId || '', merchant:tx.merchant || '', channel:tx.channel || '', note:tx.note || '', date:getTODAY(), benefitDateOverride:'', isRecurring:!!tx.isRecurring, isInstallment:!!tx.isInstallment, installmentMonths:tx.installmentMonths || '', sharedExpense:App._sharedExpenseFromTx?.(tx) || { enabled:false, peopleCount:2, myShare:0, reimbursableAmount:0, status:'pending' }, splitBillId:'', splitBillOwnerPersonId:'', splitBillOwnerShare:0, splitBillOwnerPaidAmount:0, rewardRuleIds:Array.isArray(tx.rewardRuleIds)?tx.rewardRuleIds:[], rewardRulesTouched:false, txSuggestedFields:{}, rewardEstimate:tx.rewardEstimate || null, rewardIncludePoints:tx.rewardIncludePoints !== false, rewardIncludeCashback:tx.rewardIncludeCashback !== false }
@@ -2854,6 +2864,11 @@ App.pickEmoji=(p,e)=>{
       const value = walletValue(w)
       const color = App._walletDotColor ? App._walletDotColor(w) : ''
       const unit = w.type === 'gold' ? 'บาททอง' : (w.symbol || 'หน่วย')
+      const tradeable = (w.type === 'gold' || w.type === 'fcd') && typeof App.openInvestTrade === 'function'
+      const gp = w.type === 'gold' ? ((S.marketPrices || {}).thaiGold || (S.marketPrices || {}).auroraGold) : null
+      const goldCard = w.type === 'gold'
+        ? `<div class="cm-card wallet-gold-price"><div class="cm-stats"><div class="cm-stat"><span class="cm-stat-label">รับซื้อ</span><b>${gp?.jewelryBuy ? esc(Calc.fmt(gp.jewelryBuy)) : '-'}</b></div><div class="cm-stat"><span class="cm-stat-label">ขายออก</span><b>${gp?.jewelrySell ? esc(Calc.fmt(gp.jewelrySell)) : '-'}</b></div></div><div class="wallet-gold-price-foot"><span class="cm-caption">${gp?.fetchedAt ? `อัปเดต ${esc(new Date(gp.fetchedAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }))}` : 'ยังไม่ Sync ราคา'}</span><button type="button" class="cm-btn text sm" onclick="App.refreshMarketPrices()">อัปเดตราคา</button></div></div>`
+        : ''
       const stats = inv
         ? `<div class="cm-stats wallet-detail-stats"><div class="cm-stat"><span class="cm-stat-label">จำนวน</span><b class="cm-num">${S.settings.hideMoney ? '*****' : `${Number(w.units || 0).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${esc(unit)}`}</b></div><div class="cm-stat"><span class="cm-stat-label">ราคา/หน่วย</span><b class="cm-num">${unitPrice ? fmt(unitPrice) : 'ยังไม่ Sync'}</b></div></div>`
         : ''
@@ -2866,6 +2881,8 @@ App.pickEmoji=(p,e)=>{
           <span class="cm-caption">${esc(App._walletTypeLabel ? App._walletTypeLabel(w.type) : w.type)}</span>
           ${stats}
         </div>
+        ${tradeable ? `<div class="wallet-detail-actions"><button type="button" class="cm-btn" onclick="App.openInvestTrade(${MTSafeRender.jsArg(w.id)}, 'buy')">ซื้อ</button><button type="button" class="cm-btn ghost" onclick="App.openInvestTrade(${MTSafeRender.jsArg(w.id)}, 'sell')"${Number(w.units || 0) > 0 ? '' : ' disabled'}>ขาย</button></div>` : ''}
+        ${goldCard}
         <div class="cm-label"><span>ประวัติ</span><span>${tx.length} รายการ</span></div>
         <div class="chips wallet-detail-range" role="group" aria-label="ช่วงเวลา">${chips}</div>
         ${custom}
@@ -3458,7 +3475,8 @@ App.pickEmoji=(p,e)=>{
     const isReimbursement = App.isReimbursementTx?.(tx)
     const title = isTransfer ? `${wallet?.name || 'ไม่ระบุ'} → ${toWallet?.name || 'ไม่ระบุ'}` : (isReimbursement ? (tx.merchant || 'คืนเงินจากเพื่อน') : (tx.merchant || tx.note || cat?.label || 'รายการ'))
     const merchantIcon = merchant?.emoji && !isTransfer && !isReimbursement && !['cc_payment', 'bnpl_payment'].includes(tx.type) ? merchant.emoji : ''
-    const icon = merchantIcon || (isReimbursement ? '↩️' : (cat?.icon || (tx.type === 'income' ? '💰' : isTransfer ? '🔁' : tx.type === 'cc_payment' ? '💳' : tx.type === 'bnpl_payment' ? '🛍️' : '💸')))
+    const isTrade = tx.type === 'investment_buy' || tx.type === 'investment_sell'
+    const icon = merchantIcon || (isReimbursement ? '↩️' : (cat?.icon || (isTrade ? (wallet?.icon || '🔁') : tx.type === 'income' ? '💰' : isTransfer ? '🔁' : tx.type === 'cc_payment' ? '💳' : tx.type === 'bnpl_payment' ? '🛍️' : '💸')))
     const meta = []
     if (isReimbursement) {
       const parent = tx.reimbursesSharedExpenseTxId ? (S.transactions || []).find(row => row.id === tx.reimbursesSharedExpenseTxId) : null
@@ -17517,7 +17535,7 @@ App._pickMerchant = function(name, opts = {}) {
         ? 'income'
         : ['cc_payment','bnpl_payment'].includes(tx.type)
           ? 'settlement'
-          : tx.type === 'transfer'
+          : ['transfer','investment_buy','investment_sell','investment_adjust'].includes(tx.type)
             ? 'neutral'
             : ['credit','bnpl'].includes(wallet?.type) ? 'liability' : 'expense'
       const amount = tx.type === 'cc_payment' ? Number(tx.cashAmount || tx.amount || 0) : Number(tx.amount || 0)
@@ -17746,7 +17764,7 @@ App._pickMerchant = function(name, opts = {}) {
       .map(t => {
         const cat = App._findCat?.(t.categoryId)
         const wallet = walletById(t.walletId)
-        const toWallet = walletById(t.toWalletId)
+        const toWallet = walletById(t.toWalletId || t.cashWalletId)
         const amountForExport = t.type === 'cc_payment'
           ? (App.getCCPaymentCashAmount ? App.getCCPaymentCashAmount(t) : Number(t.cashAmount || t.amount || 0))
           : Number(t.amount || 0)
@@ -24922,6 +24940,188 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     el?.querySelector('.v23-cancel-btn')?.addEventListener('click', () => popLayer())
     el?.querySelector('.v23-ok-btn')?.addEventListener('click', () => popLayer())
     el?.addEventListener('click', e => { if (e.target === el) popLayer() })
+  }
+})()
+
+/* ============================================================
+   Investment buy / sell sheet (spec §4.5)
+   Creates investment_buy / investment_sell transactions that the ledger
+   already reconciles: cash leaves (or returns to) cashWalletId and units
+   move on walletId. Selling more units than the wallet holds is an inline
+   error, never a negative holding.
+   ============================================================ */
+;(function () {
+  if (typeof App === 'undefined' || typeof S === 'undefined') return
+  const esc = MTSafeRender.escapeHtml
+  const jsArg = MTSafeRender.jsArg
+  const SHEET = 'overlay-invest-trade'
+  const CASH_TYPES = new Set(['cash', 'bank', 'ewallet', 'saving'])
+  const genId = () => (typeof Calc?.genId === 'function' ? Calc.genId() : (Date.now().toString(36) + Math.random().toString(36).slice(2)))
+  const round8 = n => Math.round((Number(n) || 0) * 1e8) / 1e8
+  const round2 = n => Math.round((Number(n) || 0) * 100) / 100
+  const num = v => { const n = Number(String(v ?? '').replace(/,/g, '')); return Number.isFinite(n) ? n : NaN }
+  const unitLabel = w => w?.type === 'gold' ? 'บาททอง' : (w?.symbol || 'หน่วย')
+  let state = null
+
+  App._investTradeQuote = function (w, side) {
+    const p = S.marketPrices || {}
+    const gold = p.thaiGold || p.auroraGold || {}
+    if (w?.type === 'gold') return Number((side === 'sell' ? gold.jewelryBuy : gold.jewelrySell) || gold.jewelryBuy || w.manualPrice || 0)
+    return Number(App._investmentUnitPriceTHB?.(w) || 0)
+  }
+
+  // Units this sale may take: what the wallet holds now, plus the units of
+  // the sale being edited (they are already deducted from the holding).
+  App._investTradeMaxSell = function (w, editingTx) {
+    const held = Number(w?.units || 0)
+    const back = editingTx?.type === 'investment_sell' ? Math.abs(Number(editingTx.units || 0)) : editingTx?.type === 'investment_buy' ? -Math.abs(Number(editingTx.units || 0)) : 0
+    return round8(Math.max(0, held + back))
+  }
+
+  App._validateInvestTrade = function ({ side, units, amount, cashWalletId, maxSell }) {
+    const errors = {}
+    if (!(units > 0)) errors.units = 'ใส่จำนวนมากกว่า 0'
+    else if (side === 'sell' && units > maxSell + 1e-9) errors.units = `ขายได้ไม่เกิน ${Number(maxSell).toLocaleString('en-US', { maximumFractionDigits: 4 })}`
+    if (!(amount > 0)) errors.amount = 'ใส่ยอดเงินมากกว่า 0'
+    if (!cashWalletId) errors.cash = 'เลือกกระเป๋าที่ใช้จ่ายหรือรับเงิน'
+    return errors
+  }
+
+  function cashWallets() {
+    return (S.wallets || []).filter(w => w && !w.archived && CASH_TYPES.has(String(w.type || '').toLowerCase()))
+  }
+
+  App.openInvestTrade = function (walletId, side = 'buy', opts = {}) {
+    const w = (S.wallets || []).find(x => x.id === walletId)
+    if (!w) return
+    const editing = opts.txId ? (S.transactions || []).find(t => t.id === opts.txId) : null
+    const source = editing || (opts.copyFrom ? (S.transactions || []).find(t => t.id === opts.copyFrom) : null)
+    const cash = cashWallets()
+    state = {
+      walletId, side: side === 'sell' ? 'sell' : 'buy', editingId: editing?.id || '',
+      units: source ? String(Math.abs(Number(source.units || 0))) : '',
+      price: source?.unitPrice ? String(source.unitPrice) : '',
+      amount: source ? String(source.amount || '') : '',
+      cashWalletId: source?.cashWalletId || source?.sourceWalletId || cash[0]?.id || '',
+      date: editing?.date || getTODAY(),
+      // an auto-written note is rebuilt from the new numbers on save
+      note: source && !source.noteAuto ? (source.note || '') : '',
+      amountTouched: Boolean(source),
+      errors: {}
+    }
+    if (!state.price) {
+      const q = App._investTradeQuote(w, state.side)
+      state.price = q ? String(q) : ''
+    }
+    renderSheet(true)
+  }
+
+  function readForm() {
+    const v = id => document.getElementById(id)?.value ?? ''
+    state.units = v('it-units'); state.price = v('it-price'); state.amount = v('it-amount')
+    state.cashWalletId = v('it-cash'); state.date = v('it-date') || getTODAY(); state.note = v('it-note')
+  }
+
+  App._investTradeSide = function (side) {
+    readForm()
+    state.side = side === 'sell' ? 'sell' : 'buy'
+    const w = (S.wallets || []).find(x => x.id === state.walletId)
+    const q = App._investTradeQuote(w, state.side)
+    if (q && !state.editingId) { state.price = String(q); if (!state.amountTouched) state.amount = '' }
+    state.errors = {}
+    renderSheet(false)
+  }
+
+  // Total follows units × price until the user types a total themselves.
+  App._investTradeInput = function (field) {
+    readForm()
+    if (field === 'amount') state.amountTouched = true
+    if (!state.amountTouched && field !== 'amount') {
+      const units = num(state.units), price = num(state.price)
+      const el = document.getElementById('it-amount')
+      if (el) el.value = units > 0 && price > 0 ? String(round2(units * price)) : ''
+      state.amount = el?.value || ''
+    }
+    if (state.errors[field === 'cash' ? 'cash' : field]) { delete state.errors[field]; markErrors() }
+  }
+
+  function markErrors() {
+    for (const [key, id] of [['units', 'it-units'], ['amount', 'it-amount'], ['cash', 'it-cash']]) {
+      const el = document.getElementById(id)
+      const hint = document.getElementById(`${id}-err`)
+      if (el) el.setAttribute('aria-invalid', state.errors[key] ? 'true' : 'false')
+      if (hint) { hint.textContent = state.errors[key] || ''; hint.hidden = !state.errors[key] }
+    }
+  }
+
+  function renderSheet(open) {
+    const w = (S.wallets || []).find(x => x.id === state.walletId)
+    if (!w) return
+    const editingTx = state.editingId ? (S.transactions || []).find(t => t.id === state.editingId) : null
+    const maxSell = App._investTradeMaxSell(w, editingTx)
+    const unit = unitLabel(w)
+    const field = (id, label, input, hint = '') => `<div class="form-group cm-field"><label class="form-label" for="${id}">${label}</label>${input}${hint ? `<div class="form-hint">${hint}</div>` : ''}<div class="cm-hint invest-trade-err" id="${id}-err" role="alert" hidden></div></div>`
+    const cash = cashWallets()
+    const body = `<div class="invest-trade" data-wallet-id="${esc(w.id)}">
+      <div class="cm-seg invest-trade-side" role="group" aria-label="ซื้อหรือขาย">
+        <button type="button" aria-pressed="${state.side === 'buy'}" onclick="App._investTradeSide('buy')">ซื้อ</button>
+        <button type="button" aria-pressed="${state.side === 'sell'}" onclick="App._investTradeSide('sell')">ขาย</button>
+      </div>
+      ${field('it-units', `จำนวน (${esc(unit)})`, `<input class="form-input" id="it-units" inputmode="decimal" autocomplete="off" value="${esc(state.units)}" oninput="App._investTradeInput('units')">`, state.side === 'sell' ? `มีอยู่ ${Number(maxSell).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${esc(unit)}` : '')}
+      ${field('it-price', `ราคาต่อ${w.type === 'gold' ? 'บาททอง' : 'หน่วย'}`, `<input class="form-input" id="it-price" inputmode="decimal" autocomplete="off" value="${esc(state.price)}" oninput="App._investTradeInput('price')">`, w.type === 'gold' ? (state.side === 'sell' ? 'ราคารับซื้อ (เราขายได้)' : 'ราคาขายออก (เราซื้อ)') : '')}
+      ${field('it-amount', state.side === 'sell' ? 'ยอดเงินที่ได้รับ' : 'ยอดเงินที่จ่าย', `<input class="form-input" id="it-amount" inputmode="decimal" autocomplete="off" value="${esc(state.amount)}" oninput="App._investTradeInput('amount')">`, 'รวมค่ากำเหน็จหรือค่าธรรมเนียมได้')}
+      ${field('it-cash', state.side === 'sell' ? 'รับเงินเข้า' : 'จ่ายจาก', `<select class="form-input" id="it-cash" onchange="App._investTradeInput('cash')"><option value="">เลือกกระเป๋า</option>${cash.map(c => `<option value="${esc(c.id)}"${c.id === state.cashWalletId ? ' selected' : ''}>${esc(c.name || '')}</option>`).join('')}</select>`)}
+      ${field('it-date', 'วันที่', `<input class="form-input" id="it-date" type="date" value="${esc(state.date)}">`)}
+      ${field('it-note', 'โน้ต', `<input class="form-input" id="it-note" autocomplete="off" maxlength="120" value="${esc(state.note)}">`)}
+      <button type="button" class="btn btn-primary invest-trade-save" onclick="App.saveInvestTrade()">${state.editingId ? 'บันทึกการแก้ไข' : state.side === 'sell' ? 'บันทึกการขาย' : 'บันทึกการซื้อ'}</button>
+    </div>`
+    App.openDynamicSheet(SHEET, `${state.side === 'sell' ? 'ขาย' : 'ซื้อ'}${esc(w.name || '')}`, body)
+    markErrors()
+    if (open) setTimeout(() => document.getElementById('it-units')?.focus(), 120)
+  }
+
+  App.saveInvestTrade = function () {
+    if (!state) return false
+    readForm()
+    const w = (S.wallets || []).find(x => x.id === state.walletId)
+    if (!w) return false
+    const editingTx = state.editingId ? (S.transactions || []).find(t => t.id === state.editingId) : null
+    const units = round8(num(state.units))
+    const amount = round2(num(state.amount))
+    const price = num(state.price)
+    state.errors = App._validateInvestTrade({ side: state.side, units, amount, cashWalletId: state.cashWalletId, maxSell: App._investTradeMaxSell(w, editingTx) })
+    if (Object.keys(state.errors).length) { markErrors(); return false }
+    const type = state.side === 'sell' ? 'investment_sell' : 'investment_buy'
+    const unit = unitLabel(w)
+    const noteAuto = !state.note.trim()
+    const tx = {
+      ...(editingTx || {}),
+      id: editingTx?.id || genId(),
+      type, walletId: w.id, cashWalletId: state.cashWalletId,
+      units, amount, unitPrice: price > 0 ? price : round2(amount / units),
+      date: state.date || getTODAY(),
+      note: state.note.trim() || `${state.side === 'sell' ? 'ขาย' : 'ซื้อ'}${w.name || ''} ${Number(units).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${unit}`,
+      noteAuto,
+      createdAt: editingTx?.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    }
+    delete tx.sourceWalletId
+    const before = S.transactions.slice()
+    if (editingTx) S.transactions = S.transactions.map(t => t.id === tx.id ? tx : t)
+    else S.transactions = [...S.transactions, tx]
+    const ok = persist('investment-trade')
+    if (ok === false) {
+      S.transactions = before
+      try { App.recalculateWalletBalances?.() } catch (_) {}
+      toast('บันทึกไม่สำเร็จ ลองอีกครั้ง', 'error')
+      return false
+    }
+    state = null
+    App.closeDynamicSheet(SHEET)
+    toast(editingTx ? 'แก้ไขรายการแล้ว' : type === 'investment_sell' ? 'บันทึกการขายแล้ว' : 'บันทึกการซื้อแล้ว', 'success')
+    if (S.walletDetailId === w.id && document.getElementById('sub-screen')?.classList.contains('open')) App.openWalletDetail(w.id, false)
+    try { if (S.page === 'wallets') App.renderWallets?.(); else App.render?.() } catch (_) {}
+    return true
   }
 })()
 
