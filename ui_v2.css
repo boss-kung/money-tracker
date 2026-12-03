@@ -341,21 +341,8 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 .wallet-card { border-radius: 16px; box-shadow: var(--shadow-sm); }
 .ui-v2 .wallet-empty-card { border-radius: 14px; }
 
-/* ════════════════════════════════════════════════════════════════════════════
-   PHASE 1 — More (route page) — CSS-only reskin
-   .more-sticky-header (title+search) + .more-tab-strip + .sec-title/.card.card-pad
-   /.settings-row(.s-icon/.s-label/.s-arrow). Utility page → light header, v2 groups.
-   ════════════════════════════════════════════════════════════════════════════ */
-.ui-v2 .more-title { font-size: 20px; font-weight: 700; }
-.ui-v2 .more-tab-strip { gap: 6px; }
-.ui-v2 .more-tab-btn { background: var(--elevated); color: var(--muted); border: 0; border-radius: 999px; font-size: 12px; padding: 6px 14px; font-weight: 500; }
-.ui-v2 .more-tab-btn.active { background: var(--primary); color: #fff; font-weight: 600; }
-.ui-v2 #more-content .sec-title { font-size: 11px !important; font-weight: 600 !important; color: var(--muted) !important; letter-spacing: .4px; margin: 16px 0 8px !important; }
-.ui-v2 #more-content .card.card-pad { border-radius: 14px; box-shadow: var(--shadow-xs); padding: 2px 12px; }
-.ui-v2 #more-content .settings-row { padding: 11px 2px; border-bottom: 1px solid var(--border); gap: 12px; }
-.ui-v2 #more-content .card.card-pad > .settings-row:last-child { border-bottom: 0; }
-.ui-v2 #more-content .s-icon { width: 30px; height: 30px; border-radius: 9px; background: var(--primary-soft); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
-.ui-v2 #more-content .s-arrow { color: var(--muted); opacity: .55; }
+/* PHASE 1 — More: the CSS-only reskin was retired; under the flag App.renderMore
+   now renders Calm Minimal markup (see "Calm Minimal — More" at the end). */
 
 /* ════════════════════════════════════════════════════════════════════════════
    PHASE 1 — Transactions (route page) — CSS-only reskin
@@ -673,8 +660,7 @@ html.ui-v2 body.is-dashboard #dashboard-content,
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 14%, transparent) !important;
 }
 /* Search inputs stay fully pill-shaped */
-.ui-v2 .search-input,
-.ui-v2 .more-search-input { border-radius: 999px !important; }
+.ui-v2 .search-input { border-radius: 999px !important; }
 
 /* ── Sheet overlays ──────────────────────────────────────────────────── */
 /* Backdrop: deeper scrim + more blur */
@@ -740,8 +726,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 .emoji-current  { border-radius: 16px; }
 .ui-v2 .emoji-grid button { border-radius: 12px; }
 
-/* ── More page search bar ────────────────────────────────────────────── */
-.ui-v2 .more-search-input + .search-clear-btn { border-radius: 999px; }
 
 /* ════════════════════════════════════════════════════════════════════════════
    PHASE 7 — Standalone screens
@@ -1403,3 +1387,46 @@ html.ui-v2.dark {
   .ui-v2 .cm-btn, .ui-v2 .cm-toggle, .ui-v2 .cm-toggle::after, .ui-v2 .cm-seg > button { transition: opacity var(--dur-fast) linear, background var(--dur-fast) linear; }
   .ui-v2 .cm-btn:active:not(:disabled) { transform: none; }
 }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — More (docs/UI_DESIGN_SPEC.md §4.8) · App._renderMoreCalm
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 .more-calm { padding: 0 16px 32px; }
+.ui-v2 .more-calm-header { position: static; margin: 0; padding: 0; background: transparent; }
+.ui-v2 .more-calm-header .more-title-row { padding: 8px 0 14px; }
+.ui-v2 .cm-search { position: relative; }
+.ui-v2 .cm-search > .cm-gl { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted-2); pointer-events: none; }
+.ui-v2 .cm-search > .cm-input { padding-left: 42px; padding-right: 46px; }
+.ui-v2 .cm-search > .cm-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.ui-v2 .cm-search > .search-clear-btn { right: 6px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; color: var(--muted-2); }
+.ui-v2 .cm-search > .search-clear-btn[hidden] { display: none; }
+.ui-v2 .more-calm .more-tab-strip { margin-top: 14px; }
+.ui-v2 .cm-row-value.meta { font-size: 14px; font-weight: 400; color: var(--muted-2); }
+.ui-v2 .more-calm .more-row { cursor: pointer; }
+/* Settings rows: icon · title · value · chevron on one line. When the text is large
+   (the card is narrower than ~20em of its own font), the value moves under the title
+   and the chevron/toggle stays on the right instead of wrapping to a new line. */
+.ui-v2 .more-card { container: more-card / inline-size; }
+.ui-v2 .more-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "lead main value end"; align-items: center; }
+.ui-v2 .more-row > .cm-tile { grid-area: lead; }
+.ui-v2 .more-row > .cm-row-main { grid-area: main; }
+.ui-v2 .more-row > .cm-row-value { grid-area: value; }
+.ui-v2 .more-row > .cm-chev, .ui-v2 .more-row > .cm-toggle { grid-area: end; }
+@container more-card (max-width: 20em) {
+  .ui-v2 .more-row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "lead main end" "lead value end"; }
+  .ui-v2 .more-row > .cm-row-value { justify-self: start; margin-left: 0; text-align: left; white-space: normal; }
+  .ui-v2 .more-row:not(:has(> .cm-row-value)) { grid-template-areas: "lead main end"; }
+}
+.ui-v2 .more-data-status { margin: 8px 4px 0; }
+.ui-v2 .more-lock-now { width: 100%; margin-top: 12px; }
+.ui-v2 .more-reset-all { display: flex; margin: 24px auto 0; }
+.ui-v2 .more-calm .ob-more-hint { margin-top: 14px; }
+.ui-v2 .more-calm-footer { display: grid; justify-items: center; gap: 6px; padding: 32px 0 8px; text-align: center; color: var(--text); }
+.ui-v2 .more-calm-footer > b { margin-top: 6px; font-size: 16px; }
+.ui-v2 .more-calm-footer > a { text-decoration: underline; text-underline-offset: 2px; }
+.ui-v2 .more-search-empty[hidden] { display: none; }
+.ui-v2 .more-calm.is-searching .more-lock-now,
+.ui-v2 .more-calm.is-searching .more-reset-all,
+.ui-v2 .more-calm.is-searching .more-data-status,
+.ui-v2 .more-calm.is-searching .more-calm-footer,
+.ui-v2 .more-calm.is-searching .ob-more-hint { display: none; }

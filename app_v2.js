@@ -1141,7 +1141,9 @@ try {
 function applyTheme() {
   document.documentElement.classList.toggle('dark', Boolean(S.settings?.darkMode))
   document.documentElement.classList.toggle('ui-v2', _uiV2Force !== null ? _uiV2Force : Boolean(S.settings?.uiV2))
-  document.documentElement.style.setProperty('--primary', S.settings?.accentColor || '#2563EB')
+  // Calm Minimal has one --primary token; the legacy accent picker only applies outside the flag.
+  if (document.documentElement.classList.contains('ui-v2')) document.documentElement.style.removeProperty('--primary')
+  else document.documentElement.style.setProperty('--primary', S.settings?.accentColor || '#2563EB')
   document.getElementById('meta-theme')?.setAttribute('content', S.settings?.darkMode ? '#0F172A' : '#1E293B')
 }
 
@@ -21358,10 +21360,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         if (!brief || shouldCancel()) return
         const row = document.getElementById('finance-summary-row')
         if (!row) return
-        const value = row.querySelector('.s-value')
-        const label = row.querySelector('.s-label')
+        // Legacy row: .s-value + div inside .s-label; Calm Minimal row: .cm-row-value + .cm-row-sub.
+        const value = row.querySelector('.s-value, .cm-row-value')
         if (value) value.textContent = brief.alerts?.length ? `${brief.alerts.length} เรื่อง` : ''
-        const desc = label?.querySelector('div')
+        const desc = row.querySelector('.cm-row-sub') || row.querySelector('.s-label')?.querySelector('div')
         if (desc) desc.textContent = brief.headline || 'พร้อมดูภาพรวม'
       }, 5000)
     }, 900)
@@ -23426,10 +23428,150 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (!content) return
     content.querySelectorAll('.more-tab-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tab === tab)
+      btn.setAttribute('aria-pressed', btn.dataset.tab === tab ? 'true' : 'false')
     })
     content.querySelectorAll('.more-tab-pane').forEach(pane => {
       pane.style.display = pane.dataset.pane === tab ? '' : 'none'
     })
+  }
+
+  // ── More tab · Calm Minimal (docs/UI_DESIGN_SPEC.md §4.8) ─────────────
+  // Rendered instead of the legacy markup while the `.ui-v2` flag is on.
+  // Every entry of the legacy screen is kept with the same action; only the
+  // presentation changes (cm- rows, 2.5D icons, no emoji). The accent picker
+  // is left out because Calm Minimal uses a single --primary.
+  App._moreCalmSections = function () {
+    const budgetCount = (S.budgets || []).length + (S.incomeBudgets || []).length
+    const activePrivCount = App.getPrivilegesSummary().activeCount
+    const lockStatus = window.MTAppLock?.status?.() || { supported: false, enabled: false, lockOnBackground: true }
+    const brief = App.getCachedFinanceBrief?.()
+    if (!brief) App.scheduleFinanceBriefRefresh?.('more-render')
+    const lifePlanCount = FinanceIntelligence.loadLifePlans().length
+    const actionCount = FinanceIntelligence.loadActionLog().length
+    const splitBillCount = (() => { try { return SbStore.loadBills().length } catch (_) { return 0 } })()
+    const loans = (() => {
+      const list = (typeof LoanStore !== 'undefined') ? LoanStore.outstanding() : []
+      const total = list.reduce((s, l) => s + (Number(l.amount || 0) - (l.repayments || []).reduce((ss, r) => ss + Number(r.amount || 0), 0)), 0)
+      return list.length ? `${list.length} ราย · ${Calc.fmt(total)}` : ''
+    })()
+    const channels = (S.settings?.customChannels || []).length
+
+    return {
+      card: [
+        { title: 'บัตรและสิทธิ์', rows: [
+          { icon: 'privilege', label: 'สิทธิพิเศษ', value: `${activePrivCount} สิทธิ์`, onclick: "App.openPrivilegesScreen('active')" },
+          { icon: 'star', label: 'บัญชีคะแนนบัตรเครดิต', onclick: 'App.openRewardLedgerScreen()' },
+          { icon: 'cashback', label: 'รวมสิทธิประโยชน์บัตรเครดิต', value: `${(S.ccBenefitRules || []).filter(r => r.active !== false).length} สิทธิ์`, onclick: 'App.openCCBenefitOverviewScreen()' },
+          { icon: 'layers', label: 'กลุ่มวงเงินร่วม', value: `${(S.creditLimitGroups || []).length} กลุ่ม`, onclick: 'App.openCreditLimitGroupScreen()' },
+          { icon: 'installment', label: 'ศูนย์ผ่อนชำระ', onclick: 'App.openInstallmentCenter()' }
+        ] }
+      ],
+      plan: [
+        { title: 'สรุปของฉัน', rows: [
+          { id: 'finance-summary-row', icon: 'summary', label: 'ภาพรวมการเงิน', desc: brief?.headline || 'กำลังอัปเดต', value: brief?.alerts?.length ? `${brief.alerts.length} เรื่อง` : '', keepValue: true, onclick: 'App.openFinanceSummary()' }
+        ] },
+        { title: 'ควบคุมเงินเดือนนี้', rows: [
+          { icon: 'budget', label: 'งบประมาณรายรับ/รายจ่าย', value: budgetCount ? `${budgetCount} หมวด` : 'ยังไม่ตั้ง', onclick: 'App.openBudgetScreen()' },
+          { icon: 'clipboard', label: 'รายการรอจ่าย', value: `${(S.upcomingBills || []).filter(b => b.status === 'pending').length} รอจ่าย`, onclick: 'App.openUpcomingBillsScreen()' },
+          { icon: 'recurring', label: 'รายการประจำ', value: `${(S.recurring || []).length} รายการ`, onclick: 'App.openRecurringScreen()' },
+          { icon: 'calendar', label: 'ปฏิทินบิล / รายการที่จะถึง', onclick: 'App.openUpcomingScreen()' }
+        ] },
+        { title: 'วางแผนอนาคต', rows: [
+          { icon: 'target', label: 'เป้าหมายการเงิน', value: `${(S.goals || []).filter(g => g.status !== 'archived').length} เป้าหมาย`, onclick: 'App.openGoalsScreen()' },
+          { icon: 'compass', label: 'แผนอนาคตของคุณ', value: `${lifePlanCount} แผน`, onclick: 'App.openLifePlanning()' },
+          { icon: 'flask', label: 'ลองและเทียบแผน', desc: 'ลองดู · เทียบกัน · แนะให้ · เป้าหมาย', onclick: 'App.openPlanningLab()' }
+        ] },
+        { title: 'เข้าใจพฤติกรรม', rows: [
+          { icon: 'chat', label: 'ถามได้เลย', desc: 'ถามเรื่องการเงินของคุณ', onclick: 'App.openAskMyMoney()' },
+          { icon: 'memory', label: 'ประวัติย้อนหลัง', desc: 'เทรนด์รายจ่ายรายเดือน', onclick: 'App.openFeatureHistory()' }
+        ] },
+        { title: 'เงินร่วมกัน', rows: [
+          { icon: 'split', label: 'หารบิล', value: splitBillCount ? `${splitBillCount} บิล` : '', onclick: "App.ensureFeatureAndCall('advanced','openSplitBillScreen')" },
+          { icon: 'people', label: 'เงินที่แชร์กับคนอื่น', onclick: 'App.openSharedFinanceDashboard()' },
+          { icon: 'loan', label: 'ให้ยืมเงิน', value: loans, onclick: "App.ensureFeatureAndCall('advanced','openLoansScreen')" }
+        ] },
+        { title: 'ผู้ช่วยส่วนตัว', rows: [
+          { icon: 'sparkle', label: 'ผู้ช่วยส่วนตัว', desc: 'ปรับสไตล์ผู้ช่วย + ดูประวัติที่ทำ', value: actionCount ? `${actionCount}` : '', onclick: 'App.openCoachingHub()' }
+        ] }
+      ],
+      settings: [
+        { title: 'ทั่วไป', rows: [
+          { icon: 'moon', label: 'โหมดมืด', keywords: 'dark mode การแสดงผล ธีม', toggle: { on: Boolean(S.settings?.darkMode), onclick: 'App.toggleDark()', label: 'สลับโหมดมืด' } },
+          { icon: 'lock', label: 'ล็อกแอป', keywords: 'app lock ความปลอดภัย', desc: lockStatus.supported ? '' : 'ต้องใช้ HTTPS/PWA ที่รองรับ Web Crypto', value: lockStatus.enabled ? 'เปิดอยู่' : 'ปิดอยู่', onclick: 'MTAppLock.openSettings()' }
+        ], after: lockStatus.enabled ? `<button type="button" class="cm-btn ghost more-lock-now" onclick="MTAppLock.lockNow()">${MTIcons.glyph('lock', 20)}ล็อกแอปตอนนี้</button>` : '' },
+        { title: 'เชื่อมต่อ', wrapId: 'shortcut-token-settings', rows: [
+          { icon: 'shortcut', label: 'เชื่อมต่อ iOS Shortcut', desc: 'จัดการ Token สำหรับแจ้งเตือน', onclick: "App.ensureFeatureAndCall('capture','openShortcutTokenSettings')" },
+          { icon: 'envelope', label: 'รูปแบบแจ้งเตือนธนาคาร', desc: 'เพิ่ม UCHOOSE หรือแอปอื่นจากตัวอย่าง 2 รายการ', onclick: "App.ensureFeatureAndCall('capture','openShortcutProfileSettings')" }
+        ] },
+        { title: 'จัดการ', rows: [
+          { icon: 'tag', label: 'จัดการหมวดหมู่', value: 'รายรับ/รายจ่าย', onclick: "App.openCategoryScreen('expense')" },
+          { icon: 'store', label: 'ร้านค้า / Platform', value: `${(S.merchants || []).length} ร้าน`, onclick: 'App.openMerchantScreen()' },
+          { icon: 'transfer', label: 'ช่องทางการใช้จ่าย', value: channels ? `+${channels} ที่กำหนดเอง` : '7 ช่องทาง', onclick: 'App.openChannelScreen()' },
+          { icon: 'wallet', label: 'ตรวจสอบยอดคงเหลือ', onclick: 'App.openBalanceRepairScreen()' },
+          { icon: 'review', label: 'ตรวจสอบความถูกต้องของข้อมูล', onclick: 'App.runDataHealthCheck()' }
+        ] },
+        { title: 'ข้อมูล', rows: [
+          App._looksLikeDemoData?.() ? { icon: 'lifebuoy', label: 'Rescue / กู้ข้อมูลจริง', desc: 'ใช้เมื่อข้อมูล Demo ปนเข้าแอปจริง', value: 'ฉุกเฉิน', danger: true, onclick: 'App.openRescue()' } : null,
+          { icon: 'cloud', label: 'ส่งออกข้อมูล (JSON)', onclick: 'App.exportData()' },
+          { icon: 'sheet', label: 'ส่งออก CSV', onclick: 'App.exportCSV()' },
+          { icon: 'import', label: 'นำเข้าข้อมูล (JSON)', value: 'ดูตัวอย่างก่อนนำเข้า', onclick: "document.getElementById('import-file-v5b').click()" },
+          { icon: 'cloudok', label: 'กู้คืน Backup ก่อน Import', onclick: 'App.restorePreImportBackup?.()' }
+        ].filter(Boolean), footer: 'data' },
+        { title: 'ระบบ', rows: [
+          { icon: 'database', label: 'พื้นที่จัดเก็บ', desc: 'ดูว่าอะไรใช้พื้นที่ + คืนพื้นที่เมื่อเต็ม', onclick: 'App.openStorageDiagnostics?.()' },
+          { icon: 'wrench', label: 'ล้างแคชแอป', desc: 'ไม่ลบข้อมูลการเงิน', onclick: 'App.resetAppCache?.()' }
+        ], after: '<button type="button" class="cm-btn text danger more-reset-all" onclick="App.resetData()">รีเซ็ตข้อมูลทั้งหมด</button>' }
+      ]
+    }
+  }
+
+  App._renderMoreCalm = function (content) {
+    const I = window.MTIcons
+    const activeTab = S.moreTab || 'card'
+    const meta = S.settings?.storageMeta || {}
+    const lastSaved = meta.lastSavedAt ? new Date(meta.lastSavedAt).toLocaleString('th-TH') : 'ยังไม่บันทึก'
+    const lastExport = meta.lastExportedAt ? new Date(meta.lastExportedAt).toLocaleString('th-TH') : 'ยังไม่เคยส่งออก'
+    const sections = App._moreCalmSections()
+
+    const rowHtml = r => {
+      const lead = I.tile(r.icon)
+      const attrs = `${r.id ? ` id="${r.id}"` : ''}${r.keywords ? ` data-keywords="${esc(r.keywords)}"` : ''}`
+      const main = `<span class="cm-row-main"><span class="cm-row-title${r.danger ? ' cm-out' : ''}">${esc(r.label)}</span>${r.desc || r.keepValue ? `<span class="cm-row-sub">${esc(r.desc || '')}</span>` : ''}</span>`
+      if (r.toggle) {
+        return `<div class="cm-row more-row"${attrs}>${lead}${main}<button type="button" class="cm-toggle" role="switch" aria-checked="${r.toggle.on ? 'true' : 'false'}" aria-label="${esc(r.toggle.label)}" onclick="${r.toggle.onclick}"></button></div>`
+      }
+      const value = r.value || r.keepValue ? `<span class="cm-row-value meta">${esc(r.value || '')}</span>` : ''
+      return `<button type="button" class="cm-row more-row"${attrs} onclick="${r.onclick}">${lead}${main}${value}<span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
+    }
+    const sectionHtml = sec => {
+      const inner = `<div class="cm-label more-sec-label"><span>${esc(sec.title)}</span></div><div class="cm-card more-card">${sec.rows.map(rowHtml).join('')}</div>${sec.footer === 'data' ? `<p class="cm-caption more-data-status">บันทึกเมื่อ ${esc(lastSaved)} · ส่งออกล่าสุด ${esc(lastExport)}</p><input type="file" id="import-file-v5b" accept=".json" hidden onchange="App.importData(this)">` : ''}${sec.after || ''}`
+      return sec.wrapId ? `<div id="${sec.wrapId}">${inner}</div>` : inner
+    }
+    const pane = (id, list, extra = '') => `<div class="more-tab-pane" data-pane="${id}"${activeTab === id ? '' : ' style="display:none"'}>${list.map(sectionHtml).join('')}${extra}</div>`
+    const tabs = [['card', 'บัตร'], ['plan', 'วางแผน'], ['settings', 'ตั้งค่า']]
+    const version = esc(window.MT_APP_VERSION || (typeof APP_VERSION !== 'undefined' ? APP_VERSION : ''))
+    const footer = `<div class="more-calm-footer">${I.tile('wallet', { size: 'lg' })}<b>Financial Tracker</b><span class="cm-caption" onclick="App._tapDemoEntry?.()" title="เวอร์ชัน">${version}</span><a class="cm-caption" href="./privacy.html">นโยบายความเป็นส่วนตัว</a></div>`
+
+    content.innerHTML = `<div class="more-calm">
+      <div class="more-sticky-header more-calm-header">
+        <div class="more-title-row">
+          <h1 class="cm-title more-title">เพิ่มเติม</h1>
+          ${window.MTAuthSync?.accountMenuHtml?.() || ''}
+        </div>
+        <div class="search-field-wrap cm-search">
+          ${I.glyph('search', 18)}
+          <input class="cm-input more-search-input" id="more-search" type="search" placeholder="ค้นหาฟีเจอร์…" aria-label="ค้นหาฟีเจอร์" autocomplete="off" oninput="App._syncSearchClear(this); App._filterMoreContent(this.value)">
+          <button type="button" class="search-clear-btn" aria-label="ล้างการค้นหา" hidden onclick="const input=this.parentElement.querySelector('input'); input.value=''; App._syncSearchClear(input); App._filterMoreContent(''); input.focus()">${I.glyph('x', 18)}</button>
+        </div>
+      </div>
+      <div class="cm-seg more-tab-strip" role="group" aria-label="หมวดของหน้าเพิ่มเติม">
+        ${tabs.map(([id, label]) => `<button type="button" class="more-tab-btn${activeTab === id ? ' active' : ''}" data-tab="${id}" aria-pressed="${activeTab === id ? 'true' : 'false'}" onclick="App._setMoreTab('${id}')">${label}</button>`).join('')}
+      </div>
+      ${pane('card', sections.card)}
+      ${pane('plan', sections.plan)}
+      ${pane('settings', sections.settings, footer)}
+      <p class="cm-empty more-search-empty" hidden><b>ไม่พบฟีเจอร์ที่ค้นหา</b></p>
+    </div>`
   }
 
   App.renderMore = function () {
@@ -23437,6 +23579,11 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     window.MTBoot?.mark?.('app.renderMore.start')
     const content = document.getElementById('more-content')
     if (!content) return
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+      App._renderMoreCalm(content)
+      window.MTBoot?.mark?.('app.renderMore.done', { duration: Math.round((performance.now() - moreRenderStart) * 10) / 10 })
+      return
+    }
 
     const activeTab = S.moreTab || 'card'
     const budgetCount = (S.budgets || []).length + (S.incomeBudgets || []).length
@@ -23597,16 +23744,23 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const content = document.getElementById('more-content')
     if (!content) return
     const strip = content.querySelector('.more-tab-strip')
+    // Legacy rows are .settings-row inside .card.card-pad under .sec-title;
+    // Calm Minimal rows are .more-row inside .more-card under .more-sec-label.
+    const ROW = '.settings-row, .more-row'
+    const CARD = '.card.card-pad, .more-card'
+    const TITLE = '.sec-title, .more-sec-label'
+    const calm = content.querySelector('.more-calm')
+    calm?.classList.toggle('is-searching', Boolean(q))
 
     if (!q) {
-      content.querySelectorAll('.settings-row').forEach(el => { el.style.display = '' })
-      content.querySelectorAll('.card.card-pad').forEach(el => { el.style.display = '' })
-      content.querySelectorAll('.sec-title').forEach(el => { el.style.display = '' })
+      content.querySelectorAll(`${ROW}, ${CARD}, ${TITLE}`).forEach(el => { el.style.display = '' })
       const activeTab = S.moreTab || 'card'
       content.querySelectorAll('.more-tab-pane').forEach(pane => {
         pane.style.display = pane.dataset.pane === activeTab ? '' : 'none'
       })
       if (strip) strip.style.display = ''
+      const empty = content.querySelector('.more-search-empty')
+      if (empty) empty.hidden = true
       return
     }
 
@@ -23614,21 +23768,27 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     content.querySelectorAll('.more-tab-pane').forEach(pane => { pane.style.display = '' })
     if (strip) strip.style.display = 'none'
 
-    content.querySelectorAll('.settings-row').forEach(row => {
-      const label = (row.querySelector('.s-label')?.textContent || '').toLowerCase()
+    content.querySelectorAll(ROW).forEach(row => {
+      const label = [
+        row.querySelector('.s-label, .cm-row-title')?.textContent,
+        row.matches('.more-row') ? row.querySelector('.cm-row-sub')?.textContent : '',
+        row.dataset.keywords
+      ].filter(Boolean).join(' ').toLowerCase()
       row.style.display = label.includes(q) ? '' : 'none'
     })
-    content.querySelectorAll('.card.card-pad').forEach(card => {
-      const rows = card.querySelectorAll('.settings-row')
+    content.querySelectorAll(CARD).forEach(card => {
+      const rows = card.querySelectorAll(ROW)
       if (!rows.length) return
       const hasVisible = [...rows].some(r => r.style.display !== 'none')
       card.style.display = hasVisible ? '' : 'none'
     })
-    content.querySelectorAll('.sec-title').forEach(title => {
+    content.querySelectorAll(TITLE).forEach(title => {
       let next = title.nextElementSibling
-      while (next && !next.classList.contains('card')) next = next.nextElementSibling
+      while (next && !next.matches(CARD)) next = next.nextElementSibling
       title.style.display = (next && next.style.display !== 'none') ? '' : 'none'
     })
+    const empty = content.querySelector('.more-search-empty')
+    if (empty) empty.hidden = [...content.querySelectorAll(ROW)].some(r => r.style.display !== 'none')
   }
 
   // ── 4. Alert dedup ────────────────────────────────────────────────────
