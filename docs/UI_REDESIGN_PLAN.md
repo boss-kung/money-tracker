@@ -78,7 +78,7 @@
 - [~] เพิ่มรายการ (Sh) · `openAddTx`, `_renderAddTxDetail`, `_setTxType` — CSS polish (type-tab/numpad/cat/flag radius). เดิมมีสี semantic + เลขใหญ่อยู่แล้ว
 - [ ] แก้ไขรายการ (Sh) · `openEditTx`
 - [ ] ทำซ้ำรายการ (Sh) · `openDuplicateTx`
-- [ ] รายละเอียดรายการ (S) · `openTxDetailSub`, `openTxDetail`, `openTxDetailFromRuleTransactions`
+- [x] รายละเอียดรายการ (S) · `openTxDetailSub`, `openTxDetail`, `openTxDetailFromRuleTransactions` — **Calm Minimal (r174):** ใต้ flag hero เป็น tile 2.5D + ชื่อ + ยอด `−฿`/`+฿` ตามสี + badge (ตามแผน/ประจำ/ผ่อน/หาร) · 3 การ์ดข้อมูลเดิมไม่มี emoji · ปุ่ม: แก้ไข (ink) แล้วแถว ทำซ้ำ / ลบ (danger-soft) · ยืนยันลบเป็นการ์ด `--expense-soft` · sub-screen ใช้ลุคเดียวกัน handler เดิมทั้งหมด
 - [ ] รายการของวัน (Sh) · `openDaySheet`
 - [ ] บันทึกเร็ว / Quick Capture (Sh) · `openQuickCapture`
 - [ ] ชำระบัตรเครดิต (Sh) · `openCCPay`, `saveCCPay`, `toggleCCPayDiscount`
