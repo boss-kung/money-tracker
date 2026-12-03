@@ -1106,6 +1106,7 @@
     try { appStorage()?.reset?.() } catch (_) {}
     try { localStorage.clear() } catch (_) {}
     try { sessionStorage.clear() } catch (_) {}
+    try { sessionStorage.setItem(ACCOUNT_DELETED_KEY, '1') } catch (_) {}
     try { location.reload() } catch (_) { renderAuthGate() }
   }
 
@@ -1124,7 +1125,149 @@
     await deleteAccount(token)
   }
 
+  // ── Calm Minimal delete account (spec §4.11) ───────────────────────────
+  // Step 1 lists what goes, offers an export, then sends the code. Step 2 is
+  // one real input (one-time-code autofill, paste) drawn as 3 + 3 boxes, with
+  // a resend countdown. Same ids and data-mt-auth-action hooks as legacy.
+  const OTP_RESEND_SECONDS = 60
+  let deleteResendAt = 0
+  let deleteResendTimer = null
+  let deleteResent = false
+
+  function deleteLayer(inner, label) {
+    document.getElementById('mt-delete-account-sheet')?.remove()
+    const el = document.createElement('div')
+    el.id = 'mt-delete-account-sheet'
+    el.className = 'cm-rk-layer is-sheet cm-del'
+    el.innerHTML = `<div class="cm-rk-backdrop" aria-hidden="true"></div><div class="cm-rk-sheet" role="alertdialog" aria-modal="true" aria-labelledby="${label}"><div class="cm-rk-grab" aria-hidden="true"></div>${inner}</div>`
+    document.body.appendChild(el)
+    return el
+  }
+
+  function stopDeleteCountdown() {
+    clearInterval(deleteResendTimer)
+    deleteResendTimer = null
+  }
+
+  function resendLineHtml() {
+    const left = Math.max(0, Math.ceil((deleteResendAt - Date.now()) / 1000))
+    if (!left) return '<button class="cm-btn text cm-del-resend" type="button" data-mt-auth-action="delete-account-resend-otp">ส่งรหัสใหม่</button>'
+    const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+    return `<span>${deleteResent ? 'ส่งรหัสใหม่แล้ว · ส่งอีกได้ใน' : 'ส่งรหัสใหม่ได้ใน'} ${clock}</span>`
+  }
+
+  function startDeleteCountdown() {
+    stopDeleteCountdown()
+    deleteResendTimer = setInterval(() => {
+      const line = document.querySelector?.('#mt-delete-account-sheet .cm-del-resend-line')
+      if (!line) return stopDeleteCountdown()
+      line.innerHTML = resendLineHtml()
+      if (Date.now() >= deleteResendAt) stopDeleteCountdown()
+    }, 1000)
+  }
+
+  function showDeleteAccountCalm() {
+    const I = root.MTIcons
+    stopDeleteCountdown()
+    const email = maskGateEmail(state.user?.email || storageLoad().email) || 'อีเมลของบัญชีนี้'
+    const row = (title, sub) => `<div class="cm-row"><span class="cm-del-x" aria-hidden="true">${I.glyph('x', 16)}</span><div class="cm-row-main"><div class="cm-row-title">${title}</div><div class="cm-row-sub">${sub}</div></div></div>`
+    deleteLayer(`
+      <div class="cm-rk-head is-back"><button class="btn-icon" type="button" data-mt-auth-action="delete-account-cancel" aria-label="ปิด">${I.glyph('x', 20)}</button><h2 class="cm-rk-title" id="mt-delete-account-title">ลบบัญชีถาวร</h2><span aria-hidden="true"></span></div>
+      <p class="cm-rk-sub">ย้อนกลับไม่ได้ สิ่งที่จะเกิดขึ้น</p>
+      <div class="cm-card">${row('ข้อมูลบน cloud', 'ลบทั้งหมดถาวร')}${row('บัญชีนี้', 'เข้าสู่ระบบด้วย Google นี้ไม่ได้อีก')}${row('ข้อมูลในเครื่องนี้', 'ล้างทั้งหมด')}</div>
+      <button class="cm-btn ghost" type="button" onclick="App.exportData()">${I.glyph('download', 20)}ส่งออกข้อมูลเก็บไว้ก่อน</button>
+      <p class="cm-rk-note">${I.glyph('mail', 16)}<span>จะส่งรหัสยืนยัน 6 หลักไปที่ ${esc(email)}</span></p>
+      <button class="cm-btn cm-del-danger" type="button" data-mt-auth-action="delete-account-step2">ส่งรหัสยืนยัน</button>`, 'mt-delete-account-title')
+  }
+
+  function showDeleteOtpCalm({ error = false, digits = '' } = {}) {
+    const I = root.MTIcons
+    const email = maskGateEmail(state.user?.email || storageLoad().email) || 'อีเมลของบัญชีนี้'
+    const boxes = Array.from({ length: 6 }, (_, i) => `${i === 3 ? '<i class="cm-otp-gap"></i>' : ''}<span></span>`).join('')
+    const el = deleteLayer(`
+      <div class="cm-rk-head is-back"><button class="btn-icon" type="button" data-mt-auth-action="delete-account-back" aria-label="กลับ">${I.glyph('chevL', 22)}</button><h2 class="cm-rk-title" id="mt-delete-otp-title">ยืนยันการลบบัญชี</h2><span aria-hidden="true"></span></div>
+      <p class="cm-rk-sub is-center">ใส่รหัส 6 หลักที่ส่งไปที่ ${esc(email)}</p>
+      <label class="cm-otp${error ? ' is-error' : ''}"><input id="mt-delete-otp-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" spellcheck="false" aria-label="รหัสยืนยัน 6 หลัก" value="${esc(digits)}"><span class="cm-otp-boxes" aria-hidden="true">${boxes}</span></label>
+      ${error ? '<p class="cm-rk-error" role="alert">รหัสไม่ถูกต้องหรือหมดอายุ</p>' : ''}
+      <p class="cm-del-resend-line">${resendLineHtml()}</p>
+      <button id="mt-delete-otp-confirm" class="cm-btn cm-del-danger" type="button" data-mt-auth-action="delete-account-confirm-otp" disabled>ลบบัญชีถาวร</button>`, 'mt-delete-otp-title')
+    const input = el.querySelector('#mt-delete-otp-input')
+    const confirmBtn = el.querySelector('#mt-delete-otp-confirm')
+    const paint = () => {
+      const value = String(input?.value || '').replace(/\D/g, '').slice(0, 6)
+      if (input && input.value !== value) input.value = value
+      const cells = [...(el.querySelectorAll('.cm-otp-boxes > span') || [])]
+      cells.forEach((cell, i) => { cell.textContent = value[i] || ''; cell.classList.toggle('is-at', i === value.length) })
+      if (confirmBtn) confirmBtn.disabled = value.length < 6
+    }
+    input?.addEventListener?.('input', () => {
+      el.querySelector('.cm-otp')?.classList.remove('is-error')
+      el.querySelector('.cm-rk-error')?.remove()
+      paint()
+    })
+    input?.addEventListener?.('keydown', event => { if (event.key === 'Enter' && confirmBtn && !confirmBtn.disabled) { event.preventDefault(); confirmBtn.click() } })
+    paint()
+    if (error && confirmBtn) confirmBtn.disabled = true
+    startDeleteCountdown()
+    setTimeout(() => input?.focus?.(), 50)
+  }
+
+  function busy(button, label) {
+    if (!button) return () => {}
+    const html = button.innerHTML
+    button.disabled = true
+    button.textContent = label
+    return () => { button.disabled = false; button.innerHTML = html }
+  }
+
+  async function deleteStep2Calm() {
+    const done = busy(document.querySelector?.('#mt-delete-account-sheet [data-mt-auth-action="delete-account-step2"]'), 'กำลังส่งรหัส…')
+    try {
+      await sendDeleteOtp()
+      deleteResendAt = Date.now() + OTP_RESEND_SECONDS * 1000
+      deleteResent = false
+      showDeleteOtpCalm()
+    } catch (err) {
+      done()
+      toastSafe(`ส่งรหัสไม่สำเร็จ: ${err.message}`, 'error')
+    }
+  }
+
+  async function deleteResendCalm() {
+    if (Date.now() < deleteResendAt) return
+    const done = busy(document.querySelector?.('#mt-delete-account-sheet .cm-del-resend'), 'กำลังส่ง…')
+    try {
+      await sendDeleteOtp()
+      deleteResendAt = Date.now() + OTP_RESEND_SECONDS * 1000
+      deleteResent = true
+      showDeleteOtpCalm()
+    } catch (err) {
+      done()
+      toastSafe(`ส่งรหัสไม่สำเร็จ: ${err.message}`, 'error')
+    }
+  }
+
+  function isWrongOtp(err) {
+    const msg = String(err?.message || '').toLowerCase()
+    return msg.includes('token') || msg.includes('otp') || msg.includes('invalid') || msg.includes('expired')
+  }
+
+  async function deleteConfirmCalm() {
+    const input = document.getElementById('mt-delete-otp-input')
+    const token = String(input?.value || '').replace(/\D/g, '')
+    if (token.length < 6) return
+    busy(document.getElementById('mt-delete-otp-confirm'), 'กำลังลบบัญชี…')
+    try {
+      await verifyOtpAndDelete(token)
+    } catch (err) {
+      if (isWrongOtp(err)) return showDeleteOtpCalm({ error: true, digits: token })
+      showDeleteOtpCalm({ digits: token })
+      toastSafe(`ลบบัญชีไม่สำเร็จ: ${err.message}`, 'error')
+    }
+  }
+
   function showDeleteAccountSheet() {
+    if (isCalmGate()) return showDeleteAccountCalm()
     document.getElementById('mt-delete-account-sheet')?.remove()
     const el = document.createElement('div')
     el.id = 'mt-delete-account-sheet'
@@ -1561,6 +1704,14 @@
   // Same states and data-mt-auth-action hooks as the legacy gate, plus
   // "session expired": the token was rejected (refresh token cleared) but the
   // account is still remembered, so the gate says so instead of a passing toast.
+  // After an account deletion the page reloads; the gate says it happened once.
+  const ACCOUNT_DELETED_KEY = 'mt_account_deleted_notice'
+  let accountDeletedNotice = false
+  try {
+    accountDeletedNotice = sessionStorage.getItem(ACCOUNT_DELETED_KEY) === '1'
+    if (accountDeletedNotice) sessionStorage.removeItem(ACCOUNT_DELETED_KEY)
+  } catch (_) {}
+
   function isCalmGate() {
     return !!(document.documentElement?.classList?.contains?.('ui-v2') && root.MTIcons)
   }
@@ -1598,8 +1749,9 @@
         `${mark}${title('เข้าสู่ระบบอีกครั้ง')}${emailHtml}<p class="cm-auth-sub">เซสชันหมดอายุเพื่อความปลอดภัย</p>`,
         google)
     }
+    const deleted = accountDeletedNotice ? `<p class="cm-auth-done" role="status">${I.glyph('check', 18)}<span>ลบบัญชีและข้อมูลทั้งหมดแล้ว</span></p>` : ''
     return screen(
-      `${mark}${title('เข้าสู่ระบบเพื่อดูข้อมูล')}<p class="cm-auth-sub">ข้อมูลการเงินถูกซ่อนไว้จนกว่าจะเข้าสู่ระบบด้วยบัญชี Google</p>`,
+      `${deleted}${mark}${title('เข้าสู่ระบบเพื่อดูข้อมูล')}<p class="cm-auth-sub">ข้อมูลการเงินถูกซ่อนไว้จนกว่าจะเข้าสู่ระบบด้วยบัญชี Google</p>`,
       `${google}<button class="cm-btn text" type="button" data-mt-auth-action="try-demo">ลองดูด้วยข้อมูลตัวอย่าง</button><p class="cm-auth-note">ข้อมูลเข้ารหัสในเครื่องก่อนส่งขึ้น cloud</p>`)
   }
 
@@ -2149,6 +2301,10 @@
         closeAccountMenu()
         showDeleteAccountSheet()
       }
+      if (action === 'delete-account-step2' && isCalmGate()) return deleteStep2Calm()
+      if (action === 'delete-account-resend-otp' && isCalmGate()) return deleteResendCalm()
+      if (action === 'delete-account-confirm-otp' && isCalmGate()) return deleteConfirmCalm()
+      if (action === 'delete-account-back') return showDeleteAccountCalm()
       if (action === 'delete-account-step2') {
         document.getElementById('mt-delete-account-sheet')?.remove()
         sendDeleteOtp()
@@ -2156,6 +2312,7 @@
           .catch(err => toastSafe(`ส่ง OTP ไม่สำเร็จ: ${err.message}`, 'error'))
       }
       if (action === 'delete-account-cancel') {
+        stopDeleteCountdown()
         document.getElementById('mt-delete-account-sheet')?.remove()
       }
       if (action === 'delete-account-resend-otp') {
