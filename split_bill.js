@@ -719,10 +719,248 @@
     }
   }
 
+  // ── Calm Minimal split bill (atlas "หารบิล" / "รายละเอียดบิล" /
+  // "สมาชิก" / "เก็บบิล" / "เก็บสมาชิก" / "หารบิล · ว่าง") ─────────────
+  // One row per bill (the row opens the detail); per-person rows carry one
+  // action ("ได้รับ") only when a linked payment can take the money back;
+  // the rest sits in the "…" menu. People rows open a menu (แก้ชื่อ / เก็บ).
+  const isCalmSb = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+  const initialSb = name => esc((Array.from(String(name || '').trim())[0] || '?').toUpperCase())
+  const shortDateSb = d => {
+    const full = thaiDate(d)
+    const year = ' ' + String(Number(String(todayStr()).slice(0, 4)) + 543)
+    return full.endsWith(year) ? full.slice(0, -year.length) : full
+  }
+
+  function billStateCalm(b) {
+    const result = calcResult(b)
+    const total = runPipeline(itemSubtotal(b), b.pipeline, b.rounding).finalTotal
+    const ownerId = b.ownerPersonId || ''
+    const linkState = splitBillLinkState(b)
+    const receivable = linkState.linkedTxId && typeof App.getSharedReceivableForTx === 'function' ? App.getSharedReceivableForTx(linkState.linkedTxId) : null
+    const owner = ownerId ? result.personResults.find(x => x.id === ownerId) : null
+    const ownerNet = r2(owner?.net || 0)
+    const waiting = ownerNet > 0.005 ? r2(receivable ? Number(receivable.remaining || 0) : ownerNet) : 0
+    const owe = ownerNet < -0.005 ? r2(-ownerNet) : 0
+    const settlements = receivable?.transferSettlements || []
+    const settledCount = settlements.filter(x => Number(x.remaining || 0) <= 0.005).length
+    const done = !result.transfers.length || (!!receivable && waiting <= 0.005 && owe <= 0.005)
+    return { result, total, ownerId, linkState, receivable, waiting, owe, settlements, settledCount, done }
+  }
+
+  function billRowCalm(b) {
+    const I = window.MTIcons
+    const st = billStateCalm(b)
+    const n = (b.peopleIds || []).length
+    const sub = [shortDateSb(b.date), `${n} คน`, st.settlements.length && !st.done ? `ได้คืน ${st.settledCount}/${st.settlements.length}` : ''].filter(Boolean).join(' · ')
+    if (b.archived) {
+      return `<div class="cm-row sb-row is-done" data-bill-id="${esc(b.id)}">
+        ${I.tile('split')}
+        <div class="cm-row-main"><span class="cm-row-title">${esc(b.title || 'ไม่มีชื่อ')}</span><span class="cm-row-sub">${esc(`${shortDateSb(b.date)} · เก็บแล้ว`)}</span></div>
+        <button type="button" class="cm-btn ghost sm" onclick="App._sbRestoreBill(${jsArg(b.id)})">เรียกคืน</button>
+      </div>`
+    }
+    return `<div class="cm-row sb-row${st.done ? ' is-done' : ''}" role="button" tabindex="0" data-bill-id="${esc(b.id)}" onclick="App.openSplitBillDetail(${jsArg(b.id)})">
+      ${I.tile('split')}
+      <div class="cm-row-main">
+        <span class="cm-row-title">${esc(b.title || 'ไม่มีชื่อ')}</span>
+        <span class="cm-row-sub">${esc(sub)}</span>
+        ${st.done && st.result.personResults.length ? '<span class="cm-row-badges"><span class="cm-badge income">ครบแล้ว</span></span>' : ''}
+      </div>
+      <div class="cm-row-value sb-value"><b class="cm-num">${fmt(st.total)}</b>${st.waiting > 0 ? `<span class="cm-caption">รอรับ ${fmt(st.waiting)}</span>` : st.owe > 0 ? `<span class="cm-caption">ต้องจ่าย ${fmt(st.owe)}</span>` : ''}</div>
+      ${I.glyph('chevR', 18)}
+    </div>`
+  }
+
+  function openSplitBillScreenCalm(bills, archivedBills) {
+    const I = window.MTIcons
+    const states = bills.map(billStateCalm)
+    const hasOwner = bills.some(b => b.ownerPersonId)
+    const waiting = states.reduce((sum, st) => sum + st.waiting, 0)
+    const owe = states.reduce((sum, st) => sum + st.owe, 0)
+    const body = bills.length || archivedBills.length
+      ? `${bills.length && hasOwner ? `<div class="cm-stats sb-stats">
+            <div class="cm-stat"><span class="cm-stat-label">รอรับคืน</span><b class="cm-num">${fmt(r2(waiting))}</b></div>
+            <div class="cm-stat"><span class="cm-stat-label">ต้องจ่ายคืน</span><b class="cm-num">${fmt(r2(owe))}</b></div>
+          </div>` : ''}
+        ${bills.length ? `<div class="cm-card sb-list">${bills.map(billRowCalm).join('')}</div>` : '<p class="cm-caption sb-hint">ไม่มีบิลที่ยังใช้งาน</p>'}
+        ${archivedBills.length ? `<div class="cm-label"><span>บิลที่เก็บไว้</span><span>${archivedBills.length} บิล</span></div><div class="cm-card sb-list">${archivedBills.map(billRowCalm).join('')}</div>` : ''}`
+      : `<div class="cm-empty">${I.tile('split', { size: 'xl' })}<b>ยังไม่มีบิลร่วม</b><p>สร้างบิลแล้วใส่รายการอาหาร แอปจะคิดยอดต่อคนพร้อมค่าบริการและ VAT ให้</p><button type="button" class="cm-btn sm" onclick="App.openSplitBillForm()">${I.glyph('plus', 18)}สร้างบิล</button></div>`
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>หารบิล</h2>
+        <div class="sb-head-actions">
+          <button type="button" class="btn-icon" aria-label="สมาชิก" onclick="App.openSplitPeopleScreen()">${I.glyph('people', 22)}</button>
+          <button type="button" class="btn-icon" aria-label="สร้างบิล" onclick="App.openSplitBillForm()">${I.glyph('plus', 22)}</button>
+        </div>
+      </div>
+      <div class="sub-scroll sb-calm">${body}</div>`)
+  }
+
+  function sbPersonRowCalm(p, st, bill) {
+    const I = window.MTIcons
+    const isOwner = p.id === st.ownerId
+    const out = st.result.transfers.filter(t => t.from === p.id)
+    const inn = st.result.transfers.filter(t => t.to === p.id)
+    const settle = st.settlements.find(x => x.from === p.id && x.to === st.ownerId) || null
+    let badge = ''
+    if (isOwner) badge = '<span class="cm-badge primary">คุณ</span>'
+    else if (settle) badge = Number(settle.remaining || 0) <= 0.005 ? '<span class="cm-badge income">คืนแล้ว</span>' : Number(settle.received || 0) > 0 ? '<span class="cm-badge amber">คืนบางส่วน</span>' : '<span class="cm-badge amber">ค้าง</span>'
+    const sub = isOwner
+      ? `ส่วนของคุณ · จ่ายไป ${fmt(p.paid)}`
+      : out.length ? out.map(t => `โอนให้ ${t.toName} ${fmt(t.amount)}`).join(' · ')
+        : inn.length ? `ได้รับคืน ${fmt(inn.reduce((sum, t) => sum + t.amount, 0))}`
+          : 'ไม่ติดค้าง'
+    const canReceive = st.linkState.linkedTxId && settle && Number(settle.remaining || 0) > 0.005
+    const action = canReceive
+      ? `<button type="button" class="cm-btn ghost sm" onclick="App.openSharedExpenseReimbursement(${jsArg(st.linkState.linkedTxId)},{amount:${r2(settle.remaining)},splitBillId:${jsArg(bill.id)},fromSplitPersonId:${jsArg(settle.from)},toSplitPersonId:${jsArg(settle.to)},sourceName:${jsArg(bill.title || 'บิลร่วม')}})">ได้รับ</button>`
+      : ''
+    return `<div class="cm-row sb-person-row">
+      <span class="sb-initial" aria-hidden="true">${initialSb(p.name)}</span>
+      <div class="cm-row-main"><span class="cm-row-title">${esc(p.name)}</span><span class="cm-row-sub">${esc(sub)}</span>${badge ? `<span class="cm-row-badges">${badge}</span>` : ''}</div>
+      <b class="cm-num sb-share">${fmt(p.finalShare)}</b>
+      ${action}
+    </div>`
+  }
+
+  function sbLinkedCalm(bill, st) {
+    const I = window.MTIcons
+    const ls = st.linkState
+    const tx = ls.tx || (ls.linkedTxId ? findTx(ls.linkedTxId) : null)
+    if (tx && (ls.status === 'linked' || ls.status === 'mismatch')) {
+      const cat = (S?.categories?.expense || []).find(c => c.id === tx.categoryId)
+      const wallet = (S?.wallets || []).find(w => w.id === tx.walletId)
+      return `<div class="cm-row sb-linked-row" role="button" tabindex="0" onclick="App.openSplitBillLinkedTransaction(${jsArg(bill.id)})">
+        ${I.tile(I.iconFor(cat || {}, 'food'))}
+        <div class="cm-row-main"><span class="cm-row-title">${esc(tx.merchant || bill.title || 'รายการจ่าย')}</span><span class="cm-row-sub">${esc([wallet?.name, shortDateSb(tx.date)].filter(Boolean).join(' · '))}</span>${ls.status === 'mismatch' ? `<span class="cm-row-badges"><span class="cm-badge amber">ข้อมูลไม่ตรง · แตะเพื่ออัปเดต</span></span>` : ''}</div>
+        <b class="cm-num cm-out">−${fmt(tx.amount)}</b>
+        ${I.glyph('chevR', 18)}
+      </div>`
+    }
+    const title = ls.status === 'orphaned' ? 'สร้างรายการจ่ายใหม่' : 'สร้างรายการจ่าย'
+    return `<div class="cm-row sb-linked-row" role="button" tabindex="0" onclick="App.openSplitBillLinkedTxForm(${jsArg(bill.id)})">
+      <span class="sb-link-ico" aria-hidden="true">${I.glyph('link', 18)}</span>
+      <div class="cm-row-main"><span class="cm-row-title">${title}</span><span class="cm-row-sub">${esc(ls.message || '')}</span></div>
+      ${I.glyph('chevR', 18)}
+    </div>`
+  }
+
+  function openSplitBillDetailCalm(bill) {
+    const I = window.MTIcons
+    const st = billStateCalm(bill)
+    const result = st.result
+    const payers = result.personResults.filter(p => p.paid > 0.005)
+    const payerName = p => p.id === st.ownerId ? 'คุณ' : p.name
+    const paidLine = payers.length === 1
+      ? `${payerName(payers[0])} จ่าย${Math.abs(payers[0].paid - result.finalTotal) <= 0.5 ? 'ทั้งบิล' : ` ${fmt(payers[0].paid)}`}`
+      : payers.length ? `จ่ายร่วม ${payers.length} คน` : 'ยังไม่ได้ระบุคนจ่าย'
+    const rec = st.receivable
+    const stats = rec && Number(rec.expectedReimbursement || 0) > 0
+      ? `<div class="cm-stats sb-stats"><div class="cm-stat"><span class="cm-stat-label">รอรับ</span><b class="cm-num">${fmt(rec.remaining)}</b></div><div class="cm-stat"><span class="cm-stat-label">ได้คืนแล้ว</span><b class="cm-num cm-in">${fmt(rec.received)}</b></div></div>`
+      : st.waiting > 0 ? `<div class="cm-stats sb-stats"><div class="cm-stat"><span class="cm-stat-label">รอรับ</span><b class="cm-num">${fmt(st.waiting)}</b></div></div>` : ''
+    const warns = result.warnings.map(w => `<div class="sb-warn" role="note">${I.glyph('warn', 18)}<span>${esc(w)}</span></div>`).join('')
+    const unassigned = rec?.reimbursements?.filter(t => !t.fromSplitPersonId).reduce((sum, t) => sum + Number(t.amount || 0), 0) || 0
+    const manual = bill.manualTotal && Math.abs(r2(bill.manualTotal - result.finalTotal)) > 0.5 ? ` · ยอดบนใบเสร็จ ${fmt(bill.manualTotal)}` : ''
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.openSplitBillScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>${esc(bill.title || 'ไม่มีชื่อ')}</h2>
+        <div class="sb-head-actions">
+          <button type="button" class="btn-icon" aria-label="แก้ไขบิล" onclick="App.openSplitBillForm(${jsArg(bill.id)})">${I.glyph('edit', 20)}</button>
+          <button type="button" class="btn-icon" aria-label="ตัวเลือกเพิ่มเติม" onclick="App._sbDetailActionsCalm(${jsArg(bill.id)})">${I.glyph('dots', 22)}</button>
+        </div>
+      </div>
+      <div class="sub-scroll sb-calm sb-detail-calm">
+        <section class="sb-hero" aria-label="ยอดบิล">
+          <span class="cm-caption">ยอดบิล</span>
+          <div class="cm-hero">${fmt(result.finalTotal)}</div>
+          <span class="cm-caption">${esc(`${thaiDate(bill.date)} · ${paidLine}${manual}`)}</span>
+        </section>
+        ${stats}
+        ${warns}
+        ${result.personResults.length ? `<div class="cm-card sb-list">${result.personResults.map(p => sbPersonRowCalm(p, st, bill)).join('')}</div>` : '<p class="cm-caption sb-hint">ยังไม่มีคนในบิลนี้ แตะแก้ไขเพื่อเพิ่ม</p>'}
+        ${unassigned > 0 ? `<p class="cm-caption sb-hint">รับคืนไม่ระบุคน ${fmt(unassigned)}</p>` : ''}
+        <div class="cm-label"><span>ผูกกับรายการจ่าย</span></div>
+        <div class="cm-card sb-list">${sbLinkedCalm(bill, st)}</div>
+        <textarea id="sb-detail-copy" class="sb-copy-buffer" aria-hidden="true" tabindex="-1">${esc(_lineText(bill, result))}</textarea>
+      </div>`)
+  }
+
+  App._sbDetailActionsCalm = function (billId) {
+    const bill = SbStore.getBill(billId)
+    if (!bill) return
+    const st = billStateCalm(bill)
+    const rec = st.receivable
+    App.openActionSheet({
+      title: bill.title || 'บิลร่วม',
+      sub: `${fmt(st.result.finalTotal)} · ${thaiDate(bill.date)}`,
+      actions: [
+        { label: 'แก้ไขบิล', icon: 'edit', run: () => App.openSplitBillForm(billId) },
+        rec && Number(rec.remaining || 0) > 0.005 ? { label: `บันทึกรับคืน ${fmt(rec.remaining)}`, icon: 'down', run: () => App.openSharedExpenseReimbursement(st.linkState.linkedTxId, { splitBillId: bill.id, sourceName: bill.title || 'บิลร่วม' }) } : null,
+        { label: 'คัดลอกข้อความสรุป', icon: 'copy', run: () => App._sbDetailCopyLine() },
+        { label: 'ทำซ้ำบิล', icon: 'list', run: () => App._sbCopy(billId) },
+        { label: 'เก็บบิล', icon: 'inbox', tone: 'text danger', run: () => App._sbDelete(billId) },
+      ].filter(Boolean),
+    })
+  }
+
+  function openSplitPeopleScreenCalm() {
+    const I = window.MTIcons
+    const people = SbStore.loadPeople()
+    const active = people.filter(p => !p.archived)
+    const archived = people.filter(p => p.archived)
+    const row = p => `<div class="cm-row sb-member-row${p.archived ? ' is-done' : ''}" role="button" tabindex="0" onclick="App._sbPersonActionsCalm(${jsArg(p.id)})">
+        <span class="sb-initial" aria-hidden="true">${initialSb(p.name)}</span>
+        <div class="cm-row-main"><span class="cm-row-title">${esc(p.name)}</span>${p.archived ? '<span class="cm-row-sub">เก็บแล้ว · แตะเพื่อเรียกคืน</span>' : ''}</div>
+        ${I.glyph('dots', 18)}
+      </div>`
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.openSplitBillScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>สมาชิก</h2>
+        <span class="sb-head-gap" aria-hidden="true"></span>
+      </div>
+      <div class="sub-scroll sb-calm sb-people-calm">
+        <div class="sb-add-person">
+          <input class="form-input" id="sbp-newname" placeholder="พิมพ์ชื่อสมาชิก" maxlength="50" aria-label="ชื่อสมาชิกใหม่" onkeydown="if(event.key==='Enter')App._sbAddPerson()">
+          <button type="button" class="cm-btn sm" onclick="App._sbAddPerson()">เพิ่ม</button>
+        </div>
+        ${active.length ? `<div class="cm-card sb-list">${active.map(row).join('')}</div>` : (archived.length ? '' : `<div class="cm-empty">${I.tile('people', { size: 'xl' })}<b>ยังไม่มีสมาชิก</b><p>เพิ่มชื่อเพื่อนที่หารบิลด้วยกันบ่อย ๆ ไว้เลือกตอนสร้างบิล</p></div>`)}
+        ${archived.length ? `<div class="cm-label"><span>เก็บไว้</span><span>${archived.length} คน</span></div><div class="cm-card sb-list">${archived.map(row).join('')}</div>` : ''}
+      </div>`, noAnim)
+  }
+
+  App._sbPersonActionsCalm = function (personId) {
+    const p = SbStore.getPerson(personId)
+    if (!p) return
+    const actions = p.archived
+      ? [{ label: 'เรียกคืน', icon: 'refresh', run: () => App._sbRestorePerson(personId) }]
+      : [
+          { label: 'แก้ชื่อ', icon: 'edit', run: () => App._sbRenamePersonCalm(personId) },
+          { label: 'เก็บสมาชิก', icon: 'inbox', tone: 'text danger', run: () => App._sbDeletePerson(personId) },
+        ]
+    App.openActionSheet({ title: p.name, actions: actions.filter(Boolean) })
+  }
+
+  App._sbRenamePersonCalm = function (personId) {
+    const p = SbStore.getPerson(personId)
+    if (!p) return
+    App.askText({ title: 'แก้ชื่อสมาชิก', label: 'ชื่อ', value: p.name, maxLength: 50, confirmLabel: 'บันทึก' }).then(value => {
+      if (value == null) return
+      const name = String(value).trim()
+      if (!name) return notify('กรุณากรอกชื่อ', 'error')
+      const err = (window._fieldTooLong || function () {})(name, (window.FIELD_MAX || {}).name || 50, 'ชื่อสมาชิก')
+      if (err) return notify(err, 'error')
+      const existing = SbStore.getPerson(personId); if (!existing) return
+      if (!SbStore.upsertPerson({ ...existing, name, updatedAt: nowISO() })) return notify('บันทึกสมาชิกไม่สำเร็จ กรุณาลองใหม่', 'error')
+      notify('แก้ไขแล้ว', 'success')
+      App.openSplitPeopleScreen()
+    })
+  }
+
   // ══════════════════════════════════════════════════════════════
   //  HOME / HISTORY
   // ══════════════════════════════════════════════════════════════
   App.openSplitBillScreen = function () {
+    if (isCalmSb()) { const all = SbStore.loadBills(); return openSplitBillScreenCalm(all.filter(b => !b.archived), all.filter(b => b.archived)) }
     const allBills = SbStore.loadBills()
     const bills = allBills.filter(b => !b.archived)
     const archivedBills = allBills.filter(b => b.archived)
@@ -778,6 +1016,7 @@
   App.openSplitBillDetail = function (billId) {
     const bill = SbStore.getBill(billId)
     if (!bill) return notify('ไม่พบบิล', 'error')
+    if (isCalmSb()) return openSplitBillDetailCalm(bill)
     const result = calcResult(bill)
     const linkState = splitBillLinkState(bill)
     const ownerSummary = linkState.expected || splitBillOwnerSummary(bill)
@@ -916,6 +1155,7 @@
       if (!SbStore.archiveBill(billId)) return notify('เก็บบิลไม่สำเร็จ กรุณาลองใหม่', 'error')
       notify('เก็บบิลแล้ว', 'success'); App.openSplitBillScreen()
     }
+    if (isCalmSb()) return App.showConfirm({ title:`เก็บบิล "${bill.title||'บิล'}"?`, confirmLabel:'เก็บ', body:'บิลจะย้ายไปที่ "บิลที่เก็บไว้" ข้อมูลการหารยังอยู่ครบ และเรียกคืนได้ทุกเมื่อ', onConfirm: go })
     App.showConfirm({ title:'เก็บบิล', danger:true, confirmLabel:'เก็บ', body:`เก็บ "${bill.title||'บิล'}" ออกจากรายการ?`, onConfirm: go })
   }
 
@@ -1704,6 +1944,7 @@
   //  PEOPLE MANAGEMENT
   // ══════════════════════════════════════════════════════════════
   App.openSplitPeopleScreen = function (_editingId) {
+    if (isCalmSb()) return openSplitPeopleScreenCalm()
     const people = SbStore.loadPeople()
     const rows = people.map(p => {
       if (_editingId === p.id) {
@@ -1778,6 +2019,7 @@
       if (!SbStore.archivePerson(personId)) return notify('เก็บสมาชิกไม่สำเร็จ กรุณาลองใหม่', 'error')
       notify('เก็บสมาชิกแล้ว', 'success'); App.openSplitPeopleScreen()
     }
+    if (isCalmSb()) return App.showConfirm({ title:`เก็บ "${p.name}"?`, confirmLabel:'เก็บ', body:'ชื่อนี้จะไม่แสดงตอนสร้างบิลใหม่ ประวัติในบิลเก่ายังอยู่ครบ และเรียกคืนได้ทุกเมื่อ', onConfirm: go })
     App.showConfirm({ title:'เก็บสมาชิก', danger:true, confirmLabel:'เก็บ', body:`เก็บ "${p.name}" ไว้เพื่อรักษาประวัติ?`, onConfirm: go })
   }
 
