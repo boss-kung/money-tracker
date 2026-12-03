@@ -2727,3 +2727,49 @@ html.ui-v2.dark {
 .ui-v2 .inst-edit-calm .inst-fact > b { min-width: 0; text-align: right; overflow-wrap: anywhere; color: var(--text); }
 .ui-v2 .inst-edit-calm .inst-more-label { margin-top: 14px; }
 .ui-v2 .inst-edit-calm .inst-edit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Loans (atlas "ให้ยืมเงิน" / "รายละเอียดการให้ยืม" /
+   "บันทึกการให้ยืม" / "รับคืน")
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 #sub-screen .loan-calm { padding: 4px 16px calc(32px + var(--safe-b)); }
+.ui-v2 .loan-calm .loan-hero { display: grid; gap: 4px; margin: 4px 2px 16px; }
+.ui-v2 .loan-calm .loan-hero .cm-hero { white-space: normal; overflow-wrap: anywhere; }
+.ui-v2 .loan-calm .loan-hero > .cm-caption { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ui-v2 .loan-calm .loan-hero .cm-meter { margin-top: 8px; }
+.ui-v2 .loan-calm .loan-list { margin-bottom: 12px; }
+.ui-v2 .loan-list .loan-row, .ui-v2 .loan-list .loan-rep-row { flex-wrap: nowrap; align-items: center; cursor: pointer; }
+.ui-v2 .loan-list .loan-row:active, .ui-v2 .loan-list .loan-rep-row:active { background: var(--elevated); }
+.ui-v2 .loan-list .cm-row-main { flex: 1 1 auto; min-width: 0; }
+.ui-v2 .loan-list .cm-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-v2 .loan-list .cm-row-sub { overflow-wrap: anywhere; }
+.ui-v2 .loan-list .cm-row-badges { display: flex; gap: 6px; margin-top: 4px; }
+.ui-v2 .loan-list .cm-meter { margin-top: 6px; }
+.ui-v2 .loan-list .loan-initial, .ui-v2 .loan-list .loan-rep-ico { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 999px; background: var(--elevated); color: var(--muted); font-size: 15px; font-weight: 600; }
+.ui-v2 .loan-list .loan-rep-ico { border-radius: 12px; color: var(--text); }
+.ui-v2 .loan-list .loan-value { flex: none; display: grid; justify-items: end; gap: 1px; }
+.ui-v2 .loan-list .loan-row > svg { flex: none; color: var(--muted-2); }
+.ui-v2 .loan-list .loan-row.is-done .cm-row-title, .ui-v2 .loan-list .loan-row.is-done .cm-row-sub { color: var(--muted-2); }
+.ui-v2 .loan-list .loan-rep-row > .cm-num { flex: none; }
+.ui-v2 .loan-detail-calm .loan-facts { display: grid; margin-bottom: 16px; }
+.ui-v2 .loan-detail-calm .loan-fact { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 11px 2px; border-bottom: 1px solid var(--border); font-size: 14.5px; }
+.ui-v2 .loan-detail-calm .loan-fact > span { flex: none; color: var(--muted); }
+.ui-v2 .loan-detail-calm .loan-fact > b { min-width: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; color: var(--text); }
+.ui-v2 .loan-detail-calm .loan-rep-empty { margin: 0 2px 16px; }
+.ui-v2 .loan-detail-calm .loan-detail-foot { position: sticky; bottom: calc(8px + var(--safe-b)); margin-top: 20px; }
+.ui-v2 .loan-detail-calm .loan-detail-foot > .cm-btn { width: 100%; box-shadow: var(--shadow-md); }
+.ui-v2 .loan-form-calm, .ui-v2 .loan-rep-calm { padding-bottom: 12px; }
+.ui-v2 .loan-form-calm .form-group, .ui-v2 .loan-rep-calm .form-group { margin-bottom: 14px; }
+.ui-v2 .loan-form-calm .form-label, .ui-v2 .loan-rep-calm .form-label { display: block; margin-bottom: 6px; }
+.ui-v2 .loan-form-calm .cm-hint { display: block; margin-top: 6px; }
+.ui-v2 .loan-form-calm .loan-pair, .ui-v2 .loan-rep-calm .loan-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0 12px; }
+.ui-v2 .loan-form-calm .loan-suffix { position: relative; }
+.ui-v2 .loan-form-calm .loan-suffix > .form-input { padding-right: 52px; }
+.ui-v2 .loan-form-calm .loan-suffix > span { position: absolute; top: 50%; right: 14px; transform: translateY(-50%); font-size: 14px; color: var(--muted); pointer-events: none; }
+.ui-v2 .loan-form-calm .loan-form-delete { margin-top: 4px; }
+.ui-v2 .loan-rep-calm .loan-rep-sub { margin: 0 0 4px; text-align: center; }
+.ui-v2 .loan-rep-calm .loan-rep-amount { display: flex; justify-content: center; align-items: baseline; gap: 2px; margin: 4px 0 14px; font-size: 40px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ui-v2 .loan-rep-calm .loan-rep-amount > input { width: 7ch; min-width: 0; padding: 0; border: 0; border-bottom: 2px solid var(--border); border-radius: 0; background: transparent; font-size: 40px !important; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; text-align: left; outline: none; }
+.ui-v2 .loan-rep-calm .loan-rep-amount > input:focus { border-bottom-color: var(--primary); }
+.ui-v2 .loan-rep-calm .loan-rep-chips { justify-content: center; margin-bottom: 16px; }
+.ui-v2 .loan-rep-calm > .cm-btn { width: 100%; }
