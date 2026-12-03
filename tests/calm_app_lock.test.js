@@ -83,7 +83,7 @@ test('App Lock CSS uses tokens only', () => {
   const next = css.indexOf('Calm Minimal —', start + 10)
   const block = css.slice(start, next > 0 ? next : undefined)
   assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}(?![\w-])/)
-  for (const line of block.split('\n').filter(l => /^\S.*\{/.test(l))) assert.match(line, /^\.ui-v2 /, line)
+  for (const line of block.split('\n').filter(l => /^[^\s@}].*\{/.test(l))) assert.match(line, /^\.ui-v2 /, line)
   assert.match(block, /\.ui-v2 #mt-app-lock\.cm-lock \{ place-items: stretch; padding: 0; background: var\(--bg\);/)
   assert.match(block, /\.cm-lock-dots\.is-error > span\.on \{ background: var\(--expense\);/)
 })

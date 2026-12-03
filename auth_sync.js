@@ -10,6 +10,10 @@
   let _deviceRecoveryKeyMemory = '' // in-memory primary store; never touches localStorage
   let _deviceRecoveryKeyOwnerId = ''
   const FRESH_START_KEY = 'mt_auth_fresh_start'
+  // App Lock "forgot PIN" (spec §4.9): the owner signs in with Google again.
+  // Shared with app_lock.js, which shows "verifying" while this record exists.
+  const LOCK_RESET_KEY = 'mt_app_lock_reset'
+  const LOCK_RESET_TTL_MS = 15 * 60 * 1000
   const DIRTY_DEBOUNCE_MS = 2500
   const STORAGE_BRIDGE_TIMEOUT_MS = 8000
   // Include fetch AND response-body consumption; a refresh retry shares a 12s budget.
@@ -506,13 +510,83 @@
     })()
   }
 
+  function lockResetOwner() {
+    if (!configured()) return null
+    const saved = storageLoad()
+    const userId = String(state.user?.id || saved.userId || '')
+    if (!userId || !saved.refreshToken) return null
+    return { userId, email: String(state.user?.email || saved.email || '') }
+  }
+
+  function readLockReset() {
+    try {
+      const record = JSON.parse(localStorage.getItem(LOCK_RESET_KEY) || 'null')
+      const age = Date.now() - Number(record?.startedAt || 0)
+      return record?.ownerId && age >= 0 && age < LOCK_RESET_TTL_MS ? record : null
+    } catch (_) {
+      return null
+    }
+  }
+
+  function reportLockReset(result) {
+    try { localStorage.removeItem(LOCK_RESET_KEY) } catch (_) {}
+    try { root.MTAppLock?.completeReset?.(result) } catch (_) {}
+  }
+
+  async function startLockReset() {
+    const owner = lockResetOwner()
+    if (!owner) throw new Error('เครื่องนี้ยังไม่ได้เข้าสู่ระบบด้วยบัญชี Google')
+    localStorage.setItem(LOCK_RESET_KEY, JSON.stringify({ ownerId: owner.userId, email: owner.email, startedAt: Date.now() }))
+    try {
+      await signInWithGoogle()
+    } catch (error) {
+      try { localStorage.removeItem(LOCK_RESET_KEY) } catch (_) {}
+      throw error
+    }
+  }
+
+  // A sign-in started from "forgot PIN" is adopted only when it is the owner's
+  // account. Any other account is dropped and the saved owner session stays.
+  async function verifyLockResetSession(session, reset) {
+    let user = null
+    try {
+      user = await fetchUser(session)
+    } catch (_) {
+      return { ok: false, reason: 'error' }
+    }
+    if (isGoogleSession(session, user) && String(user?.id || '') === String(reset.ownerId)) return { ok: true, email: user.email || '' }
+    try {
+      await requestAuth('/logout?scope=local', { method: 'POST', headers: { Authorization: `Bearer ${session.access_token || ''}` } })
+    } catch (_) {}
+    return { ok: false, reason: 'mismatch', email: String(user?.email || '') }
+  }
+
   async function restoreSession() {
     const generation = ++authGeneration
     const previousSession = state.session
     const previousUser = state.user
     try {
-      const fromUrl = await parseSessionFromUrl()
+      const lockReset = readLockReset()
+      let fromUrl = null
+      try {
+        fromUrl = await parseSessionFromUrl()
+      } catch (error) {
+        if (!lockReset) throw error
+        // Cancelled or failed at Google: keep the saved session and go back to the lock screen.
+        try { history.replaceState(null, document.title, cleanRedirectUrl()) } catch (_) {}
+      }
       assertAuthGeneration(generation)
+      if (lockReset) {
+        const verdict = fromUrl ? await verifyLockResetSession(fromUrl, lockReset) : { ok: false, reason: 'cancelled' }
+        assertAuthGeneration(generation)
+        if (verdict.ok) {
+          // Identity is confirmed even if the vault pull below fails.
+          reportLockReset(verdict)
+          return await setSession(fromUrl, { generation, _silent: true })
+        }
+        reportLockReset(verdict)
+        fromUrl = null
+      }
       if (fromUrl) return await setSession(fromUrl, { generation })
       const saved = storageLoad()
       if (!saved.refreshToken) return null
@@ -1757,6 +1831,8 @@
     initAuthSync,
     isGoogleSession,
     confirmSignOut,
+    lockResetOwner,
+    startLockReset,
     debugSnapshot,
     markDirty,
     pullRemoteVault,
