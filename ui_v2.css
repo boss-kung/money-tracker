@@ -2873,3 +2873,14 @@ html.ui-v2.dark {
 .ui-v2 .sb-wiz-calm .sb-message { padding: 12px 14px; margin-bottom: 10px; }
 .ui-v2 .sb-wiz-calm .sb-message-text { width: 100%; min-height: 150px; height: auto; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 14px; line-height: 1.6; resize: none; outline: none; }
 .ui-v2 .sb-wiz-calm .sb-copy-btn { width: 100%; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Shared money (atlas "เงินที่แชร์กับคนอื่น")
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 .shared-calm .shared-hero { padding: 4px 2px 14px; }
+.ui-v2 .shared-calm .shared-person-row { flex-wrap: nowrap; }
+.ui-v2 .shared-calm .shared-person-row .cm-row-value { flex: none; }
+.ui-v2 .shared-calm .shared-person-row > svg { flex: none; color: var(--muted-2); }
+.ui-v2 .shared-calm .shared-links { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+.ui-v2 .shared-calm .shared-links > .cm-btn { width: 100%; }
+.ui-v2 .shared-calm .shared-person-row.is-done .cm-row-title { color: var(--muted); }
