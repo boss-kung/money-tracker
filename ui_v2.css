@@ -2389,6 +2389,9 @@ html.ui-v2.dark {
 .ui-v2 .upcoming-calm .upcoming-cal-row { flex-wrap: nowrap; align-items: flex-start; }
 .ui-v2 .upcoming-calm .upcoming-cal-row > .cm-tile { margin-top: 2px; }
 .ui-v2 .upcoming-calm .bill-row-end .cm-chev { display: inline-flex; color: var(--muted-2); }
+/* A chevron sits beside the amount; only a button (จ่าย / บันทึก) stacks under it. */
+.ui-v2 .bill-row-end.is-chev { grid-auto-flow: column; align-items: center; gap: 2px; }
+.ui-v2 .bill-row-end.is-chev .cm-row-value { white-space: nowrap; }
 
 /* ════════════════════════════════════════════════════════════════════════════
    Calm Minimal — Recurring (atlas "รายการประจำ" / "แก้รายการประจำ" / "เมนูรายการประจำ")

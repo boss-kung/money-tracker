@@ -1460,7 +1460,7 @@ function toast(msg, type = 'info') {
   if (!c) { console[type === 'error' ? 'error' : 'log'](msg); return }
   const text = String(msg || '')
   const now = Date.now()
-  const duplicateVisible = [...c.querySelectorAll('.toast')].some(el => el.textContent === text && el.classList.contains(type))
+  const duplicateVisible = [...c.querySelectorAll('.toast')].some(el => (el.dataset.msg ?? el.textContent) === text && el.classList.contains(type))
   if (duplicateVisible || (lastToastMeta.msg === text && lastToastMeta.type === type && (now - Number(lastToastMeta.at || 0)) < 1200)) return
   lastToastMeta = { msg: text, type, at: now }
   const el = document.createElement('div')
@@ -1471,11 +1471,14 @@ function toast(msg, type = 'info') {
     el.className = `toast ${type} cm-toast${tone}`
     el.setAttribute('role', type === 'error' ? 'alert' : 'status')
     el.innerHTML = `<span class="cm-toast-ic">${MTIcons.glyph(glyph, 16)}</span><div class="cm-toast-body"></div>`
-    el.querySelector('.cm-toast-body').textContent = text
+    // The tone circle carries the meaning, so emoji in the message (literal or
+    // a category icon from data) is dropped (docs/EMOJI_ICON_MIGRATION.md).
+    el.querySelector('.cm-toast-body').textContent = text.replace(/\p{Extended_Pictographic}\uFE0F?\s*/gu, '').replace(/\s{2,}/g, ' ').trim() || text
   } else {
     el.className = `toast ${type}`
     el.textContent = text
   }
+  el.dataset.msg = text
   el.onclick = () => el.remove()
   c.appendChild(el)
   setTimeout(() => el.remove(), 3000)
@@ -9051,7 +9054,7 @@ App._pickMerchant = function(name, opts = {}) {
     return `<div class="cm-row rec-row${r.paused ? ' is-paused' : ''}" role="button" tabindex="0" data-recurring-id="${esc(r.id)}" aria-label="${esc(r.name || 'รายการประจำ')} ตัวเลือกเพิ่มเติม" onclick="App.openRecurringActions(${MTSafeRender.jsArg(r.id)})">
       ${I.tile(I.iconFor({ icon: r.icon }, 'recurring'))}
       <div class="cm-row-main"><div class="cm-row-title">${esc(r.name || 'ไม่ระบุชื่อ')}</div><div class="cm-row-sub">${esc(sub)}</div>${st.badge ? `<div class="cm-row-badges"><span class="cm-badge${st.tone ? ` ${st.tone}` : ''}">${esc(st.badge)}</span></div>` : ''}</div>
-      <div class="bill-row-end"><div class="cm-row-value${income ? ' cm-in' : ' cm-out'}">${amount}</div>${action}</div>
+      <div class="bill-row-end${st.due ? '' : ' is-chev'}"><div class="cm-row-value${income ? ' cm-in' : ' cm-out'}">${amount}</div>${action}</div>
     </div>`
   }
 
@@ -20489,7 +20492,7 @@ App._pickMerchant = function(name, opts = {}) {
     return `<div class="cm-row upcoming-cal-row"${open ? ` role="button" tabindex="0" onclick="${open}"` : ''}>
       ${I.tile(tile)}
       <div class="cm-row-main"><div class="cm-row-title">${esc(row.title)}</div><div class="cm-row-sub">${badge ? `${badge} ` : ''}${esc(sub)}</div>${credit}</div>
-      <div class="bill-row-end">${value}${action}</div>
+      <div class="bill-row-end${!row.action && open ? ' is-chev' : ''}">${value}${action}</div>
     </div>`
   }
 
