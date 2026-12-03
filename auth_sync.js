@@ -1192,6 +1192,7 @@
   // Shown when a vault exists on cloud but couldn't be unlocked automatically —
   // either a new device (no key saved here) or a key mismatch (stale/wrong key).
   function showVaultLockedSheet() {
+    if (isCalmGate()) return showRecoveryEntryCalm({ mode: 'locked' })
     document.getElementById('mt-recovery-key-sheet')?.remove()
     const el = document.createElement('div')
     el.id = 'mt-recovery-key-sheet'
@@ -1223,6 +1224,16 @@
   }
 
   function showDemoVaultWarning() {
+    if (isCalmGate() && typeof root.App?.askConfirm === 'function') {
+      root.App.askConfirm({
+        icon: 'cloud',
+        title: 'ข้อมูลบน cloud เป็นข้อมูลตัวอย่าง',
+        body: 'ล้างแล้วเริ่มบันทึกข้อมูลจริง ระบบจะบันทึกขึ้น cloud ให้อัตโนมัติ',
+        confirmLabel: 'ล้างและเริ่มใหม่',
+        cancelLabel: 'ใช้ต่อ',
+      }).then(ok => { if (ok) resetVaultAndStartFresh() })
+      return
+    }
     document.getElementById('mt-demo-vault-warning')?.remove()
     const el = document.createElement('div')
     el.id = 'mt-demo-vault-warning'
@@ -1244,9 +1255,12 @@
 
   async function unlockVault(recoveryKey, options = {}) {
     const generation = options.generation ?? authGeneration
+    const step = name => { try { options.onStep?.(name) } catch (_) {} }
+    step('download')
     const row = state.vaultMeta || await pullRemoteVault({ silent: true })
     if (!row) return createVaultFromLocalData(recoveryKey)
     const cryptoVault = root.MTCryptoVault
+    step('decrypt')
     const recoveryKeyMaterial = await cryptoVault.deriveKey(recoveryKey, row.salt, row.kdf_params)
     const dataKey = await cryptoVault.unwrapDataKey(row.wrapped_key, recoveryKeyMaterial, row.wrapped_key_iv)
     const payload = await cryptoVault.decryptVault(row.ciphertext, dataKey, row.iv, row.checksum)
@@ -1254,7 +1268,9 @@
     if (!options.skipApply) {
       await waitForStorageBridge()
       assertAuthGeneration(generation)
+      step('backup')
       try { appStorage()?.createLocalBackup?.(root.App?._cloudState?.(), 'before-cloud-restore') } catch (_) {}
+      step('apply')
       try {
         applyPayload(payload)
         storageSave({ lastAppliedVaultVersion: Number(row.data_version || 0) })
@@ -1775,7 +1791,181 @@
     }
   }
 
-  function showRecoveryKeySheet(recoveryKey) {
+  // ── Calm Minimal recovery key (spec §4.11) ─────────────────────────────
+  // Same ids (#mt-recovery-key-sheet) and data-mt-auth-action hooks as the
+  // legacy sheets. The shown key lives in this closure, never in a data attribute.
+  let calmRecoveryKey = ''
+  const RECOVERY_STEPS = [
+    ['download', 'ดาวน์โหลดข้อมูลที่เข้ารหัส'],
+    ['decrypt', 'ถอดรหัสและตรวจความครบถ้วน'],
+    ['backup', 'สำรองข้อมูลในเครื่องไว้ก่อน'],
+    ['apply', 'นำข้อมูลเข้าเครื่องนี้'],
+  ]
+
+  function calmRecoveryLayer(inner, { full = false, dismiss = false, label = 'mt-recovery-key-title' } = {}) {
+    document.getElementById('mt-recovery-key-sheet')?.remove()
+    const el = document.createElement('div')
+    el.id = 'mt-recovery-key-sheet'
+    el.className = `cm-rk-layer ${full ? 'is-full' : 'is-sheet'}`
+    el.innerHTML = full
+      ? `<div class="cm-rk-screen" role="dialog" aria-modal="true" aria-labelledby="${label}">${inner}</div>`
+      : `<div class="cm-rk-backdrop"${dismiss ? ' data-mt-auth-action="close-recovery-key"' : ''} aria-hidden="true"></div><div class="cm-rk-sheet" role="dialog" aria-modal="true" aria-labelledby="${label}"><div class="cm-rk-grab" aria-hidden="true"></div>${inner}</div>`
+    document.body.appendChild(el)
+    return el
+  }
+
+  function recoveryGridHtml(key, masked) {
+    const groups = String(key || '').split('-')
+    return `<div class="cm-rk-grid${masked ? ' is-masked' : ''}" role="group" aria-label="${masked ? 'รหัสกู้ข้อมูล (ซ่อนอยู่)' : 'รหัสกู้ข้อมูล'}">${groups.map(g => `<span>${masked ? '••••' : esc(g)}</span>`).join('')}</div>`
+  }
+
+  function showRecoveryKeyCalm(recoveryKey, { mode = 'first', revealed = false } = {}) {
+    const I = root.MTIcons
+    calmRecoveryKey = recoveryKey
+    if (mode === 'first') {
+      calmRecoveryLayer(`
+        <h2 class="cm-rk-title is-center" id="mt-recovery-key-title">เก็บรหัสนี้ไว้ในที่ปลอดภัย</h2>
+        <p class="cm-rk-sub is-center">ใช้ดึงข้อมูลกลับเมื่อเปลี่ยนเครื่องหรือล้างเบราว์เซอร์ แอปไม่เก็บรหัสนี้บน server</p>
+        ${recoveryGridHtml(recoveryKey, false)}
+        <button class="cm-btn ghost cm-rk-copy" type="button" data-mt-auth-action="copy-recovery-key">${I.glyph('copy', 20)}คัดลอกรหัส</button>
+        <label class="cm-rk-check"><input type="checkbox" id="mt-rk-ack" onchange="document.getElementById('mt-rk-done').disabled=!this.checked"><span>ฉันจดหรือบันทึกรหัสนี้แล้ว</span></label>
+        <button class="cm-btn" type="button" id="mt-rk-done" data-mt-auth-action="close-recovery-key" disabled>เสร็จสิ้น</button>`)
+      return
+    }
+    calmRecoveryLayer(`
+      <div class="cm-rk-head"><h2 class="cm-rk-title" id="mt-recovery-key-title">รหัสกู้ข้อมูล</h2><button class="btn-icon" type="button" data-mt-auth-action="close-recovery-key" aria-label="ปิด">${I.glyph('x', 20)}</button></div>
+      <p class="cm-rk-sub">ใช้รหัสนี้ดึงข้อมูลกลับบนเครื่องใหม่</p>
+      ${recoveryGridHtml(recoveryKey, !revealed)}
+      ${revealed
+        ? `<div class="cm-rk-pair"><button class="cm-btn ghost" type="button" data-mt-auth-action="hide-recovery-key">${I.glyph('eyeOff', 20)}ซ่อน</button><button class="cm-btn cm-rk-copy" type="button" data-mt-auth-action="copy-recovery-key">${I.glyph('copy', 20)}คัดลอก</button></div>`
+        : `<button class="cm-btn ghost" type="button" data-mt-auth-action="reveal-recovery-key">${I.glyph('eye', 20)}แตะเพื่อแสดงรหัส</button><p class="cm-rk-note">${I.glyph('lock', 16)}<span>ซ่อนไว้ก่อน กันคนข้าง ๆ เห็น</span></p>`}`, { dismiss: true })
+  }
+
+  function cleanKeyChars(value) {
+    return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  }
+
+  // Six cells of four; typing moves on, a whole key pasted into any cell fills
+  // the rest, and Backspace in an empty cell steps back.
+  function bindRecoveryCells(el) {
+    const cells = [...el.querySelectorAll('.cm-rk-cell')]
+    const submit = el.querySelector('[data-mt-auth-action="enter-recovery-key-submit"]')
+    // Any edit clears the wrong-key state; until then the submit stays off.
+    const sync = () => {
+      el.querySelector('.cm-rk-grid')?.classList.remove('is-error')
+      el.querySelector('.cm-rk-error')?.remove()
+      if (submit) submit.disabled = !cells.every(c => c.value.length === 4)
+    }
+    const fill = (start, text) => {
+      const chars = cleanKeyChars(text)
+      let i = start
+      for (let pos = 0; pos < chars.length && i < cells.length; pos += 4, i++) cells[i].value = chars.slice(pos, pos + 4)
+      const next = cells[Math.min(i, cells.length - 1)]
+      next.focus(); next.select?.()
+      sync()
+    }
+    cells.forEach((cell, index) => {
+      cell.addEventListener('input', () => {
+        const chars = cleanKeyChars(cell.value)
+        if (chars.length > 4) return fill(index, chars)
+        cell.value = chars
+        if (chars.length === 4 && cells[index + 1]) { cells[index + 1].focus(); cells[index + 1].select?.() }
+        sync()
+      })
+      cell.addEventListener('paste', event => {
+        const text = event.clipboardData?.getData?.('text') || ''
+        if (cleanKeyChars(text).length <= 4) return
+        event.preventDefault()
+        fill(index, text)
+      })
+      cell.addEventListener('keydown', event => {
+        if (event.key === 'Backspace' && !cell.value && cells[index - 1]) { event.preventDefault(); cells[index - 1].focus() }
+        if (event.key === 'Enter' && submit && !submit.disabled) { event.preventDefault(); submit.click() }
+      })
+    })
+    el._mtFillRecovery = fill
+  }
+
+  function showRecoveryEntryCalm({ mode = 'locked', error = false, groups = [] } = {}) {
+    const I = root.MTIcons
+    const filled = groups.length === 6 && groups.every(g => g.length === 4)
+    const cells = Array.from({ length: 6 }, (_, i) => `<input class="cm-rk-cell" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="XXXX" aria-label="ช่องที่ ${i + 1} จาก 6" value="${esc(groups[i] || '')}">`).join('')
+    const el = calmRecoveryLayer(`
+      ${mode === 'manual' ? `<div class="cm-rk-top"><button class="btn-icon" type="button" data-mt-auth-action="close-recovery-key" aria-label="ปิด">${I.glyph('x', 22)}</button></div>` : ''}
+      <div class="cm-rk-hero">${I.tile('cloud', { size: 'xl' })}<h2 class="cm-rk-title" id="mt-recovery-key-title">${mode === 'manual' ? 'กรอกรหัสกู้ข้อมูล' : 'พบข้อมูลของคุณบน Cloud'}</h2><p class="cm-rk-sub">ใส่รหัสกู้ข้อมูลที่จดไว้ตอนเข้าสู่ระบบครั้งแรก</p></div>
+      <div class="cm-rk-grid is-input${error ? ' is-error' : ''}" role="group" aria-label="รหัสกู้ข้อมูล 6 ช่อง">${cells}</div>
+      ${error ? '<p class="cm-rk-error" role="alert">รหัสไม่ตรงกับข้อมูลบน cloud ลองดูตัวที่คล้ายกัน เช่น 8 กับ B</p>' : `<button class="cm-btn ghost cm-rk-paste" type="button" data-mt-auth-action="paste-recovery-key">${I.glyph('copy', 18)}วางรหัส</button>`}
+      <div class="cm-rk-foot">
+        <button class="cm-btn" type="button" data-mt-auth-action="enter-recovery-key-submit"${filled && !error ? '' : ' disabled'}>ดึงข้อมูลกลับมา</button>
+        ${mode === 'locked' ? '<button class="cm-btn text" type="button" data-mt-auth-action="recovery-no-key">ไม่มีรหัส</button>' : ''}
+      </div>`, { full: true })
+    el.dataset.mode = mode
+    bindRecoveryCells(el)
+    setTimeout(() => { const first = [...el.querySelectorAll('.cm-rk-cell')].find(c => c.value.length < 4); first?.focus?.() }, 50)
+  }
+
+  function showRecoveryProgressCalm(active) {
+    const I = root.MTIcons
+    const at = RECOVERY_STEPS.findIndex(([name]) => name === active)
+    const list = RECOVERY_STEPS.map(([name, label], i) => {
+      const cls = i < at ? 'is-done' : i === at ? 'is-active' : ''
+      const mark = i < at ? I.glyph('check', 18) : i === at ? '<span class="cm-rk-spin" aria-hidden="true"></span>' : '<i aria-hidden="true"></i>'
+      return `<li class="${cls}">${mark}<span>${label}</span></li>`
+    }).join('')
+    const existing = document.querySelector?.('#mt-recovery-key-sheet .cm-rk-steps')
+    if (existing) { existing.innerHTML = list; return }
+    calmRecoveryLayer(`<div class="cm-rk-hero is-middle" role="status">${I.tile('cloud', { size: 'xl' })}<h2 class="cm-rk-title" id="mt-recovery-key-title">กำลังดึงข้อมูลกลับมา</h2><ol class="cm-rk-steps">${list}</ol></div>`, { full: true })
+  }
+
+  function showRecoveryDoneCalm(payload) {
+    const I = root.MTIcons
+    const count = value => Array.isArray(value) ? value.length.toLocaleString('th-TH') : '0'
+    const when = formatWhen(state.vaultMeta?.updated_at)
+    const rows = [['กระเป๋าเงิน', count(payload?.wallets)], ['รายการ', count(payload?.transactions)]]
+    if (when) rows.push(['บันทึกล่าสุด', when])
+    calmRecoveryLayer(`
+      <div class="cm-rk-hero is-middle">${I.tile('success', { size: 'xl' })}<h2 class="cm-rk-title" id="mt-recovery-key-title">ดึงข้อมูลกลับมาแล้ว</h2><p class="cm-rk-sub">ข้อมูลล่าสุดจาก cloud อยู่ในเครื่องนี้แล้ว</p>
+        <div class="cm-card cm-rk-summary">${rows.map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div></div>
+      <div class="cm-rk-foot"><button class="cm-btn" type="button" data-mt-auth-action="close-recovery-key">เข้าแอป</button></div>`, { full: true })
+  }
+
+  function isWrongRecoveryKey(err) {
+    return err?.name === 'OperationError' || String(err?.message || '').toLowerCase().includes('operation')
+  }
+
+  async function submitRecoveryEntryCalm() {
+    const el = document.getElementById('mt-recovery-key-sheet')
+    const cells = [...(el?.querySelectorAll?.('.cm-rk-cell') || [])]
+    const groups = cells.map(c => cleanKeyChars(c.value))
+    if (groups.length !== 6 || groups.some(g => g.length !== 4)) return
+    const mode = el?.dataset?.mode || 'locked'
+    const key = groups.join('-')
+    showRecoveryProgressCalm('download')
+    try {
+      const payload = await unlockVault(key, { silent: true, onStep: showRecoveryProgressCalm })
+      saveDeviceRecoveryKey(key)
+      showRecoveryDoneCalm(payload)
+    } catch (err) {
+      if (isWrongRecoveryKey(err)) return showRecoveryEntryCalm({ mode, error: true, groups })
+      showRecoveryEntryCalm({ mode, groups })
+      toastSafe(`กู้ข้อมูลไม่สำเร็จ: ${err.message}`, 'error')
+    }
+  }
+
+  async function pasteRecoveryKeyCalm() {
+    const el = document.getElementById('mt-recovery-key-sheet')
+    try {
+      const text = await navigator.clipboard?.readText?.()
+      if (!cleanKeyChars(text)) throw new Error('empty')
+      el?._mtFillRecovery?.(0, text)
+    } catch (_) {
+      toastSafe('วางอัตโนมัติไม่ได้ ให้กดค้างที่ช่องแรกแล้วเลือกวาง', 'warn')
+      el?.querySelector?.('.cm-rk-cell')?.focus?.()
+    }
+  }
+
+  function showRecoveryKeySheet(recoveryKey, { mode = 'first' } = {}) {
+    if (isCalmGate()) return showRecoveryKeyCalm(recoveryKey, { mode })
     document.getElementById('mt-recovery-key-sheet')?.remove()
     const el = document.createElement('div')
     el.id = 'mt-recovery-key-sheet'
@@ -1799,9 +1989,10 @@
   function showSavedRecoveryKeySheet() {
     const key = readDeviceRecoveryKey()
     if (key) {
-      showRecoveryKeySheet(key)
+      showRecoveryKeySheet(key, { mode: 'view' })
       return
     }
+    if (isCalmGate()) return showRecoveryEntryCalm({ mode: 'manual' })
     // No key on this device — show an input form so the user can enter their key
     // and unlock / restore their vault on this device.
     document.getElementById('mt-recovery-key-sheet')?.remove()
@@ -1835,14 +2026,31 @@
   }
 
   async function copyRecoveryKeyFromSheet() {
-    const key = document.getElementById('mt-recovery-key-code')?.textContent?.trim() || ''
+    const calmCopy = document.querySelector?.('#mt-recovery-key-sheet .cm-rk-copy')
+    const key = (calmCopy ? calmRecoveryKey : '') || document.getElementById('mt-recovery-key-code')?.textContent?.trim() || ''
     if (!key) return
     try {
       await navigator.clipboard?.writeText?.(key)
-      toastSafe('คัดลอกรหัสแล้ว', 'success')
+      if (calmCopy) calmCopy.innerHTML = `${root.MTIcons.glyph('check', 20)}คัดลอกแล้ว`
+      else toastSafe('คัดลอกรหัสแล้ว', 'success')
     } catch (_) {
       toastSafe('คัดลอกอัตโนมัติไม่ได้ ให้กดค้างเพื่อคัดลอกรหัส', 'warn')
     }
+  }
+
+  function resetVaultAndStartFresh() {
+    document.getElementById('mt-demo-vault-warning')?.remove()
+    document.getElementById('mt-recovery-key-sheet')?.remove()
+    calmRecoveryKey = ''
+    // Also clear any stale device recovery key so it doesn't interfere next time
+    clearDeviceRecoveryKey()
+    deleteVault()
+      .then(() => {
+        try { appStorage()?.reset?.() } catch (_) {}
+        toastSafe('ล้าง cloud vault แล้ว — เพิ่มข้อมูลจริงและระบบจะ sync อัตโนมัติ', 'success')
+        render()
+      })
+      .catch(err => toastSafe(`ล้าง vault ไม่สำเร็จ: ${err.message}`, 'error'))
   }
 
   function bindUi() {
@@ -1898,21 +2106,26 @@
         showSavedRecoveryKeySheet()
       }
       if (action === 'copy-recovery-key') copyRecoveryKeyFromSheet()
-      if (action === 'close-recovery-key') document.getElementById('mt-recovery-key-sheet')?.remove()
+      if (action === 'close-recovery-key') { calmRecoveryKey = ''; document.getElementById('mt-recovery-key-sheet')?.remove() }
+      if (action === 'reveal-recovery-key' || action === 'hide-recovery-key') {
+        if (calmRecoveryKey) showRecoveryKeyCalm(calmRecoveryKey, { mode: 'view', revealed: action === 'reveal-recovery-key' })
+      }
+      if (action === 'paste-recovery-key') pasteRecoveryKeyCalm()
+      if (action === 'recovery-no-key') {
+        root.App?.askConfirm?.({
+          icon: 'warn',
+          title: 'ลบข้อมูลบน cloud แล้วเริ่มใหม่?',
+          body: 'ข้อมูลเดิมจะถูกลบถาวร ถ้าหารหัสเจอภายหลังก็กู้คืนไม่ได้',
+          confirmLabel: 'ลบ',
+          danger: true,
+        }).then(ok => { if (ok) resetVaultAndStartFresh() })
+      }
       if (action === 'close-demo-vault-warning') document.getElementById('mt-demo-vault-warning')?.remove()
-      if (action === 'reset-demo-vault') {
-        // Covers both: demo vault warning AND vault-locked sheet "start fresh" button
-        document.getElementById('mt-demo-vault-warning')?.remove()
-        document.getElementById('mt-recovery-key-sheet')?.remove()
-        // Also clear any stale device recovery key so it doesn't interfere next time
-        clearDeviceRecoveryKey()
-        deleteVault()
-          .then(() => {
-            try { appStorage()?.reset?.() } catch (_) {}
-            toastSafe('ล้าง cloud vault แล้ว — เพิ่มข้อมูลจริงและระบบจะ sync อัตโนมัติ', 'success')
-            render()
-          })
-          .catch(err => toastSafe(`ล้าง vault ไม่สำเร็จ: ${err.message}`, 'error'))
+      // Covers both: demo vault warning AND vault-locked sheet "start fresh" button
+      if (action === 'reset-demo-vault') resetVaultAndStartFresh()
+      if (action === 'enter-recovery-key-submit' && document.querySelector?.('#mt-recovery-key-sheet .cm-rk-cell')) {
+        submitRecoveryEntryCalm()
+        return
       }
       if (action === 'enter-recovery-key-submit') {
         const input = document.getElementById('mt-recovery-key-input')
@@ -2026,7 +2239,10 @@
     renderGate: renderAuthGate,
     signInWithGoogle,
     signOut,
+    showDemoVaultWarning,
+    showRecoveryKeySheet,
     showSavedRecoveryKeySheet,
+    showVaultLockedSheet,
     state,
     syncNow,
     toggleAccountMenu,
