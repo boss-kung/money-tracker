@@ -24,6 +24,7 @@ const branch = slice(dash, 'if (isCalmHome()) {', 'document.querySelector(\'#pag
 const upcoming = slice(app, "const calmNeeds = document.documentElement.classList.contains('ui-v2') && window.MTIcons ? container.querySelector('#home-needs') : null", "calmNeeds.hidden = !(list && list.querySelector('.home-need-row'))")
 const privileges = slice(app, "block.className = 'dashboard-privilege-alerts home-privileges'", "(container.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', block)")
 const insights = slice(app, "section.className = 'ins-dashboard-section home-insights'", "(content.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', section)")
+const insightCard = slice(app, '  function insightCardCalmHtml(ins) {', '  function insightCardHtml(ins) {')
 
 test('the Calm home sits behind the flag; the legacy dashboard is kept', () => {
   assert.match(app, /const isCalmHome = \(\) => !!document\.documentElement\?\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
@@ -79,8 +80,9 @@ test('budgets keep the daily chip hook; insights keep dismiss, act and snooze', 
   assert.match(calm, /class="cm-meter \$\{tone\}" role="progressbar"/)
   assert.match(calm, /App\._dismissMonthlySummary\(/)
   assert.match(calm, /App\._showMonthlySummaryDetail\(/)
-  for (const call of ['App.insightDismiss(', 'App.insightAct(', 'App.insightSnooze(']) assert.ok(insights.includes(call), call)
-  assert.match(insights, /class="cm-card ins-card ins-card-calm severity-/)
+  assert.match(insights, /insights\.slice\(0, 2\)\.map\(insightCardCalmHtml\)/, 'home shows the shared Calm insight card')
+  for (const call of ['App.insightDismiss(', 'App.insightAct(', 'App.insightSnooze(']) assert.ok(insightCard.includes(call), call)
+  assert.match(insightCard, /class="cm-card ins-card ins-card-calm severity-/)
   assert.match(privileges, /App\.openPrivilegesScreen\('expiring'\)/)
 })
 
@@ -89,6 +91,7 @@ test('no emoji in the Calm home markup and the icons it uses exist', () => {
   noEmoji(upcoming, 'upcoming bills')
   noEmoji(privileges, 'privileges')
   noEmoji(insights, 'insights')
+  noEmoji(insightCard, 'insight card')
   for (const name of ['sparkle', 'bell', 'eye', 'eyeOff', 'chevR', 'bolt', 'wallet', 'cal', 'x']) assert.ok(icons.names.glyphs.includes(name), name)
   for (const key of ['card', 'recurring', 'warn', 'summary', 'budget', 'cash', 'invest', 'crypto', 'privilege', 'danger', 'sparkle', 'success', 'review']) assert.ok(icons.has(key), key)
 })

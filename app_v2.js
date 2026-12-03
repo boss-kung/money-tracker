@@ -7028,7 +7028,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
     if (!content) return
     content.querySelector(':scope > .rpt-head')?.remove()
     content.insertAdjacentHTML('afterbegin', rptCalmHead(views))
-    rptCalmSettle('')
+    rptCalmSettle(content.querySelector('.rpt-hero')?.textContent || '')
   }
 
   // Charts (spec §3.8): neutral bars/lines, one highlighted period,
@@ -7077,6 +7077,13 @@ Calc.getUsableMoney = function(wallets, state = null) {
       const pct = total > 0 ? Number(row.amount || 0) / total * 100 : 0
       return `<div class="cm-row rpt-cat-row">${I.tile(I.iconFor(row, 'other'), { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(row.label)}</div><div class="cm-row-sub">${Number(row.count || 0)} รายการ · ${rptPct(pct)}</div><div class="cm-meter rpt-cat-meter" aria-hidden="true"><i style="--v:${Math.min(100, Math.max(0, pct)).toFixed(1)}%"></i></div></div><div class="cm-row-value">${money(row.amount)}</div></div>`
     }).join('')}</div>`
+  }
+
+  // Shared with the extension views (trend, calendar) in other blocks.
+  App._rptCalm = {
+    on: isCalmReports, bars: rptBars, line: rptLine, chart: rptChart, legend: rptLegend,
+    summary: rptSummary, section: rptSection, empty: rptEmpty, pct: rptPct,
+    shortMonth: rptShortMonth, prevMonth: rptPrevMonth,
   }
 
   function renderReportsCalm(d) {
@@ -20051,9 +20058,59 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   // ── 3.6 Reports — Trend Chart ─────────────────────────────
   App._reportViewExtensions ||= {}
+  // Calm trend (spec §4.7): diverging bars per category vs last month
+  // (right = spending more), then 6-month totals, then the monthly list.
+  function renderTrendCalm(RC) {
+    const I = window.MTIcons
+    const hide = !!S.settings?.hideMoney
+    const month = S.rptMonth || Calc.getMonths(1)[0]
+    const prev = RC.prevMonth(month)
+    const months = [month]
+    while (months.length < 6) months.unshift(RC.prevMonth(months[0]))
+    const data = months.map(m => {
+      const s = Calc.getMonthlyIncomeExpense(S.transactions, m, S.loans, S.wallets)
+      return { month: m, income: s.income, expense: s.expense, net: s.netCashflow, rate: s.savingsRate }
+    })
+    const cats = S.categories?.expense || []
+    const byId = new Map()
+    Calc.getCategoryBreakdown(S.transactions, prev, { type: 'expense', categories: cats }).forEach(r => byId.set(r.id, { row: r, cur: 0, prev: r.amount }))
+    Calc.getCategoryBreakdown(S.transactions, month, { type: 'expense', categories: cats }).forEach(r => {
+      const e = byId.get(r.id) || { row: r, cur: 0, prev: 0 }
+      e.row = r
+      e.cur = r.amount
+      byId.set(r.id, e)
+    })
+    const deltas = [...byId.values()].map(e => ({ ...e, delta: e.cur - e.prev })).filter(e => Math.abs(e.delta) > 0.005)
+      .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, 6)
+    const maxAbs = Math.max(1, ...deltas.map(e => Math.abs(e.delta)))
+    const signedAmt = (n, plus = true) => `${hide ? '' : Number(n) < 0 ? '\u2212' : plus && Number(n) > 0 ? '+' : ''}${money(Math.abs(Number(n) || 0))}`
+    const chart = deltas.length
+      ? `<div class="rpt-diverge" role="img" aria-label="หมวดที่ใช้จ่ายเปลี่ยนจาก ${esc(Calc.monthLabel(prev))}">${deltas.map(e => {
+        const more = e.delta > 0
+        return `<div class="rpt-div-row"><span class="rpt-div-label">${esc(e.row.label)}</span><div class="rpt-div-track"><i class="${more ? 'is-more' : 'is-less'}" style="--w:${Math.max(4, Math.round(Math.abs(e.delta) / maxAbs * 100))}%"></i></div><b class="cm-num ${more ? 'cm-out' : 'cm-in'}">${signedAmt(e.delta)}</b></div>`
+      }).join('')}</div><p class="cm-caption rpt-div-note">เทียบกับ ${esc(Calc.monthLabel(prev))} · ขวา = ใช้มากขึ้น</p>`
+      : '<p class="cm-caption rpt-chart-note">ยังไม่มีหมวดที่ใช้จ่ายเปลี่ยนจากเดือนก่อน</p>'
+    const totalIncome = data.reduce((sum, d) => sum + d.income, 0)
+    const totalExpense = data.reduce((sum, d) => sum + d.expense, 0)
+    const rates = data.filter(d => d.rate !== null && d.rate !== undefined).map(d => d.rate)
+    const avgRate = rates.length ? rates.reduce((sum, r) => sum + r, 0) / rates.length : 0
+    const best = data.length > 1 ? [...data].sort((a, b) => b.net - a.net)[0] : null
+    const html = RC.chart('หมวดที่เปลี่ยนจากเดือนก่อน', chart)
+      + RC.summary({
+        label: `กระแสเงินสด 6 เดือน ถึง ${Calc.monthLabel(month)}`,
+        hero: signedAmt(totalIncome - totalExpense),
+        caption: best ? `เดือนที่ดีที่สุด ${esc(Calc.monthLabel(best.month))} <span class="${best.net >= 0 ? 'cm-in' : 'cm-out'}">${signedAmt(best.net)}</span>` : '',
+        stats: [['รายรับ', money(totalIncome), 'cm-in'], ['รายจ่าย', money(totalExpense), 'cm-out'], ['ออมเฉลี่ย', `${avgRate.toFixed(1)}%`]],
+      })
+      + RC.section('สรุปรายเดือน', `<div class="cm-card rpt-list">${[...data].reverse().map(d => `<div class="cm-row rpt-month-row">${I.tile('calendar', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(Calc.monthLabel(d.month))}</div><div class="cm-row-sub">รายรับ ${money(d.income)} · รายจ่าย ${money(d.expense)}</div></div><div class="rpt-month-value"><b class="cm-num ${d.net >= 0 ? 'cm-in' : 'cm-out'}">${signedAmt(d.net)}</b><span class="cm-caption">ออม ${d.rate !== null && d.rate !== undefined ? `${Number(d.rate).toFixed(1)}%` : '—'}</span></div></div>`).join('')}</div>`)
+    const content = document.getElementById('reports-content')
+    if (content) content.innerHTML = `<div class="rpt-body rpt-view-trend">${html}</div>`
+  }
+
   App._reportViewExtensions.trend = {
     label: 'แนวโน้ม',
     render() {
+    if (App._rptCalm?.on()) { renderTrendCalm(App._rptCalm); return }
     const months6 = Calc.getMonths(6)
     const monthEl = document.getElementById('report-month-chips')
     const viewEl  = document.getElementById('report-view-chips')
@@ -20348,6 +20405,37 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       ? `<button class="ins-action-primary" data-ins-fn="${esc(primary.action.fn)}" onclick="App.insightAct(${MTSafeRender.jsArg(primary.id)}, this.dataset.insFn)">${esc(primary.action.label)}</button>`
       : ''
 
+    const CI = document.documentElement.classList.contains('ui-v2') && window.MTIcons
+    if (CI) {
+      overlay.innerHTML = `
+      <div class="overlay-backdrop" onclick="App.closeReportsCoach()" aria-hidden="true"></div>
+      <div class="sheet reports-coach-sheet rpt-coach-sheet">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-header reports-coach-sheet-head">
+          <div><h2>AI Coach</h2><div class="cm-caption">${esc([monthLabel, viewLabel].filter(Boolean).join(' · '))}</div></div>
+          <div class="reports-coach-head-actions">
+            <button type="button" class="cm-btn ghost sm" onclick="InsightEngine.invalidate();App.closeReportsCoach();App.renderReports()">วิเคราะห์ใหม่</button>
+            <button type="button" class="btn-icon" onclick="App.closeReportsCoach()" aria-label="ปิด">${CI.glyph('x', 20)}</button>
+          </div>
+        </div>
+        <div class="sheet-body reports-coach-body">
+          <div class="cm-card rpt-coach-primary severity-${esc(primary.severity)}">
+            ${CI.tile(SEV_TILE[primary.severity] || 'sparkle')}
+            <div class="rpt-coach-primary-copy">
+              <span class="cm-caption">คำแนะนำหลัก</span>
+              <strong>${esc(primary.title)}</strong>
+              <p>${esc(primary.body)}</p>
+              ${primary.action ? `<button type="button" class="cm-btn sm ins-action-primary" data-ins-fn="${esc(primary.action.fn)}" onclick="App.insightAct(${MTSafeRender.jsArg(primary.id)}, this.dataset.insFn)">${esc(primary.action.label)}</button>` : ''}
+            </div>
+          </div>
+          ${insights.length > 1 ? `<div class="rpt-sec-head"><h3>คำแนะนำอื่น</h3></div><div class="ins-reports-list rpt-coach-list">${insights.slice(1).map(insightCardCalmHtml).join('')}</div>` : ''}
+        </div>
+      </div>`
+      document.body.appendChild(overlay)
+      overlay.classList.add('open')
+      return
+    }
+
     overlay.innerHTML = `
       <div class="overlay-backdrop" onclick="App.closeReportsCoach()" aria-hidden="true"></div>
       <div class="sheet reports-coach-sheet">
@@ -20388,7 +20476,24 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   // ── Card HTML builder ─────────────────────────────────────
+  // Calm card (home "วันนี้ต้องรู้" and the reports coach sheet)
+  function insightCardCalmHtml(ins) {
+    const I = window.MTIcons
+    return `<div class="cm-card ins-card ins-card-calm severity-${esc(ins.severity)}" id="ins-${esc(ins.id)}">
+        <div class="ins-card-top">
+          ${I.tile(SEV_TILE[ins.severity] || 'sparkle', { size: 'sm' })}
+          <div class="ins-text"><div class="ins-title">${esc(ins.title)}</div><div class="ins-body">${esc(ins.body)}</div></div>
+          <button type="button" class="ins-dismiss-btn" onclick="App.insightDismiss(${MTSafeRender.jsArg(ins.id)})" aria-label="ปิด">${I.glyph('x', 18)}</button>
+        </div>
+        <div class="ins-card-actions">
+          ${ins.action ? `<button type="button" class="cm-btn sm ins-action-primary" data-ins-fn="${esc(ins.action.fn)}" onclick="App.insightAct(${MTSafeRender.jsArg(ins.id)}, this.dataset.insFn)">${esc(ins.action.label)}</button>` : ''}
+          <select class="ins-snooze-select" aria-label="เตือนอีกครั้ง" onchange="if(this.value){App.insightSnooze(${MTSafeRender.jsArg(ins.id)},+this.value);this.value=''}"><option value="">เตือนอีกครั้ง</option><option value="1">พรุ่งนี้ (1 วัน)</option><option value="3">3 วัน</option><option value="7">1 สัปดาห์</option></select>
+        </div>
+      </div>`
+  }
+
   function insightCardHtml(ins) {
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) return insightCardCalmHtml(ins)
     const icon = SEV_ICON[ins.severity] || '💡'
     const isCreditDueToday = ins.type === '03' && Number(ins.evidence?.daysLeft) === 0
     const titleClass = `ins-title${isCreditDueToday ? ' ins-title-due-today' : ''}`
@@ -20435,20 +20540,9 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     // Calm home: no AI bar, so the top two insights show as Calm cards after "ต้องจัดการ".
     const calmTop = v2 && window.MTIcons ? content.querySelector('.home-calm-top') : null
     if (calmTop) {
-      const I = window.MTIcons
       const section = document.createElement('section')
       section.className = 'ins-dashboard-section home-insights'
-      section.innerHTML = `<div class="home-sec-head"><h3>วันนี้ต้องรู้</h3></div>` + insights.slice(0, 2).map(ins => `<div class="cm-card ins-card ins-card-calm severity-${esc(ins.severity)}" id="ins-${esc(ins.id)}">
-        <div class="ins-card-top">
-          ${I.tile(SEV_TILE[ins.severity] || 'sparkle', { size: 'sm' })}
-          <div class="ins-text"><div class="ins-title">${esc(ins.title)}</div><div class="ins-body">${esc(ins.body)}</div></div>
-          <button type="button" class="ins-dismiss-btn" onclick="App.insightDismiss(${MTSafeRender.jsArg(ins.id)})" aria-label="ปิด">${I.glyph('x', 18)}</button>
-        </div>
-        <div class="ins-card-actions">
-          ${ins.action ? `<button type="button" class="cm-btn sm ins-action-primary" data-ins-fn="${esc(ins.action.fn)}" onclick="App.insightAct(${MTSafeRender.jsArg(ins.id)}, this.dataset.insFn)">${esc(ins.action.label)}</button>` : ''}
-          <select class="ins-snooze-select" aria-label="เตือนอีกครั้ง" onchange="if(this.value){App.insightSnooze(${MTSafeRender.jsArg(ins.id)},+this.value);this.value=''}"><option value="">เตือนอีกครั้ง</option><option value="1">พรุ่งนี้ (1 วัน)</option><option value="3">3 วัน</option><option value="7">1 สัปดาห์</option></select>
-        </div>
-      </div>`).join('')
+      section.innerHTML = `<div class="home-sec-head"><h3>วันนี้ต้องรู้</h3></div>` + insights.slice(0, 2).map(insightCardCalmHtml).join('')
       ;(content.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', section)
       return
     }
@@ -24374,6 +24468,36 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       if (r <= 1.5)  return 3
       if (r <= 2.5)  return 4
       return 5
+    }
+
+    const RC = App._rptCalm
+    if (RC?.on()) {
+      const I = window.MTIcons
+      const hide = !!S.settings?.hideMoney
+      let grid = ''
+      for (let i = 0; i < firstDow; i++) grid += '<span class="rpt-heat-cell is-empty"></span>'
+      for (let d = 1; d <= totalDays; d++) {
+        const dk = String(d).padStart(2, '0')
+        const dateStr = `${month}-${dk}`
+        const isFuture = isThisMonth && dateStr > todayStr
+        const cls = ['rpt-heat-cell', `l${level(dailySpend[dk] || 0)}`, isFuture ? 'is-future' : '', dateStr === todayStr ? 'is-today' : ''].filter(Boolean).join(' ')
+        grid += isFuture
+          ? `<span class="${cls}">${d}</span>`
+          : `<button type="button" class="${cls}" onclick="App.openDaySheet('${dateStr}')" aria-label="${d} ${TH_MONTHS[monthNo - 1]}${dailySpend[dk] ? ` ใช้ ${hide ? 'ซ่อนยอด' : esc(money(dailySpend[dk]))}` : ''}">${d}</button>`
+      }
+      const heat = `<div class="rpt-heat"><div class="rpt-heat-head">${TH_DAYS.map(d => `<span>${d}</span>`).join('')}</div><div class="rpt-heat-grid">${grid}</div></div>`
+      const legend = `<div class="rpt-heat-legend"><span>น้อย</span>${[0, 1, 2, 3, 4, 5].map(l => `<i class="rpt-heat-cell l${l}"></i>`).join('')}<span>มาก</span></div>`
+      const topDays = Object.entries(dailySpend).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5)
+      const counts = {}
+      txs.forEach(t => { const dk = String(t.date || '').slice(8, 10); counts[dk] = (counts[dk] || 0) + 1 })
+      return `<div class="rpt-body rpt-view-calendar">${RC.chart('ใช้จ่ายรายวัน', heat, '', legend)}${RC.summary({
+        label: `รายจ่าย ${Calc.monthLabel(month)}`,
+        hero: `${totalSpend > 0 && !hide ? '\u2212' : ''}${money(totalSpend)}`,
+        caption: `${daysWithSpend} วันที่มีรายจ่าย · รวมชำระบัตร`,
+        stats: [['เฉลี่ยต่อวัน', money(avgSpend)], ['ใช้มากสุด', maxDayStr ? `${parseInt(maxDayKey, 10)} ${TH_MONTHS[monthNo - 1]}` : '—']],
+      })}${RC.section('วันที่ใช้มากที่สุด', topDays.length
+        ? `<div class="cm-card rpt-list">${topDays.map(([dk, v]) => `<div class="cm-row rpt-day-row" role="button" tabindex="0" onclick="App.openDaySheet('${month}-${dk}')">${I.tile('calendar', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${parseInt(dk, 10)} ${TH_MONTHS[monthNo - 1]}</div><div class="cm-row-sub">${counts[dk] || 0} รายการ</div></div><div class="cm-row-value">${money(v)}</div></div>`).join('')}</div>`
+        : RC.empty('📅', 'ยังไม่มีรายจ่ายในเดือนนี้', 'แตะวันในปฏิทินเพื่อดูรายการของวันนั้น'))}</div>`
     }
 
     const hdrHtml = TH_DAYS.map(d => `<div class="spcal-hdr">${d}</div>`).join('')
