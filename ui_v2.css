@@ -3162,3 +3162,86 @@ html.ui-v2.dark {
 .ui-v2 .st-calm .st-head > b { flex: none; font-size: 14px; }
 .ui-v2 .st-calm .st-free { margin-top: 16px; }
 .ui-v2 .st-calm .st-note { margin: 10px 4px 0; text-align: center; }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Calm Minimal — iOS Shortcut + Inbox (r205, F9):
+   Inbox, ต้องตรวจเอง, หน้าตรวจ (in the add sheet), Token, คู่มือในแอป,
+   โปรไฟล์ธนาคาร. The entry is a row in ต้องจัดการ, so the floating
+   Inbox button above + is not shown.
+   ═══════════════════════════════════════════════════════════════════════ */
+.ui-v2 .sc-calm { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; padding: 0; color: var(--text); }
+.ui-v2 .sc-calm .sc-body { flex: 1 1 auto; min-height: 0; padding: 4px 16px calc(32px + var(--safe-b)); }
+.ui-v2 .sc-calm .cm-subhead > h2 { flex: 1 1 auto; }
+.ui-v2 .sc-calm .sc-seg { margin: 4px 0 4px; }
+.ui-v2 .sc-calm .sc-seg > button { flex: 1 1 0; }
+.ui-v2 .sc-calm .sc-list { overflow: hidden; padding: 0; }
+.ui-v2 .sc-calm .sc-row { flex-wrap: nowrap; cursor: pointer; }
+.ui-v2 .sc-calm .sc-row .cm-row-main { display: flex; flex-direction: column; min-width: 0; }
+.ui-v2 .sc-calm .sc-row .cm-row-sub { overflow-wrap: anywhere; }
+.ui-v2 .sc-calm .sc-row .cm-row-badges { align-items: center; }
+.ui-v2 .sc-calm .sc-row > .cm-row-value { flex: none; font-weight: 700; white-space: nowrap; }
+.ui-v2 .sc-calm .sc-row > svg { flex: none; color: var(--muted-2); }
+.ui-v2 .sc-calm .sc-row-review .cm-row-title { color: var(--text); }
+.ui-v2 .sc-calm .sc-banner { margin: 12px 0 0; }
+.ui-v2 .sc-calm .sc-retry { width: 100%; margin-top: 10px; }
+.ui-v2 .sc-calm .sc-empty { padding: 40px 16px 24px; }
+.ui-v2 .sc-calm .sc-empty-sm { padding: 18px 16px; }
+.ui-v2 .sc-calm .sc-note { display: flex; align-items: flex-start; gap: 6px; margin: 16px 4px 0; line-height: 1.5; }
+.ui-v2 .sc-calm .sc-note > svg { flex: none; margin-top: 2px; }
+.ui-v2 .sc-calm .sc-intro { margin: 2px 4px 12px; line-height: 1.5; }
+.ui-v2 .sc-calm .sc-nr-card { display: grid; justify-items: start; gap: 10px; margin-top: 4px; padding: 16px; }
+.ui-v2 .sc-calm .sc-nr-head { display: flex; align-items: center; gap: 12px; width: 100%; }
+.ui-v2 .sc-calm .sc-nr-head .cm-row-main { display: flex; flex-direction: column; min-width: 0; }
+.ui-v2 .sc-calm .sc-nr-text { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.ui-v2 .sc-calm .sc-guess { margin: 0; color: var(--text); }
+.ui-v2 .sc-raw, .ui-v2 .sc-calm .sc-raw { margin: 12px 0 0; padding: 2px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.ui-v2 .sc-raw > summary { display: flex; align-items: center; min-height: 44px; color: var(--text); font-weight: 600; cursor: pointer; }
+.ui-v2 .sc-raw > pre { max-height: 240px; overflow: auto; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--elevated); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.ui-v2 .sc-raw mark { padding: 0 2px; border-radius: 4px; background: var(--amber-soft); color: var(--text); font-weight: 700; }
+.ui-v2 .sc-calm .sc-nr-actions { display: grid; gap: 10px; margin-top: 16px; }
+.ui-v2 .sc-calm .sc-nr-actions > .cm-btn { width: 100%; }
+.ui-v2 .sc-calm .sc-token-form { display: grid; gap: 8px; margin-top: 12px; padding: 14px 16px; }
+.ui-v2 .sc-calm .sc-token-form .form-label { margin: 0; }
+.ui-v2 .sc-calm .sc-token-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.ui-v2 .sc-calm .sc-token-input > input { width: 100%; min-width: 0; }
+.ui-v2 .sc-calm .sc-token-input > .cm-btn { width: auto; white-space: nowrap; }
+.ui-v2 .sc-calm .sc-token-row { flex-wrap: nowrap; align-items: flex-start; }
+.ui-v2 .sc-calm .sc-token-row .cm-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ui-v2 .sc-calm .sc-token-row > .cm-btn { align-self: center; }
+.ui-v2 .sc-calm .sc-token-row.is-revoked .cm-row-title { color: var(--muted); }
+.ui-v2 .sc-calm .sc-issued { display: grid; gap: 10px; margin-top: 12px; padding: 14px 16px; }
+.ui-v2 .sc-calm .sc-code { display: block; padding: 12px; border-radius: 10px; background: var(--elevated); color: var(--text); font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.ui-v2 .sc-calm .sc-issued .cm-btn { width: 100%; }
+.ui-v2 .sc-calm .sc-read { display: grid; gap: 10px; padding: 14px 16px; }
+.ui-v2 .sc-calm .sc-read-row { display: grid; gap: 2px; }
+.ui-v2 .sc-calm .sc-read-row > b { font-size: 14px; }
+.ui-v2 .sc-calm .sc-nav-row { flex-wrap: nowrap; cursor: pointer; }
+.ui-v2 .sc-calm .sc-nav-row .cm-row-main { display: flex; flex-direction: column; min-width: 0; }
+.ui-v2 .sc-calm .sc-nav-row > svg { flex: none; color: var(--muted-2); }
+.ui-v2 .sc-calm .sc-guide-hero { display: grid; justify-items: center; gap: 10px; margin: 8px 8px 16px; text-align: center; }
+.ui-v2 .sc-calm .sc-guide-hero > p { margin: 0; max-width: 320px; line-height: 1.55; }
+.ui-v2 .sc-calm .sc-steps { margin: 0; padding: 4px 0; list-style: none; }
+.ui-v2 .sc-calm .sc-step { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; }
+.ui-v2 .sc-calm .sc-step + .sc-step { border-top: 1px solid var(--border); }
+.ui-v2 .sc-calm .sc-step .cm-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ui-v2 .sc-calm .sc-step .cm-row-sub { line-height: 1.5; overflow-wrap: anywhere; }
+.ui-v2 .sc-calm .sc-step-n { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--elevated); color: var(--text); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ui-v2 .sc-calm .sc-after { margin: 12px 4px 0; line-height: 1.55; }
+.ui-v2 .sc-calm .sc-guide-token { width: 100%; margin-top: 16px; }
+.ui-v2 #overlay-add-tx .sc-review-head { display: grid; gap: 8px; margin: 0 0 12px; }
+.ui-v2 #overlay-add-tx .sc-review-src { flex-wrap: nowrap; min-height: 56px; padding: 8px 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
+.ui-v2 #overlay-add-tx .sc-review-src .cm-row-main { display: flex; flex-direction: column; min-width: 0; }
+.ui-v2 #overlay-add-tx .sc-review-foot { display: grid; gap: 8px; margin: 4px 0 8px; }
+.ui-v2 #overlay-add-tx .sc-review-hide { justify-self: center; }
+.ui-v2 .shortcut-home-row .cm-badge { vertical-align: 1px; }
+.ui-v2 .shortcut-profile-shell .cm-subhead { min-height: 56px; border-bottom: 0; }
+.ui-v2 .shortcut-profile-shell .cm-subhead .btn-icon { background: none; font-size: inherit; }
+.ui-v2 .shortcut-profile-shell .cm-subhead h2 { font-size: 17px; font-weight: 700; letter-spacing: 0; }
+.ui-v2 .shortcut-profile-step > span > svg { display: block; }
+.ui-v2 .shortcut-profile-privacy { align-items: center; border-color: var(--border); background: var(--primary-soft); color: var(--primary); }
+.ui-v2 .shortcut-profile-privacy > span:last-child { color: var(--text); }
+.ui-v2 .shortcut-profile-row-icon, .ui-v2 .shortcut-profile-detail-hero > span { display: inline-flex; flex: none; font-size: 0; }
+.ui-v2 .shortcut-profile-empty > div[aria-hidden="true"] { display: flex; justify-content: center; font-size: 0; }
+.ui-v2 .shortcut-profile-success-icon { display: flex; justify-content: center; width: auto; height: auto; background: none; box-shadow: none; font-size: 0; }
+.ui-v2 #sub-screen > .shortcut-profile-shell { flex: 1 1 auto; }
+.ui-v2 .shortcut-profile-shell [data-profile-heading]:focus { outline: none; }

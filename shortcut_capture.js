@@ -262,6 +262,7 @@
   }
 
   function renderNeedsReviewMarkup(payload, id) {
+    if (isCalmSc()) return renderNeedsReviewCalm(payload, id)
     const reason = reviewReasonLabel(payload.reason)
     const raw = escapeHtml(payload.raw_text || payload.relevant_text || '')
     const unrecognized = isUnrecognized(payload)
@@ -386,6 +387,7 @@
   }
 
   function renderInboxMarkup(state = snapshot(), view = inboxView, error = inboxError) {
+    if (isCalmSc()) return renderInboxCalm(state, view, error)
     const items = Array.isArray(state.summaries) ? state.summaries : []
     const dismissed = view === 'dismissed'
     const duplicates = !dismissed && core?.findPossibleDuplicates ? core.findPossibleDuplicates(items, appState()?.transactions || []) : new Map()
@@ -444,7 +446,7 @@
             await openDraft(id)
             injectReviewDisclosure()
           } else if (action === 'dismiss') {
-            root.App?.showConfirm?.({ title: 'ซ่อนรายการนี้?', body: 'รายการจะย้ายไปอยู่ในรายการที่ซ่อน และกู้คืนได้ภายหลัง', danger: true, confirmLabel: 'ซ่อนรายการ', onConfirm: async () => { try { await dismiss(id); await openInbox(inboxView) } catch (error) { toast(error?.message || 'ซ่อนรายการไม่สำเร็จ', 'error'); rerenderInbox(error) } } })
+            root.App?.showConfirm?.({ title: 'ซ่อนรายการนี้?', body: 'รายการจะย้ายไปอยู่ในรายการที่ซ่อน และกู้คืนได้ภายหลัง', confirmLabel: 'ซ่อนรายการ', onConfirm: async () => { try { await dismiss(id); await openInbox(inboxView) } catch (error) { toast(error?.message || 'ซ่อนรายการไม่สำเร็จ', 'error'); rerenderInbox(error) } } })
           } else if (action === 'restore') {
             await restore(id)
             await openInbox(inboxView)
@@ -496,6 +498,7 @@
   }
 
   function renderTokenMarkup(result = {}, issue = null) {
+    if (isCalmSc()) return renderTokenCalm(result, issue)
     const tokens = Array.isArray(result?.tokens) ? result.tokens : []
     const rows = tokens.map(item => `<div class="shortcut-token-row"><div><strong>${escapeHtml(item.label || 'iOS Shortcut')}</strong><small>${escapeHtml(item.secret_prefix || '')} · ${item.revoked_at ? 'ถูกยกเลิก' : 'ใช้งานอยู่'}</small>${tokenActivityMarkup(item)}</div>${item.revoked_at ? '' : `<button type="button" class="shortcut-token-revoke" data-shortcut-token-id="${escapeHtml(item.id)}">ยกเลิก</button>`}</div>`).join('')
     const issued = tokenResult?.token ? `<div class="shortcut-token-issued" role="status"><strong>คัดลอก Token นี้ตอนนี้</strong><p>Token จะแสดงครั้งเดียวและจะไม่สามารถดูซ้ำได้</p><code>${escapeHtml(tokenResult.token)}</code><button type="button" class="btn btn-primary shortcut-token-copy" data-shortcut-token-copy="${escapeHtml(tokenResult.token)}">คัดลอก Token</button></div>` : ''
@@ -545,17 +548,22 @@
   if (root.App) {
     root.App.openShortcutTokenSettings = openTokenSettings
     root.App.openShortcutProfileSettings = openShortcutProfileSettings
+    root.App.openShortcutInbox = view => openInbox(view)
+    root.App.openShortcutGuide = (key, back) => openGuide(key, back)
   }
 
   function updateInboxBadge() {
     const badge = root.document?.querySelector?.('.shortcut-inbox-badge')
     if (badge) { const count = pendingCount; badge.textContent = count > 99 ? '99+' : String(count); badge.hidden = count < 1 }
+    try { injectHomeInboxRow() } catch (_) {}
   }
 
   function injectShortcutLauncher() {
     const doc = root.document
     const fab = doc?.getElementById?.('fab')
     if (!fab) return
+    // Calm: the entry is the row in ต้องจัดการ, not a floating button above +.
+    if (isCalmSc()) { doc.getElementById('fab-shortcut')?.remove(); updateInboxBadge(); return }
     let button = doc.getElementById('fab-shortcut')
     if (!button) {
       button = doc.createElement('button')
@@ -585,10 +593,13 @@
   }
 
   function injectReviewDisclosure() {
+    if (isCalmSc()) return injectReviewCalm()
     const raw = claims.get(activeCaptureId)?.capture?.raw_text || claims.get(activeCaptureId)?.capture?.relevant_text
     const doc = root.document
     if (!raw || !doc) return
-    const host = doc.querySelector?.('#overlay-add-tx .add-detail-actions, #overlay-add-tx .sub-scroll, #overlay-add-tx')
+    // One selector list would return #overlay-add-tx itself (document order) and
+    // put the details outside the sheet, so try each host in turn.
+    const host = doc.querySelector?.('#overlay-add-tx .add-detail-scroll') || doc.querySelector?.('#overlay-add-tx .sub-scroll') || doc.querySelector?.('#add-tx-content')
     if (!host || host.querySelector('.shortcut-inbox-raw')) return
     const details = doc.createElement('details')
     details.className = 'shortcut-inbox-raw'
@@ -614,13 +625,344 @@
     host.appendChild(warning)
   }
 
+  // ── Calm Minimal (spec §4.13: Inbox, ต้องตรวจเอง, Token, คู่มือในแอป) ──
+  // Same data-* hooks and root classes as the legacy markup so the existing
+  // bind* functions keep working; only the look and grouping change.
+  const isCalmSc = () => !!(root.document?.documentElement?.classList?.contains('ui-v2') && root.MTIcons)
+  const CHANNEL_TILE_CALM = Object.freeze({ line_notification: 'bell', slip_image: 'qr', whats_on_screen: 'phone' })
+  const OUTCOME_TONE_CALM = Object.freeze({ queued: 'income', needs_review: 'amber', unreadable: 'expense', invalid_capture: 'expense', rate_limited: 'expense', server_error: 'expense' })
+  let reviewRawOpen = false
+
+  function bangkokParts(value) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(value))
+      const get = type => parts.find(part => part.type === type)?.value || ''
+      return { day: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` }
+    } catch (_) { return null }
+  }
+
+  // "12:58" today, "3 ธ.ค. 12:58" otherwise; a date-only value shows the date alone.
+  function shortWhenCalm(item) {
+    const value = item?.transaction_datetime || item?.captured_at || item?.accepted_at || item?.transaction_date
+    if (!value) return ''
+    const dayText = day => { try { return new Date(`${day}T00:00:00+07:00`).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' }) } catch (_) { return day } }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return dayText(String(value))
+    const at = bangkokParts(value)
+    if (!at || !/^\d{4}-\d{2}-\d{2}$/.test(at.day)) return ''
+    const today = bangkokParts(Date.now())
+    return at.day === today?.day ? at.time : `${dayText(at.day)} ${at.time}`
+  }
+
+  function sourceLineCalm(item) {
+    const head = [CHANNEL_LABELS[item?.capture_method] || SOURCE_LABELS[item?.source] || 'Shortcut', shortWhenCalm(item)].filter(Boolean).join(' ')
+    const last4 = item?.account_last4 || item?.card_last4
+    const bank = [item?.bank || '', last4 ? `••••${last4}` : ''].filter(Boolean).join(' ')
+    return [head, bank].filter(Boolean).join(' · ')
+  }
+
+  function signedAmountCalm(item) {
+    const amount = Number(item?.amount)
+    if (!Number.isFinite(amount)) return ''
+    const text = amount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    const currency = String(item?.currency || 'THB')
+    const sign = item?.direction === 'credit' ? '+' : item?.direction === 'debit' ? '−' : ''
+    return `${sign}${text}${currency === 'THB' ? '' : ` ${currency}`}`
+  }
+
+  function inboxRowCalm(item, dismissed, duplicate) {
+    const I = root.MTIcons
+    const id = escapeHtml(item.capture_id)
+    const needsReview = item.parse_status === 'needs_review'
+    const title = escapeHtml(needsReview ? needsReviewTitle(item) : (item.merchant || item.description || item.bank || SOURCE_LABELS[item.source] || 'รายการจาก Shortcut'))
+    const tile = I.tile(needsReview ? 'warn' : (CHANNEL_TILE_CALM[item.capture_method] || 'shortcut'), { size: 'sm' })
+    const sub = needsReview ? [sourceLineCalm(item).split(' · ')[0], reviewReasonLabel(item.reason)].filter(Boolean).join(' · ') : sourceLineCalm(item)
+    const hint = duplicate ? duplicateHint(duplicate).replace(/^อาจซ้ำ/, '') : ''
+    const badges = duplicate ? `<div class="cm-row-badges"><span class="cm-badge amber">อาจซ้ำ</span><span class="cm-caption">${escapeHtml(hint)}</span></div>` : ''
+    const amount = needsReview ? '' : signedAmountCalm(item)
+    const tone = item.direction === 'credit' ? ' cm-in' : ''
+    const main = `${tile}<span class="cm-row-main"><span class="cm-row-title">${title}</span><span class="cm-row-sub">${escapeHtml(sub || 'ไม่พบข้อมูลบัญชีหรือบัตร')}</span>${badges}</span>`
+    if (dismissed) {
+      return `<div class="cm-row sc-row" data-shortcut-inbox-id="${id}">${main}<span class="cm-row-value cm-num${tone}">${escapeHtml(amount)}</span><button type="button" class="cm-btn sm ghost" data-shortcut-inbox-action="restore" data-shortcut-inbox-id="${id}" aria-label="กู้คืน ${title}">กู้คืน</button></div>`
+    }
+    return `<button type="button" class="cm-row sc-row${needsReview ? ' sc-row-review' : ''}" data-shortcut-inbox-action="open" data-shortcut-inbox-id="${id}" aria-label="ตรวจสอบรายการ ${title}">${main}${amount ? `<span class="cm-row-value cm-num${tone}">${escapeHtml(amount)}</span>` : ''}${I.glyph('chevR', 18)}</button>`
+  }
+
+  const ERROR_TEXT_CALM = Object.freeze({ OFFLINE: 'ไม่มีอินเทอร์เน็ต', AUTH_REQUIRED: 'เข้าสู่ระบบก่อน', AUTH_SCOPE_CHANGED: 'บัญชีเปลี่ยนแล้ว ลองใหม่', CONFIG_MISSING: 'ยังไม่ได้ตั้งค่าการเชื่อมต่อ', TIMEOUT: 'เชื่อมต่อนานเกินไป' })
+  function errorTextCalm(error) {
+    const message = String(error?.message || '')
+    return ERROR_TEXT_CALM[error?.code] || (/[\u0E00-\u0E7F]/.test(message) ? message : 'ลองใหม่อีกครั้ง')
+  }
+
+  function renderInboxCalm(state, view, error) {
+    const I = root.MTIcons
+    const items = Array.isArray(state.summaries) ? state.summaries : []
+    const dismissed = view === 'dismissed'
+    const duplicates = !dismissed && core?.findPossibleDuplicates ? core.findPossibleDuplicates(items, appState()?.transactions || []) : new Map()
+    const row = item => inboxRowCalm(item, dismissed, duplicates.get(String(item.capture_id)))
+    const group = (label, list) => list.length ? `<div class="cm-label"><span>${label}</span><span>${list.length}</span></div><div class="cm-card sc-list">${list.map(row).join('')}</div>` : ''
+    const needs = items.filter(item => item.parse_status === 'needs_review')
+    const ready = items.filter(item => item.parse_status !== 'needs_review')
+    const empty = dismissed
+      ? `<div class="cm-empty sc-empty">${I.tile('shortcut', { size: 'xl' })}<b>ไม่มีรายการที่ซ่อน</b><p class="cm-caption">รายการที่ซ่อนไว้จะอยู่ที่นี่ และกู้คืนกลับมาตรวจได้</p></div>`
+      : state.loaded
+        ? `<div class="cm-empty sc-empty">${I.tile('success', { size: 'xl' })}<b>ไม่มีรายการรอตรวจ</b><p class="cm-caption">รายการใหม่จาก Shortcut จะมาอยู่ที่นี่ก่อนบันทึกจริง</p><button type="button" class="cm-btn ghost sm" onclick="App.openShortcutTokenSettings()">ดูการเชื่อมต่อ</button></div>`
+        : `<div class="cm-empty sc-empty" role="status"><p class="cm-caption">กำลังโหลดรายการ…</p></div>`
+    const body = error
+      ? `<div class="cm-banner error sc-banner" role="alert">${I.glyph('warn', 18)}<span>โหลด Inbox ไม่สำเร็จ · ${escapeHtml(errorTextCalm(error))}</span></div><button type="button" class="cm-btn ghost sc-retry" data-shortcut-inbox-action="refresh">ลองอีกครั้ง</button>`
+      : items.length
+        ? (dismissed ? group('ที่ซ่อนไว้', items) : `${group('ต้องตรวจเอง', needs)}${group('พร้อมบันทึก', ready)}`)
+        : empty
+    const count = pendingCount > 99 ? '99+' : String(pendingCount || '')
+    return `<section class="shortcut-inbox-screen sc-calm" aria-label="รายการจาก Shortcut">
+      <div class="sub-header cm-subhead"><button type="button" class="btn-icon" data-shortcut-inbox-action="close" aria-label="กลับ">${I.glyph('chevL', 22)}</button><h2>รายการจาก Shortcut</h2><button type="button" class="btn-icon" data-shortcut-inbox-action="refresh" aria-label="รีเฟรช">${I.glyph('refresh', 20)}</button></div>
+      <div class="sub-scroll sc-body">
+        <div class="cm-seg sc-seg" role="group" aria-label="มุมมอง">
+          <button type="button" aria-pressed="${!dismissed}"${dismissed ? ' data-shortcut-inbox-action="toggle-view"' : ''}>รอตรวจ${count ? ` ${count}` : ''}</button>
+          <button type="button" aria-pressed="${dismissed}"${dismissed ? '' : ' data-shortcut-inbox-action="toggle-view"'}>ที่ซ่อน</button>
+        </div>
+        <div class="shortcut-inbox-list sc-groups" aria-live="polite">${body}</div>
+        <p class="cm-caption sc-note">${I.glyph('lock', 14)}<span>ข้อความต้นฉบับเปิดดูได้ในหน้าตรวจเท่านั้น และไม่มีรายการใดถูกบันทึกจนกว่าคุณจะกดบันทึก</span></p>
+      </div>
+    </section>`
+  }
+
+  function renderNeedsReviewCalm(payload, id) {
+    const I = root.MTIcons
+    const unrecognized = isUnrecognized(payload)
+    const raw = escapeHtml(payload.raw_text || payload.relevant_text || '')
+    const title = escapeHtml(unrecognized ? needsReviewTitle(payload) : (payload.profile_name || 'โปรไฟล์แจ้งเตือน'))
+    const explain = unrecognized
+      ? 'ข้อความนี้ดูเป็นรายการเงิน แต่ยังไม่มีรูปแบบที่อ่านได้ ตรวจข้อความแล้วสร้างรายการเอง หรือสอนรูปแบบนี้เพื่อให้ครั้งต่อไปอ่านได้อัตโนมัติ'
+      : 'ข้อความตรงกับโปรไฟล์นี้ แต่อ่านข้อมูลได้ไม่ครบ สร้างรายการเองจากข้อความ หรือปรับรูปแบบโปรไฟล์ให้อ่านได้'
+    const seed = manualReviewSeed(payload)
+    const guess = Number(seed.amount) > 0 ? `<p class="cm-caption sc-guess">เดาจากข้อความ: ${seed.type === 'income' ? 'รายรับ' : 'รายจ่าย'} ${escapeHtml(Number(seed.amount).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))} บาท</p>` : ''
+    return `<section class="shortcut-needs-review sc-calm" data-shortcut-needs-review-id="${escapeHtml(id)}">
+      <div class="sub-header cm-subhead"><button type="button" class="btn-icon" data-needs-review-action="back" aria-label="กลับ">${I.glyph('chevL', 22)}</button><h2>ต้องตรวจเอง</h2></div>
+      <div class="sub-scroll sc-body">
+        <div class="cm-card sc-nr-card">
+          <div class="sc-nr-head">${I.tile('envelope', { size: 'sm' })}<div class="cm-row-main"><span class="cm-row-title">${title}</span><span class="cm-row-sub">${escapeHtml(sourceLineCalm(payload))}</span></div></div>
+          <span class="cm-badge amber" role="status">${escapeHtml(reviewReasonLabel(payload.reason))}</span>
+          <p class="sc-nr-text">${explain}</p>
+          ${guess}
+        </div>
+        <details class="shortcut-inbox-raw sc-raw"${unrecognized ? ' open' : ''}><summary>ดูข้อความต้นฉบับ</summary><pre>${raw || 'ไม่มีข้อความ'}</pre></details>
+        <div class="shortcut-needs-review-actions sc-nr-actions">
+          <button type="button" class="cm-btn" data-needs-review-action="manual">สร้างรายการเอง</button>
+          <button type="button" class="cm-btn ghost" data-needs-review-action="edit-profile">${unrecognized ? 'สอนรูปแบบนี้' : 'ปรับรูปแบบโปรไฟล์'}</button>
+          <button type="button" class="cm-btn text danger" data-needs-review-action="dismiss">ทิ้งรายการ</button>
+        </div>
+      </div>
+    </section>`
+  }
+
+  function tokenActivityCalm(item) {
+    if (item.revoked_at) return ''
+    if (!item.last_used_at && !item.last_outcome_at) return '<span class="cm-row-sub shortcut-token-activity">ยังไม่เคยได้รับข้อมูลจาก Shortcut นี้</span>'
+    const lastSeen = item.last_outcome_at || item.last_used_at
+    const outcome = item.last_outcome ? `<span class="cm-badge${OUTCOME_TONE_CALM[item.last_outcome] ? ` ${OUTCOME_TONE_CALM[item.last_outcome]}` : ''}">${escapeHtml(OUTCOME_LABELS[item.last_outcome] || String(item.last_outcome))}</span>` : ''
+    const queued = item.last_queued_at ? `<span class="cm-row-sub shortcut-token-activity">เข้า Inbox ล่าสุด ${escapeHtml(dateLabel(item.last_queued_at))}</span>` : ''
+    return `<span class="cm-row-sub shortcut-token-activity">ได้รับล่าสุด ${escapeHtml(dateLabel(lastSeen))}</span>${outcome ? `<span class="cm-row-badges">${outcome}</span>` : ''}${queued}`
+  }
+
+  function navRowCalm(tile, title, sub, onclick) {
+    const I = root.MTIcons
+    return `<button type="button" class="cm-row sc-nav-row" onclick="${onclick}">${I.tile(tile, { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title">${title}</span>${sub ? `<span class="cm-row-sub">${sub}</span>` : ''}</span>${I.glyph('chevR', 18)}</button>`
+  }
+
+  function renderTokenCalm(result = {}, issue = null) {
+    const I = root.MTIcons
+    const tokens = Array.isArray(result?.tokens) ? result.tokens : []
+    const active = tokens.filter(item => !item.revoked_at)
+    const neverReceived = active.length > 0 && active.every(item => !item.last_used_at && !item.last_outcome_at)
+    const rows = tokens.map(item => `<div class="cm-row sc-token-row${item.revoked_at ? ' is-revoked' : ''}">${I.tile('key', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title">${escapeHtml(item.label || 'iOS Shortcut')}</span><span class="cm-row-sub">${escapeHtml(item.secret_prefix || '')} · ${item.revoked_at ? 'ถูกยกเลิก' : 'ใช้งานอยู่'}</span>${tokenActivityCalm(item)}</span>${item.revoked_at ? '' : `<button type="button" class="cm-btn sm danger-soft shortcut-token-revoke" data-shortcut-token-id="${escapeHtml(item.id)}">ยกเลิก</button>`}</div>`).join('')
+    const issued = tokenResult?.token ? `<div class="cm-card sc-issued" role="status"><div class="cm-banner">${I.glyph('warn', 18)}<span>คัดลอก Token นี้ตอนนี้ จะแสดงครั้งเดียวและดูซ้ำไม่ได้</span></div><code class="sc-code">${escapeHtml(tokenResult.token)}</code><button type="button" class="cm-btn shortcut-token-copy" data-shortcut-token-copy="${escapeHtml(tokenResult.token)}">${I.glyph('copy', 18)}คัดลอก Token</button><p class="cm-caption">วางใน Shortcut ที่ช่อง Token แล้วปิดหน้านี้ได้เลย</p></div>` : ''
+    const help = active.length ? `<div class="cm-label"><span>อ่านผลล่าสุด</span></div><div class="cm-card sc-read">
+        <div class="sc-read-row"><b>เวลาไม่ขยับ</b><span class="cm-caption">Automation ไม่ถูกเรียก หรือ Token ใน Shortcut ไม่ถูกต้อง</span></div>
+        <div class="sc-read-row"><b>ข้าม: …</b><span class="cm-caption">ส่งถึงแล้ว แต่ข้อความไม่ใช่รายการเงิน เช่น OTP หรือโปรโมชัน · ไม่เก็บข้อความ</span></div>
+        <div class="sc-read-row"><b>เข้า Inbox แล้ว</b><span class="cm-caption">พร้อมให้ตรวจในรายการจาก Shortcut</span></div>
+      </div>` : ''
+    return `<section class="shortcut-token-screen sc-calm">
+      <div class="sub-header cm-subhead"><button type="button" class="btn-icon" data-shortcut-token-action="close" aria-label="กลับ">${I.glyph('chevL', 22)}</button><h2>เชื่อมต่อ iOS Shortcut</h2></div>
+      <div class="sub-scroll sc-body">
+        <p class="cm-caption sc-intro">สร้าง Token ให้ Shortcut ส่งแจ้งเตือนและสลิปเข้า Inbox เพื่อให้คุณตรวจก่อนบันทึก</p>
+        ${issue ? `<div class="cm-banner error sc-banner" role="alert">${I.glyph('warn', 18)}<span>โหลด Token ไม่สำเร็จ · ${escapeHtml(errorTextCalm(issue))}</span></div>` : ''}
+        ${neverReceived ? `<div class="cm-banner info sc-banner" role="status">${I.glyph('info', 18)}<span>ยังไม่เคยได้รับข้อมูล ตั้ง Automation แจ้งเตือนแล้วลองทำรายการเล็ก ๆ ดู</span></div>` : ''}
+        ${issued}
+        <form class="cm-card sc-token-form shortcut-token-form" data-shortcut-token-form><label class="form-label" for="shortcut-token-label">ชื่ออุปกรณ์หรือ Shortcut</label><div class="sc-token-input"><input id="shortcut-token-label" class="form-input" maxlength="64" required placeholder="เช่น iPhone ส่วนตัว" autocomplete="off"><button type="submit" class="cm-btn">สร้าง Token</button></div></form>
+        <div class="cm-label"><span>Token</span>${tokens.length ? `<span>${tokens.length}</span>` : ''}</div>
+        <div class="cm-card sc-list shortcut-token-list">${rows || `<div class="cm-empty sc-empty-sm"><p class="cm-caption">ยังไม่มี Token</p></div>`}</div>
+        ${help}
+        <div class="cm-label"><span>ขั้นต่อไป</span></div>
+        <div class="cm-card sc-list">
+          ${navRowCalm('bell', 'ตั้ง Automation แจ้งเตือน', 'ตั้งครั้งเดียว ใช้กับทุกแอปการเงิน', "App.openShortcutGuide('notify','token')")}
+          ${navRowCalm('qr', 'Shortcut สลิปล่าสุด', 'ใช้เมื่อแจ้งเตือนไม่เด้ง', "App.openShortcutGuide('slip','token')")}
+          ${navRowCalm('envelope', 'รูปแบบแจ้งเตือนธนาคาร', 'สอนแอปที่ยังอ่านไม่ได้จากตัวอย่าง 2 รายการ', 'App.openShortcutProfileSettings()')}
+          ${navRowCalm('lifebuoy', 'แจ้งเตือนไม่เด้ง', 'ตรวจ 6 ข้อ และทางเลือก', "App.openShortcutGuide('trouble','token')")}
+          ${navRowCalm('shortcut', 'รายการจาก Shortcut', pendingCount ? `รอตรวจ ${pendingCount} รายการ` : 'ดูรายการรอตรวจและที่ซ่อน', 'App.openShortcutInbox()')}
+        </div>
+      </div>
+    </section>`
+  }
+
+  // In-app guides replace the markdown setup file (spec §4.13 คู่มือในแอป).
+  const GUIDES_CALM = Object.freeze({
+    notify: {
+      title: 'ตั้ง Automation แจ้งเตือน', tile: 'bell',
+      intro: 'ตั้งครั้งเดียวสำหรับทุกแอปการเงิน ไม่ต้องตั้งทีละแอปหรือทีละโปรไฟล์',
+      steps: [
+        ['เลือก Notification', 'แอป Shortcuts → Automation → + → Notification'],
+        ['เลือกแอปการเงินทั้งหมดในครั้งเดียว', 'เช่น K PLUS, SCB EASY, MAKE, Krungthai NEXT, เป๋าตัง, TrueMoney, Messages และ LINE · ถ้า iOS ให้เลือกได้ทีละแอป ให้สร้างแยกต่อแอปโดยเรียก Shortcut เดียวกัน'],
+        ['Run Immediately', 'เลือก Run Immediately และปิด Notify When Run'],
+        ['Run Shortcut', 'เพิ่ม Run Shortcut → Money Tracker - Notification Inbox แล้วตั้ง Input เป็น Notification'],
+      ],
+      note: 'ไม่ต้องใส่ตัวกรองข้อความ ระบบคัด OTP โปรโมชัน และแชตทิ้งให้เอง โดยไม่เก็บข้อความ',
+      after: 'ทดสอบโดยทำรายการเล็ก ๆ แล้วดูบรรทัด "ได้รับล่าสุด" ในหน้าเชื่อมต่อ iOS Shortcut · ถ้าไม่อยากส่งแชต LINE/Messages ออกจากเครื่อง ให้แยกเป็น Automation ของตัวเองและกรองด้วยชื่อผู้ส่งหรือคำว่า บาท',
+      links: [['lifebuoy', 'แจ้งเตือนไม่เด้ง', 'trouble']],
+    },
+    slip: {
+      title: 'Shortcut สลิปล่าสุด', tile: 'qr',
+      intro: 'ใช้เมื่อแจ้งเตือนไม่เด้ง หรือแอปไม่ส่งแจ้งเตือน · อ่านสลิปใหม่สุดใน 15 นาทีด้วย Live Text บนเครื่อง',
+      steps: [
+        ['เปิดบันทึกสลิปในแอปธนาคาร', 'ใน SCB EASY หรือ TrueMoney เปิดบันทึกสลิปอัตโนมัติ ให้สลิปเข้าแอปรูปภาพ'],
+        ['รันเองครั้งแรก', 'เปิด Money Tracker - Slip ล่าสุด ในแอป Shortcuts แล้วกดอนุญาตการเข้าถึงรูปภาพ'],
+        ['Automation แบบ App · Is Closed', 'Automation → App → เลือกแอปธนาคาร → Is Closed → Run Immediately → Run Shortcut เดียวกัน'],
+        ['หรือกดเอง', 'ตั้ง Back Tap (Settings → Accessibility → Touch) หรือ Action Button ให้รัน Shortcut เดียวกัน'],
+      ],
+      note: 'ตัวรูปไม่ถูกส่งออกจากเครื่อง ส่งเฉพาะข้อความที่อ่านได้ · ต้องใช้ iOS 17 ขึ้นไปเพื่ออ่านภาษาไทย',
+      after: 'สลิปเข้า Inbox เป็นรายจ่ายเสมอ ถ้าเป็นเงินที่คนอื่นโอนให้ ให้เปลี่ยนเป็นรายรับตอนตรวจ · ส่งสลิปเดิมซ้ำจะไม่สร้างรายการใหม่',
+      links: [['bell', 'ตั้ง Automation แจ้งเตือน', 'notify']],
+    },
+    trouble: {
+      title: 'แจ้งเตือนไม่เด้ง', tile: 'lifebuoy',
+      intro: 'Automation ทำงานเฉพาะเมื่อ iOS แสดงแจ้งเตือนจริงบนเครื่อง ตรวจตามลำดับนี้',
+      steps: [
+        ['LINE เปิดบนคอมพิวเตอร์อยู่หรือไม่', 'ใน LINE บนคอม: Settings → Notifications → เปิด Show notifications on mobile while using PC/Mac หรือออกจากระบบบนคอม'],
+        ['แชตธนาคารถูกปิดเสียง', 'เปิดแชต เช่น SCB Connect → เมนู → เปิดการแจ้งเตือน'],
+        ['การแจ้งเตือนในแอป LINE', 'เปิดการแจ้งเตือนและแสดงรายละเอียดข้อความ และตรวจว่าไม่ได้พักการแจ้งเตือนไว้'],
+        ['การแจ้งเตือนของ iOS', 'Settings → Notifications → LINE → เปิด Lock Screen, Notification Center, Banners และ Show Previews = Always'],
+        ['Focus และ Scheduled Summary', 'Focus ที่เปิดอยู่ต้องอนุญาต LINE และ LINE ต้องไม่อยู่ใน Scheduled Summary'],
+        ['ไม่ได้เปิด LINE ค้างไว้', 'ถ้าอยู่ในแอป LINE ตอนข้อความเข้า iOS จะไม่แสดง banner · ทดสอบตอนล็อกเครื่อง'],
+      ],
+      note: '',
+      after: '',
+      links: [['bell', 'เปิดแจ้งเตือนของแอปธนาคารเอง', 'notify', 'แล้วเพิ่มแอปนั้นใน Automation แจ้งเตือนเดิม'], ['qr', 'ใช้สลิปล่าสุดแทน', 'slip', 'ไม่ต้องพึ่งแจ้งเตือนเลย']],
+    },
+  })
+
+  function renderGuideCalm(key, back) {
+    const I = root.MTIcons
+    const guide = GUIDES_CALM[key] || GUIDES_CALM.notify
+    const backJs = back === 'token' ? 'App.openShortcutTokenSettings()' : back === 'inbox' ? 'App.openShortcutInbox()' : back === 'profiles' ? 'App.openShortcutProfileSettings()' : 'App.closeSubScreen()'
+    const backArg = JSON.stringify(String(back || '')).replace(/"/g, '&quot;')
+    const steps = guide.steps.map(([title, sub], index) => `<li class="sc-step"><span class="sc-step-n" aria-hidden="true">${index + 1}</span><span class="cm-row-main"><span class="cm-row-title">${escapeHtml(title)}</span><span class="cm-row-sub">${escapeHtml(sub)}</span></span></li>`).join('')
+    const links = guide.links.map(([tile, title, target, sub]) => navRowCalm(tile, escapeHtml(title), sub ? escapeHtml(sub) : '', `App.openShortcutGuide('${target}',${backArg})`)).join('')
+    return `<section class="sc-guide sc-calm" data-shortcut-guide="${escapeHtml(key)}">
+      <div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="${backJs}">${I.glyph('chevL', 22)}</button><h2>${escapeHtml(guide.title)}</h2></div>
+      <div class="sub-scroll sc-body">
+        <div class="sc-guide-hero">${I.tile(guide.tile, { size: 'xl' })}<p class="cm-caption">${escapeHtml(guide.intro)}</p></div>
+        <ol class="cm-card sc-steps">${steps}</ol>
+        ${guide.note ? `<div class="cm-banner info sc-banner">${I.glyph('info', 18)}<span>${escapeHtml(guide.note)}</span></div>` : ''}
+        ${guide.after ? `<p class="cm-caption sc-after">${escapeHtml(guide.after)}</p>` : ''}
+        ${links ? `<div class="cm-label"><span>${key === 'trouble' ? 'ถ้ายังไม่เด้ง' : 'ดูต่อ'}</span></div><div class="cm-card sc-list">${links}</div>` : ''}
+        ${back === 'token' ? '' : `<button type="button" class="cm-btn ghost sc-guide-token" onclick="App.openShortcutTokenSettings()">เปิดหน้าเชื่อมต่อ iOS Shortcut</button>`}
+      </div>
+    </section>`
+  }
+
+  function openGuide(key = 'notify', back = '') {
+    if (!isCalmSc()) {
+      try { root.open?.(String(root.location?.pathname || '').includes('/demo/') ? '../outputs/money-tracker-shortcut-simple-setup-th.md' : 'outputs/money-tracker-shortcut-simple-setup-th.md', '_blank', 'noopener') } catch (_) {}
+      return
+    }
+    root.App?.openSubScreen?.(renderGuideCalm(key, back), { animate: false })
+  }
+
+  // ต้องจัดการ on the Calm home replaces the floating Inbox button (spec §4.13 ทางเข้า).
+  function injectHomeInboxRow() {
+    if (!isCalmSc()) return
+    const needs = root.document?.querySelector?.('#home-needs')
+    const list = needs?.querySelector?.('.home-needs-list')
+    if (!list) return
+    list.querySelector('.shortcut-home-row')?.remove()
+    if (pendingCount > 0) {
+      const I = root.MTIcons
+      const review = [...summaries.values()].filter(item => item.parse_status === 'needs_review').length
+      const row = root.document.createElement('div')
+      row.className = 'cm-row home-need-row shortcut-home-row'
+      row.setAttribute('role', 'button')
+      row.tabIndex = 0
+      row.innerHTML = `${I.tile('shortcut', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">รายการจาก Shortcut</div><div class="cm-row-sub">รอตรวจ ${pendingCount > 99 ? '99+' : pendingCount}${review ? ` · <span class="cm-badge amber">ต้องตรวจเอง ${review}</span>` : ''}</div></div><button type="button" class="cm-btn sm home-need-pay">ตรวจ</button>`
+      const open = event => { event.preventDefault(); event.stopPropagation(); openInbox() }
+      row.addEventListener('click', open)
+      row.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') open(event) })
+      list.prepend(row)
+    }
+    needs.hidden = !list.querySelector('.home-need-row')
+  }
+
+  // Review sheet (C3 add-tx form): where it came from on top, the source text with
+  // the parts we read highlighted, and ซ่อน next to บันทึก at the bottom.
+  function highlightRawCalm(raw, payload) {
+    let html = escapeHtml(raw)
+    const mark = candidates => {
+      for (const needle of candidates) {
+        const safe = escapeHtml(needle)
+        if (safe.length < 2) continue
+        const at = html.indexOf(safe)
+        if (at < 0) continue
+        const before = html.slice(0, at)
+        if (before.lastIndexOf('<mark>') > before.lastIndexOf('</mark>')) continue
+        html = `${before}<mark>${safe}</mark>${html.slice(at + safe.length)}`
+        return
+      }
+    }
+    const amount = Number(payload?.amount ?? payload?.amount_hint)
+    if (Number.isFinite(amount) && amount > 0) mark([amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), amount.toFixed(2), amount.toLocaleString('en-US'), String(amount)])
+    if (payload?.merchant) mark([String(payload.merchant)])
+    return html
+  }
+
+  function injectReviewCalm() {
+    const doc = root.document
+    const capture = claims.get(activeCaptureId)
+    const payload = capture?.capture || null
+    const scroll = doc?.querySelector?.('#overlay-add-tx .add-detail-scroll')
+    if (!payload || !scroll) return
+    const I = root.MTIcons
+    scroll.querySelector('.sc-review-head')?.remove()
+    scroll.querySelector('.sc-review-foot')?.remove()
+    const id = activeCaptureId
+    const summary = summaries.get(id) || {}
+    const duplicate = core?.findPossibleDuplicates ? core.findPossibleDuplicates([...summaries.values()], appState()?.transactions || []).get(id) : null
+    const head = doc.createElement('div')
+    head.className = 'sc-review-head'
+    const manual = payload.parse_status === 'needs_review'
+    head.innerHTML = `<div class="cm-row sc-review-src">${I.tile(CHANNEL_TILE_CALM[payload.capture_method] || 'shortcut', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title">จาก${escapeHtml(CHANNEL_LABELS[payload.capture_method] || 'Shortcut')}</span><span class="cm-row-sub">${escapeHtml(sourceLineCalm({ ...summary, ...payload }).split(' · ').slice(1).join(' · ') || shortWhenCalm(payload) || 'ตรวจก่อนบันทึก')}</span></span></div>${manual ? `<div class="cm-banner sc-banner">${I.glyph('info', 18)}<span>ยอดและประเภทเดาจากข้อความ ตรวจก่อนบันทึก</span></div>` : ''}${duplicate ? `<div class="cm-banner sc-banner">${I.glyph('warn', 18)}<span>${escapeHtml(duplicateHint(duplicate))} ตรวจก่อนบันทึก</span></div>` : ''}`
+    scroll.prepend(head)
+    const raw = payload.raw_text || payload.relevant_text || ''
+    const foot = doc.createElement('div')
+    foot.className = 'sc-review-foot'
+    foot.innerHTML = `${raw ? `<details class="shortcut-inbox-raw sc-raw"${reviewRawOpen ? ' open' : ''}><summary>ดูข้อความต้นฉบับ</summary><pre>${highlightRawCalm(raw, payload)}</pre></details>` : ''}<button type="button" class="cm-btn text sc-review-hide">ซ่อนรายการนี้</button>`
+    scroll.appendChild(foot)
+    foot.querySelector('details')?.addEventListener('toggle', event => { reviewRawOpen = event.currentTarget.open })
+    foot.querySelector('.sc-review-hide')?.addEventListener('click', () => {
+      root.App?.showConfirm?.({
+        title: 'ซ่อนรายการนี้?', body: 'รายการจะย้ายไปอยู่ในรายการที่ซ่อน และกู้คืนได้ภายหลัง', confirmLabel: 'ซ่อนรายการ',
+        onConfirm: async () => {
+          try { await dismiss(id); root.App?.closeAddTx?.(); toast('ซ่อนรายการแล้ว', 'success'); await openInbox(inboxView) } catch (error) { toast(error?.message || 'ซ่อนรายการไม่สำเร็จ', 'error') }
+        },
+      })
+    })
+  }
+
   const publicApi = { refresh, claim, release, dismiss, restore, openDraft, openNeedsReview, openInbox, openTokenSettings, openShortcutProfileSettings, listTokens, createToken, revokeToken, listProfiles, getProfile, createProfile, updateProfile, archiveProfile, retryAcknowledgements, snapshot }
-  if (typeof module !== 'undefined' && module.exports) publicApi.__test = Object.freeze({ renderTokenMarkup, renderInboxMarkup, renderNeedsReviewMarkup, manualReviewSeed, duplicateHint })
+  if (typeof module !== 'undefined' && module.exports) publicApi.__test = Object.freeze({ renderTokenMarkup, renderInboxMarkup, renderNeedsReviewMarkup, manualReviewSeed, duplicateHint, renderInboxCalm, renderNeedsReviewCalm, renderTokenCalm, renderGuideCalm, highlightRawCalm, shortWhenCalm, sourceLineCalm, GUIDES_CALM })
   const api = Object.freeze(publicApi)
   root.MTScreenHooks?.register?.('transactionSave', 'shortcut-capture.save-before-ack', onTransactionSave, { priority: 200 })
   root.MTScreenHooks?.register?.('transactionClose', 'shortcut-capture.release-claim', onTransactionClose, { priority: 200 })
   root.MTScreenHooks?.register?.('transactions', 'shortcut-capture.inbox-button', injectShortcutLauncher, { priority: 200 })
   root.MTScreenHooks?.register?.('more', 'shortcut-capture.token-settings', injectTokenSettings, { priority: 200 })
+  root.MTScreenHooks?.register?.('dashboard', 'shortcut-capture.home-needs', injectHomeInboxRow, { priority: 300 })
   root.MTScreenHooks?.register?.('addTransactionDetail', 'shortcut-capture.date-warning', injectDateFallbackWarning, { priority: 200 })
   root.MTScreenHooks?.register?.('addTransactionDetail', 'shortcut-capture.review-disclosure', injectReviewDisclosure, { priority: 200 })
   root.addEventListener?.('mt:auth-state-changed', () => { summaries.clear(); claims.clear(); activeCaptureId = ''; activeDateFallback = null; pendingCount = 0; tokenResult = null; loaded = false })
