@@ -24936,7 +24936,264 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       </div>`)
   }
 
+  // ── Calm Minimal planning (atlas "แผนชีวิต" / "เพิ่มแผนชีวิต" /
+  // "ลองและเทียบแผน" / "จำลองสถานการณ์"). Same FinanceIntelligence engine,
+  // input ids and save paths as the legacy screens, behind the .ui-v2 flag.
+  const LIFE_TYPES_CALM = [
+    ['home', 'บ้าน/คอนโด', 'home'],
+    ['car', 'รถ', 'car'],
+    ['family', 'ครอบครัว', 'people'],
+    ['education', 'การศึกษา', 'education'],
+    ['retirement', 'เกษียณ', 'clock'],
+    ['travel', 'ท่องเที่ยว', 'travel'],
+    ['health', 'สุขภาพ', 'health'],
+    ['other', 'อื่น ๆ', 'other'],
+  ]
+  const lifeTypeC = type => LIFE_TYPES_CALM.find(t => t[0] === type) || LIFE_TYPES_CALM[LIFE_TYPES_CALM.length - 1]
+  const yearBE = d => { const y = Number(String(d || '').slice(0, 4)); return y ? y + 543 : 0 }
+  const dateC = d => {
+    const [y, m, day] = String(d || '').split('-').map(Number)
+    return y && m && day ? `${day} ${TH_MONTHS_C[m - 1]} ${y + 543}` : ''
+  }
+  // Same month count as FinanceIntelligence.lifePlanningSummary.
+  const lifeMonthsLeftC = date => date ? Math.max(1, Math.ceil((new Date(date) - new Date()) / (1000 * 60 * 60 * 24 * 30.4375))) : null
+
+  function lifePlanCardCalm(p, feasible) {
+    const I = window.MTIcons
+    const t = lifeTypeC(p.type)
+    const target = Number(p.targetAmount || 0)
+    const have = Number(p.currentAmount || 0)
+    const done = target > 0 && have >= target
+    const badges = [
+      done ? ['ครบแล้ว', 'income'] : have > 0 && target > 0 ? [`มีแล้ว ${Math.floor(have / target * 100)}%`, 'primary'] : ['ยังไม่เริ่ม', ''],
+      !done && Number(p.requiredMonthly) > 0 ? [`ออม ${moneyC(p.requiredMonthly)}/เดือน`, feasible ? '' : 'amber'] : null,
+    ].filter(Boolean)
+    return `<button type="button" class="cm-card cm-row life-card" data-life-id="${esc(p.id)}" aria-label="${esc(p.title)} ตัวเลือกเพิ่มเติม" onclick="App._lifePlanActionsCalm(${jsArgF(p.id)})">
+        ${I.tile(t[2])}
+        <span class="cm-row-main"><span class="cm-row-title">${esc(p.title)}</span><span class="cm-row-sub">${moneyC(target)}${have > 0 && !done ? ` · มีแล้ว ${moneyC(have)}` : ''}</span><span class="cm-row-badges">${badges.map(([label, tone]) => `<span class="cm-badge${tone ? ` ${tone}` : ''}">${esc(label)}</span>`).join('')}</span></span>
+      </button>`
+  }
+
+  function openLifePlanningCalm(animate) {
+    const I = window.MTIcons
+    const sum = FinanceIntelligence.lifePlanningSummary(FinanceIntelligence.buildContext(S))
+    const plans = sum.plans
+    const groups = new Map()
+    plans.slice().sort((a, b) => (a.targetDate || '9999').localeCompare(b.targetDate || '9999')).forEach(p => {
+      const key = yearBE(p.targetDate)
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key).push(p)
+    })
+    const lastYear = Math.max(0, ...plans.map(p => yearBE(p.targetDate)))
+    const add = `<button type="button" class="btn-icon" aria-label="เพิ่มแผน" onclick="App.openAddLifePlanForm()">${I.glyph('plus', 22)}</button>`
+    const body = plans.length ? `<section class="fin-hero">
+          <div class="cm-hero">${plans.length} แผน${lastYear ? ` · ถึงปี ${lastYear}` : ''}</div>
+          <p class="cm-caption">ออมรวมที่ต้องใช้ ${moneyC(sum.requiredMonthlyTotal)}/เดือน · ออมได้ราว ${moneyC(sum.availableMonthly)}/เดือน</p>
+        </section>
+        ${sum.requiredMonthlyTotal > 0 ? `<div class="cm-banner${sum.feasible ? ' ok' : ''} life-banner">${I.glyph(sum.feasible ? 'check' : 'warn', 18)}<span>${sum.feasible ? 'แผนรวมยังไหว ออมตามนี้ทันทุกแผน' : `ยังขาด ${moneyC(sum.gap)}/เดือน ลองเลื่อนวันเป้าหมาย หรือจัดลำดับแผนใหม่`}</span></div>` : ''}
+        <ol class="life-timeline">${[...groups].map(([year, rows]) => `<li><span class="life-year">${year || 'ไม่กำหนด'}</span><div class="life-year-plans">${rows.map(p => lifePlanCardCalm(p, sum.feasible)).join('')}</div></li>`).join('')}</ol>`
+      : `<div class="cm-empty">${I.tile('compass', { size: 'xl' })}<b>ยังไม่มีแผนชีวิต</b><p>ใส่สิ่งที่อยากมีในอนาคต เช่น บ้าน รถ หรือเกษียณ แล้วแอปจะบอกว่าต้องออมเดือนละเท่าไร</p><button type="button" class="cm-btn sm" onclick="App.openAddLifePlanForm()">${I.glyph('plus', 18)}เพิ่มแผน</button></div>`
+    App.openSubScreen(`${finHeadCalm('แผนชีวิต', add)}<div class="sub-scroll fin-calm life-calm">${body}</div>`, { animate })
+  }
+
+  App._lifePlanDeleteCalm = function(id) {
+    const p = FinanceIntelligence.loadLifePlans().find(x => x.id === id)
+    if (!p) return
+    App.showConfirm({
+      title: `ลบ "${p.title}"?`,
+      body: 'ยอดออมที่ต้องใช้ของแผนนี้จะไม่ถูกนับรวมอีก',
+      confirmLabel: 'ลบแผน',
+      danger: true,
+      onConfirm: () => { App.closeDynamicSheet?.('life-plan-sheet'); App.deleteLifePlan(id) },
+    })
+  }
+
+  App._lifePlanActionsCalm = function(id) {
+    const p = FinanceIntelligence.loadLifePlans().find(x => x.id === id)
+    if (!p) return
+    App.openActionSheet({
+      title: p.title,
+      sub: p.targetDate ? `ภายใน ${dateC(p.targetDate)}` : 'ไม่กำหนดวัน',
+      actions: [
+        { label: 'แก้ไข', icon: 'edit', run: () => App.openAddLifePlanForm(id) },
+        { label: 'ลบแผน', icon: 'trash', tone: 'text danger', run: () => App._lifePlanDeleteCalm(id) },
+      ],
+    })
+  }
+
+  App._lifeTypeCalm = function(btn, type) {
+    const input = document.getElementById('life-type')
+    if (input) input.value = type
+    btn?.parentElement?.querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String(b === btn)))
+  }
+
+  App._lifeHintCalm = function() {
+    const el = document.querySelector('#life-hint > span')
+    if (!el) return
+    const target = readNumberInput('life-target', 0)
+    const need = Math.max(0, target - readNumberInput('life-current', 0))
+    const months = lifeMonthsLeftC(document.getElementById('life-date')?.value)
+    el.textContent = !(target > 0) ? 'ใส่ยอดที่ต้องใช้ แล้วแอปจะคำนวณยอดออมต่อเดือนให้'
+      : !need ? 'มีเงินครบตามเป้าแล้ว'
+      : months ? `ต้องออมเดือนละ ${moneyC(need / months)} จึงทัน`
+      : 'เลือกวันที่อยากได้ แล้วแอปจะคำนวณยอดออมต่อเดือนให้'
+  }
+
+  function openLifePlanFormCalm(id) {
+    const I = window.MTIcons
+    const p = id ? FinanceIntelligence.loadLifePlans().find(x => x.id === id) : null
+    const type = lifeTypeC(p?.type || 'home')[0]
+    const sync = 'oninput="App._lifeHintCalm()"'
+    App.openDynamicSheet('life-plan-sheet', p ? 'แก้ไขแผนชีวิต' : 'เพิ่มแผนชีวิต', `<div class="life-form">
+        <input type="hidden" id="life-id" value="${esc(p?.id || '')}">
+        <input type="hidden" id="life-type" value="${esc(type)}">
+        <div class="life-type-grid" role="radiogroup" aria-label="ประเภทแผน">${LIFE_TYPES_CALM.map(([val, label, tile]) => `<button type="button" role="radio" aria-checked="${val === type}" onclick="App._lifeTypeCalm(this,'${val}')">${I.tile(tile)}<span>${label}</span></button>`).join('')}</div>
+        <div class="form-group"><label class="form-label" for="life-title">ชื่อแผน</label><input id="life-title" class="form-input" maxlength="80" value="${esc(p?.title || '')}" placeholder="เช่น ดาวน์คอนโด" autocomplete="off"></div>
+        <div class="life-form-pair">
+          <div class="form-group"><label class="form-label" for="life-target">ต้องใช้ (฿)</label><input id="life-target" class="form-input" type="number" inputmode="decimal" min="0" value="${Number(p?.targetAmount) > 0 ? Number(p.targetAmount) : ''}" placeholder="0" ${sync}></div>
+          <div class="form-group"><label class="form-label" for="life-current">มีแล้ว (฿)</label><input id="life-current" class="form-input" type="number" inputmode="decimal" min="0" value="${Number(p?.currentAmount) > 0 ? Number(p.currentAmount) : ''}" placeholder="0" ${sync}></div>
+        </div>
+        <div class="form-group"><label class="form-label" for="life-date">อยากได้ภายใน</label><input id="life-date" class="form-input" type="date" value="${esc(p?.targetDate || '')}" onchange="App._lifeHintCalm()"></div>
+        <div class="cm-banner info" id="life-hint" aria-live="polite">${I.glyph('info', 18)}<span></span></div>
+        ${p ? `<button type="button" class="cm-btn text danger life-form-delete" onclick="App._lifePlanDeleteCalm(${jsArgF(p.id)})">ลบแผน</button>` : ''}
+      </div>`,
+      '<button type="button" class="btn btn-primary btn-sm" onclick="App.saveLifePlan()">บันทึก</button>')
+    App._lifeHintCalm()
+  }
+
+  // ── Planning lab ──────────────────────────────────────────────────────
+  const PLAN_TABS_CALM = [['try', 'ลองดู'], ['compare', 'เทียบกัน'], ['decision', 'แนะให้'], ['goals', 'เป้าหมาย']]
+  // [key, label, tile, amount, values in scenario-income/-expense/-oneoff/-savings order]
+  const SCN_PRESETS_CALM = [
+    ['save', 'ออมเพิ่ม', 'target', 5000, [0, 0, 0, 5000]],
+    ['income', 'รายรับเพิ่ม', 'invest', 10000, [10000, 0, 0, 0]],
+    ['purchase', 'ซื้อของก้อนใหญ่', 'shopping', 30000, [0, 0, 30000, 0]],
+  ]
+  const SCN_TILE_CALM = { baseline: 'calendar', 'save-more': 'target', 'cut-spend': 'budget', 'income-up': 'invest', purchase: 'shopping' }
+  const RISK_CALM = { low: ['ปลอดภัย', 'income', 'ok'], medium: ['ควรระวัง', 'amber', 'warn'], high: ['เสี่ยง', 'expense', 'over'] }
+  const bahtC = n => `฿${Number(n).toLocaleString('en-US')}`
+
+  function scenarioFieldsCalm() {
+    const field = (id, label) => `<div class="form-group"><label class="form-label" for="${id}">${label}</label><input id="${id}" class="form-input" type="number" inputmode="decimal" value="0" oninput="App.renderScenarioPreview()"></div>`
+    return `<div class="scn-fields">${field('scenario-income', 'รายรับเพิ่ม/ลด ต่อเดือน (฿)')}${field('scenario-expense', 'รายจ่ายเพิ่ม/ลด ต่อเดือน (฿)')}${field('scenario-oneoff', 'จ่ายก้อนเดียว (฿)')}${field('scenario-savings', 'ออมเพิ่ม (฿)')}</div>
+      <p class="cm-caption scn-note">ใส่ติดลบได้ถ้ารายรับหรือรายจ่ายลดลง</p>`
+  }
+
+  function planTryCalm() {
+    const I = window.MTIcons
+    return `<div class="scn-presets" role="group" aria-label="ตัวอย่างแผน">${SCN_PRESETS_CALM.map(([key, label, tile, amount]) => `<button type="button" class="cm-card scn-preset" data-preset="${key}" aria-pressed="false" onclick="App.applyScenarioPreset('${key}')">${I.tile(tile)}<span>${label}</span><b class="cm-num">${bahtC(amount)}</b></button>`).join('')}</div>
+      ${scenarioFieldsCalm()}
+      <div id="scenario-preview" data-calm="lab" aria-live="polite"></div>`
+  }
+
+  function planCompareCalm(ctx) {
+    const scenarios = FinanceIntelligence.compareScenarios(ctx, [
+      { id: 'baseline', name: 'ฐานปัจจุบัน', note: 'ไม่เปลี่ยนอะไร', input: {} },
+      { id: 'save-more', name: 'ออมเพิ่ม', note: 'ออมเพิ่ม 5,000', input: { savingsDelta: 5000 } },
+      { id: 'income-up', name: 'รายรับเพิ่ม', note: 'รายรับเพิ่ม 10,000', input: { incomeDelta: 10000 } },
+    ])
+    const max = Math.max(1, ...scenarios.map(s => Math.abs(Number(s.monthEndCash || 0))))
+    const I = window.MTIcons
+    return `<p class="cm-caption fin-section-note">เงินสิ้นเดือนของแต่ละทางเลือก เทียบกับถ้าไม่เปลี่ยนอะไร</p>
+      <div class="cm-card fin-list">${scenarios.map(s => {
+        const [, , meter] = RISK_CALM[s.risk] || RISK_CALM.low
+        const pct = Math.max(0, Math.min(100, Math.max(0, Number(s.monthEndCash || 0)) / max * 100))
+        const delta = s.id === 'baseline' ? ['ฐาน', ''] : [`${s.deltaCash >= 0 ? '+' : '−'}${moneyC(s.deltaCash)}`, s.deltaCash >= 0 ? 'income' : 'expense']
+        return `<div class="cm-row fin-meter-row">${I.tile(SCN_TILE_CALM[s.id] || 'flask')}
+          <div class="cm-row-main">
+            <div class="fin-meter-head"><div class="cm-row-title">${esc(s.name)}<div class="cm-row-sub">${esc(s.note)}</div></div><b class="cm-row-value cm-num${s.monthEndCash < 0 ? ' cm-out' : ''}">${signedC(s.monthEndCash)}</b></div>
+            <div class="cm-meter ${meter}" role="progressbar" aria-label="เงินสิ้นเดือน ${esc(s.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="--v:${pct.toFixed(1)}%"></i></div>
+            <div class="cm-row-badges"><span class="cm-badge${delta[1] ? ` ${delta[1]}` : ''}">${delta[0]}</span><span class="cm-badge">ออม ${s.savingsRate === null ? '—' : `${s.savingsRate.toFixed(1)}%`}</span></div>
+          </div></div>`
+      }).join('')}</div>`
+  }
+
+  function planDecisionCalm(ctx) {
+    const I = window.MTIcons
+    const d = FinanceIntelligence.decisionLab(ctx)
+    const rec = d.recommended
+    const verdictTone = s => s >= 75 ? 'income' : s >= 55 ? 'amber' : 'expense'
+    if (!rec) return `<div class="cm-empty">${I.tile('flask', { size: 'xl' })}<b>ยังแนะนำไม่ได้</b><p>บันทึกรายรับรายจ่ายอีกสักระยะ แล้วแอปจะเทียบทางเลือกให้</p></div>`
+    return `<section class="fin-hero">
+        <span class="cm-caption">น่าเริ่ม</span>
+        <div class="cm-hero">${esc(rec.name)}</div>
+        <div class="fin-hero-badges"><span class="cm-badge ${verdictTone(rec.score)}">${esc(rec.verdict)}</span><span class="cm-caption">${esc(rec.why)}</span></div>
+      </section>
+      <div class="cm-card fin-list">${rec.tradeoffs.map(t => finCheckRowC(t, true, 'info')).join('')}</div>
+      ${finSectionC('ทางเลือกทั้งหมด')}
+      <div class="cm-card fin-list">${d.options.map(o => `<div class="cm-row">${I.tile(SCN_TILE_CALM[o.id] || 'flask')}<div class="cm-row-main"><div class="cm-row-title">${esc(o.name)}</div><div class="cm-row-sub">${esc(o.note)}</div><div class="cm-row-badges"><span class="cm-badge ${verdictTone(o.score)}">${esc(o.verdict)}</span><span class="cm-badge">คะแนน ${Math.round(o.score)}</span></div></div><b class="cm-row-value cm-num${o.monthEndCash < 0 ? ' cm-out' : ''}">${signedC(o.monthEndCash)}</b></div>`).join('')}</div>
+      ${finSectionC('ถ้าเกิดเรื่องไม่คาดคิด')}
+      <div class="cm-card fin-list">${d.sensitivity.map(r => { const [label, tone] = RISK_CALM[r.risk] || RISK_CALM.low; return `<div class="cm-row"><div class="cm-row-main"><div class="cm-row-title">${esc(r.label)}</div><div class="cm-row-badges"><span class="cm-badge ${tone}">${label}</span></div></div><b class="cm-row-value cm-num${r.monthEndCash < 0 ? ' cm-out' : ''}">${signedC(r.monthEndCash)}</b></div>` }).join('')}</div>
+      ${finSectionC('เกณฑ์ที่ใช้')}
+      <div class="cm-card fin-list">${d.guardrails.map(g => finCheckRowC(g, true, 'shield')).join('')}</div>`
+  }
+
+  function planGoalsCalm(ctx) {
+    const I = window.MTIcons
+    const plans = FinanceIntelligence.goalRebalanceScenarios(ctx)
+    if (!plans.some(p => p.allocation?.length)) return `<div class="cm-empty">${I.tile('target', { size: 'xl' })}<b>ยังไม่มีเป้าหมายให้จัดสรร</b><p>เพิ่มเป้าหมายก่อน แล้วแอปจะเทียบแผนการออมให้</p><button type="button" class="cm-btn sm" onclick="App.openGoalsScreen()">ไปที่เป้าหมาย</button></div>`
+    return `<p class="cm-caption fin-section-note">เงินที่คาดว่าเหลือ ${moneyC(plans[0].availableMonthly)}/เดือน แบ่งให้แต่ละเป้าหมายได้แบบนี้</p>
+      ${plans.map(p => `${finSectionC(p.name)}<div class="cm-card fin-list">${p.allocation.map(a => `<div class="cm-row"><div class="cm-row-main"><div class="cm-row-title">${esc(a.goalName)}</div></div><b class="cm-row-value cm-num">${Number(a.amount) > 0 ? `+${moneyC(a.amount)}/เดือน` : 'ไม่ต้องเพิ่ม'}</b></div>`).join('')}${p.unallocated > 0 ? `<div class="cm-row"><div class="cm-row-main"><div class="cm-row-sub">เหลือไม่ได้จัดสรร</div></div><b class="cm-row-value cm-num">${moneyC(p.unallocated)}</b></div>` : ''}</div>`).join('')}
+      <button type="button" class="cm-btn fin-more" onclick="App.openGoalRebalanceCompare()">เทียบและใช้แผนกับเป้าหมาย</button>`
+  }
+
+  function openPlanningLabCalm(mode, animate) {
+    const tab = PLAN_TABS_CALM.some(t => t[0] === mode) ? mode : 'try'
+    const ctx = FinanceIntelligence.buildContext(S)
+    const body = tab === 'try' ? planTryCalm() : tab === 'compare' ? planCompareCalm(ctx) : tab === 'decision' ? planDecisionCalm(ctx) : planGoalsCalm(ctx)
+    App.openSubScreen(`${finHeadCalm('ลองและเทียบแผน')}
+      <div class="sub-scroll fin-calm scn-calm">
+        <div class="cm-seg scn-tabs" role="group" aria-label="มุมมอง">${PLAN_TABS_CALM.map(([key, label]) => `<button type="button" aria-pressed="${key === tab}" onclick="App.openPlanningLab('${key}', false)">${label}</button>`).join('')}</div>
+        ${body}
+      </div>`, { animate })
+    if (tab === 'try') App.renderScenarioPreview()
+  }
+
+  function openScenarioLabCalm() {
+    App.openSubScreen(`${finHeadCalm('จำลองสถานการณ์')}
+      <div class="sub-scroll fin-calm scn-calm">
+        <div class="cm-chips scn-chips" role="group" aria-label="ตัวอย่างสถานการณ์">${SCN_PRESETS_CALM.map(([key, label, , amount]) => `<button type="button" class="cm-chip scn-preset" data-preset="${key}" aria-pressed="false" onclick="App.applyScenarioPreset('${key}')">${label} ${bahtC(amount)}</button>`).join('')}</div>
+        <div id="scenario-preview" data-calm="scenario" aria-live="polite"></div>
+        <details class="fin-explain scn-custom">
+          <summary><span>ปรับตัวเลขเอง</span>${window.MTIcons.glyph('chevD', 16)}</summary>
+          ${scenarioFieldsCalm()}
+        </details>
+      </div>`)
+    App.renderScenarioPreview()
+  }
+
+  function renderScenarioPreviewCalm(box, ctx, sim) {
+    const I = window.MTIcons
+    const vals = ['income', 'expense', 'oneoff', 'savings'].map(k => readNumberInput(`scenario-${k}`, 0))
+    document.querySelectorAll('.scn-calm .scn-preset').forEach(b => {
+      const preset = SCN_PRESETS_CALM.find(p => p[0] === b.dataset.preset)
+      b.setAttribute('aria-pressed', String(!!preset && preset[4].every((v, i) => v === vals[i])))
+    })
+    const end = Number(sim.monthEndCash || 0)
+    const [, , tone] = RISK_CALM[sim.risk] || RISK_CALM.low
+    const verdict = sim.risk === 'high' ? 'แผนนี้เสี่ยงเกินไปสำหรับเดือนนี้' : sim.risk === 'medium' ? 'ทำได้ แต่เงินสำรองปลายเดือนจะบางลง' : 'แผนนี้ยังปลอดภัย'
+    const banner = `<div class="cm-banner ${{ ok: 'ok', warn: '', over: 'error' }[tone]} scn-verdict">${I.glyph(sim.risk === 'low' ? 'check' : 'warn', 18)}<span>${verdict} · สิ้นเดือน${end < 0 ? 'ติดลบ' : 'เหลือ'} ${moneyC(end)}</span></div>`
+    const stats = `<div class="cm-stats fin-stats scn-stats">
+        <div class="cm-stat"><span class="cm-stat-label">รายรับ</span><b class="cm-stat-value">${moneyC(sim.projectedIncome)}</b></div>
+        <div class="cm-stat"><span class="cm-stat-label">รายจ่าย</span><b class="cm-stat-value">${moneyC(sim.projectedExpense)}</b></div>
+        <div class="cm-stat"><span class="cm-stat-label">อัตราออม</span><b class="cm-stat-value">${sim.savingsRate === null ? '—' : `${sim.savingsRate.toFixed(1)}%`}</b></div>
+      </div>`
+    if (box.dataset.calm !== 'scenario') { box.innerHTML = banner + stats; return }
+    const base = Number(FinanceIntelligence.runScenario(ctx, {}).monthEndCash || 0)
+    const avg = Number(ctx.avgExpense || 0)
+    const months = n => (Math.max(0, n) / avg).toFixed(1)
+    const hero = avg > 0
+      ? `<span class="cm-caption">เงินสิ้นเดือนพอใช้</span><div class="cm-hero">${months(end)} เดือน</div><p class="cm-caption">จาก ${months(base)} เดือนถ้าไม่มีอะไรเปลี่ยน · คิดจากรายจ่ายเฉลี่ย ${moneyC(avg)}/เดือน</p>`
+      : `<span class="cm-caption">เงินสิ้นเดือน</span><div class="cm-hero">${signedC(end)}</div><p class="cm-caption">จาก ${signedC(base)} ถ้าไม่มีอะไรเปลี่ยน</p>`
+    const max = Math.max(1, Math.abs(base), Math.abs(end))
+    const bar = (label, n, cls) => `<div class="scn-bar ${cls}"><span>${label}</span><div class="scn-bar-track"><i style="--v:${(Math.max(0, n) / max * 100).toFixed(1)}%"></i></div><b class="cm-num${n < 0 ? ' cm-out' : ''}">${signedC(n)}</b></div>`
+    box.innerHTML = `<section class="fin-hero">${hero}</section>
+      <div class="cm-card scn-bars" role="img" aria-label="เงินสิ้นเดือน ถ้าไม่เปลี่ยน ${esc(signedC(base))} แผนนี้ ${esc(signedC(end))}">${bar('ถ้าไม่เปลี่ยน', base, 'is-base')}${bar('แผนนี้', end, `is-plan ${tone}`)}</div>
+      ${banner}${stats}`
+  }
+
   App.openPlanningLab = function(mode = 'try', animate = true) {
+    if (isCalmFin()) return openPlanningLabCalm(mode, animate)
     const ctx = FinanceIntelligence.buildContext(S)
     const decision = FinanceIntelligence.decisionLab(ctx)
     const scenarios = FinanceIntelligence.compareScenarios(ctx, [
@@ -25111,6 +25368,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App.openLifePlanning = function(animate = true) {
+    if (isCalmFin()) return openLifePlanningCalm(animate)
     const summary = FinanceIntelligence.lifePlanningSummary(FinanceIntelligence.buildContext(S))
     const planCapacityMax = Math.max(1, summary.availableMonthly, summary.requiredMonthlyTotal)
     App.openSubScreen(`
@@ -25155,7 +25413,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       </div>`, { animate })
   }
 
-  App.openAddLifePlanForm = function() {
+  App.openAddLifePlanForm = function(id = '') {
+    if (isCalmFin()) return openLifePlanFormCalm(id)
     App.openSubScreen(`
       <div class="sub-header">
         <button class="btn-icon" onclick="App.openLifePlanning(false)">←</button>
@@ -25182,20 +25441,28 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   App.saveLifePlan = function() {
     const title = document.getElementById('life-title')?.value?.trim()
     const targetAmount = readNumberInput('life-target')
-    if (!title || !(targetAmount > 0)) return
+    if (!title) return App._showFieldError('life-title', 'ใส่ชื่อแผน')
+    if (!(targetAmount > 0)) return App._showFieldError('life-target', 'ใส่ยอดที่ต้องใช้')
+    // Editing keeps the plan's id, createdAt, priority and linked goal.
+    const id = document.getElementById('life-id')?.value || ''
+    const existing = id ? FinanceIntelligence.loadLifePlans().find(p => p.id === id) : null
     FinanceIntelligence.saveLifePlan({
+      ...(existing || {}),
       title,
       type:document.getElementById('life-type')?.value || 'other',
       targetAmount,
       currentAmount:readNumberInput('life-current'),
       targetDate:document.getElementById('life-date')?.value || '',
     })
+    App.closeDynamicSheet?.('life-plan-sheet')
     App.openLifePlanning(false)
+    toast(existing ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มแผนแล้ว')
   }
 
   App.deleteLifePlan = function(id) {
     FinanceIntelligence.deleteLifePlan(id)
     App.openLifePlanning(false)
+    toast('ลบแผนแล้ว')
   }
 
   App.prefillLifePlan = function(title, type) {
@@ -25223,6 +25490,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App.openScenarioLab = function() {
+    if (isCalmFin()) return openScenarioLabCalm()
     App.openSubScreen(`
       <div class="sub-header">
         <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
@@ -25256,6 +25524,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     })
     const box = document.getElementById('scenario-preview')
     if (!box) return
+    if (isCalmFin() && box.dataset.calm) return renderScenarioPreviewCalm(box, ctx, sim)
     const verdict = sim.risk === 'high'
       ? 'แผนนี้เสี่ยงเกินไปสำหรับเงินเดือนนี้'
       : sim.risk === 'medium'
