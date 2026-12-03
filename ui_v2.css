@@ -2326,3 +2326,66 @@ html.ui-v2.dark {
 .ui-v2 .cm-del-resend-line .cm-btn.text { width: auto; min-height: 40px; padding: 0 12px; font-size: 14px; }
 .ui-v2 .cm-auth-done { position: absolute; top: calc(env(safe-area-inset-top) + 16px); left: 20px; right: 20px; max-width: 400px; display: flex; align-items: center; gap: 10px; margin: 0 auto; padding: 12px 16px; border-radius: 16px; background: var(--ink); color: var(--on-ink); font-size: 14px; text-align: left; box-shadow: var(--shadow-float); }
 .ui-v2 .cm-auth-done > svg { flex: none; color: var(--ok-on-ink); }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Bills + bill calendar (atlas "บิลและรายการประจำ")
+   openUpcomingBillsScreen / Form / Payment / Reschedule and openUpcomingScreen
+   under the flag. Rows: tile · title · sub · badges, amount, one action (จ่าย);
+   the rest sits in App.openActionSheet (shared row tap menu).
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 #sub-screen .bills-head-actions { display: flex; gap: 2px; margin-left: auto; }
+.ui-v2 #sub-screen .bills-calm { padding: 4px 16px calc(32px + var(--safe-b)); }
+.ui-v2 .bills-hero { display: grid; gap: 2px; margin: 4px 4px 16px; }
+.ui-v2 .bills-hero .cm-hero { overflow-wrap: anywhere; white-space: normal; }
+.ui-v2 .bills-seg { margin-bottom: 12px; }
+.ui-v2 .bills-list .bill-row { cursor: pointer; }
+.ui-v2 .bills-list .bill-row:active { background: var(--elevated); }
+.ui-v2 .bills-list .bill-row.is-done .cm-row-value { color: var(--muted); font-weight: 400; }
+.ui-v2 .bills-hint { margin: 10px 4px 0; text-align: center; }
+.ui-v2 #sub-screen .bill-form-calm { padding: 8px 16px calc(40px + var(--safe-b)); }
+.ui-v2 .bill-form-calm .form-group,
+.ui-v2 .bill-pay-calm .form-group { margin-bottom: 14px; }
+.ui-v2 .bill-form-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; }
+.ui-v2 .bill-form-toggle-row { display: flex; align-items: center; gap: 12px; min-height: 56px; margin-bottom: 14px; padding: 8px 12px 8px 16px; font-size: 15px; color: var(--text); }
+.ui-v2 .bill-form-toggle-row > span { flex: 1; min-width: 0; }
+.ui-v2 .bill-pay-calm { padding: 0 16px calc(16px + var(--safe-b)); }
+.ui-v2 .bill-pay-calm .bill-pay-for { margin: -4px 0 14px; }
+.ui-v2 .bill-pay-calm .cm-hint { display: block; min-height: 18px; margin-top: 6px; }
+.ui-v2 .bill-pay-calm .bill-pay-confirm { margin-top: 4px; }
+.ui-v2 .bill-resched-chips { margin-top: -4px; }
+.ui-v2 .cm-action-sheet.v23-confirm-overlay { align-items: flex-end !important; padding-bottom: max(12px, calc(var(--safe-b) + 8px)) !important; }
+.ui-v2 .cm-action-sheet .v23-confirm-sheet { width: min(100%, 420px) !important; max-width: 420px !important; gap: 12px; border-radius: 24px !important; }
+.ui-v2 .cm-action-head { display: grid; gap: 2px; text-align: center; }
+.ui-v2 .cm-action-head .v23-confirm-title { font-size: 17px !important; }
+.ui-v2 .cm-action-list { display: grid; gap: 8px; }
+.ui-v2 .cm-action-list .cm-btn { min-height: 50px; }
+.ui-v2 .cm-action-list .cm-btn.ghost { justify-content: flex-start; padding: 0 16px; }
+.ui-v2 #sub-screen .upcoming-calm { padding: 4px 16px calc(32px + var(--safe-b)); }
+.ui-v2 .upcoming-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 8px; }
+.ui-v2 .upcoming-cal-head b { font-size: 16px; font-weight: 700; color: var(--text); }
+.ui-v2 .upcoming-cal-nav { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-xs); color: var(--text); }
+.ui-v2 .upcoming-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 4px; }
+.ui-v2 .upcoming-cal-dow { padding: 4px 0; font-size: 12.5px; text-align: center; color: var(--muted-2); }
+.ui-v2 .upcoming-cal-cell { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 48px; padding: 4px 0; border: 1.5px solid transparent; border-radius: 14px; background: transparent; color: var(--text); font: inherit; font-size: 15px; font-variant-numeric: tabular-nums; }
+.ui-v2 .upcoming-cal-cell.is-blank { pointer-events: none; }
+.ui-v2 .upcoming-cal-cell.is-today { border-color: var(--text); }
+.ui-v2 .upcoming-cal-cell.is-selected { background: var(--ink); color: var(--on-ink); font-weight: 700; }
+.ui-v2 .upcoming-cal-cell:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ui-v2 .upcoming-cal-dots { display: flex; gap: 3px; min-height: 6px; }
+.ui-v2 .upcoming-dot { width: 6px; height: 6px; margin: 0; }
+.ui-v2 .upcoming-dot.overdue { background: var(--expense); }
+.ui-v2 .upcoming-dot.soon { background: var(--amber); }
+.ui-v2 .upcoming-dot.planned { background: var(--muted-2); }
+.ui-v2 .upcoming-dot.income { background: var(--income); }
+.ui-v2 .upcoming-cal-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 4px 0; font-size: 12.5px; color: var(--muted); }
+.ui-v2 .upcoming-cal-legend .upcoming-dot { margin-right: 5px; }
+.ui-v2 .upcoming-day-empty { margin: 0 4px; }
+.ui-v2 .upcoming-cal-total { margin: 16px 4px 0; text-align: center; }
+.ui-v2 .cm-action-sheet .v23-confirm-sheet:focus { outline: none; }
+.ui-v2 .bills-list .bill-row { flex-wrap: nowrap; align-items: flex-start; }
+.ui-v2 .bills-list .bill-row > .cm-tile { margin-top: 2px; }
+.ui-v2 .bill-row-end { flex: none; display: grid; justify-items: end; gap: 8px; max-width: 45%; }
+.ui-v2 .bill-row-end .cm-row-value { margin-left: 0; white-space: normal; overflow-wrap: anywhere; }
+.ui-v2 .upcoming-calm .upcoming-cal-row { flex-wrap: nowrap; align-items: flex-start; }
+.ui-v2 .upcoming-calm .upcoming-cal-row > .cm-tile { margin-top: 2px; }
+.ui-v2 .upcoming-calm .bill-row-end .cm-chev { display: inline-flex; color: var(--muted-2); }

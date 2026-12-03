@@ -347,13 +347,14 @@ window.__mountUpcomingBillsFeature = function() {
     return `<button class="chip${selected ? ' active' : ''}" type="button" onclick="App.toggleUpcomingReminderDay(${day})">${day} วัน</button>`
   }
 
-  function openUpcomingDialog(title, body, actionsHtml) {
+  function openUpcomingDialog(title, body, actionsHtml, opts = {}) {
     App.closeUpcomingDialog?.()
     const el = document.createElement('div')
     el.id = 'upcoming-bill-overlay'
-    el.className = 'v23-confirm-overlay'
-    el.innerHTML = `<div class="v23-confirm-sheet upcoming-bill-dialog" role="dialog" aria-modal="true">
-      <div class="v23-confirm-title">${esc(title)}</div>
+    el.className = `v23-confirm-overlay${opts.calm ? ' cm-dialog' : ''}`
+    el.innerHTML = `<div class="v23-confirm-sheet upcoming-bill-dialog" role="dialog" aria-modal="true" aria-labelledby="upcoming-bill-dialog-title">
+      ${opts.icon ? `<div class="cm-dialog-icon">${opts.icon}</div>` : ''}
+      <div class="v23-confirm-title" id="upcoming-bill-dialog-title">${esc(title)}</div>
       <div class="v23-confirm-body upcoming-bill-dialog-body">${body}</div>
       <div class="v23-confirm-actions upcoming-bill-dialog-actions">${actionsHtml}</div>
     </div>`
@@ -365,6 +366,7 @@ window.__mountUpcomingBillsFeature = function() {
 
   App.closeUpcomingDialog = function() {
     document.getElementById('upcoming-bill-overlay')?.remove()
+    if (document.getElementById('upcoming-pay-sheet')) App.closeDynamicSheet?.('upcoming-pay-sheet')
   }
 
   App._updateUpcomingBillDraft = function(field, value) {
@@ -382,8 +384,228 @@ window.__mountUpcomingBillsFeature = function() {
     App.openUpcomingBillForm(S.editingUpcomingBillId || '', true, false)
   }
 
+  // ── Calm Minimal bills (spec §3, atlas "บิลและรายการประจำ") ──────────
+  // Under the `.ui-v2` flag the bills screen, form, pay sheet and reschedule
+  // dialog draw cm- markup. Saving, paying and rescheduling still go through
+  // the functions above and below, with the same element ids, so the ledger,
+  // reserves and rollbacks are unchanged. Every row has one action (จ่าย);
+  // the rest (เลื่อน / แก้ไข / ยกเลิก) sit in the row's tap menu.
+  const isCalmBills = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+  const BILL_FILTERS_CALM = [['pending', 'รอจ่าย'], ['overdue', 'เลยกำหนด'], ['paid', 'จ่ายแล้ว'], ['cancelled', 'ยกเลิก'], ['all', 'ทั้งหมด']]
+
+  function billDueBadgeCalm(meta) {
+    const tone = meta.kind === 'overdue' ? 'expense'
+      : meta.kind === 'today' || (meta.kind === 'future' && meta.diff <= 3) ? 'amber'
+        : meta.kind === 'paid' ? 'income' : ''
+    const label = meta.kind === 'future' ? `อีก ${meta.diff} วัน` : meta.label
+    return `<span class="cm-badge${tone ? ` ${tone}` : ''}">${esc(label)}</span>`
+  }
+
+  function billTileCalm(bill) {
+    return window.MTIcons.tile(window.MTIcons.iconFor(categoryById(bill.categoryId) || {}, 'calendar'))
+  }
+
+  function billRowCalm(bill) {
+    const I = window.MTIcons
+    const meta = getBillDueMeta(bill)
+    const wallet = walletById(bill.walletId)
+    const sub = [getBillMerchantLabel(bill), wallet ? wallet.name : 'ยังไม่ระบุกระเป๋า', formatThaiDate(bill.dueDate)].filter(Boolean).join(' · ')
+    const badges = `${billDueBadgeCalm(meta)}${bill.amountType === 'estimated' ? '<span class="cm-badge">ประมาณการ</span>' : ''}`
+    const pay = bill.status === 'pending'
+      ? `<button type="button" class="cm-btn sm bill-row-pay" onclick="event.stopPropagation();App.openUpcomingBillPayment(${jsArg(bill.id)})">จ่าย</button>`
+      : ''
+    return `<div class="cm-row bill-row${bill.status !== 'pending' ? ' is-done' : ''}" role="button" tabindex="0" data-bill-id="${esc(bill.id)}" aria-label="${esc(bill.title || 'บิล')} ตัวเลือกเพิ่มเติม" onclick="App.openUpcomingBillActions(${jsArg(bill.id)})">
+      ${billTileCalm(bill)}
+      <div class="cm-row-main"><div class="cm-row-title">${esc(bill.title || 'ไม่ระบุชื่อ')}</div><div class="cm-row-sub">${esc(sub)}</div><div class="cm-row-badges">${badges}</div></div>
+      <div class="bill-row-end"><div class="cm-row-value">${money(bill.amount)}</div>${pay}</div>
+    </div>`
+  }
+
+  function openBillsScreenCalm(filter, animate) {
+    const I = window.MTIcons
+    const rows = getBillsForFilter(filter)
+    const summary = getUpcomingSummary()
+    const pendingCount = getBillsForFilter('pending').length
+    const overdueCount = getBillsForFilter('overdue').length
+    const count = { pending: pendingCount, overdue: overdueCount }
+    const seg = BILL_FILTERS_CALM.map(([key, label]) => `<button type="button" aria-pressed="${filter === key}" onclick="App.openUpcomingBillsScreen('${key}', false)">${label}${count[key] ? ` ${count[key]}` : ''}</button>`).join('')
+    const empty = filter === 'pending'
+      ? `<div class="cm-empty">${I.tile('calendar', { size: 'xl' })}<b>ไม่มีบิลรอจ่าย</b><p>เพิ่มบิลที่ต้องกันเงินไว้จ่าย แอปจะเตือนก่อนครบกำหนด</p><button type="button" class="cm-btn sm" onclick="App.openUpcomingBillForm()">${I.glyph('plus', 18)}เพิ่มบิล</button></div>`
+      : `<div class="cm-empty">${I.tile('calendar', { size: 'lg' })}<b>ไม่มีรายการในตัวกรองนี้</b></div>`
+    const list = rows.length
+      ? `<div class="cm-card bills-list">${rows.map(billRowCalm).join('')}</div>${filter === 'pending' || filter === 'overdue' ? '<p class="cm-caption bills-hint">แตะที่แถวเพื่อเลื่อน แก้ไข หรือยกเลิก</p>' : ''}`
+      : empty
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>รายการรอจ่าย</h2>
+        <span class="bills-head-actions">
+          <button type="button" class="btn-icon" aria-label="ปฏิทินบิล" onclick="App.openUpcomingScreen()">${I.glyph('cal', 22)}</button>
+          <button type="button" class="btn-icon" aria-label="เพิ่มบิล" onclick="App.openUpcomingBillForm()">${I.glyph('plus', 22)}</button>
+        </span>
+      </div>
+      <div class="sub-scroll bills-calm upcoming-bills-screen">
+        <section class="bills-hero" aria-label="สรุปบิล">
+          <span class="cm-caption">ต้องจ่ายอีก</span>
+          <div class="cm-hero md">${money(summary.pendingTotal)}</div>
+          <span class="cm-caption">ใช้ได้จริงหลังจ่าย ${money(summary.availableCash)}${summary.overdueCount ? ` · <span class="cm-out">เลยกำหนด ${summary.overdueCount} รายการ</span>` : ''}</span>
+        </section>
+        <div class="cm-seg scroll bills-seg" role="group" aria-label="ตัวกรองบิล">${seg}</div>
+        ${list}
+      </div>`, { animate })
+  }
+
+  // Row tap menu: one bottom action sheet, closures instead of inline code.
+  App.openActionSheet = function ({ title = '', sub = '', actions = [] } = {}) {
+    document.getElementById('mt-action-sheet')?.remove()
+    const I = window.MTIcons
+    const el = document.createElement('div')
+    el.id = 'mt-action-sheet'
+    el.className = 'v23-confirm-overlay cm-dialog cm-action-sheet'
+    el.innerHTML = `<div class="v23-confirm-sheet" role="dialog" aria-modal="true" aria-labelledby="mt-action-sheet-title" tabindex="-1">
+      <div class="cm-action-head"><div class="v23-confirm-title" id="mt-action-sheet-title">${esc(title)}</div>${sub ? `<div class="cm-caption">${esc(sub)}</div>` : ''}</div>
+      <div class="cm-action-list">${actions.map((a, i) => `<button type="button" class="cm-btn ${a.tone || 'ghost'}" data-action-index="${i}">${a.icon && I ? I.glyph(a.icon, 20) : ''}${esc(a.label)}</button>`).join('')}<button type="button" class="cm-btn text cm-action-close">ปิด</button></div>
+    </div>`
+    const close = () => el.remove()
+    el.addEventListener('click', e => {
+      if (e.target === el || e.target.closest('.cm-action-close')) return close()
+      const btn = e.target.closest('[data-action-index]')
+      if (!btn) return
+      close()
+      actions[Number(btn.dataset.actionIndex)]?.run?.()
+    })
+    el.addEventListener('keydown', e => { if (e.key === 'Escape') close() })
+    document.body.appendChild(el)
+    el.querySelector('.v23-confirm-sheet')?.focus?.({ preventScroll: true })
+  }
+
+  App.openUpcomingBillActions = function(billId) {
+    const bill = (S.upcomingBills || []).find(b => b.id === billId)
+    if (!bill) return
+    const sub = `${money(bill.amount)} · ${bill.status === 'pending' ? `ครบกำหนด ${formatThaiDate(bill.dueDate)}` : getBillDueMeta(bill).label}`
+    const actions = bill.status === 'pending'
+      ? [
+          { label: 'จ่ายแล้ว', icon: 'check', run: () => App.openUpcomingBillPayment(bill.id) },
+          { label: 'เลื่อนกำหนด', icon: 'cal', run: () => App.openUpcomingBillReschedule(bill.id) },
+          { label: 'แก้ไข', icon: 'edit', run: () => App.openUpcomingBillForm(bill.id) },
+          { label: 'ยกเลิกบิล', tone: 'text danger', run: () => App.cancelUpcomingBill(bill.id) },
+        ]
+      : [
+          bill.transactionId && (S.transactions || []).some(t => t.id === bill.transactionId) && App.openTxDetailSub
+            ? { label: 'ดูรายการที่บันทึก', icon: 'list', run: () => App.openTxDetailSub(bill.transactionId) } : null,
+          { label: 'แก้ไข', icon: 'edit', run: () => App.openUpcomingBillForm(bill.id) },
+        ].filter(Boolean)
+    App.openActionSheet({ title: bill.title || 'บิล', sub, actions })
+  }
+
+  function billOptionsCalm(list, selected, emptyLabel) {
+    return `<option value="">${esc(emptyLabel)}</option>${list.map(row => `<option value="${esc(row.id)}"${selected === row.id ? ' selected' : ''}>${esc(row.name || row.label || '')}</option>`).join('')}`
+  }
+
+  function openBillFormCalm(billId, existing, animate) {
+    const I = window.MTIcons
+    const d = S.upcomingBillDraft || {}
+    const estimated = d.amountType === 'estimated'
+    const reminders = new Set(d.reminderDaysBefore || [])
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.openUpcomingBillsScreen(${jsArg(S.upcomingBillsFilter || 'pending')})">${I.glyph('chevL', 22)}</button>
+        <h2>${existing ? 'แก้ไขบิล' : 'เพิ่มบิล'}</h2>
+        <button type="button" class="btn btn-primary btn-sm" onclick="App.saveUpcomingBill(${jsArg(billId)})">บันทึก</button>
+      </div>
+      <div class="sub-scroll bill-form-calm">
+        <div class="form-group"><label class="form-label" for="bill-f-title">ชื่อบิล</label><input class="form-input" id="bill-f-title" value="${esc(d.title || '')}" oninput="App._updateUpcomingBillDraft('title', this.value)" placeholder="เช่น ค่าไฟ" autocomplete="off"></div>
+        <div class="form-group"><label class="form-label" for="bill-f-amount">จำนวนเงิน (฿)</label><input class="form-input" id="bill-f-amount" type="number" inputmode="decimal" value="${esc(d.amount || '')}" oninput="App._updateUpcomingBillDraft('amount', this.value)" placeholder="0"></div>
+        <div class="cm-card bill-form-toggle-row"><span id="bill-f-est-label">ยอดไม่แน่นอน (ประมาณการ)</span><button type="button" class="cm-toggle" role="switch" aria-checked="${estimated}" aria-labelledby="bill-f-est-label" onclick="const on=this.getAttribute('aria-checked')!=='true';this.setAttribute('aria-checked',on);App._updateUpcomingBillDraft('amountType', on ? 'estimated' : 'fixed')"></button></div>
+        <div class="form-group"><label class="form-label" for="bill-f-due">ครบกำหนด</label><input class="form-input" id="bill-f-due" type="date" value="${esc(d.dueDate || '')}" onchange="App._updateUpcomingBillDraft('dueDate', this.value)"></div>
+        <div class="bill-form-pair">
+          <div class="form-group"><label class="form-label" for="bill-f-wallet">จ่ายจาก</label><select class="form-input" id="bill-f-wallet" onchange="App._updateUpcomingBillDraft('walletId', this.value || null)">${billOptionsCalm(upcomingWallets(), d.walletId, 'ยังไม่ระบุ')}</select></div>
+          <div class="form-group"><label class="form-label" for="bill-f-cat">หมวด</label><select class="form-input" id="bill-f-cat" onchange="App._updateUpcomingBillDraft('categoryId', this.value || null)">${billOptionsCalm(upcomingCategories(), d.categoryId, 'ยังไม่ระบุ')}</select></div>
+        </div>
+        <div class="form-group"><label class="form-label" for="bill-f-merchant">ร้านค้า / ผู้รับชำระ</label><input class="form-input" id="bill-f-merchant" list="upcoming-merchant-list" value="${esc(d.merchant || '')}" oninput="App._updateUpcomingBillDraft('merchant', this.value)" placeholder="เช่น MEA, True Move H" autocomplete="off"><datalist id="upcoming-merchant-list">${(S.merchants || []).map(m => `<option value="${esc(m.name)}"></option>`).join('')}</datalist></div>
+        <div class="form-group"><span class="form-label" id="bill-f-remind-label">เตือนล่วงหน้า</span><div class="cm-chips" role="group" aria-labelledby="bill-f-remind-label">${[1, 3, 7].map(day => `<button type="button" class="cm-chip" aria-pressed="${reminders.has(day)}" onclick="App._toggleBillReminderCalm(this, ${day})">${day} วัน</button>`).join('')}</div></div>
+        <div class="form-group"><label class="form-label" for="bill-f-note">หมายเหตุ</label><textarea class="form-input" id="bill-f-note" rows="3" oninput="App._updateUpcomingBillDraft('note', this.value)" placeholder="ไม่บังคับ">${esc(d.note || '')}</textarea></div>
+      </div>`, { animate })
+  }
+
+  // Toggles in place: re-rendering the form would drop focus and scroll.
+  App._toggleBillReminderCalm = function(btn, day) {
+    S.upcomingBillDraft ||= {}
+    const set = new Set(S.upcomingBillDraft.reminderDaysBefore || [])
+    if (set.has(day)) set.delete(day)
+    else set.add(day)
+    S.upcomingBillDraft.reminderDaysBefore = [...set].sort((a, b) => a - b)
+    btn?.setAttribute('aria-pressed', set.has(day) ? 'true' : 'false')
+  }
+
+  function payDiffText(bill, amount) {
+    const diff = round2(amount - Number(bill.amount || 0))
+    if (!(amount > 0) || !diff) return ''
+    return `${bill.amountType === 'estimated' ? 'ต่างจากประมาณการ' : 'ต่างจากยอดบิล'} ${diff > 0 ? '+' : '−'}${money(Math.abs(diff))}`
+  }
+
+  App._syncBillPayCalm = function(billId) {
+    const bill = (S.upcomingBills || []).find(b => b.id === billId)
+    if (!bill) return
+    const amount = round2(readNumberInput('upcoming-pay-amount', 0))
+    const hint = document.getElementById('upcoming-pay-diff')
+    if (hint) hint.textContent = payDiffText(bill, amount)
+    const btn = document.getElementById('upcoming-pay-confirm')
+    if (btn) {
+      btn.textContent = amount > 0 ? `ยืนยันการจ่าย ${money(amount)}` : 'ยืนยันการจ่าย'
+      btn.disabled = !(amount > 0)
+    }
+  }
+
+  function openBillPaymentCalm(bill) {
+    const payWallets = (S.wallets || []).filter(w => w && !w.hiddenFromWalletList && new Set(['bank', 'cash', 'ewallet', 'saving', 'credit']).has(String(w.type || '').toLowerCase()))
+    const merchant = getBillMerchantLabel(bill)
+    App.openDynamicSheet('upcoming-pay-sheet', 'จ่ายแล้ว', `<div class="bill-pay-calm">
+        <p class="cm-caption bill-pay-for">${esc([bill.title, merchant].filter(Boolean).join(' · '))}</p>
+        <div class="form-group"><label class="form-label" for="upcoming-pay-amount">จำนวนที่จ่ายจริง (฿)</label><input class="form-input" type="number" inputmode="decimal" id="upcoming-pay-amount" value="${esc(bill.amount)}" oninput="App._syncBillPayCalm(${jsArg(bill.id)})"><span class="cm-hint" id="upcoming-pay-diff" aria-live="polite"></span></div>
+        <div class="bill-form-pair">
+          <div class="form-group"><label class="form-label" for="upcoming-pay-date">วันที่จ่าย</label><input class="form-input" type="date" id="upcoming-pay-date" value="${esc(today())}"></div>
+          <div class="form-group"><label class="form-label" for="upcoming-pay-wallet">จากกระเป๋า</label><select class="form-input" id="upcoming-pay-wallet">${billOptionsCalm(payWallets, bill.walletId, 'เลือกกระเป๋า')}</select></div>
+        </div>
+        <div class="form-group"><label class="form-label" for="upcoming-pay-category">หมวด</label><select class="form-input" id="upcoming-pay-category">${billOptionsCalm(upcomingCategories(), bill.categoryId, 'เลือกหมวดหมู่')}</select></div>
+        <div class="form-group"><label class="form-label" for="upcoming-pay-merchant">ร้านค้า / ผู้รับชำระ</label><input class="form-input" list="upcoming-pay-merchants" id="upcoming-pay-merchant" value="${esc(merchant)}" placeholder="เช่น MEA" autocomplete="off"><datalist id="upcoming-pay-merchants">${(S.merchants || []).map(m => `<option value="${esc(m.name)}"></option>`).join('')}</datalist></div>
+        <div class="form-group"><label class="form-label" for="upcoming-pay-note">หมายเหตุ</label><textarea class="form-input" id="upcoming-pay-note" rows="2" placeholder="ไม่บังคับ">${esc(bill.note || '')}</textarea></div>
+        <button type="button" class="cm-btn bill-pay-confirm" id="upcoming-pay-confirm" onclick="App.confirmUpcomingBillPayment(${jsArg(bill.id)})">ยืนยันการจ่าย ${money(bill.amount)}</button>
+      </div>`)
+    App._syncBillPayCalm(bill.id)
+  }
+
+  function shiftDate(dateStr, days) {
+    const [y, m, d] = String(dateStr || today()).split('-').map(Number)
+    const dt = new Date(y, (m || 1) - 1, d || 1)
+    dt.setDate(dt.getDate() + days)
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+  }
+
+  App._shiftBillRescheduleCalm = function(btn, base, days) {
+    const input = document.getElementById('upcoming-reschedule-date')
+    if (input) input.value = shiftDate(base, days)
+    btn?.parentElement?.querySelectorAll('.cm-chip').forEach(chip => chip.setAttribute('aria-pressed', chip === btn ? 'true' : 'false'))
+  }
+
+  function openBillRescheduleCalm(bill) {
+    const I = window.MTIcons
+    // Shift from the later of the due date and today, so an overdue bill
+    // moves into the future.
+    const base = String(bill.dueDate || today()) < today() ? today() : String(bill.dueDate)
+    const chips = [[1, '+1 วัน'], [3, '+3 วัน'], [7, '+1 สัปดาห์']]
+      .map(([days, label]) => `<button type="button" class="cm-chip" aria-pressed="false" onclick="App._shiftBillRescheduleCalm(this, ${jsArg(base)}, ${days})">${label}</button>`).join('')
+    openUpcomingDialog(
+      `เลื่อน${bill.title || 'บิล'}`,
+      `<div class="form-group"><label class="form-label" for="upcoming-reschedule-date">วันครบกำหนดใหม่</label><input class="form-input" type="date" id="upcoming-reschedule-date" value="${esc(bill.dueDate || today())}"></div>
+       <div class="cm-chips bill-resched-chips">${chips}</div>`,
+      `<button type="button" class="btn v23-cancel-btn" onclick="App.closeUpcomingDialog()">ยกเลิก</button><button type="button" class="btn v23-ok-btn" onclick="App.confirmUpcomingBillReschedule(${jsArg(bill.id)})">เลื่อน</button>`,
+      { calm: true, icon: I.tile('calendar', { size: 'lg' }) }
+    )
+  }
+
   App.openUpcomingBillsScreen = function(filter = S.upcomingBillsFilter || 'pending', animate = true) {
     ensureUpcomingBillsState()
+    S.upcomingBillsFilter = filter
+    if (isCalmBills()) return openBillsScreenCalm(filter, animate)
     S.upcomingBillsFilter = filter
     const rows = getBillsForFilter(filter)
     const summary = getUpcomingSummary()
@@ -438,6 +660,7 @@ window.__mountUpcomingBillsFeature = function() {
             note: '',
           }
     }
+    if (isCalmBills()) return openBillFormCalm(billId, existing, animate)
     const wallets = upcomingWallets()
     const categories = upcomingCategories()
     App.openSubScreen(`<div class="sub-header">
@@ -503,6 +726,7 @@ window.__mountUpcomingBillsFeature = function() {
   App.openUpcomingBillReschedule = function(billId) {
     const bill = (S.upcomingBills || []).find(b => b.id === billId)
     if (!bill) return
+    if (isCalmBills()) return openBillRescheduleCalm(bill)
     openUpcomingDialog(
       'เลื่อนกำหนดจ่าย',
       `<div class="form-group"><label class="form-label">วันครบกำหนดใหม่</label><input class="form-input" type="date" id="upcoming-reschedule-date" value="${esc(bill.dueDate || today())}"></div>`,
@@ -560,6 +784,7 @@ window.__mountUpcomingBillsFeature = function() {
   App.openUpcomingBillPayment = function(billId) {
     const bill = (S.upcomingBills || []).find(b => b.id === billId)
     if (!bill) return
+    if (isCalmBills()) return openBillPaymentCalm(bill)
     const payWallets = (S.wallets || []).filter(w => w && !w.hiddenFromWalletList && new Set(['bank','cash','ewallet','saving','credit']).has(String(w.type || '').toLowerCase()))
     const categories = upcomingCategories()
     openUpcomingDialog(
@@ -577,7 +802,9 @@ window.__mountUpcomingBillsFeature = function() {
   App.confirmUpcomingBillPayment = function(billId) {
     const bill = (S.upcomingBills || []).find(b => b.id === billId)
     if (!bill) return
-    const amount = round2(Number(document.getElementById('upcoming-pay-amount')?.value || 0))
+    // readNumberInput strips the thousands comma the field gets on blur;
+    // Number('1,912') is NaN, which rejected payments of ฿1,000 or more.
+    const amount = round2(readNumberInput('upcoming-pay-amount', 0))
     const paidDate = document.getElementById('upcoming-pay-date')?.value || ''
     const walletId = document.getElementById('upcoming-pay-wallet')?.value || ''
     const categoryId = document.getElementById('upcoming-pay-category')?.value || ''
@@ -18320,8 +18547,110 @@ App._pickMerchant = function(name, opts = {}) {
     App.openCCDetail(cardId)
   }
 
+  // ── Calm Minimal bill calendar (atlas "ปฏิทินบิล") ─────────────────
+  // Month grid with one dot per kind of due item, then the chosen day's rows.
+  // Overdue items stay listed above the day so nothing late hides in a past
+  // month. Rows keep the legacy actions: tap = open (recurring rows open their
+  // menu, which holds ข้าม), one button = บันทึก.
+  const UPCOMING_KIND_LABEL = { recurring: 'รายการประจำ', installment: 'ผ่อนชำระ', credit_due: 'ชำระบัตรเครดิต', scheduled: 'ตามแผน', upcoming_bill: 'รายการรอจ่าย', goal: 'เป้าหมาย', bnpl_due: 'ผ่อน BNPL' }
+  const UPCOMING_KIND_TILE = { recurring: 'recurring', installment: 'installment', credit_due: 'card', scheduled: 'calendar', upcoming_bill: 'calendar', goal: 'target', bnpl_due: 'installment' }
+  const TH_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม']
+  const TH_DOW = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.']
+  const TH_MON_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
+
+  function upcomingDotKind(row) {
+    if (row.cashflowKind === 'income') return 'income'
+    const diff = dateDiffDays(row.date, today())
+    if (row.status === 'overdue' || diff < 0) return 'overdue'
+    return diff <= 3 ? 'soon' : 'planned'
+  }
+
+  function upcomingRowCalm(row) {
+    const I = window.MTIcons
+    const tile = row.type === 'recurring' || row.type === 'goal'
+      ? I.iconFor({ icon: row.icon }, UPCOMING_KIND_TILE[row.type])
+      : UPCOMING_KIND_TILE[row.type] || 'calendar'
+    const open = row.open || (row.recurringId ? `App.openRecurringActions(${MTSafeRender.jsArg(row.recurringId)})` : '')
+    const wallet = (S.wallets || []).find(w => w.id === (row.walletId || row.toWalletId))
+    const kind = upcomingDotKind(row)
+    const badge = kind === 'overdue' ? '<span class="cm-badge expense">เลยกำหนด</span>' : ''
+    const sub = [UPCOMING_KIND_LABEL[row.type] || '', wallet?.name || ''].filter(Boolean).join(' · ')
+    const credit = row.type === 'credit_due' && row.plannedAmount > 0
+      ? `<div class="cm-row-sub">ตั้งชำระแล้ว ${fmtHidden(row.plannedAmount)}${row.plannedAfterDue ? ' (หลังครบกำหนด)' : ''} · ยังไม่ได้ตั้ง ${fmtHidden(row.unplannedAmount)}</div>` : ''
+    const value = `<div class="cm-row-value${row.cashflowKind === 'income' ? ' cm-in' : ''}">${row.cashflowKind === 'income' && !S.settings?.hideMoney ? '+' : ''}${fmtHidden(row.amount)}</div>`
+    const action = row.action ? `<button type="button" class="cm-btn sm" onclick="event.stopPropagation();${row.action}">บันทึก</button>` : (open ? `<span class="cm-chev">${I.glyph('chevR', 18)}</span>` : '')
+    return `<div class="cm-row upcoming-cal-row"${open ? ` role="button" tabindex="0" onclick="${open}"` : ''}>
+      ${I.tile(tile)}
+      <div class="cm-row-main"><div class="cm-row-title">${esc(row.title)}</div><div class="cm-row-sub">${badge ? `${badge} ` : ''}${esc(sub)}</div>${credit}</div>
+      <div class="bill-row-end">${value}${action}</div>
+    </div>`
+  }
+
+  App._upcomingCalShift = function(delta) {
+    const [y, m] = String(S.upcomingCalMonth || today().slice(0, 7)).split('-').map(Number)
+    const d = new Date(y, m - 1 + delta, 1)
+    S.upcomingCalMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    const t = today()
+    S.upcomingCalDay = t.slice(0, 7) === S.upcomingCalMonth ? t : `${S.upcomingCalMonth}-01`
+    openUpcomingCalm(false)
+  }
+
+  App._upcomingCalPick = function(day) {
+    S.upcomingCalDay = day
+    openUpcomingCalm(false)
+  }
+
+  function openUpcomingCalm(animate = true) {
+    const I = window.MTIcons
+    const t = today()
+    const month = S.upcomingCalMonth || t.slice(0, 7)
+    const [y, m] = month.split('-').map(Number)
+    const lastDay = new Date(y, m, 0).getDate()
+    const monthEnd = `${month}-${String(lastDay).padStart(2, '0')}`
+    const horizon = Math.max(90, dateDiffDays(monthEnd, t))
+    const rows = App.getUpcomingItems(horizon)
+    const selected = String(S.upcomingCalDay || t).slice(0, 7) === month ? String(S.upcomingCalDay || t) : (t.slice(0, 7) === month ? t : `${month}-01`)
+    const byDay = rows.reduce((map, row) => { (map[row.date] ||= []).push(row); return map }, {})
+    const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7 // Monday first
+    const cells = []
+    for (let i = 0; i < lead; i++) cells.push('<span class="upcoming-cal-cell is-blank" aria-hidden="true"></span>')
+    for (let d = 1; d <= lastDay; d++) {
+      const key = `${month}-${String(d).padStart(2, '0')}`
+      const kinds = [...new Set((byDay[key] || []).map(upcomingDotKind))]
+      const dots = ['overdue', 'soon', 'planned', 'income'].filter(k => kinds.includes(k)).map(k => `<i class="cm-dot upcoming-dot ${k}"></i>`).join('')
+      const label = `${d} ${TH_MONTHS[m - 1]}${byDay[key]?.length ? ` · ${byDay[key].length} รายการ` : ''}`
+      cells.push(`<button type="button" class="upcoming-cal-cell${key === t ? ' is-today' : ''}${key === selected ? ' is-selected' : ''}" aria-pressed="${key === selected}" aria-label="${esc(label)}" onclick="App._upcomingCalPick(${MTSafeRender.jsArg(key)})"><span>${d}</span><span class="upcoming-cal-dots">${dots}</span></button>`)
+    }
+    const dow = ['จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส', 'อา'].map(x => `<span class="upcoming-cal-dow" aria-hidden="true">${x}</span>`).join('')
+    const legend = [['overdue', 'เลยกำหนด'], ['soon', 'ใกล้ครบ'], ['planned', 'ตามนัด'], ['income', 'รายรับ']].map(([k, l]) => `<span><i class="cm-dot upcoming-dot ${k}"></i>${l}</span>`).join('')
+    const overdue = rows.filter(row => upcomingDotKind(row) === 'overdue')
+    const dayRows = (byDay[selected] || []).filter(row => upcomingDotKind(row) !== 'overdue' || selected >= t)
+    const sd = new Date(`${selected}T00:00:00`)
+    const dayLabel = `${TH_DOW[sd.getDay()]} ${sd.getDate()} ${TH_MON_SHORT[sd.getMonth()]}`
+    const next90 = rows.filter(row => dateDiffDays(row.date, t) <= 90)
+    App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>ปฏิทินบิล</h2></div>
+      <div class="sub-scroll upcoming-calm">
+        <div class="upcoming-cal-head">
+          <button type="button" class="upcoming-cal-nav" aria-label="เดือนก่อน" onclick="App._upcomingCalShift(-1)">${I.glyph('chevL', 20)}</button>
+          <b>${TH_MONTHS[m - 1]} ${y + 543}</b>
+          <button type="button" class="upcoming-cal-nav" aria-label="เดือนถัดไป" onclick="App._upcomingCalShift(1)">${I.glyph('chevR', 20)}</button>
+        </div>
+        <div class="upcoming-cal-grid" role="group" aria-label="${esc(`${TH_MONTHS[m - 1]} ${y + 543}`)}">${dow}${cells.join('')}</div>
+        <div class="upcoming-cal-legend">${legend}</div>
+        ${overdue.length ? `<div class="cm-label"><span>เลยกำหนด</span><span>${overdue.length} รายการ</span></div><div class="cm-card">${overdue.map(upcomingRowCalm).join('')}</div>` : ''}
+        <div class="cm-label"><span>${esc(dayLabel)}</span></div>
+        ${dayRows.length ? `<div class="cm-card">${dayRows.map(upcomingRowCalm).join('')}</div>` : '<p class="cm-caption upcoming-day-empty">ไม่มีรายการในวันนี้</p>'}
+        <p class="cm-caption upcoming-cal-total">เงินที่ต้องเตรียมใน 90 วัน ${fmtHidden(App.getUpcomingCashRequirement(next90))}</p>
+      </div>`, { animate })
+  }
+
   App.openUpcomingScreen = function() {
     ensureGoalsState()
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+      S.upcomingCalMonth = today().slice(0, 7)
+      S.upcomingCalDay = today()
+      return openUpcomingCalm()
+    }
     const rows = App.getUpcomingItems(90)
     const grouped = rows.reduce((m, row) => {
       const diff = dateDiffDays(row.date, today())
@@ -24339,7 +24668,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     prevOpenUpcomingBillsScreen?.(...args)
     if (!paidBillId) return
     nextFrame(() => {
-      document.querySelector(`.upcoming-bill-card[data-bill-id="${cssEscape(paidBillId)}"]`)?.classList.add('mt-paid-complete')
+      document.querySelector(`.upcoming-bill-card[data-bill-id="${cssEscape(paidBillId)}"], .bill-row[data-bill-id="${cssEscape(paidBillId)}"]`)?.classList.add('mt-paid-complete')
       paidBillId = ''
     })
   }
