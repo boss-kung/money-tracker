@@ -21030,10 +21030,17 @@ App._pickMerchant = function(name, opts = {}) {
   MTScreenHooks.register('dashboard', 'onboarding.phase2-setup', function () {
     const visibleWalletCount = (S.wallets || []).filter(w => !w.hiddenFromWalletList).length
 
+    const calmSetup = document.documentElement.classList.contains('ui-v2') && window.MTIcons
     // No wallets at all → first-use guidance card
     if (visibleWalletCount === 0) {
       const netCard = document.querySelector('#dashboard-content .home-calm-top') || document.querySelector('#dashboard-content .mt-net-card')
-      if (netCard) {
+      if (netCard && calmSetup) {
+        // Calm Minimal: tile + title + one ink button (no emoji).
+        const banner = document.createElement('div')
+        banner.className = 'cm-card cm-empty p2-setup-banner p2-setup-calm'
+        banner.innerHTML = `${window.MTIcons.tile('wallet', { size: 'xl' })}<b>เริ่มต้นใช้งาน</b><p>เพิ่มกระเป๋าเงินก่อน แล้วค่อยบันทึกรายการแรก</p><button type="button" class="cm-btn" onclick="App.showPage('wallets')">เพิ่มกระเป๋าเงิน</button>`
+        netCard.insertAdjacentElement('afterend', banner)
+      } else if (netCard) {
         const banner = document.createElement('div')
         banner.className = 'card card-pad p2-setup-banner'
         banner.style.cssText = 'text-align:center;padding:24px 16px;margin-bottom:16px'
@@ -21047,7 +21054,8 @@ App._pickMerchant = function(name, opts = {}) {
     }
 
     // Has wallets but no transactions this month → hint to add first transaction
-    if (visibleWalletCount > 0) {
+    // (the Calm home already shows its own empty recent list with an add action)
+    if (visibleWalletCount > 0 && !calmSetup) {
       const dm = S.dashMonth || thisMonth()
       const hasThisMonth = (S.transactions || []).some(t => String(t.date||'').startsWith(dm))
       if (!hasThisMonth) {

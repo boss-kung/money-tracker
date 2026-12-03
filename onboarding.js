@@ -1,7 +1,8 @@
 /* ============================================================
    Onboarding — New User Flow (B + D)
    Progressive checklist card + smart empty states
-   Self-contained IIFE, no CSS file changes (inline styles only)
+   Self-contained IIFE: inline styles for the legacy look; under the
+   .ui-v2 flag the Calm card uses the ob-* rules in ui_v2.css
    Extends App screens through the named MTScreenHooks Seam.
    ============================================================ */
 ;(function () {
@@ -66,6 +67,35 @@
 
     const doneCount = [hasWallet, hasTx, reportVisited].filter(Boolean).length
     const pct       = Math.round(doneCount / 3 * 100)
+
+    if (calmIcons) {
+      // Calm Minimal: one card, a meter, and one row per step with a single
+      // right-aligned action (or a check once done).
+      const I = calmIcons
+      const step = (done, tile, label, sub, actionKey, disabled) => `<div class="cm-row ob-step${done ? ' is-done' : ''}">
+          ${done ? `<span class="ob-check" aria-hidden="true">${I.glyph('check', 16)}</span>` : I.tile(tile, { size: 'sm' })}
+          <div class="cm-row-main"><div class="cm-row-title">${esc(label)}</div><div class="cm-row-sub">${esc(done ? 'เสร็จแล้ว' : sub)}</div></div>
+          ${done ? '' : `<button type="button" class="cm-btn sm"${disabled ? ' disabled' : ` data-ob-action="${esc(actionKey)}"`} aria-label="${esc(label)}">ทำเลย</button>`}
+        </div>`
+      const card = document.createElement('section')
+      card.className = 'cm-card ob-checklist ob-calm'
+      card.setAttribute('aria-label', 'เริ่มต้นใช้งาน')
+      card.innerHTML = `<div class="ob-head"><b>เริ่มต้น 3 ขั้น</b><span class="cm-caption">${doneCount}/3 เสร็จแล้ว</span></div>
+        <div class="cm-meter ink" role="progressbar" aria-label="ความคืบหน้า" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="--v:${pct}%"></i></div>
+        ${step(hasWallet, 'wallet', 'เพิ่มกระเป๋าเงิน', 'บัญชีธนาคาร เงินสด หรือบัตรเครดิต', 'wallets', false)}
+        ${step(hasTx, 'review', 'บันทึกรายการแรก', hasWallet ? 'รายจ่ายหรือรายรับก็ได้' : 'ทำได้หลังเพิ่มกระเป๋า', 'first-tx', !hasWallet)}
+        ${step(reportVisited, 'summary', 'ดูรายงานเดือนนี้', hasTx ? 'ดูว่าเงินไปที่ไหน' : 'ทำได้หลังบันทึกรายการแรก', 'reports', !hasTx)}`
+      netCard.insertAdjacentElement('afterend', card)
+      card.querySelectorAll('[data-ob-action]').forEach(button => {
+        button.addEventListener('click', () => {
+          const action = button.dataset.obAction
+          if (action === 'wallets') App.showPage?.('wallets')
+          else if (action === 'first-tx') App.openAddTx?.()
+          else if (action === 'reports') App.showPage?.('reports')
+        })
+      })
+      return
+    }
 
     function stepRow(done, emoji, label, actionKey, disabled) {
       if (done) {
@@ -138,7 +168,10 @@
     if (!_obGet().firstTxNudgeSeen) {
       _obPatch({ firstTxNudgeSeen:true })
       setTimeout(function () {
-        try { toast('บันทึกรายการแรกแล้ว 🎉 ดูสรุปได้ที่ Reports', 'success') } catch (_) {}
+        try {
+          const calm = typeof document !== 'undefined' && document.documentElement?.classList?.contains('ui-v2') && globalThis.MTIcons
+          toast(calm ? 'บันทึกรายการแรกแล้ว ดูสรุปได้ที่หน้ารายงาน' : 'บันทึกรายการแรกแล้ว 🎉 ดูสรุปได้ที่ Reports', 'success')
+        } catch (_) {}
       }, 600)
     }
   }, { priority:60 })
