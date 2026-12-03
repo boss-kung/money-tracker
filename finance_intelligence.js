@@ -955,7 +955,8 @@ const FinanceIntelligence = (() => {
     const targetAmount = round2(plan.targetAmount || 0)
     const currentAmount = round2(plan.currentAmount || 0)
     return {
-      id: plan.id || `life-${Date.now().toString(36)}`,
+      // Random suffix: two plans saved in the same millisecond must not share an id.
+      id: plan.id || `life-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       type: plan.type || 'other',
       title: plan.title || 'แผนชีวิต',
       targetAmount,
