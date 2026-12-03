@@ -21137,6 +21137,20 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   function privilegeCodeInputsHtml(draft) {
     if (!privilegeSupportsCode(draft.type)) return ''
     const codes = draft.codes?.length ? [...draft.codes] : (draft.code ? [draft.code] : [''])
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+      const I = window.MTIcons
+      return `<div class="form-group priv-codes-field" id="privilege-code-section">
+        <span class="form-label">โค้ด</span>
+        <div class="privilege-code-inputs">
+          ${codes.map((code, index) => `<div class="privilege-code-input-row">
+            <input class="form-input" value="${esc(code)}" placeholder="เช่น PAYDAY10" aria-label="โค้ดที่ ${index + 1}" autocapitalize="characters" oninput="App.updatePrivilegeDraftCode(${index}, this.value)">
+            ${codes.length > 1 ? `<button type="button" class="btn-icon privilege-code-remove" aria-label="ลบโค้ดที่ ${index + 1}" onclick="App.removePrivilegeDraftCodeInline(${index})">${I.glyph('x', 18)}</button>` : ''}
+          </div>`).join('')}
+        </div>
+        <button type="button" class="cm-btn text sm priv-code-add" onclick="App.addPrivilegeDraftCodeInline()">${I.glyph('plus', 16)}เพิ่มโค้ด</button>
+        <span class="cm-hint">หลายโค้ดอยู่ในสิทธิ์เดียวกันได้</span>
+      </div>`
+    }
     return `<div class="form-group" id="privilege-code-section">
       <div class="privilege-code-label-row">
         <label class="form-label">โค้ด</label>
@@ -21255,6 +21269,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const privilege = (S.privileges || []).find(row => row.id === privilegeId)
     if (!privilege || privilege.status !== 'active') return
     document.getElementById('privilege-used-overlay')?.remove()
+    if (isCalmPriv()) return openPrivilegeUsedCalm(privilege)
     const currentQty = Math.max(1, Number(privilege.quantity || 1))
     const defaultSaving = Math.max(0, Number(privilege.estimatedSaving || 0))
     const defaultDate = todayLocalISO()
@@ -21298,6 +21313,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const privilege = (S.privileges || []).find(row => row.id === privilegeId)
     if (!privilege) return
     document.getElementById('privilege-actions-overlay')?.remove()
+    if (isCalmPriv()) return openPrivilegeActionsCalm(privilege)
     const actions = []
     actions.push(`<button class="btn btn-secondary" onclick="document.getElementById('privilege-actions-overlay')?.remove(); App.openPrivilegeForm(${MTSafeRender.jsArg(privilege.id)})">แก้ไข</button>`)
     actions.push(`<button class="btn btn-secondary" onclick="App.duplicatePrivilege(${MTSafeRender.jsArg(privilege.id)})">ทำสำเนา</button>`)
@@ -21335,6 +21351,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const privilege = (S.privileges || []).find(row => row.id === privilegeId)
     if (!privilege) return
     document.getElementById('privilege-detail-overlay')?.remove()
+    if (isCalmPriv()) return openPrivilegeDetailCalm(privilege)
     const meta = privilegeStatusMeta(privilege)
     const sourceLabel = privilege.platform || typeLabel(privilege.type)
     const expiryLabel = privilege.expiryDate ? (Calc.labelDate ? Calc.labelDate(privilege.expiryDate) : privilege.expiryDate) : ''
@@ -21436,6 +21453,195 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     refreshPrivilegeCodeSection()
   }
 
+  // ── Calm Minimal privileges (atlas "สิทธิพิเศษ" / "รายละเอียดสิทธิ์" /
+  // "เพิ่มสิทธิพิเศษ" / "เมนูสิทธิ์" / "ยืนยันใช้สิทธิ์" / "ลิงก์ในโน้ตสิทธิ์").
+  // Rows keep one action ("ใช้แล้ว" while the privilege is usable); tapping a
+  // row opens the detail sheet, whose "…" opens the shared row menu. Sheets
+  // open and close through the overlay stack.
+  const isCalmPriv = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+  const jsArgP = v => MTSafeRender.jsArg(String(v ?? ''))
+  const privTile = privilege => window.MTIcons.iconFor({ icon: privilegeTypeIcon(privilege) }, 'privilege')
+  const shortDateP = iso => (Calc.shortDate ? Calc.shortDate(iso) : iso)
+  const longDateP = iso => (Calc.labelDate ? Calc.labelDate(iso) : iso)
+
+  // Badge for how soon it runs out (or why it no longer counts).
+  function privBadgeCalm(privilege) {
+    const meta = privilegeStatusMeta(privilege)
+    if (meta.key === 'used') return '<span class="cm-badge">ใช้แล้ว</span>'
+    if (meta.key === 'archived') return '<span class="cm-badge">เก็บถาวร</span>'
+    if (meta.key === 'expired') return '<span class="cm-badge">หมดอายุแล้ว</span>'
+    if (meta.key === 'expiring_today') return '<span class="cm-badge expense">หมดอายุวันนี้</span>'
+    if (meta.key === 'expiring') {
+      const days = daysUntilDate(privilege.expiryDate)
+      return `<span class="cm-badge amber">${days === 1 ? 'หมดพรุ่งนี้' : `อีก ${days} วัน`}</span>`
+    }
+    return ''
+  }
+
+  function privRowCalm(privilege) {
+    const I = window.MTIcons
+    const active = privilege.status === 'active' && !isPrivilegeExpired(privilege)
+    const codes = getPrivilegeCodes(privilege)
+    const qty = Number(privilege.quantity || 0)
+    const source = privilege.platform || privilege.merchant || typeLabel(privilege.type)
+    const sub = privilege.status === 'used' && privilege.usedAt
+      ? `${source} · ใช้เมื่อ ${shortDateP(privilege.usedAt)}`
+      : privilegeSupportsCopy(privilege)
+        ? `โค้ด ${codes[0]}${codes.length > 1 ? ` +${codes.length - 1}` : ''}`
+        : `${source}${active && qty > 1 ? ` · ${qty.toLocaleString('th-TH')} สิทธิ์` : ''}${privilegeStatusMeta(privilege).key === 'active' ? ` · หมดอายุ ${shortDateP(privilege.expiryDate)}` : ''}`
+    const badge = privBadgeCalm(privilege)
+    return `<div class="cm-row priv-row${active ? '' : ' is-done'}" role="button" tabindex="0" data-privilege-id="${esc(privilege.id)}" aria-label="${esc(`${privilege.title || typeLabel(privilege.type)} รายละเอียด`)}" onclick="App.openPrivilegeDetail(${jsArgP(privilege.id)})">
+      ${I.tile(privTile(privilege))}
+      <div class="cm-row-main"><div class="cm-row-title">${esc(privilege.title || typeLabel(privilege.type))}</div><div class="cm-row-sub">${esc(sub)}</div>${badge ? `<div class="cm-row-badges">${badge}</div>` : ''}</div>
+      ${active ? `<button type="button" class="cm-btn ghost sm" onclick="event.stopPropagation();App.openPrivilegeUsedDialog(${jsArgP(privilege.id)})">ใช้แล้ว</button>` : ''}
+    </div>`
+  }
+
+  function privListCalm(rows) {
+    const I = window.MTIcons
+    if (rows.length) return `<div class="cm-card priv-list">${rows.map(privRowCalm).join('')}</div>`
+    if (!(S.privileges || []).some(row => row.status !== 'archived')) {
+      return `<div class="cm-empty">${I.tile('ticket', { size: 'xl' })}<b>ยังไม่มีสิทธิพิเศษ</b><p>เก็บโค้ดส่วนลดหรือคูปองไว้ที่นี่ แอปจะเตือนก่อนหมดอายุ</p><button type="button" class="cm-btn sm" onclick="App.openPrivilegeForm()">${I.glyph('plus', 18)}เพิ่มสิทธิพิเศษ</button></div>`
+    }
+    return S.privilegeSearch
+      ? `<div class="cm-empty">${I.tile('search', { size: 'xl' })}<b>ไม่พบสิทธิ์ที่ตรงกัน</b><p>ลองคำอื่น หรือเปลี่ยนตัวกรอง</p></div>`
+      : `<div class="cm-empty">${I.tile('ticket', { size: 'xl' })}<b>ไม่มีสิทธิ์ในกลุ่มนี้</b><p>ดูกลุ่มอื่นได้จากแถบด้านบน</p></div>`
+  }
+
+  function openPrivilegesScreenCalm(rows, animate) {
+    const I = window.MTIcons
+    const summary = getPrivilegesSummary()
+    const filter = S.privilegesFilter || 'active'
+    const counts = { active: summary.activeCount, expiring: summary.expiringCount, used: summary.usedCount, expired: summary.expiredCount }
+    const seg = PRIVILEGE_FILTERS.map(([key, label]) => `<button type="button" aria-pressed="${filter === key}" onclick="App.openPrivilegesScreen('${key}', document.getElementById('privilege-search')?.value || '', false)">${label}${counts[key] ? ` ${counts[key].toLocaleString('th-TH')}` : ''}</button>`).join('')
+    const q = S.privilegeSearch || ''
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>สิทธิพิเศษ</h2>
+        <button type="button" class="btn-icon" aria-label="เพิ่มสิทธิพิเศษ" onclick="App.openPrivilegeForm()">${I.glyph('plus', 22)}</button>
+      </div>
+      <div class="sub-scroll priv-calm">
+        <div class="search-field-wrap cm-search">${I.glyph('search', 18)}<input class="cm-input" id="privilege-search" type="search" autocomplete="off" placeholder="ค้นหาร้าน โค้ด หรือโน้ต" aria-label="ค้นหาสิทธิพิเศษ" value="${esc(q)}" oninput="App._syncSearchClear(this); App.openPrivilegesScreen(${jsArgP(filter)}, this.value, false)"><button type="button" class="search-clear-btn" aria-label="ล้างการค้นหา"${q ? '' : ' hidden'} onclick="const input=this.parentElement.querySelector('input'); input.value=''; App.openPrivilegesScreen(${jsArgP(filter)}, '', false); App._syncSearchClear(input); input.focus()">${I.glyph('x', 18)}</button></div>
+        <div class="cm-seg scroll priv-seg" role="group" aria-label="กรองสิทธิพิเศษ">${seg}</div>
+        <div class="cm-stats priv-stats">
+          <div class="cm-stat"><span class="cm-stat-label">ประหยัดแล้ว</span><span class="cm-stat-value cm-in">${esc(money(summary.totalActualSaving))}</span></div>
+          <div class="cm-stat"><span class="cm-stat-label">อาจประหยัดได้</span><span class="cm-stat-value">${esc(money(summary.totalPotentialSaving))}</span></div>
+        </div>
+        ${filter === 'expired' && rows.length ? `<div class="priv-archive-all"><button type="button" class="cm-btn text sm" onclick="App.archiveExpiredPrivileges()">เก็บถาวรทั้งหมด (${rows.length})</button></div>` : ''}
+        <div id="privilege-list-items">${privListCalm(rows)}</div>
+      </div>`, { animate })
+  }
+
+  // Note text with links shown as their domain plus an "opens outside" glyph.
+  function privNoteCalm(note) {
+    const text = String(note || '')
+    if (!text.trim()) return ''
+    let html = ''
+    let last = 0
+    text.replace(/https?:\/\/[^\s<>"']+/gi, (match, offset) => {
+      html += esc(text.slice(last, offset))
+      let url = match
+      let trailing = ''
+      while (/[.,!?;:)\]}]+$/.test(url)) { trailing = url.slice(-1) + trailing; url = url.slice(0, -1) }
+      let host = url
+      try { host = new URL(url).hostname.replace(/^www\./, '') } catch (_) {}
+      if (url) html += `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" onclick="App.openPrivilegeNoteUrl(event, this.href)">${esc(host)}${window.MTIcons.glyph('ext', 14)}</a>`
+      html += esc(trailing)
+      last = offset + match.length
+      return match
+    })
+    html += esc(text.slice(last))
+    return `<div class="cm-label"><span>โน้ต</span></div><div class="priv-note">${html}</div>`
+  }
+
+  const firstNoteUrl = note => (String(note || '').match(/https?:\/\/[^\s<>"']+/i)?.[0] || '').replace(/[.,!?;:)\]}]+$/, '')
+  const closePrivDetail = () => { if (document.getElementById('privilege-detail-overlay')) App.closeDynamicSheet('privilege-detail-overlay') }
+
+  function openPrivilegeDetailCalm(privilege) {
+    const I = window.MTIcons
+    const id = jsArgP(privilege.id)
+    const codes = getPrivilegeCodes(privilege)
+    const active = privilege.status === 'active' && !isPrivilegeExpired(privilege)
+    const qty = Number(privilege.quantity || 0)
+    const meta = privilegeStatusMeta(privilege)
+    const badge = privBadgeCalm(privilege) || (meta.key === 'active' ? '<span class="cm-badge income">ใช้ได้</span>' : '')
+    const value = [Number(privilege.estimatedSaving || 0) > 0 ? money(privilege.estimatedSaving) : '', active ? `เหลือ ${qty.toLocaleString('th-TH')} สิทธิ์` : ''].filter(Boolean).join(' · ')
+    const rows = [
+      ['ประเภท', typeLabel(privilege.type)],
+      privilege.platform || privilege.merchant ? ['Platform', privilege.platform || privilege.merchant] : null,
+      privilege.type === 'free_item' && privilege.freeItemName ? ['ของฟรี', privilege.freeItemName] : null,
+      privilege.expiryDate ? ['หมดอายุ', longDateP(privilege.expiryDate)] : null,
+      privilege.usedAt ? ['ใช้ล่าสุด', longDateP(privilege.usedAt)] : null,
+      value ? ['มูลค่า', value] : null,
+      Number(privilege.actualSaving || 0) > 0 ? ['ประหยัดแล้ว', money(privilege.actualSaving)] : null,
+    ].filter(Boolean)
+    const codeHtml = privilegeSupportsCode(privilege.type) && codes.length
+      ? `<div class="priv-codes">${codes.map((code, index) => `<div class="priv-code"><b>${esc(code)}</b><button type="button" class="cm-btn ghost sm" onclick="App.copyPrivilegeCode(${id}, ${index})">${I.glyph('copy', 16)}คัดลอก</button></div>`).join('')}</div>`
+      : ''
+    App.openDynamicSheet('privilege-detail-overlay', 'รายละเอียดสิทธิ์', `<div class="priv-detail-calm">
+        <div class="priv-detail-head">${I.tile(privTile(privilege), { size: 'lg' })}<b>${esc(privilege.title || typeLabel(privilege.type))}</b>${badge}</div>
+        ${codeHtml}
+        <div class="priv-facts">${rows.map(([label, val]) => `<div class="priv-fact"><span>${esc(label)}</span><b>${esc(val)}</b></div>`).join('')}</div>
+        ${privNoteCalm(privilege.note)}
+        ${active
+          ? `<button type="button" class="cm-btn priv-detail-main" onclick="App.openPrivilegeUsedDialog(${id})">ทำเครื่องหมายว่าใช้แล้ว</button>`
+          : `<button type="button" class="cm-btn ghost priv-detail-main" onclick="App.duplicatePrivilege(${id})">ใช้ซ้ำเป็นสิทธิ์ใหม่</button>`}
+      </div>`,
+      `<button type="button" class="btn-icon" aria-label="ตัวเลือกเพิ่มเติม" onclick="App.openPrivilegeActions(${id})">${I.glyph('dots', 20)}</button>`)
+  }
+
+  function openPrivilegeActionsCalm(privilege) {
+    const id = privilege.id
+    const active = privilege.status === 'active' && !isPrivilegeExpired(privilege)
+    const url = firstNoteUrl(privilege.note)
+    App.openActionSheet({
+      title: privilege.title || 'สิทธิพิเศษ',
+      sub: privilege.platform || privilege.merchant || typeLabel(privilege.type),
+      actions: [
+        privilegeSupportsCopy(privilege) ? { label: 'คัดลอกโค้ด', icon: 'copy', run: () => App.copyPrivilegeCode(id) } : null,
+        active ? { label: 'ทำเครื่องหมายว่าใช้แล้ว', icon: 'check', run: () => App.openPrivilegeUsedDialog(id) } : null,
+        { label: 'แก้ไข', icon: 'edit', run: () => { closePrivDetail(); App.openPrivilegeForm(id) } },
+        { label: 'ทำสำเนา', icon: 'list', run: () => App.duplicatePrivilege(id) },
+        url ? { label: 'เปิดลิงก์ในโน้ต', icon: 'link', run: () => openPrivilegeNoteUrl(null, url) } : null,
+        privilege.status === 'active' ? { label: 'เก็บถาวร', icon: 'inbox', run: () => { closePrivDetail(); App.archivePrivilege(id) } } : null,
+        { label: 'ลบสิทธิ์', icon: 'trash', tone: 'text danger', run: () => App.deletePrivilege(id) },
+      ].filter(Boolean),
+    })
+  }
+
+  function openPrivilegeUsedCalm(privilege) {
+    closePrivDetail()
+    const currentQty = Math.max(1, Number(privilege.quantity || 1))
+    const id = jsArgP(privilege.id)
+    App.openDynamicSheet('privilege-used-overlay', 'ใช้สิทธิ์นี้แล้ว', `<div class="priv-used-calm">
+        <p class="cm-caption">${esc(privilege.title || typeLabel(privilege.type))}${currentQty > 1 ? ` · เหลือ ${currentQty.toLocaleString('th-TH')} สิทธิ์` : ''}</p>
+        ${currentQty > 1 ? `<div class="form-group"><label class="form-label" for="privilege-used-qty">ใช้กี่สิทธิ์</label><input class="form-input" id="privilege-used-qty" type="number" min="1" max="${currentQty}" step="1" value="1" inputmode="numeric"></div>` : ''}
+        <div class="form-group"><label class="form-label" for="privilege-used-saving">${currentQty > 1 ? 'ประหยัดได้ต่อ 1 สิทธิ์' : 'ประหยัดได้เท่าไร'}</label><div class="priv-suffix"><input class="form-input" id="privilege-used-saving" type="number" min="0" step="0.01" value="${esc(Math.max(0, Number(privilege.estimatedSaving || 0)))}" inputmode="decimal"><span>บาท</span></div></div>
+        <div class="form-group"><label class="form-label" for="privilege-used-date">วันที่ใช้</label><input class="form-input" id="privilege-used-date" type="date" value="${esc(todayLocalISO())}"></div>
+        <button type="button" class="cm-btn" onclick="App.confirmPrivilegeUsed(${id})">บันทึกการใช้</button>
+      </div>`)
+  }
+
+  function privilegeFormBodyCalm(privilegeId, existing, draft, template) {
+    const I = window.MTIcons
+    const typeSeg = PRIVILEGE_TYPES.map(([key, label]) => `<button type="button" aria-pressed="${draft.type === key}" onclick="App._updatePrivilegeDraft('type', '${key}'); App.openPrivilegeForm(${jsArgP(privilegeId)}, true, false)">${label}</button>`).join('')
+    return `<div class="priv-form-calm">
+      <div class="cm-seg priv-type-seg" role="group" aria-label="ชนิดสิทธิ์">${typeSeg}</div>
+      <p class="cm-hint priv-type-hint">${esc(template.hint)}</p>
+      <div class="form-group"><label class="form-label" for="priv-form-title">ชื่อสิทธิ์</label><input id="priv-form-title" class="form-input" value="${esc(draft.title)}" placeholder="${esc(template.titlePlaceholder)}" oninput="App._updatePrivilegeDraft('title', this.value)"></div>
+      <div class="form-group"><label class="form-label" for="priv-form-platform">Platform / ร้าน</label><input id="priv-form-platform" class="form-input" value="${esc(draft.platform)}" placeholder="${esc(template.platformPlaceholder)}" oninput="App._updatePrivilegeDraft('platform', this.value)"></div>
+      ${privilegeCodeInputsHtml(draft)}
+      ${draft.type === 'free_item' ? `<div class="form-group"><label class="form-label" for="priv-form-free">ชื่อของฟรี</label><input id="priv-form-free" class="form-input" value="${esc(draft.freeItemName)}" placeholder="เช่น อเมริกาโน่เย็น" oninput="App._updatePrivilegeDraft('freeItemName', this.value)"></div>` : ''}
+      <div class="priv-pair">
+        <div class="form-group"><label class="form-label" for="priv-form-expiry">หมดอายุ</label><input id="priv-form-expiry" class="form-input" type="date" value="${esc(draft.expiryDate)}" oninput="App._updatePrivilegeDraft('expiryDate', this.value)"></div>
+        <div class="form-group"><label class="form-label" for="priv-form-saving">มูลค่า</label><div class="priv-suffix"><input id="priv-form-saving" class="form-input" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(draft.estimatedSaving)}" oninput="App._updatePrivilegeDraft('estimatedSaving', this.value)"><span>บาท</span></div></div>
+      </div>
+      <div class="form-group"><label class="form-label" for="priv-form-qty">จำนวนสิทธิ์</label><input id="priv-form-qty" class="form-input" type="number" min="${draft.status === 'used' ? 0 : 1}" step="1" inputmode="numeric" value="${esc(draft.quantity)}" oninput="App._updatePrivilegeDraft('quantity', this.value)"></div>
+      <div class="form-group"><label class="form-label" for="priv-form-note">โน้ต</label><textarea id="priv-form-note" class="form-input" rows="3" placeholder="เงื่อนไข หรือวางลิงก์หน้าโปร" oninput="App._updatePrivilegeDraft('note', this.value)">${esc(draft.note)}</textarea></div>
+      ${existing ? `<button type="button" class="cm-btn text danger priv-form-delete" onclick="App.deletePrivilege(${jsArgP(existing.id)})">ลบสิทธิพิเศษ</button>` : ''}
+    </div>`
+  }
+
   App.openPrivilegesScreen = function(filter = S.privilegesFilter || 'active', query = S.privilegeSearch || '', animate = true) {
     ensurePrivilegesState()
     const nextFilter = PRIVILEGE_FILTERS.some(([key]) => key === filter) ? filter : 'active'
@@ -21445,9 +21651,20 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       && nextFilter === S.privilegesFilter
       && existingList
       && document.getElementById('sub-screen')?.classList.contains('open')
+    const queryChanged = nextQuery !== String(S.privilegeSearch || '')
     S.privilegesFilter = nextFilter
     S.privilegeSearch = nextQuery
     const rows = getPrivilegeRows(S.privilegesFilter, S.privilegeSearch)
+    if (isCalmPriv()) {
+      // Typing in search swaps only the list (keeps focus); any other refresh
+      // re-renders the screen so the counts and totals stay right.
+      if (canRefreshListOnly && queryChanged) {
+        existingList.innerHTML = privListCalm(rows)
+        App._syncSearchClear(document.getElementById('privilege-search'))
+        return
+      }
+      return openPrivilegesScreenCalm(rows, animate)
+    }
     const listHtml = rows.length ? rows.map(privilege => App._renderPrivilegeCard(privilege)).join('') : App._emptyState?.(
       S.privileges?.length ? '🔎' : '🎟️',
       S.privileges?.length ? 'ไม่พบสิทธิ์ที่ตรงกัน' : 'ยังไม่มีสิทธิพิเศษ',
@@ -21540,7 +21757,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const draft = S.privilegeDraft
     const template = privilegeTemplateMeta(draft.type)
     const showFreeItemName = draft.type === 'free_item'
-    const bodyHtml = `
+    const bodyHtml = isCalmPriv() ? privilegeFormBodyCalm(privilegeId, existing, draft, template) : `
         <div class="form-group">
           <label class="form-label">Template สิทธิพิเศษ</label>
           <div class="chips privilege-template-row">
@@ -21659,7 +21876,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     privilege.usedAt = usedAt
     privilege.actualSaving = Math.max(0, Number(privilege.actualSaving || 0) + actualSaving)
     privilege.updatedAt = nowISO()
-    document.getElementById('privilege-used-overlay')?.remove()
+    App.closeDynamicSheet('privilege-used-overlay')
     persistPrivilegesAndRefresh(true)
     toast(remainingQty === 0 ? 'บันทึกการใช้สิทธิ์แล้ว' : `บันทึกแล้ว เหลือ ${remainingQty.toLocaleString('en-US')} สิทธิ์`, 'success')
   }
@@ -21723,7 +21940,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const removed = S.privileges.splice(idx, 1)[0]
     App.closePrivilegeForm?.()
     document.getElementById('privilege-actions-overlay')?.remove()
-    document.getElementById('privilege-detail-overlay')?.remove()
+    App.closeDynamicSheet('privilege-detail-overlay')
     App.openPrivilegesScreen(S.privilegesFilter || 'active', S.privilegeSearch || '')
     App._withUndo(`ลบ “${removed.title || 'สิทธิพิเศษ'}” แล้ว`, () => {
       S.privileges.splice(idx, 0, removed)
@@ -21746,7 +21963,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       createdAt: now,
       updatedAt: now,
     })
-    document.getElementById('privilege-detail-overlay')?.remove()
+    App.closeDynamicSheet('privilege-detail-overlay')
     document.getElementById('privilege-actions-overlay')?.remove()
     App.openPrivilegeForm('', true)
   }
