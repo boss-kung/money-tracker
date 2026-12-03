@@ -2218,3 +2218,33 @@ html.ui-v2.dark {
   .ui-v2 .cm-auth-screen { animation-duration: 1ms; }
   .ui-v2 .cm-auth-spin { animation-duration: 2.4s; }
 }
+
+/* ============================================================================
+   Calm Minimal — Account screen + sign-out / conflict dialogs (spec §4.11)
+   The avatar opens a sub-screen (.acct-calm). Dialog extras: a stacked third
+   action and a radio group, used by sign-out (dirty) and the sync conflict.
+   ============================================================================ */
+.ui-v2 .sub-scroll.acct-calm { display: flex; flex-direction: column; gap: 12px; padding: 8px 16px calc(var(--safe-b) + 20px); }
+.ui-v2 .acct-calm-avatar { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--elevated); color: var(--text); font-size: 15px; font-weight: 700; }
+.ui-v2 .acct-calm-spin { flex: none; width: 24px; height: 24px; margin: 0 8px; border: 3px solid var(--elevated); border-top-color: var(--primary); border-radius: 50%; animation: cm-lock-spin .9s linear infinite; }
+.ui-v2 .acct-calm .cm-chev { margin-left: auto; color: var(--muted-2); }
+.ui-v2 .acct-calm-foot { display: grid; gap: 4px; margin-top: auto; padding-top: 24px; }
+.ui-v2 .acct-calm-button { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--elevated); color: var(--text); font: inherit; font-size: 15px; font-weight: 700; box-shadow: none; }
+.ui-v2 .cm-dialog .v23-confirm-actions.is-stacked { flex-direction: column; flex-wrap: nowrap; gap: 6px !important; }
+.ui-v2 .cm-dialog .v23-confirm-actions.is-stacked .btn { flex: none; width: 100%; }
+.ui-v2 .cm-dialog .v23-confirm-actions.is-stacked .v23-ok-btn { order: 1; }
+.ui-v2 .cm-dialog .v23-confirm-actions.is-stacked .v23-extra-btn { order: 2; }
+.ui-v2 .cm-dialog .v23-confirm-actions.is-stacked .v23-cancel-btn { order: 3; margin-top: 4px; }
+.ui-v2 .cm-dialog .v23-confirm-actions .v23-extra-btn { background: none !important; color: var(--primary) !important; }
+.ui-v2 .cm-dialog .v23-confirm-actions .v23-extra-btn.is-danger { color: var(--expense) !important; }
+.ui-v2 .cm-dialog .v23-confirm-choices { display: grid; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+.ui-v2 .cm-dialog .v23-confirm-choice { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 14px; cursor: pointer; }
+.ui-v2 .cm-dialog .v23-confirm-choice + .v23-confirm-choice { border-top: 1px solid var(--border); }
+.ui-v2 .cm-dialog .v23-confirm-choice input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--primary); }
+.ui-v2 .cm-dialog .v23-confirm-choice span { display: grid; gap: 2px; min-width: 0; }
+.ui-v2 .cm-dialog .v23-confirm-choice b { font-size: 15px; font-weight: 600; color: var(--text); }
+.ui-v2 .cm-dialog .v23-confirm-choice small { font-size: 12.5px; color: var(--muted-2); }
+.ui-v2 .cm-dialog .v23-confirm-note { font-size: 13px; line-height: 1.45; color: var(--muted-2); }
+@media (prefers-reduced-motion: reduce) {
+  .ui-v2 .acct-calm-spin { animation-duration: 2.4s; }
+}

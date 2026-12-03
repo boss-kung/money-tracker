@@ -4283,7 +4283,10 @@ App.pickEmoji=(p,e)=>{
   // The app's one dialog (spec §2.1 / §3.9). `input` turns it into a text
   // prompt: onConfirm receives the trimmed value. `icon` (MTIcons key) and
   // `cancelLabel` are optional. Never use window.alert/confirm/prompt.
-  App.showConfirm = function({ title = 'ยืนยัน', body = '', bodyHtml = false, confirmLabel = 'ยืนยัน', cancelLabel = 'ยกเลิก', danger = false, requireText = '', input = null, icon = '', onConfirm, onCancel } = {}) {
+  // `choices` ([{ value, label, sub }]) adds a radio group; onConfirm then gets the
+  // picked value (`choice` is the default). `extraLabel` + `onExtra` add a third
+  // action; the buttons then stack: confirm, extra, cancel.
+  App.showConfirm = function({ title = 'ยืนยัน', body = '', bodyHtml = false, confirmLabel = 'ยืนยัน', cancelLabel = 'ยกเลิก', danger = false, requireText = '', input = null, icon = '', choices = null, choice = '', note = '', extraLabel = '', extraDanger = false, onExtra, onConfirm, onCancel } = {}) {
     document.getElementById('v23-confirm-overlay')?.remove()
     const calm = document.documentElement.classList.contains('ui-v2') && Boolean(window.MTIcons)
     const el = document.createElement('div')
@@ -4297,8 +4300,11 @@ App.pickEmoji=(p,e)=>{
         ${body ? `<div class="v23-confirm-body">${bodyHtml ? body : ESC(body)}</div>` : ''}
         ${requireText ? `<div class="v23-confirm-body" style="margin-top:8px">พิมพ์ <strong>${ESC(requireText)}</strong> เพื่อยืนยัน</div><input id="v23-confirm-text-input" class="v23-confirm-text-input" type="text" placeholder="${ESC(requireText)}" autocomplete="off" autocorrect="off" spellcheck="false">` : ''}
         ${input ? `<input id="v23-confirm-text-input" class="v23-confirm-text-input v23-confirm-value-input" ${inputAttrs}>` : ''}
-        <div class="v23-confirm-actions">
+        ${Array.isArray(choices) && choices.length ? `<div class="v23-confirm-choices" role="radiogroup" aria-labelledby="v23-confirm-title">${choices.map((c, i) => `<label class="v23-confirm-choice"><input type="radio" name="v23-confirm-choice" value="${ESC(c.value)}"${(choice ? c.value === choice : i === 0) ? ' checked' : ''}><span><b>${ESC(c.label)}</b>${c.sub ? `<small>${ESC(c.sub)}</small>` : ''}</span></label>`).join('')}</div>` : ''}
+        ${note ? `<div class="v23-confirm-note">${ESC(note)}</div>` : ''}
+        <div class="v23-confirm-actions${extraLabel ? ' is-stacked' : ''}">
           <button type="button" class="btn btn-secondary v23-cancel-btn">${ESC(cancelLabel)}</button>
+          ${extraLabel ? `<button type="button" class="btn btn-secondary v23-extra-btn${extraDanger ? ' is-danger' : ''}">${ESC(extraLabel)}</button>` : ''}
           <button type="button" class="btn ${danger ? 'v23-btn-danger' : 'btn-primary'} v23-ok-btn" ${requireText || (input && !input.value) ? 'disabled' : ''}>${ESC(confirmLabel)}</button>
         </div>
       </div>`
@@ -4313,9 +4319,12 @@ App.pickEmoji=(p,e)=>{
       setTimeout(() => field.focus(), 50)
     }
     el.querySelector('.v23-cancel-btn').onclick = () => { el.remove(); onCancel?.() }
+    const extraBtn = el.querySelector('.v23-extra-btn')
+    if (extraBtn) extraBtn.onclick = () => { el.remove(); onExtra?.() }
     okBtn.onclick = () => {
       if (okBtn.disabled) return
-      const value = input ? field.value.trim() : undefined
+      const picked = el.querySelector('input[name="v23-confirm-choice"]:checked')
+      const value = input ? field.value.trim() : (picked ? picked.value : undefined)
       el.remove(); onConfirm?.(value)
     }
     el.addEventListener('click', e => { if (e.target === el) { el.remove(); onCancel?.() } })
@@ -4324,6 +4333,14 @@ App.pickEmoji=(p,e)=>{
   // Promise forms for code that used window.confirm / window.prompt.
   App.askConfirm = function (opts = {}) {
     return new Promise(resolve => App.showConfirm({ ...opts, onConfirm: () => resolve(true), onCancel: () => resolve(false) }))
+  }
+  // Resolves 'confirm', 'extra' or null (cancel) for a dialog with a third action.
+  App.askAction = function (opts = {}) {
+    return new Promise(resolve => App.showConfirm({ ...opts, onConfirm: () => resolve('confirm'), onExtra: () => resolve('extra'), onCancel: () => resolve(null) }))
+  }
+  // Resolves the picked choice value, or null.
+  App.askChoice = function (opts = {}) {
+    return new Promise(resolve => App.showConfirm({ ...opts, onConfirm: v => resolve(v ?? null), onCancel: () => resolve(null) }))
   }
   App.askText = function (opts = {}) {
     const { label, placeholder, value, maxLength, ...rest } = opts
@@ -25847,6 +25864,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const el = document.getElementById('v23-confirm-overlay')
     el?.querySelector('.v23-cancel-btn')?.addEventListener('click', () => popLayer())
     el?.querySelector('.v23-ok-btn')?.addEventListener('click', () => popLayer())
+    el?.querySelector('.v23-extra-btn')?.addEventListener('click', () => popLayer())
     el?.addEventListener('click', e => { if (e.target === el) popLayer() })
   }
 })()
