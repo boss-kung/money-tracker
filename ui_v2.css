@@ -1785,3 +1785,16 @@ html.ui-v2.dark {
 .ui-v2 #wallet-form-content .v5-issuer-hint { color: var(--muted); }
 .ui-v2 #wallet-form-content .cc-due-preview { color: var(--muted); }
 .ui-v2 #wallet-form-content .wf-delete { margin-top: 8px; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Balance repair (openBalanceRepairScreen under the flag)
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 .repair-calm { padding: 8px 16px 40px; }
+.ui-v2 .repair-summary { display: flex; align-items: center; gap: 14px; padding: 16px; }
+.ui-v2 .repair-summary p { margin: 4px 0 0; }
+.ui-v2 .repair-list { padding: 0 16px; }
+.ui-v2 .repair-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+.ui-v2 .repair-row + .repair-row { border-top: 1px solid var(--border); }
+.ui-v2 .repair-row .cm-row-main > span:last-child { margin-top: 4px; }
+.ui-v2 .repair-row .cm-btn.mini { flex: none; width: auto; }
+.ui-v2 .repair-actions { display: grid; gap: 10px; margin-top: 16px; }
