@@ -75,7 +75,7 @@
 
 ### C2. Transaction Flow — เฟส 2
 > **สถานะเฟส 2 (r90):** core flows เดิม **ใกล้ v2 อยู่แล้ว** (type-tabs สี semantic, amount เลขใหญ่, gradient cards, rounded tiles). ใส่ CSS polish แบบ gated (radius, reward-tile→purple bento, sub-screen card). **CSS-only → flag-off ปลอดภัย, ไม่มี error.** ⚠️ QA: sheets/sub-screens render ผ่าน positioned container — transplant ดูภาพไม่ได้ จึง verify ด้วย computed-style (reward-tile bg=#F5F3FF ✓) แทน. **ยืนยันภาพจริงควรทำในแอป (หลัง login)**
-- [~] เพิ่มรายการ (Sh) · `openAddTx`, `_renderAddTxDetail`, `_setTxType` — CSS polish (type-tab/numpad/cat/flag radius). เดิมมีสี semantic + เลขใหญ่อยู่แล้ว
+- [x] เพิ่มรายการ (Sh) · `openAddTx`, `_renderAddTxDetail`, `_setTxType` — **Calm Minimal (r175):** ใต้ flag ประเภทเป็น segmented (รายจ่าย/รายรับ/โอน) · ยอด 50px เครื่องหมาย `−` · แป้นตัวเลข + ปุ่ม ⌫ เป็นไอคอนเส้น · ปุ่มถัดไป/บันทึกเป็น ink (ว่าง = เทา) · หมวดเป็นแถบเลื่อน tile 52px (`.cat-label` ให้ hook จัด "อื่น" ไว้ท้าย) · ไม่มี emoji ในรายการบัญชี/ตัวเลือก/สรุปยอด · logic เครื่องคิดเลข, reward preview และ hook ทั้งหมดไม่แตะ
 - [ ] แก้ไขรายการ (Sh) · `openEditTx`
 - [ ] ทำซ้ำรายการ (Sh) · `openDuplicateTx`
 - [x] รายละเอียดรายการ (S) · `openTxDetailSub`, `openTxDetail`, `openTxDetailFromRuleTransactions` — **Calm Minimal (r174):** ใต้ flag hero เป็น tile 2.5D + ชื่อ + ยอด `−฿`/`+฿` ตามสี + badge (ตามแผน/ประจำ/ผ่อน/หาร) · 3 การ์ดข้อมูลเดิมไม่มี emoji · ปุ่ม: แก้ไข (ink) แล้วแถว ทำซ้ำ / ลบ (danger-soft) · ยืนยันลบเป็นการ์ด `--expense-soft` · sub-screen ใช้ลุคเดียวกัน handler เดิมทั้งหมด

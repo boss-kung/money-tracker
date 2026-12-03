@@ -52,7 +52,9 @@ test('no emoji under the flag; only tokens in the new CSS', () => {
   }
   assert.match(app, /const star = document\.documentElement\.classList\.contains\('ui-v2'\) \? '' : '⭐ '/)
   const css = read('ui_v2.css')
-  const block = css.slice(css.indexOf('Calm Minimal — Credit card detail'))
+  const start = css.indexOf('Calm Minimal — Credit card detail')
+  const next = css.indexOf('Calm Minimal —', start + 10)
+  const block = css.slice(start, next > 0 ? next : undefined)
   assert.match(block, /background: var\(--card-ink\); color: var\(--on-card-ink\)/)
   assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b/)
 })
