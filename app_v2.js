@@ -15126,7 +15126,8 @@ App._pickMerchant = function(name, opts = {}) {
   const round8 = n => Math.round((Number(n) || 0) * 1e8) / 1e8
   const unitFmt = (n, decimals = 8) => Calc.fmtAssetUnits ? Calc.fmtAssetUnits(n, decimals) : Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: Math.min(8, Math.max(0, Number(decimals || 8))) })
   const CRYPTO_LOCATIONS = ['Binance', 'Bitkub', 'Wallet', 'Ledger', 'Other']
-  const CRYPTO_PRESETS = Array.isArray(globalThis.DEFAULT_CRYPTO_PRESETS) ? DEFAULT_CRYPTO_PRESETS : []
+  // sample-data declares a top-level const, which is not a property of globalThis.
+  const CRYPTO_PRESETS = typeof DEFAULT_CRYPTO_PRESETS !== 'undefined' && Array.isArray(DEFAULT_CRYPTO_PRESETS) ? DEFAULT_CRYPTO_PRESETS : (Array.isArray(globalThis.DEFAULT_CRYPTO_PRESETS) ? globalThis.DEFAULT_CRYPTO_PRESETS : [])
   const PRESET_BY_ID = Object.fromEntries(CRYPTO_PRESETS.map(p => [p.coinGeckoId, p]))
   const PRESET_BY_SYMBOL = Object.fromEntries(CRYPTO_PRESETS.map(p => [String(p.symbol || '').toUpperCase(), p]))
   const PRESET_BY_NAME = Object.fromEntries(CRYPTO_PRESETS.map(p => [String(p.name || '').trim().toLowerCase(), p]))
@@ -15764,7 +15765,7 @@ App._pickMerchant = function(name, opts = {}) {
         failedIds: finalFailedIds,
       })
       const cryptoSubScreenOpen = document.getElementById('sub-screen')?.classList.contains('open')
-        && (document.querySelector('#sub-screen .sub-header h2')?.textContent || '').includes('Crypto Portfolio')
+        && (!!document.querySelector('#sub-screen .crypto-calm') || (document.querySelector('#sub-screen .sub-header h2')?.textContent || '').includes('Crypto Portfolio'))
       const marketDataChanged = finalSyncedIds.length > 0 && comparableMarketData(S.marketPrices) !== marketBefore
       if (cryptoSubScreenOpen && marketDataChanged) App.openCryptoPortfolioDetail()
 
@@ -15846,7 +15847,7 @@ App._pickMerchant = function(name, opts = {}) {
 
   App.refreshCryptoPrices = function() {
     const shouldReopen = document.getElementById('sub-screen')?.classList.contains('open')
-      && (document.querySelector('#sub-screen .sub-header h2')?.textContent || '').includes('Crypto Portfolio')
+      && (!!document.querySelector('#sub-screen .crypto-calm') || (document.querySelector('#sub-screen .sub-header h2')?.textContent || '').includes('Crypto Portfolio'))
     return syncMarketSuite({ cryptoOnly: true }).then(result => {
       if (shouldReopen) App.openCryptoPortfolioDetail()
       return result
@@ -15907,6 +15908,7 @@ App._pickMerchant = function(name, opts = {}) {
       searchLoading: false,
       searchError: '',
     }
+    if (isCalmCrypto()) return openCryptoHoldingFormCalm(holdingId, holding, asset, preset, customMode, locationValue, locationOptions, customCoinGeckoId, selectedCoinGeckoId)
     App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="App.openCryptoPortfolioDetail()">←</button><h2>${holding ? 'แก้ไขเหรียญ' : 'เพิ่มเหรียญ'}</h2><div style="display:flex;gap:6px">${holding ? `<button class="btn btn-outline btn-sm" onclick="App.deleteCryptoHolding(${MTSafeRender.jsArg(holding.id)})" style="min-width:50px">ลบ</button>` : ''}<button class="btn btn-primary btn-sm" onclick="App.saveCryptoHolding(${MTSafeRender.jsArg(holdingId)})" style="min-width:50px">บันทึก</button></div></div>
       <div class="sub-scroll" style="padding:12px 16px 40px">
         <input type="hidden" id="crypto-form-mode" value="${customMode ? 'custom' : 'preset'}">
@@ -15969,7 +15971,9 @@ App._pickMerchant = function(name, opts = {}) {
     const current = String(input?.value || '').trim()
     const locations = getCryptoLocationOptions(current)
     if (datalist) datalist.innerHTML = locations.map(loc => `<option value="${esc(loc)}">`).join('')
-    if (chipRow) chipRow.innerHTML = locations.map(loc => `<button type="button" class="chip mini${loc === current ? ' active' : ''}" onclick="App._setCryptoLocation(${jsArg(loc)})">${esc(loc)}</button>`).join('')
+    if (chipRow && isCalmCrypto()) chipRow.innerHTML = locations.map(loc => `<button type="button" class="cm-chip" aria-pressed="${loc === current}" onclick="App._setCryptoLocation(${jsArg(loc)})">${esc(loc)}</button>`).join('')
+    else if (chipRow) chipRow.innerHTML = locations.map(loc => `<button type="button" class="chip mini${loc === current ? ' active' : ''}" onclick="App._setCryptoLocation(${jsArg(loc)})">${esc(loc)}</button>`).join('')
+
     if (deleteBtn) deleteBtn.style.display = current && (S.settings?.cryptoLocations || []).includes(current) ? '' : 'none'
   }
 
@@ -16016,6 +16020,8 @@ App._pickMerchant = function(name, opts = {}) {
     if (customSection) customSection.style.display = nextMode === 'custom' ? '' : 'none'
     presetBtn?.classList.toggle('active', nextMode === 'preset')
     customBtn?.classList.toggle('active', nextMode === 'custom')
+    presetBtn?.setAttribute('aria-pressed', String(nextMode === 'preset'))
+    customBtn?.setAttribute('aria-pressed', String(nextMode === 'custom'))
     if (nextMode === 'preset') App._queueCryptoSearch(true)
   }
 
@@ -16125,6 +16131,7 @@ App._pickMerchant = function(name, opts = {}) {
     const selectedAsset = getSelectedCryptoFormAsset()
     const selectedPrice = selectedAsset?.coinGeckoId ? S.marketPrices?.crypto?.[selectedAsset.coinGeckoId] : null
     S.cryptoForm = { ...(S.cryptoForm || {}), query, selectedPresetId: selectedId }
+    if (isCalmCrypto()) return renderCryptoPresetResultsCalm(selectedBox, resultsBox, query, selectedId, selectedAsset)
     selectedBox.innerHTML = selectedAsset
       ? `<div class="card card-pad crypto-selected-asset-card">
           <div class="crypto-coin-main">
@@ -16177,6 +16184,7 @@ App._pickMerchant = function(name, opts = {}) {
         S.cryptoTransactions = (S.cryptoTransactions || []).filter(tx => tx.holdingId !== holdingId)
         syncCryptoAssetActiveFlags()
         persist()
+        App.closeDynamicSheet?.('crypto-holding-sheet')
         App.openCryptoPortfolioDetail()
         notify('ลบเหรียญแล้ว', 'success')
       },
@@ -16281,6 +16289,7 @@ App._pickMerchant = function(name, opts = {}) {
     }
     syncCryptoAssetActiveFlags()
     persist()
+    App.closeDynamicSheet?.('crypto-holding-sheet')
     App.openCryptoPortfolioDetail()
     notify(holdingId ? 'อัปเดตเหรียญแล้ว' : 'เพิ่มเหรียญแล้ว', 'success')
     if (coinGeckoId) {
@@ -16296,6 +16305,7 @@ App._pickMerchant = function(name, opts = {}) {
     const location = holding?.location || 'Wallet'
     const sourceWallets = visibleWallets().filter(w => !['credit','gold','crypto','fcd'].includes(w.type))
     const targetUnits = type === 'adjust' ? (holding ? holding.units : 0) : ''
+    if (isCalmCrypto()) return openCryptoTxFormCalm(type, holdingId, holding, asset, location, sourceWallets)
     App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="App.openCryptoPortfolioDetail(${MTSafeRender.jsArg(holdingId)})">←</button><h2>${type === 'buy' ? 'ซื้อ' : type === 'sell' ? 'ขาย' : 'ปรับจำนวน'} ${esc(asset?.symbol || '')}</h2><button class="btn btn-primary btn-sm" onclick="App.saveCryptoTx(${MTSafeRender.jsArg(type)},${MTSafeRender.jsArg(holdingId)})" style="width:auto">บันทึก</button></div>
       <div class="sub-scroll" style="padding:12px 16px 40px">
         <div class="card card-pad finance-mb-md">
@@ -16374,13 +16384,287 @@ App._pickMerchant = function(name, opts = {}) {
     })
     syncCryptoAssetActiveFlags()
     persist()
+    App.closeDynamicSheet?.('crypto-tx-sheet')
     App.openCryptoPortfolioDetail(holding.id)
-    notify('บันทึกรายการ Crypto แล้ว', 'success')
+    notify(isCalmCrypto() ? 'บันทึกรายการคริปโตแล้ว' : 'บันทึกรายการ Crypto แล้ว', 'success')
+  }
+
+  // ── Calm Minimal crypto (atlas "พอร์ตคริปโต" / "เพิ่มเหรียญ" /
+  // "บันทึกซื้อขาย" / "คริปโต · ว่าง") ─────────────────────────────────────
+  // Same holdings, prices and handlers as the legacy screens; the holding
+  // and trade forms open as sheets with the legacy field ids. Behind ui-v2.
+  const isCalmCrypto = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+  const CRYPTO_SORTS_CALM = [['value_desc', 'มูลค่า'], ['pl_desc', 'กำไร/ขาดทุน'], ['units_desc', 'จำนวนเหรียญ'], ['symbol_asc', 'ชื่อเหรียญ'], ['location_asc', 'ที่เก็บ']]
+  const CRYPTO_TX_CALM = { buy: 'ซื้อ', sell: 'ขาย', adjust: 'ปรับจำนวน' }
+  const cryptoColorCalm = a => /^#[0-9a-fA-F]{3,8}$/.test(String(a?.color || '')) ? a.color : '#F59E0B'
+  const cryptoMoneyCalm = (v, signed = false) => S.settings?.hideMoney ? '฿*****' : `${signed ? (v > 0.005 ? '+' : v < -0.005 ? '−' : '') : ''}${plainMoney(signed ? Math.abs(v) : v)}`
+
+  function cryptoSyncFailedCalm() {
+    const hasLive = (S.cryptoHoldings || []).some(h => App.getCryptoAsset(h.assetId)?.coinGeckoId)
+    if (!hasLive) return false
+    if (navigator.onLine === false) return true
+    const m = S.cryptoSyncMeta || {}
+    return !!m.lastErrorAt || (m.failedIds || []).length > 0
+  }
+
+  function cryptoHoldingRowCalm(h) {
+    const I = window.MTIcons
+    const asset = App.getCryptoAsset(h.assetId) || {}
+    const value = App.getCryptoHoldingValueTHB(h)
+    const cost = App.getCryptoHoldingCostTHB(h)
+    const pl = App.getCryptoHoldingUnrealizedPLTHB(h)
+    const price = App.getCryptoPriceTHB(h)
+    const hide = !!S.settings?.hideMoney
+    const sub = hide ? `${asset.symbol || ''} · ${h.location || 'ไม่ระบุที่เก็บ'}` : `${unitFmt(h.units, asset.decimals || 8)} ${asset.symbol || ''} · ${h.location || 'ไม่ระบุที่เก็บ'}`
+    const small = !price ? '<small>ยังไม่มีราคา</small>' : cost > 0 ? `<small class="${pl >= 0 ? 'cm-in' : 'cm-out'}">${cryptoMoneyCalm(pl, true)}</small>` : ''
+    return `<button type="button" class="cm-row crypto-row" data-holding-id="${esc(h.id)}" onclick="App._cryptoHoldingActionsCalm(${jsArg(h.id)})">
+      ${I.tile('crypto', { size: 'sm', dot: cryptoColorCalm(asset) })}
+      <span class="cm-row-main"><span class="cm-row-title">${esc(asset.symbol || '?')} · ${esc(asset.name || 'ไม่ทราบชื่อ')}</span><span class="cm-row-sub">${esc(sub)}</span></span>
+      <span class="cm-row-value">${cryptoMoneyCalm(value)}${small}</span>
+      <span class="cm-chev">${I.glyph('chevR', 18)}</span>
+    </button>`
+  }
+
+  function cryptoTxRowCalm(tx) {
+    const holding = (S.cryptoHoldings || []).find(h => h.id === tx.holdingId)
+    const asset = App.getCryptoAsset(tx.assetId || holding?.assetId) || {}
+    const units = Number(tx.units || 0)
+    const hide = !!S.settings?.hideMoney
+    const sym = asset.symbol || ''
+    const unitsText = hide ? '*****' : `${unitFmt(Math.abs(units), asset.decimals || 8)} ${sym}`
+    const badge = tx.type === 'buy' ? '<span class="cm-badge primary">ซื้อ</span>' : tx.type === 'sell' ? '<span class="cm-badge income">ขาย</span>' : '<span class="cm-badge">ปรับจำนวน</span>'
+    const sub = [tx.type === 'adjust' ? `${units >= 0 ? 'เพิ่ม' : 'ลด'} ${unitsText}` : `${unitsText} · ${hide ? '฿*****' : plainMoney(tx.priceTHB)}/เหรียญ`, Calc.shortDate ? Calc.shortDate(tx.date) : tx.date, tx.note || ''].filter(Boolean).join(' · ')
+    let value = ''
+    if (tx.type === 'buy') value = `${cryptoMoneyCalm(units * Number(tx.priceTHB || 0) + Number(tx.feeTHB || 0))}<small>จ่าย</small>`
+    else if (tx.type === 'sell') { const r = Number(tx.realizedGainTHB || 0); value = `<span class="${r >= 0 ? 'cm-in' : 'cm-out'}">${cryptoMoneyCalm(r, true)}</span><small>${r >= 0 ? 'กำไรที่ขายได้' : 'ขาดทุนที่ขาย'}</small>` }
+    return `<div class="cm-row crypto-tx-row">
+      <span class="cm-row-main"><span class="cm-row-title">${esc(sym || 'เหรียญที่ลบแล้ว')}</span><span class="cm-row-sub">${esc(sub)}</span><span class="cm-row-badges">${badge}</span></span>
+      ${value ? `<span class="cm-row-value">${value}</span>` : ''}
+    </div>`
+  }
+
+  function openCryptoPortfolioCalm() {
+    const I = window.MTIcons
+    const summary = App.getCryptoPortfolioSummary()
+    const sortKey = getCryptoPortfolioSortKey()
+    const holdings = summary.holdings.slice().sort((a, b) => compareHoldingsBySort(a, b, sortKey))
+    const groups = buildCryptoHoldingGroups(holdings, sortKey)
+    const txRows = (S.cryptoTransactions || []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0, 30)
+    const updated = summary.lastUpdatedAt ? new Date(summary.lastUpdatedAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : ''
+    const pl = summary.totalUnrealizedPLTHB
+    const sortLabel = (CRYPTO_SORTS_CALM.find(([k]) => k === sortKey) || CRYPTO_SORTS_CALM[0])[1]
+    const head = `<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>พอร์ตคริปโต</h2>
+        <div class="crypto-head-actions">
+          ${holdings.length ? `<button type="button" class="cm-btn ghost sm crypto-sync-btn" onclick="App.refreshCryptoPrices()">${I.glyph('refresh', 16)}ซิงก์ราคา</button>` : ''}
+          <button type="button" class="btn-icon" aria-label="เพิ่มเหรียญ" onclick="App.openCryptoHoldingForm()">${I.glyph('plus', 22)}</button>
+        </div>
+      </div>`
+    if (!holdings.length) {
+      App.openSubScreen(`${head}<div class="sub-scroll crypto-calm">
+        <div class="cm-empty">${I.tile('crypto', { size: 'xl' })}<b>ยังไม่มีเหรียญ</b><p>เพิ่มเหรียญที่ถืออยู่ แอปจะคิดมูลค่าตามราคาตลาดให้</p><button type="button" class="cm-btn sm" onclick="App.openCryptoHoldingForm()">${I.glyph('plus', 18)}เพิ่มเหรียญ</button></div>
+      </div>`)
+      return
+    }
+    const warn = cryptoSyncFailedCalm()
+      ? `<div class="crypto-warn" role="note">${I.glyph('warn', 18)}<span>${navigator.onLine === false ? 'ออฟไลน์อยู่ ใช้ราคาล่าสุดที่บันทึกไว้' : 'ซิงก์ราคาไม่สำเร็จ ใช้ราคาล่าสุดที่บันทึกไว้'}</span><button type="button" class="cm-btn text sm" onclick="App.refreshCryptoPrices()">ลองใหม่</button></div>` : ''
+    const groupsHtml = groups.map(g => {
+      const total = g.rows.reduce((sum, row) => sum + App.getCryptoHoldingValueTHB(row), 0)
+      return `<div class="cm-label"><span>${esc(g.location)}</span><span class="cm-num">${cryptoMoneyCalm(total)}</span></div><div class="cm-card crypto-list">${g.rows.map(cryptoHoldingRowCalm).join('')}</div>`
+    }).join('')
+    const history = txRows.length
+      ? `<div class="cm-label"><span>ประวัติซื้อขาย</span><span>${txRows.length} รายการล่าสุด</span></div><div class="cm-card crypto-list">${txRows.map(cryptoTxRowCalm).join('')}</div>`
+      : `<div class="cm-empty crypto-history-empty">${I.tile('clipboard', { size: 'lg' })}<b>ยังไม่มีประวัติซื้อขาย</b><p>บันทึกการซื้อครั้งแรกเพื่อคำนวณต้นทุนเฉลี่ย</p><button type="button" class="cm-btn sm" onclick="App.openCryptoTxForm('buy',${jsArg(holdings[0].id)})">บันทึกการซื้อ</button></div>`
+    App.openSubScreen(`${head}<div class="sub-scroll crypto-calm">
+      <section class="crypto-hero" aria-label="มูลค่ารวม">
+        <span class="cm-caption">มูลค่ารวม</span>
+        <div class="cm-hero">${cryptoMoneyCalm(summary.totalValueTHB)}</div>
+        <span class="cm-caption">${updated ? `ราคาอัปเดต ${esc(updated)}` : 'ยังไม่ได้ซิงก์ราคา'} · ${holdings.length} เหรียญ</span>
+      </section>
+      ${warn}
+      <div class="cm-stats crypto-stats">
+        <div class="cm-stat"><span class="cm-stat-label">ต้นทุน</span><b class="cm-num">${cryptoMoneyCalm(summary.totalCostTHB)}</b></div>
+        <div class="cm-stat"><span class="cm-stat-label">กำไร/ขาดทุน</span><b class="cm-num ${pl >= 0 ? 'cm-in' : 'cm-out'}">${cryptoMoneyCalm(pl, true)}</b></div>
+      </div>
+      <div class="crypto-section-head"><span class="crypto-section-title">เหรียญ</span><button type="button" class="cm-btn text sm" onclick="App._cryptoSortCalm()">${I.glyph('sort', 16)}เรียงตาม${esc(sortLabel)}</button></div>
+      ${groupsHtml}
+      ${history}
+    </div>`)
+  }
+
+  App._cryptoSortCalm = function () {
+    const current = getCryptoPortfolioSortKey()
+    App.openActionSheet({
+      title: 'เรียงเหรียญตาม',
+      actions: CRYPTO_SORTS_CALM.map(([key, label]) => ({ label: key === current ? `${label} (ใช้อยู่)` : label, icon: key === current ? 'check' : '', run: () => App.setCryptoPortfolioSort(key) })).filter(Boolean),
+    })
+  }
+
+  App._cryptoHoldingActionsCalm = function (holdingId) {
+    const h = (S.cryptoHoldings || []).find(x => x.id === holdingId)
+    if (!h) return
+    const asset = App.getCryptoAsset(h.assetId) || {}
+    App.openActionSheet({
+      title: `${asset.symbol || '?'} · ${asset.name || ''}`,
+      sub: `${S.settings?.hideMoney ? '*****' : unitFmt(h.units, asset.decimals || 8)} ${asset.symbol || ''} · ${h.location || 'ไม่ระบุที่เก็บ'}`,
+      actions: [
+        { label: 'ซื้อเพิ่ม', icon: 'plus', run: () => App.openCryptoTxForm('buy', h.id) },
+        Number(h.units || 0) > 0 ? { label: 'ขาย', icon: 'upload', run: () => App.openCryptoTxForm('sell', h.id) } : null,
+        { label: 'ปรับจำนวน', icon: 'refresh', run: () => App.openCryptoTxForm('adjust', h.id) },
+        { label: 'แก้ไขเหรียญ', icon: 'edit', run: () => App.openCryptoHoldingForm(h.id) },
+        { label: 'ลบเหรียญ', icon: 'trash', tone: 'text danger', run: () => App.deleteCryptoHolding(h.id) },
+      ].filter(Boolean),
+    })
+  }
+
+  function openCryptoHoldingFormCalm(holdingId, holding, asset, preset, customMode, locationValue, locationOptions, customCoinGeckoId, selectedCoinGeckoId) {
+    const I = window.MTIcons
+    const field = (id, label, value, opts = {}) => `<div class="form-group"><label class="form-label" for="${id}">${label}</label><input class="form-input" id="${id}"${opts.number ? ' type="number" step="0.00000001" min="0" inputmode="decimal"' : ''} value="${esc(value ?? '')}" placeholder="${esc(opts.placeholder || '')}"${opts.attrs || ''}>${opts.hint ? `<span class="cm-hint">${opts.hint}</span>` : ''}</div>`
+    const body = `<div class="crypto-form-calm">
+      <input type="hidden" id="crypto-form-mode" value="${customMode ? 'custom' : 'preset'}">
+      <input type="hidden" id="crypto-selected-preset-id" value="${esc(selectedCoinGeckoId)}">
+      <div class="cm-seg" role="group" aria-label="วิธีเลือกเหรียญ">
+        <button type="button" id="crypto-mode-preset-btn" aria-pressed="${!customMode}" onclick="App._setCryptoFormMode('preset')">ค้นหาเหรียญ</button>
+        <button type="button" id="crypto-mode-custom-btn" aria-pressed="${customMode}" onclick="App._setCryptoFormMode('custom')">กำหนดเอง</button>
+      </div>
+      <div id="crypto-preset-section"${customMode ? ' style="display:none"' : ''}>
+        <div class="form-group crypto-search">
+          <label class="form-label" for="crypto-search-query">เหรียญ</label>
+          <div class="search-field-wrap">
+            <input class="form-input search-input" id="crypto-search-query" placeholder="พิมพ์ชื่อหรือสัญลักษณ์ เช่น BTC, ETH" value="${esc(S.cryptoForm.query || '')}" oninput="App._syncSearchClear(this); App._queueCryptoSearch()">
+            <button type="button" class="search-clear-btn" aria-label="ล้างการค้นหา"${S.cryptoForm.query ? '' : ' hidden'} onclick="const input=this.parentElement.querySelector('input'); input.value=''; App._syncSearchClear(input); App._queueCryptoSearch(true); input.focus()">${I.glyph('x', 16)}</button>
+          </div>
+        </div>
+        <div id="crypto-selected-asset"></div>
+        <div id="crypto-search-results" class="crypto-search-results"></div>
+      </div>
+      <div id="crypto-custom-section"${customMode ? '' : ' style="display:none"'}>
+        <div class="crypto-pair">
+          ${field('crypto-custom-symbol', 'สัญลักษณ์', !preset ? asset?.symbol || '' : '', { placeholder: 'เช่น MYCOIN' })}
+          ${field('crypto-custom-name', 'ชื่อเหรียญ', !preset ? asset?.name || '' : '', { placeholder: 'เช่น My Coin' })}
+        </div>
+        ${field('crypto-custom-coingecko-id', 'CoinGecko ID (ถ้ามี)', customCoinGeckoId, { placeholder: 'เช่น my-coin', hint: 'ไม่มี ID ก็ได้ แอปจะใช้ราคาสำรองที่ใส่ไว้แทน' })}
+      </div>
+      ${field('crypto-units', 'จำนวนที่ถืออยู่', holding ? holding.units : '', { number: true, placeholder: '0' })}
+      <div class="crypto-pair">
+        ${field('crypto-avg-cost', 'ต้นทุนเฉลี่ยต่อเหรียญ', holding ? holding.averageCostTHB : '', { number: true, placeholder: 'ไม่บังคับ' })}
+        ${field('crypto-manual-price', 'ราคาสำรองต่อเหรียญ', holding ? holding.manualPriceTHB : '', { number: true, placeholder: 'ไม่บังคับ' })}
+      </div>
+      <p class="cm-hint crypto-hint">ราคาเป็นบาท ราคาสำรองใช้เมื่อดึงราคาตลาดไม่ได้</p>
+      <div class="form-group">
+        <label class="form-label" for="crypto-location">เก็บไว้ที่</label>
+        <input class="form-input" id="crypto-location" list="crypto-location-list" value="${esc(locationValue)}" placeholder="เช่น Binance, Bitkub, Ledger" oninput="App._refreshCryptoLocationControls()">
+        <datalist id="crypto-location-list">${locationOptions.map(loc => `<option value="${esc(loc)}">`).join('')}</datalist>
+        <div class="cm-chips crypto-location-chips" id="crypto-location-chip-row"></div>
+        <div class="crypto-location-actions">
+          <button type="button" class="cm-btn text sm" onclick="App.saveCryptoLocationOption()">จำชื่อนี้ไว้</button>
+          <button type="button" class="cm-btn text sm danger" id="crypto-location-delete-btn" onclick="App.deleteCryptoLocationOption()">ลบออกจากรายการ</button>
+        </div>
+      </div>
+      ${field('crypto-note', 'บันทึก', holding?.note || '', { placeholder: 'เช่น DCA, ถือยาว, cold wallet' })}
+      ${holding ? `<button type="button" class="cm-btn danger-soft crypto-delete" onclick="App.deleteCryptoHolding(${jsArg(holding.id)})">${I.glyph('trash', 18)}ลบเหรียญนี้</button>` : ''}
+    </div>`
+    App.openDynamicSheet('crypto-holding-sheet', holding ? 'แก้ไขเหรียญ' : 'เพิ่มเหรียญ', body, `<button type="button" class="cm-btn sm" onclick="App.saveCryptoHolding(${jsArg(holdingId)})">บันทึก</button>`)
+    App._bindCryptoSearchInput()
+    App._refreshCryptoLocationControls()
+    requestAnimationFrame(() => App._queueCryptoSearch(true))
+  }
+
+  function cryptoResultRowCalm(p, selectedId, { selectedBox = false } = {}) {
+    const I = window.MTIcons
+    const row = p.coinGeckoId ? S.marketPrices?.crypto?.[p.coinGeckoId] : null
+    const thb = Number(row?.thb || 0)
+    const on = selectedId && selectedId === p.coinGeckoId
+    const sub = [p.marketCapRank ? `อันดับ ${p.marketCapRank}` : '', thb > 0 ? `฿${cryptoPriceTHBFmt(thb)}` : (selectedBox ? 'ยังไม่มีราคา จะดึงให้ตอนบันทึก' : '')].filter(Boolean).join(' · ')
+    const inner = `${I.tile('crypto', { size: 'sm', dot: cryptoColorCalm(p) })}
+      <span class="cm-row-main"><span class="cm-row-title">${esc(p.symbol || '?')} · ${esc(p.name || '')}</span>${sub ? `<span class="cm-row-sub">${esc(sub)}</span>` : ''}</span>
+      ${on ? `<span class="crypto-check" aria-label="เลือกแล้ว">${I.glyph('check', 18)}</span>` : ''}`
+    if (selectedBox) return `<div class="cm-card crypto-selected"><div class="cm-row">${inner}</div></div>`
+    return `<button type="button" class="cm-row crypto-result${on ? ' is-on' : ''}" aria-pressed="${!!on}" onclick="App._selectCryptoPreset(${jsArg(p.coinGeckoId)})">${inner}</button>`
+  }
+
+  function renderCryptoPresetResultsCalm(selectedBox, resultsBox, query, selectedId, selectedAsset) {
+    selectedBox.innerHTML = selectedAsset ? cryptoResultRowCalm(selectedAsset, selectedAsset.coinGeckoId, { selectedBox: true }) : ''
+    if (S.cryptoForm?.searchLoading) { resultsBox.innerHTML = '<p class="cm-hint">กำลังค้นหาเหรียญ…</p>'; return }
+    const matches = (Array.isArray(S.cryptoForm?.searchResults) ? S.cryptoForm.searchResults : []).filter(p => !selectedAsset || p.coinGeckoId !== selectedAsset.coinGeckoId)
+    const note = S.cryptoForm?.searchError ? '<p class="cm-hint">ค้นหาออนไลน์ไม่ได้ แสดงเหรียญยอดนิยมที่ใกล้เคียงแทน</p>' : ''
+    resultsBox.innerHTML = note + (matches.length
+      ? `<div class="cm-card crypto-list">${matches.map(p => cryptoResultRowCalm(p, selectedId)).join('')}</div>`
+      : selectedAsset ? '' : `<p class="cm-hint">${query ? 'ไม่พบเหรียญนี้ ลองชื่ออื่น หรือเลือก "กำหนดเอง"' : 'พิมพ์ชื่อเหรียญเพื่อค้นหา'}</p>`)
+  }
+
+  function openCryptoTxFormCalm(type, holdingId, holding, asset, location, sourceWallets) {
+    const I = window.MTIcons
+    const draft = S._cryptoTxDraftCalm && S._cryptoTxDraftCalm.holdingId === holdingId ? S._cryptoTxDraftCalm : null
+    S._cryptoTxDraftCalm = null
+    const sym = asset?.symbol || ''
+    const units = draft && draft.units !== undefined ? draft.units : (type === 'adjust' ? (holding ? holding.units : '') : '')
+    const price = draft?.price ?? (App.getCryptoPriceTHB(holding) || holding?.averageCostTHB || '')
+    const check = `App._cryptoTxCheckCalm(${jsArg(type)},${jsArg(holdingId)})`
+    const seg = ['buy', 'sell', 'adjust'].map(t => `<button type="button" aria-pressed="${t === type}" onclick="App._cryptoTxSwitchCalm(${jsArg(t)},${jsArg(holdingId)})">${CRYPTO_TX_CALM[t]}</button>`).join('')
+    const suffix = (id, value, unit, attrs = '') => `<div class="crypto-suffix"><input class="form-input" type="number" step="0.00000001" min="0" inputmode="decimal" id="${id}" value="${esc(value ?? '')}" oninput="${check}"${attrs}><span>${esc(unit)}</span></div>`
+    const body = `<div class="crypto-form-calm crypto-tx-calm">
+      <p class="cm-caption crypto-tx-context">ถืออยู่ ${S.settings?.hideMoney ? '*****' : unitFmt(holding?.units || 0, asset?.decimals || 8)} ${esc(sym)}${location ? ` · ${esc(location)}` : ''}</p>
+      <div class="cm-seg" role="group" aria-label="ประเภทรายการ">${seg}</div>
+      <div class="form-group"><label class="form-label" for="crypto-tx-units">${type === 'adjust' ? 'จำนวนใหม่ทั้งหมด' : 'จำนวน'}</label>${suffix('crypto-tx-units', units, sym)}</div>
+      ${type !== 'adjust' ? `<div class="form-group"><label class="form-label" for="crypto-tx-price">ราคาต่อเหรียญ</label>${suffix('crypto-tx-price', price, 'บาท', ` placeholder="฿ ต่อ 1 ${esc(sym)}"`)}</div>
+      <div class="crypto-pair">
+        <div class="form-group"><label class="form-label" for="crypto-tx-fee">ค่าธรรมเนียม</label>${suffix('crypto-tx-fee', draft?.fee ?? '', 'บาท', ' placeholder="0"')}</div>
+        <div class="form-group"><label class="form-label" for="crypto-tx-wallet">${type === 'buy' ? 'จ่ายจาก' : 'รับเงินเข้า'}</label><select class="form-input" id="crypto-tx-wallet" onchange="${check}"><option value="">ไม่ระบุ</option>${sourceWallets.map(w => `<option value="${esc(w.id)}"${draft?.wallet === w.id ? ' selected' : ''}>${esc(w.name)} · ${money(w.balance)}</option>`).join('')}</select></div>
+      </div>
+      <div class="sb-fact crypto-total"><span>${type === 'buy' ? 'รวมจ่าย' : 'รับสุทธิ'}</span><b class="cm-num" id="crypto-tx-total">—</b></div>` : ''}
+      <div class="form-group"><label class="form-label" for="crypto-tx-date">วันที่</label><input class="form-input" type="date" id="crypto-tx-date" value="${esc(draft?.date || today())}"></div>
+      <div class="form-group"><label class="form-label" for="crypto-tx-note">${type === 'adjust' ? 'เหตุผลที่ปรับ (จำเป็น)' : 'บันทึก'}</label><input class="form-input" id="crypto-tx-note" value="${esc(draft?.note || '')}" placeholder="${type === 'adjust' ? 'เช่น โอนออกไปกระเป๋าอื่น, ค่าธรรมเนียมเครือข่าย' : 'เช่น DCA, ขายทำกำไร'}" oninput="${check}"></div>
+      <p class="cm-hint crypto-tx-msg" id="crypto-tx-msg" aria-live="polite"></p>
+      <button type="button" class="cm-btn crypto-tx-save" id="crypto-tx-save" disabled onclick="App.saveCryptoTx(${jsArg(type)},${jsArg(holdingId)})">${type === 'buy' ? 'บันทึกการซื้อ' : type === 'sell' ? 'บันทึกการขาย' : 'บันทึกจำนวนใหม่'}</button>
+    </div>`
+    App.openDynamicSheet('crypto-tx-sheet', `บันทึกซื้อขาย ${sym}`, body)
+    App._cryptoTxCheckCalm(type, holdingId)
+  }
+
+  // Keeps what was typed when switching buy / sell / adjust.
+  App._cryptoTxSwitchCalm = function (type, holdingId) {
+    const v = id => document.getElementById(id)?.value
+    S._cryptoTxDraftCalm = { holdingId, units: type === 'adjust' ? undefined : v('crypto-tx-units'), price: v('crypto-tx-price'), fee: v('crypto-tx-fee'), wallet: v('crypto-tx-wallet'), date: v('crypto-tx-date'), note: v('crypto-tx-note') }
+    if (type === 'adjust') delete S._cryptoTxDraftCalm.units
+    App.openCryptoTxForm(type, holdingId)
+  }
+
+  // The save button stays off until the trade makes sense; the total and
+  // the reason it is off are shown above it.
+  App._cryptoTxCheckCalm = function (type, holdingId) {
+    const holding = (S.cryptoHoldings || []).find(h => h.id === holdingId)
+    const btn = document.getElementById('crypto-tx-save')
+    if (!btn || !holding) return
+    const raw = id => String(document.getElementById(id)?.value ?? '').trim()
+    const units = Number(raw('crypto-tx-units') || 0)
+    const price = Number(raw('crypto-tx-price') || 0)
+    const fee = Number(raw('crypto-tx-fee') || 0)
+    let msg = ''
+    if (type === 'adjust') {
+      if (raw('crypto-tx-units') === '' || units < 0) msg = 'ใส่จำนวนใหม่ทั้งหมด'
+      else if (!raw('crypto-tx-note')) msg = 'ใส่เหตุผลที่ปรับจำนวน'
+    } else {
+      if (!(units > 0)) msg = 'ใส่จำนวนเหรียญ'
+      else if (raw('crypto-tx-price') === '' || price < 0) msg = 'ใส่ราคาต่อเหรียญ'
+      else if (fee < 0) msg = 'ค่าธรรมเนียมต้องไม่ติดลบ'
+      else if (type === 'sell' && units > Number(holding.units || 0) + 1e-9) msg = 'ขายเกินจำนวนที่ถืออยู่ไม่ได้'
+      const total = type === 'buy' ? units * price + fee : units * price - fee
+      const out = document.getElementById('crypto-tx-total')
+      if (out) out.textContent = units > 0 && raw('crypto-tx-price') !== '' ? plainMoney(Math.round(total * 100) / 100) : '—'
+      const wallet = type === 'buy' ? walletById(raw('crypto-tx-wallet')) : null
+      if (!msg && wallet && Number(wallet.balance || 0) < Math.round(total * 100) / 100) msg = 'ยอดเงินในกระเป๋าที่เลือกไม่พอ'
+    }
+    btn.disabled = !!msg
+    const m = document.getElementById('crypto-tx-msg')
+    if (m) m.textContent = msg
   }
 
   App.openCryptoPortfolioDetail = function(selectedHoldingId = '') {
     ensureCryptoState()
     App.maybeAutoSyncCryptoPrices?.('portfolio-open')
+    if (isCalmCrypto()) return openCryptoPortfolioCalm()
     const summary = App.getCryptoPortfolioSummary()
     const sortKey = getCryptoPortfolioSortKey()
     const holdings = summary.holdings.slice().sort((a, b) => compareHoldingsBySort(a, b, sortKey))
