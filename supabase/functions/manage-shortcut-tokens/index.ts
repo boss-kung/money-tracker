@@ -66,12 +66,26 @@ function mapCreateError(error: unknown): never {
   throw error
 }
 
-async function listTokens(supabase: AdminClientLike, userId: string): Promise<Record<string, unknown>[]> {
-  const result = await supabase
+const TOKEN_COLUMNS = 'id,label,secret_prefix,created_at,last_used_at,revoked_at'
+const OUTCOME_COLUMNS = `${TOKEN_COLUMNS},last_queued_at,last_outcome,last_outcome_at`
+
+function isMissingColumn(error: unknown): boolean {
+  const code = error && typeof error === 'object' ? String(Reflect.get(error, 'code') ?? '') : ''
+  return code === '42703' || code === 'PGRST204'
+}
+
+async function selectTokens(supabase: AdminClientLike, userId: string, columns: string) {
+  return await supabase
     .from('mt_shortcut_tokens')
-    .select('id,label,secret_prefix,created_at,last_used_at,revoked_at')
+    .select(columns)
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
+}
+
+async function listTokens(supabase: AdminClientLike, userId: string): Promise<Record<string, unknown>[]> {
+  let result = await selectTokens(supabase, userId, OUTCOME_COLUMNS)
+  // Keep the token screen working if functions deploy before the outcome migration.
+  if (result.error && isMissingColumn(result.error)) result = await selectTokens(supabase, userId, TOKEN_COLUMNS)
   if (result.error) throw result.error
   const rows = Array.isArray(result.data) ? result.data : []
   return rows.map((row: Record<string, unknown>) => ({
@@ -81,6 +95,9 @@ async function listTokens(supabase: AdminClientLike, userId: string): Promise<Re
     created_at: row.created_at,
     last_used_at: row.last_used_at,
     revoked_at: row.revoked_at,
+    last_queued_at: row.last_queued_at,
+    last_outcome: row.last_outcome,
+    last_outcome_at: row.last_outcome_at,
   }))
 }
 
