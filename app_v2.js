@@ -2907,11 +2907,14 @@ App.pickEmoji=(p,e)=>{
   }
 
   App._txDetailRowsHtml = function(tx) {
+    // Calm Minimal (spec §4.2 detail): tile hero, no emoji in rows; same data.
+    const calm = document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+    const ico = e => calm || !e ? '' : `${esc(e)} `
     const cat = App._findCat(tx.categoryId)
     const wallet = S.wallets.find(w => w.id === tx.walletId)
     const toWal = S.wallets.find(w => w.id === tx.toWalletId)
     const r = App._rewardForTx ? App._rewardForTx(tx) : {points:0,cashback:0}
-    const transferLine = tx.type === 'transfer' && wallet && toWal ? `${wallet.icon} ${wallet.name} → ${toWal.icon} ${toWal.name}` : ''
+    const transferLine = tx.type === 'transfer' && wallet && toWal ? (calm ? `${wallet.name} → ${toWal.name}` : `${wallet.icon} ${wallet.name} → ${toWal.icon} ${toWal.name}`) : ''
     const todayNow = getTODAY()
     const isScheduledFuture = tx.scheduled === true && String(tx.date || '') > todayNow
     const ccCashAmount = tx.type === 'cc_payment' ? (App.getCCPaymentCashAmount ? App.getCCPaymentCashAmount(tx) : Number(tx.cashAmount || tx.amount || 0)) : 0
@@ -2950,8 +2953,8 @@ App.pickEmoji=(p,e)=>{
     const heroMeta = [
       esc(Calc.labelDate(tx.date)),
       esc(App._txTypeLabel(tx.type)),
-      cat ? `${esc(cat.icon)} ${esc(cat.label)}` : '',
-      wallet ? `${esc(wallet.icon)} ${esc(wallet.name)}` : '',
+      cat ? `${ico(cat.icon)}${esc(cat.label)}` : '',
+      wallet ? `${ico(wallet.icon)}${esc(wallet.name)}` : '',
     ].filter(Boolean).join(' · ')
     const heroBadges = [
       isScheduledFuture ? '<span class="tx-detail-badge muted">ตามแผน</span>' : '',
@@ -2974,9 +2977,9 @@ App.pickEmoji=(p,e)=>{
       transferLine ? detailRow('รายการโอน', esc(transferLine), 'wrap') : '',
       tx.type === 'cc_payment' ? detailRow('ตัดยอดบัตร', fmt(tx.amount)) + detailRow('เงินที่จ่ายจริง', fmt(ccCashAmount)) : '',
       ccDiscount > 0 ? detailRow('ส่วนลดตอนชำระ', fmt(ccDiscount), 'positive') : '',
-      cat ? detailRow('หมวดหมู่', `${esc(cat.icon)} ${esc(cat.label)}`) : '',
-      wallet ? detailRow(tx.type === 'transfer' ? 'จากบัญชี' : 'กระเป๋าเงิน', `${esc(wallet.icon)} ${esc(wallet.name)}`) : '',
-      toWal ? detailRow(tx.type === 'transfer' ? 'ไปบัญชี' : 'ไปยัง', `${esc(toWal.icon)} ${esc(toWal.name)}`) : '',
+      cat ? detailRow('หมวดหมู่', `${ico(cat.icon)}${esc(cat.label)}`) : '',
+      wallet ? detailRow(tx.type === 'transfer' ? 'จากบัญชี' : 'กระเป๋าเงิน', `${ico(wallet.icon)}${esc(wallet.name)}`) : '',
+      toWal ? detailRow(tx.type === 'transfer' ? 'ไปบัญชี' : 'ไปยัง', `${ico(toWal.icon)}${esc(toWal.name)}`) : '',
     ]
     const benefitRows = [
       tx.isInstallment ? detailRow('ผ่อนชำระ', `งวด ${esc(tx.installmentNo || 1)}/${esc(tx.installmentMonths || '?')}`) : '',
@@ -2992,6 +2995,32 @@ App.pickEmoji=(p,e)=>{
       tx.isRecurring ? detailRow('รายการประจำ', 'เปิดใช้') : '',
       detailRow('ประเภท', esc(App._txTypeLabel(tx.type))),
     ]
+    if (calm) {
+      const I = window.MTIcons
+      const v = App._txVisual ? App._txVisual(tx) : null
+      const reimb = App.isReimbursementTx?.(tx)
+      const fallback = reimb ? 'people' : ({ income: 'salary', transfer: 'transfer', cc_payment: 'card', bnpl_payment: 'installment', investment_buy: 'invest', investment_sell: 'invest' })[tx.type] || 'other'
+      const key = (v?.merchant && I.keyForEmoji(v.merchant.emoji)) || (cat ? I.iconFor(cat, fallback) : fallback)
+      const tone = isScheduledFuture ? '' : (reimb || tx.type === 'income') ? ' cm-in' : ['expense', 'cc_payment', 'bnpl_payment'].includes(tx.type) ? ' cm-out' : ''
+      const calmBadges = [
+        isScheduledFuture ? '<span class="cm-badge">ตามแผน</span>' : '',
+        tx.isRecurring ? '<span class="cm-badge">ประจำ</span>' : '',
+        tx.isInstallment ? `<span class="cm-badge primary">ผ่อน ${esc(tx.installmentNo || 1)}/${esc(tx.installmentMonths || '?')}</span>` : '',
+        shared ? '<span class="cm-badge income">หาร/รับคืน</span>' : '',
+      ].filter(Boolean).join('')
+      return `<div class="tx-detail-layout tx-detail-calm">
+      <section class="tx-detail-hero ${esc(tx.type)}">
+        ${I.tile(key, { size: 'lg' })}
+        <div class="tx-detail-title">${esc(merchantTitle)}</div>
+        <div class="cm-hero md tx-detail-amount${tone}">${esc(signedFmt(headerAmount, tx.type).replace(/^-/, '\u2212'))}</div>
+        <div class="tx-detail-meta">${heroMeta}</div>
+        ${calmBadges ? `<div class="tx-detail-badges">${calmBadges}</div>` : ''}
+      </section>
+      ${section('สรุป', summaryRows)}
+      ${section('สิทธิประโยชน์และเงื่อนไข', benefitRows)}
+      ${section('รายละเอียดเพิ่มเติม', extraRows)}
+    </div>`
+    }
     return `<div class="tx-detail-layout">
       <section class="tx-detail-hero ${esc(tx.type)}">
         <div class="tx-detail-amount" style="color:${cssAmountColor(tx.type)};${isScheduledFuture ? 'opacity:.62' : ''}">${signedFmt(headerAmount, tx.type)}</div>
@@ -3009,12 +3038,15 @@ App.pickEmoji=(p,e)=>{
     const tx = S.transactions.find(t => t.id === S.selectedTxId)
     const box = document.getElementById('tx-detail-content')
     if (!tx || !box) return
-    box.innerHTML = `<div class="tx-detail-scroll">${App._txDetailRowsHtml(tx)}${S.deleteConfirm ? `<div class="tx-detail-danger"><button class="btn btn-danger" onclick="App.confirmDeleteTx()">ยืนยันการลบ</button><button class="btn btn-secondary mt-8" onclick="App._cancelDelete()">ยกเลิก</button></div>` : ''}</div>
-      <div class="tx-detail-actions">
+    box.innerHTML = `<div class="tx-detail-scroll">${App._txDetailRowsHtml(tx)}${S.deleteConfirm ? (document.documentElement.classList.contains('ui-v2') ? `<div class="tx-detail-danger cm-card"><p class="cm-caption">ลบรายการนี้? ยอดกระเป๋าจะคำนวณใหม่</p><button type="button" class="cm-btn danger" onclick="App.confirmDeleteTx()">ยืนยันการลบ</button><button type="button" class="cm-btn ghost" onclick="App._cancelDelete()">ยกเลิก</button></div>` : `<div class="tx-detail-danger"><button class="btn btn-danger" onclick="App.confirmDeleteTx()">ยืนยันการลบ</button><button class="btn btn-secondary mt-8" onclick="App._cancelDelete()">ยกเลิก</button></div>`) : ''}</div>
+      ${document.documentElement.classList.contains('ui-v2') ? `<div class="tx-detail-actions tx-detail-actions-calm">
+        <button type="button" class="cm-btn" onclick="App.openEditTx(${MTSafeRender.jsArg(tx.id)})">${tx.installmentGroupId ? 'แก้ไขชุดผ่อน' : 'แก้ไขรายการ'}</button>
+        <div class="tx-detail-actions-row"><button type="button" class="cm-btn ghost" onclick="App.openDuplicateTx(${MTSafeRender.jsArg(tx.id)})">ทำซ้ำ</button>${S.deleteConfirm ? '' : `<button type="button" class="cm-btn danger-soft tx-detail-delete" onclick="App.deleteTx()">ลบรายการ</button>`}</div>
+      </div>` : `<div class="tx-detail-actions">
         <button class="btn btn-secondary" onclick="App.openDuplicateTx(${MTSafeRender.jsArg(tx.id)})">⧉ ทำซ้ำ</button>
         <button class="btn btn-primary" onclick="App.openEditTx(${MTSafeRender.jsArg(tx.id)})">${tx.installmentGroupId ? '✏️ แก้ไขชุดผ่อน' : '✏️ แก้ไขรายการ'}</button>
         ${S.deleteConfirm ? '' : `<button class="btn btn-outline tx-detail-delete" onclick="App.deleteTx()">ลบรายการ</button>`}
-      </div>`
+      </div>`}`
   }
 })();
 
@@ -3611,6 +3643,7 @@ App.pickEmoji=(p,e)=>{
     </div>`
   }
 
+  App._txVisual = txVisual
   App._txRow = function(tx, opts = {}) {
     const v = txVisual(tx)
     if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) return calmTxRow(tx, v, opts)
@@ -6594,6 +6627,11 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const tx = (S.transactions || []).find(t => t.id === id)
     if (!tx) return
     const back = backType === 'cc' ? `App.openCCDetail(${MTSafeRender.jsArg(backId)})` : backType === 'wallet' ? `App.openWalletDetail(${MTSafeRender.jsArg(backId)})` : 'App.closeSubScreen()'
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+      const I = window.MTIcons
+      App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="${back}">${I.glyph('chevL', 22)}</button><h2>รายละเอียดรายการ</h2></div><div class="sub-scroll tx-detail-sub-screen">${App._txDetailRowsHtml(tx)}<div class="tx-detail-actions tx-detail-actions-calm"><button type="button" class="cm-btn" onclick="App.closeSubScreen();App.openEditTx(${MTSafeRender.jsArg(tx.id)})">แก้ไขรายการ</button><div class="tx-detail-actions-row"><button type="button" class="cm-btn ghost" onclick="App.closeSubScreen();App.openDuplicateTx(${MTSafeRender.jsArg(tx.id)})">ทำซ้ำ</button><button type="button" class="cm-btn danger-soft" onclick="App.deleteTxFromSub(${MTSafeRender.jsArg(tx.id)},${MTSafeRender.jsArg(backType || '')},${MTSafeRender.jsArg(backId || '')})">ลบรายการ</button></div>${tx.isRewardReceived ? '<p class="cm-caption">ถ้าลบรายการนี้ จะรับ Cashback รอบนี้ได้ใหม่</p>' : ''}</div></div>`)
+      return
+    }
     App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="${back}">←</button><h2>รายละเอียดรายการ</h2></div><div class="sub-scroll tx-detail-sub-screen">${App._txDetailRowsHtml(tx)}<div class="tx-action-grid"><button class="btn btn-secondary" onclick="App.closeSubScreen();App.openEditTx(${MTSafeRender.jsArg(tx.id)})">✏️ แก้ไข</button><button class="btn btn-secondary" onclick="App.closeSubScreen();App.openDuplicateTx(${MTSafeRender.jsArg(tx.id)})">⧉ ทำซ้ำ</button></div><button class="btn btn-outline mt-8" onclick="App.deleteTxFromSub(${MTSafeRender.jsArg(tx.id)},${MTSafeRender.jsArg(backType || '')},${MTSafeRender.jsArg(backId || '')})">🗑 ลบรายการ</button>${tx.isRewardReceived ? '<div class="form-hint" style="margin-top:8px">ถ้าลบรายการนี้ จะรับ Cashback รอบนี้ได้ใหม่</div>' : ''}</div>`)
   }
 
