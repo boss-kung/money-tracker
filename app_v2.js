@@ -1312,6 +1312,25 @@ function formatNumberInputValue(value) {
   })
 }
 
+// The thousands comma is for display only: reading a formatted field returns
+// the plain number text. Without this every save handler that does
+// parseFloat(el.value) / Number(el.value) breaks on values of 1,000 or more
+// (parseFloat('4,500') is 4, Number('4,500') is NaN). The pointerdown strip
+// below is not enough: the edited field's blur runs after pointerdown and puts
+// the comma back before the button's click handler reads it.
+const NATIVE_INPUT_VALUE = typeof HTMLInputElement !== 'undefined'
+  ? Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
+  : null
+function plainNumberValueOnRead(input) {
+  if (!NATIVE_INPUT_VALUE?.get || !NATIVE_INPUT_VALUE?.set || Object.prototype.hasOwnProperty.call(input, 'value')) return
+  Object.defineProperty(input, 'value', {
+    configurable: true,
+    enumerable: true,
+    get() { return stripNumberCommas(NATIVE_INPUT_VALUE.get.call(this)) },
+    set(v) { NATIVE_INPUT_VALUE.set.call(this, v) },
+  })
+}
+
 function formatNumberInputsIn(scope = document) {
   const root = scope || document
   root.querySelectorAll?.('input[type="number"], input[data-number-format="auto"]').forEach(input => {
@@ -1324,6 +1343,7 @@ function formatNumberInputsIn(scope = document) {
     input.dataset.numberFormat = input.dataset.numberFormat || 'auto'
     input.dataset.originalType = input.getAttribute('type') || 'text'
     input.type = 'text'
+    plainNumberValueOnRead(input)
     input.inputMode = input.getAttribute('inputmode') || input.inputMode || 'decimal'
     input.value = formatNumberInputValue(input.value)
     input.addEventListener('focus', () => {
