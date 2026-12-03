@@ -18593,8 +18593,236 @@ App._pickMerchant = function(name, opts = {}) {
     return { target, current, remaining, pct, daysLeft, suggestedMonthly, estimatedCompletionDate }
   }
 
+  // ── Calm Minimal goals (atlas "เป้าหมาย" / "แก้ไขเป้าหมาย" / "เทียบการจัดสรร") ──
+  // Goal cards (tap = edit), a form sheet with a 2.5D icon picker that still
+  // stores an emoji (so flag-off screens keep showing it), and the allocation
+  // compare: today's monthly saving vs a plan, with "ใช้แบบแนะนำ".
+  const isCalmGoals = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+  const GOAL_ICON_CHOICES = [['🎯', 'เป้าหมาย'], ['🛡️', 'เงินสำรอง'], ['✈️', 'ท่องเที่ยว'], ['🏠', 'บ้าน'], ['🚗', 'รถ'], ['🎓', 'การศึกษา'], ['🎁', 'ของขวัญ'], ['💻', 'อุปกรณ์'], ['🏥', 'สุขภาพ'], ['💰', 'เงินออม']]
+  const GOAL_TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
+  const goalTileCalm = (g, opts) => window.MTIcons.tile(window.MTIcons.iconFor({ icon: g.icon }, 'target'), opts)
+
+  function goalMonthYear(dateStr) {
+    const [y, m] = String(dateStr || '').split('-').map(Number)
+    return y && m ? `${GOAL_TH_MONTH[m - 1]} ${y + 543}` : ''
+  }
+
+  // Months later than the target date at a given monthly saving (0 = on time,
+  // Infinity = nothing saved per month). Goals without a date are never late.
+  function goalLateMonths(goal, p, monthly) {
+    if (!goal.targetDate || !(p.remaining > 0)) return 0
+    if (!(monthly > 0)) return Infinity
+    const monthsLeft = p.daysLeft > 0 ? Math.ceil(p.daysLeft / 30.4375) : 0
+    return Math.max(0, Math.ceil(p.remaining / monthly) - monthsLeft)
+  }
+
+  function goalPaceCalm(g, p) {
+    const monthly = Number(g.monthlyContribution || 0)
+    if (g.status === 'completed' || p.remaining <= 0) return { text: 'ครบเป้าแล้ว', tone: 'ok' }
+    if (g.targetDate && p.daysLeft !== null && p.daysLeft < 0) return { text: 'เลยวันเป้าหมายแล้ว', tone: 'over' }
+    if (g.targetDate) {
+      return monthly > 0 && monthly >= p.suggestedMonthly
+        ? { text: `ออมเดือนละ ${money(monthly)} ทันเป้า`, tone: 'ok' }
+        : { text: `ออมเดือนละ ${money(p.suggestedMonthly)} เพื่อให้ทัน`, tone: '' }
+    }
+    if (monthly > 0 && p.estimatedCompletionDate) return { text: `ออมเดือนละ ${money(monthly)} · คาดว่าครบ ${goalMonthYear(p.estimatedCompletionDate)}`, tone: '' }
+    return { text: 'ยังไม่ตั้งวันเป้าหมาย', tone: '' }
+  }
+
+  function goalCardCalm(g) {
+    const p = App.getGoalProgress(g)
+    const pace = goalPaceCalm(g, p)
+    const wallet = g.mode === 'linked' && g.linkedWalletId ? walletById(g.linkedWalletId) : null
+    const sub = [`เป้า ${fmtHidden(p.target)}`, g.targetDate ? `ภายใน ${goalMonthYear(g.targetDate)}` : '', g.mode === 'linked' ? `ผูกกับ ${wallet?.name || 'กระเป๋าที่ไม่พบ'}` : ''].filter(Boolean).join(' · ')
+    const pct = Math.max(0, Math.min(100, p.pct))
+    return `<div class="cm-card goal-calm-card" role="button" tabindex="0" data-goal-id="${esc(g.id)}" aria-label="แก้ไข ${esc(g.name)}" onclick="App.openGoalForm(${MTSafeRender.jsArg(g.id)})">
+      <div class="goal-calm-head">${goalTileCalm(g)}<div><b>${esc(g.name)}</b><span class="cm-caption">${esc(sub)}</span></div></div>
+      <div class="goal-calm-figures"><b class="cm-num">${fmtHidden(p.current)}</b><span class="goal-calm-pct${pace.tone === 'ok' ? ' cm-in' : pace.tone === 'over' ? ' cm-out' : ''}">${p.pct.toFixed(p.pct % 1 ? 1 : 0)}%</span></div>
+      <div class="cm-meter${pace.tone ? ` ${pace.tone}` : ' ink'}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="--v:${pct}%"></i></div>
+      <p class="cm-caption goal-calm-pace${pace.tone === 'over' ? ' cm-out' : ''}">${esc(pace.text)}</p>
+    </div>`
+  }
+
+  function openGoalsScreenCalm(showArchived, animate) {
+    const I = window.MTIcons
+    const goals = S.goals || []
+    const activeCount = goals.filter(g => g.status !== 'archived').length
+    const archivedCount = goals.length - activeCount
+    const rows = goals.filter(g => showArchived ? g.status === 'archived' : g.status !== 'archived')
+    const canCompare = !showArchived && goals.some(g => g.status === 'active')
+    const empty = showArchived
+      ? `<div class="cm-empty">${I.tile('target', { size: 'lg' })}<b>ยังไม่มีเป้าหมายที่เก็บถาวร</b></div>`
+      : `<div class="cm-empty">${I.tile('target', { size: 'xl' })}<b>ยังไม่มีเป้าหมาย</b><p>ตั้งเป้า เช่น เงินสำรอง 6 เดือน แล้วแอปจะบอกว่าต้องออมเดือนละเท่าไร</p><button type="button" class="cm-btn sm" onclick="App.openGoalForm()">ตั้งเป้าหมายแรก</button></div>`
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>เป้าหมาย</h2>
+        <button type="button" class="btn-icon" aria-label="เพิ่มเป้าหมาย" onclick="App.openGoalForm()">${I.glyph('plus', 22)}</button>
+      </div>
+      <div class="sub-scroll goals-calm">
+        ${goals.length ? `<div class="cm-seg goals-calm-seg" role="group" aria-label="สถานะเป้าหมาย">
+          <button type="button" aria-pressed="${!showArchived}" onclick="App.openGoalsScreen(false, false)">กำลังทำ${activeCount ? ` ${activeCount}` : ''}</button>
+          <button type="button" aria-pressed="${showArchived}" onclick="App.openGoalsScreen(true, false)">เก็บถาวร${archivedCount ? ` ${archivedCount}` : ''}</button>
+        </div>` : ''}
+        ${rows.length ? `<div class="goals-calm-list">${rows.map(goalCardCalm).join('')}</div>` : empty}
+        ${canCompare ? `<button type="button" class="cm-btn ghost goals-calm-compare" onclick="App.openGoalRebalanceCompare()">${I.glyph('list', 18)}เทียบการจัดสรรเงินออม</button>` : ''}
+      </div>`, { animate })
+  }
+
+  App._goalIconPick = function(btn, icon) {
+    const input = document.getElementById('goal-icon')
+    if (input) input.value = icon
+    btn?.parentElement?.querySelectorAll('[role="radio"]').forEach(b => b.setAttribute('aria-checked', b === btn ? 'true' : 'false'))
+  }
+
+  App._goalSegCalm = function(btn, field, value) {
+    const input = document.getElementById(field)
+    if (input) input.value = value
+    btn?.parentElement?.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'))
+    if (field === 'goal-mode') App._syncGoalFormMode()
+    App._goalCalmHint()
+  }
+
+  // Live "how much per month" line under ออมต่อเดือน.
+  App._goalCalmHint = function() {
+    const hint = document.getElementById('goal-monthly-hint')
+    if (!hint) return
+    const mode = document.getElementById('goal-mode')?.value === 'linked' ? 'linked' : 'manual'
+    const draft = {
+      mode,
+      targetAmount: readNumberInput('goal-target', 0),
+      currentAmount: readNumberInput('goal-current', 0),
+      linkedWalletId: document.getElementById('goal-wallet')?.value || '',
+      targetDate: document.getElementById('goal-target-date')?.value || '',
+      monthlyContribution: readNumberInput('goal-monthly', 0),
+    }
+    const p = App.getGoalProgress(draft)
+    hint.classList.remove('cm-in', 'cm-out')
+    if (!(p.target > 0)) { hint.textContent = ''; return }
+    if (p.remaining <= 0) { hint.textContent = 'ยอดตอนนี้ครบเป้าแล้ว'; hint.classList.add('cm-in'); return }
+    if (!draft.targetDate) { hint.textContent = 'ใส่วันที่อยากให้ครบ แล้วแอปจะคำนวณยอดออมต่อเดือนให้'; return }
+    if (!(p.daysLeft > 0)) { hint.textContent = 'วันที่นี้ผ่านไปแล้ว'; hint.classList.add('cm-out'); return }
+    const enough = draft.monthlyContribution > 0 && draft.monthlyContribution >= p.suggestedMonthly
+    hint.textContent = `ต้องออมอย่างน้อย ${money(p.suggestedMonthly)}/เดือน จึงทัน${enough ? ' · ยอดนี้ทันเป้า' : ''}`
+    if (enough) hint.classList.add('cm-in')
+  }
+
+  function openGoalFormCalm(goalId, g, goal) {
+    const I = window.MTIcons
+    const choices = GOAL_ICON_CHOICES.some(([e]) => e === goal.icon) ? GOAL_ICON_CHOICES : [[goal.icon, 'ไอคอนเดิม'], ...GOAL_ICON_CHOICES]
+    const icons = choices.map(([emoji, label]) => `<button type="button" role="radio" aria-checked="${emoji === goal.icon}" aria-label="${esc(label)}" onclick="App._goalIconPick(this, ${MTSafeRender.jsArg(emoji)})">${I.tile(I.iconFor({ icon: emoji }, 'target'))}</button>`).join('')
+    const seg = (field, items, current) => items.map(([value, label]) => `<button type="button" aria-pressed="${current === value}" onclick="App._goalSegCalm(this, '${field}', '${value}')">${label}</button>`).join('')
+    const wallets = (S.wallets || []).filter(w => w.type !== 'credit')
+    const sync = 'oninput="App._goalCalmHint()"'
+    App.openDynamicSheet('goal-form-overlay', g ? 'แก้ไขเป้าหมาย' : 'เพิ่มเป้าหมาย', `<div class="goal-form-calm">
+        <input type="hidden" id="goal-icon" value="${esc(goal.icon)}">
+        <input type="hidden" id="goal-mode" value="${goal.mode === 'linked' ? 'linked' : 'manual'}">
+        <input type="hidden" id="goal-status" value="${esc(goal.status)}">
+        <div class="form-group"><label class="form-label" for="goal-name">ชื่อเป้าหมาย</label><input class="form-input" id="goal-name" value="${esc(g?.name || '')}" placeholder="เช่น เงินสำรองฉุกเฉิน" autocomplete="off"></div>
+        <div class="form-group"><span class="form-label" id="goal-icon-label">ไอคอน</span><div class="goal-icon-pick" role="radiogroup" aria-labelledby="goal-icon-label">${icons}</div></div>
+        <div class="form-group"><span class="form-label" id="goal-mode-label">ยอดที่มีแล้ว</span><div class="cm-seg goal-form-seg" role="group" aria-labelledby="goal-mode-label">${seg('goal-mode', [['manual', 'กรอกเอง'], ['linked', 'ผูกกับกระเป๋า']], goal.mode === 'linked' ? 'linked' : 'manual')}</div></div>
+        <div class="bill-form-pair">
+          <div class="form-group"><label class="form-label" for="goal-target">เป้าหมาย (฿)</label><input class="form-input" type="number" inputmode="decimal" min="0" id="goal-target" value="${g?.targetAmount || ''}" placeholder="0" ${sync}></div>
+          <div class="form-group" id="goal-manual-row"><label class="form-label" for="goal-current">มีแล้ว (฿)</label><input class="form-input" type="number" inputmode="decimal" min="0" id="goal-current" value="${g?.currentAmount || ''}" placeholder="0" ${sync}></div>
+        </div>
+        <div class="form-group" id="goal-linked-row"><label class="form-label" for="goal-wallet">กระเป๋าที่ผูก</label><select class="form-input" id="goal-wallet" onchange="App._goalCalmHint()"><option value="">เลือกกระเป๋า</option>${wallets.map(w => `<option value="${esc(w.id)}"${goal.linkedWalletId === w.id ? ' selected' : ''}>${esc(w.name || '')}</option>`).join('')}</select><span class="cm-hint">อ่านยอดจากกระเป๋านี้ ไม่แก้ยอดกระเป๋า</span></div>
+        <div class="bill-form-pair">
+          <div class="form-group"><label class="form-label" for="goal-target-date">อยากให้ครบภายใน</label><input class="form-input" type="date" id="goal-target-date" value="${esc(g?.targetDate || '')}" onchange="App._goalCalmHint()"></div>
+          <div class="form-group"><label class="form-label" for="goal-monthly">ออมต่อเดือน (฿)</label><input class="form-input" type="number" inputmode="decimal" min="0" id="goal-monthly" value="${g?.monthlyContribution || ''}" placeholder="0" ${sync}></div>
+        </div>
+        <p class="cm-hint goal-monthly-hint" id="goal-monthly-hint" aria-live="polite"></p>
+        <div class="form-group"><span class="form-label" id="goal-status-label">สถานะ</span><div class="cm-seg goal-form-seg" role="group" aria-labelledby="goal-status-label">${seg('goal-status', [['active', 'กำลังทำ'], ['completed', 'สำเร็จแล้ว'], ['archived', 'เก็บถาวร']], goal.status)}</div></div>
+        ${g ? `<button type="button" class="cm-btn text danger goal-form-delete" onclick="App.deleteGoal(${MTSafeRender.jsArg(g.id)})">ลบเป้าหมาย</button>` : ''}
+      </div>`,
+      `<button type="button" class="btn btn-primary btn-sm" onclick="App.saveGoal(${MTSafeRender.jsArg(goalId)})">บันทึก</button>`)
+    App._syncGoalFormMode()
+    App._goalCalmHint()
+  }
+
+  App._goalRebalancePick = function(index) {
+    S._goalPlanIdx = Number(index) || 0
+    App._openGoalRebalanceCalm(false)
+  }
+
+  function goalPlansCalm() {
+    ensureGoalsState()
+    const plans = FinanceIntelligence.goalRebalanceScenarios(FinanceIntelligence.buildContext(S))
+    const goals = (S.goals || []).filter(g => g.status === 'active')
+    return { plans, goals }
+  }
+
+  function planColumnCalm(goals, monthlyOf, title, selected) {
+    const late = goals.map(g => {
+      const n = goalLateMonths(g, App.getGoalProgress(g), monthlyOf(g))
+      return n === Infinity ? `${g.name} ยังไม่ได้ตั้งยอดออม` : n > 0 ? `${g.name} ช้า ${n} เดือน` : ''
+    }).filter(Boolean)
+    return `<div class="cm-card goal-plan-col${selected ? ' is-selected' : ''}">
+      <span class="cm-caption">${esc(title)}</span>
+      ${goals.map(g => `<div class="goal-plan-line"><span>${esc(g.name)}</span><b class="cm-num">${fmtHidden(monthlyOf(g))}</b></div>`).join('')}
+      <p class="goal-plan-status ${late.length ? 'cm-out' : 'cm-in'}">${esc(late.length ? late.join(' · ') : 'ทันทุกเป้า')}</p>
+    </div>`
+  }
+
+  App._openGoalRebalanceCalm = function(animate = true) {
+    const I = window.MTIcons
+    const { plans, goals } = goalPlansCalm()
+    const idx = Math.max(0, Math.min(plans.length - 1, Number(S._goalPlanIdx) || 0))
+    const plan = plans[idx] || { allocation: [], unallocated: 0, availableMonthly: 0 }
+    const extra = new Map((plan.allocation || []).map(a => [a.goalId, Number(a.amount || 0)]))
+    const current = g => Number(g.monthlyContribution || 0)
+    const suggested = g => Math.round(current(g) + (extra.get(g.id) || 0))
+    const added = goals.reduce((sum, g) => sum + (suggested(g) - current(g)), 0)
+    const anyLate = goals.some(g => goalLateMonths(g, App.getGoalProgress(g), current(g)) > 0)
+    const note = added > 0
+      ? `เพิ่มยอดออมรวม ${money(added)}/เดือน จากเงินที่คาดว่าเหลือ ${money(plan.availableMonthly)}/เดือน${plan.unallocated > 0 ? ` · เหลือไม่ได้จัดสรร ${money(plan.unallocated)}` : ''}`
+      : anyLate ? 'เดือนนี้ยังไม่มีเงินเหลือพอจะเพิ่มยอดออม ลองลดรายจ่ายหรือเลื่อนวันเป้าหมาย' : 'ยอดออมตอนนี้ทันทุกเป้าที่มีวันกำหนดแล้ว'
+    const body = goals.length
+      ? `<div class="cm-seg scroll goal-plan-seg" role="group" aria-label="แผนการจัดสรร">${plans.map((p, i) => `<button type="button" aria-pressed="${i === idx}" onclick="App._goalRebalancePick(${i})">${esc(p.name)}</button>`).join('')}</div>
+        <div class="goal-plan-grid">
+          ${planColumnCalm(goals, current, 'แบบปัจจุบัน', false)}
+          ${planColumnCalm(goals, suggested, 'แบบแนะนำ', true)}
+        </div>
+        <p class="cm-caption goal-plan-note">${esc(note)}</p>
+        ${added > 0 ? `<button type="button" class="cm-btn goal-plan-apply" onclick="App.applyGoalRebalance(${idx})">ใช้แบบแนะนำ</button>` : ''}`
+      : `<div class="cm-empty">${I.tile('target', { size: 'xl' })}<b>ยังไม่มีเป้าหมายให้จัดสรร</b><p>เพิ่มเป้าหมายก่อน แล้วแอปจะเทียบแผนการออมให้</p><button type="button" class="cm-btn sm" onclick="App.openGoalsScreen()">ไปที่เป้าหมาย</button></div>`
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>เทียบการจัดสรร</h2>
+      </div>
+      <div class="sub-scroll goal-plan-calm">${body}</div>`, { animate })
+  }
+
+  // Sets each active goal's monthly saving to the plan's suggestion, with undo.
+  App.applyGoalRebalance = function(index = 0) {
+    const { plans, goals } = goalPlansCalm()
+    const plan = plans[Number(index) || 0]
+    if (!plan) return
+    const extra = new Map((plan.allocation || []).map(a => [a.goalId, Number(a.amount || 0)]))
+    const changed = goals.filter(g => (extra.get(g.id) || 0) > 0)
+    if (!changed.length) return
+    // Restore by id: openGoalsScreen re-normalises S.goals into new objects.
+    const before = changed.map(g => [g.id, g.monthlyContribution, g.updatedAt])
+    changed.forEach(g => {
+      g.monthlyContribution = Math.round(Number(g.monthlyContribution || 0) + extra.get(g.id))
+      g.updatedAt = nowISO()
+    })
+    App.openGoalsScreen(false)
+    const restore = () => {
+      before.forEach(([id, monthly, updatedAt]) => {
+        const g = (S.goals || []).find(x => x.id === id)
+        if (g) { g.monthlyContribution = monthly; g.updatedAt = updatedAt }
+      })
+      App.openGoalsScreen(false)
+    }
+    App._withUndo(`ปรับยอดออม ${changed.length} เป้าหมายแล้ว`, restore, () => commitMutation({
+      mutate: () => {},
+      rollback: restore,
+      onSuccess: () => {},
+    }))
+  }
+
   App.openGoalsScreen = function(showArchived = false, animate = true) {
     ensureGoalsState()
+    if (isCalmGoals()) return openGoalsScreenCalm(showArchived, animate)
     const rows = (S.goals || []).filter(g => showArchived ? g.status === 'archived' : g.status !== 'archived')
     const card = g => {
       const p = App.getGoalProgress(g)
@@ -18625,6 +18853,7 @@ App._pickMerchant = function(name, opts = {}) {
     ensureGoalsState()
     const g = goalId ? (S.goals || []).find(x => x.id === goalId) : null
     const goal = normalizeGoal(g || {})
+    if (isCalmGoals()) return openGoalFormCalm(goalId, g, goal)
     const walletOptions = (S.wallets || [])
       .filter(w => w.type !== 'credit')
       .map(w => `<option value="${esc(w.id)}"${goal.linkedWalletId === w.id ? ' selected' : ''}>${esc(w.icon || '')} ${esc(w.name)}</option>`)
@@ -22544,6 +22773,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App.openGoalRebalanceCompare = function() {
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons && App._openGoalRebalanceCalm) return App._openGoalRebalanceCalm()
     const plans = FinanceIntelligence.goalRebalanceScenarios(FinanceIntelligence.buildContext(S))
     const hasGoalAllocations = plans.some(p => p.allocation?.length)
     App.openSubScreen(`

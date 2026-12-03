@@ -506,9 +506,9 @@ const FinanceIntelligence = (() => {
       const allocation = rows.map(r => {
         const amount = Math.min(r.adjustedGap, remaining)
         remaining -= amount
-        return { goalName:r.goal.name, type:r.type, amount:round2(amount) }
+        return { goalId:r.goal.id, goalName:r.goal.name, type:r.type, amount:round2(amount) }
       })
-      return { name, allocation, unallocated:round2(remaining) }
+      return { name, allocation, unallocated:round2(remaining), availableMonthly:base.availableMonthly }
     }
     return [
       makeScenario('สมดุล', {}),
