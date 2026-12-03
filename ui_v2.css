@@ -2479,3 +2479,38 @@ html.ui-v2.dark {
 .ui-v2 .goal-plan-status { margin: 0; font-size: 13px; font-weight: 700; }
 .ui-v2 .goal-plan-note { margin: 12px 4px 16px; }
 .ui-v2 .goal-plan-apply { width: 100%; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Categories, merchants, channels (atlas "หมวดหมู่" /
+   "เพิ่มหมวดหมู่" / "ร้านค้า" / "แก้ไขร้านค้า" / "ช่องทางการจ่าย")
+   One row shape: tile · name · chevron; the row is the one action. The forms
+   use the shared 2.5D icon picker (.cm-icon-pick) instead of typing an emoji.
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 #sub-screen .cat-calm { padding: 4px 16px calc(32px + var(--safe-b)); }
+.ui-v2 .cat-calm > .cm-seg,
+.ui-v2 .cat-calm > .cm-search,
+.ui-v2 .cat-calm > .channel-add-calm { margin-bottom: 12px; }
+.ui-v2 .cat-calm-tabs > button { flex: 1 1 0; font-variant-numeric: tabular-nums; }
+.ui-v2 .cat-calm-list.is-empty { background: transparent; box-shadow: none; border-color: transparent; }
+.ui-v2 .cat-calm-list .cm-row { flex-wrap: nowrap; align-items: center; cursor: pointer; }
+.ui-v2 .cat-calm-list .cm-row .cm-row-main { min-width: 0; }
+.ui-v2 .cat-calm-list .cm-row:active { background: var(--elevated); }
+.ui-v2 .cat-calm-list .cat-row.is-archived .cm-row-title { color: var(--muted); }
+.ui-v2 .cat-calm-list .cat-row.is-archived > .cm-tile { opacity: .55; }
+.ui-v2 .cat-calm-none { margin: 0; padding: 24px 8px; text-align: center; }
+.ui-v2 .cat-calm-hint { margin: 10px 4px 0; text-align: center; }
+.ui-v2 .channel-add-calm { display: flex; align-items: center; gap: 8px; }
+.ui-v2 .channel-add-calm > .cm-input { flex: 1 1 auto; min-width: 0; }
+.ui-v2 .channel-add-calm > .cm-btn.sm { min-height: 50px; padding: 0 18px; }
+.ui-v2 .cm-icon-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 8px; }
+.ui-v2 .cm-icon-pick > button { display: grid; place-items: center; min-height: 52px; padding: 4px; border: 1.5px solid transparent; border-radius: 14px; background: var(--elevated); }
+.ui-v2 .cm-icon-pick > button[aria-checked="true"] { border-color: var(--text); background: var(--surface); }
+.ui-v2 .cm-icon-pick > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ui-v2 .cm-icon-form .form-group { margin-bottom: 16px; }
+.ui-v2 .cm-icon-form .color-picker-row { flex-wrap: wrap !important; margin-bottom: 0; }
+.ui-v2 .cm-icon-form .color-swatch { box-shadow: 0 0 0 1px var(--border) !important; }
+.ui-v2 .cm-icon-form .color-swatch.active { outline: 2px solid var(--text); outline-offset: 2px; }
+.ui-v2 .cm-icon-form .cm-hint { display: block; margin: 0 0 10px; }
+.ui-v2 .cm-icon-form .cat-form-action { width: 100%; }
+.ui-v2 .cm-icon-form .cat-form-action + .cat-form-action { margin-top: 6px; }
+.ui-v2 .cm-icon-form .cat-form-note { margin: 6px 0 0; text-align: center; }
