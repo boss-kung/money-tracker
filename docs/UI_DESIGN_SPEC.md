@@ -32,7 +32,7 @@
 
 ## 1. Design Tokens
 
-> ใช้ชื่อ token เดิมใน `style_v2.css` แต่เปลี่ยนค่า ตัวที่ระบุ **(ใหม่)** ต้องเพิ่มเข้า `:root` และ `html.dark` ใน PR แรกของ redesign (เฟส 0)
+> ใช้ชื่อ token เดิมแต่เปลี่ยนค่า · ตัวที่ระบุ **(ใหม่)** เป็น token เพิ่ม · ทั้งหมดอยู่ใน `ui_v2.css` ใต้ `html.ui-v2` และ `html.ui-v2.dark` (เฟส 0) จึงไม่กระทบแอปตอนปิด flag · ทุก token ที่ตั้งใน `html.ui-v2` ต้องตั้งใน `html.ui-v2.dark` ด้วย (มี test ตรวจ) · เมื่อเปิด flag ให้ทุกคนแล้วค่อยย้ายเข้า `:root` ของ `style_v2.css`
 
 ### 1.1 Color
 | Token | Light | Dark | ใช้กับ |
@@ -59,7 +59,9 @@
 | `--overlay` | `rgba(15,23,42,.36)` | `rgba(0,0,0,.55)` | scrim หลัง sheet/dialog |
 
 - ปุ่มสีทึบ (`--primary`, `--expense`) ในโหมดมืดใช้ตัวอักษรเข้ม `#0B0F17` (token `--on-primary`, `--on-danger` **(ใหม่)**)
-- toast ใช้ `--ok-on-ink` / `--err-on-ink` / `--link-on-ink` **(ใหม่)** — ค่าตาม mockup: light `#4CC88A` / `#DB958E` / `#93B8FF`, dark `#15803D` / `#A94F46` / `#1D4ED8`
+- toast ใช้ `--ok-on-ink` / `--err-on-ink` / `--link-on-ink` **(ใหม่)** — ค่าตาม mockup: light `#4CC88A` / `#DB958E` / `#93B8FF`, dark `#15803D` / `#A94F46` / `#1D4ED8` · พื้นวงไอคอนข้อมูล `--info-on-ink` · ข้อความรองบน toast `--text-on-ink-2` · ไอคอนบนวงสี `--glyph-on-tone` **(ใหม่)**
+- อื่น ๆ **(ใหม่)**: `--on-card-ink` (ข้อความบนการ์ดบัตร `#F8FAFC`) · `--thumb` (thumb ของ segmented: light `#FFFFFF` dark `#2A3344`) · `--knob` (ปุ่มกลมของ toggle `#FFFFFF` ทั้งสองโหมด)
+- motion **(ใหม่)**: `--ease`, `--ease-spring`, `--dur-fast` 150ms, `--dur-med` 250ms, `--dur-slow` 350ms (§6)
 - **เลิกใช้:** `--purple` เป็นสีความหมาย (เหลือแค่ในไอคอน 2.5D), `--transfer` (โอน = `--muted`), `--dark-card` (แทนด้วย `--ink` / `--card-ink`), `--surface-soft` (input ใช้ `--surface` + `--border-strong`), header สี `--primary`
 
 ### 1.2 Typography
@@ -115,7 +117,15 @@
 
 ## 3. Component Library
 
-> ชื่อด้านล่างเป็นเชิงแนวคิด ในโค้ดใช้ prefix `v2-` ใต้ `.ui-v2` (เช่น `.v2-row`, `.v2-list-card`)
+> ในโค้ดใช้ prefix **`cm-`** ใต้ `.ui-v2` (อยู่ท้าย `ui_v2.css`) · class `v2-*` เดิมคือหน้าตา Calm Banking ห้ามใช้ในงานใหม่ แต่ละจอย้ายไป `cm-*` ใน PR ของจอนั้น แล้วลบกฎ `v2-*` ที่ไม่มีใครใช้
+> ตัวอย่างทุก component (สว่าง/มืด) ดูได้ที่ `ui_v2_preview.html` ส่วน Calm Minimal
+>
+> | Component | class |
+> |---|---|
+> | List card + row | `cm-card` (`.pad`, `.attn`) › `cm-row` (`.has-btn`) › `cm-row-main` (`cm-row-title`, `cm-row-sub`, `cm-row-badges`) + `cm-row-value` (`cm-in`/`cm-out`) + `cm-chev` · จุดกระเป๋า `cm-dot` |
+> | Tile | `MTIcons.tile(key, { size, dot })` → `cm-tile` (`.sm` `.lg` `.xl`) |
+> | ข้อความ | `cm-title` · `cm-hero` (`.md`) · `cm-baht` · `cm-label` · `cm-caption` |
+> | อื่น ๆ | `cm-stats`/`cm-stat` · `cm-seg` (`aria-pressed`) · `cm-chips`/`cm-chip` · `cm-btn` (`.primary` `.ghost` `.outline` `.danger-soft` `.danger` `.text` · `.sm` `.mini`) · `cm-toggle` (`role=switch` + `aria-checked`) · `cm-meter` (`.ok` `.warn` `.over`, ความยาว `--v`) · `cm-badge` (`.amber` `.expense` `.income` `.primary`) · `cm-banner` (`.info` `.error` `.ok`) · `cm-field` › `cm-input` (`aria-invalid`) + `cm-hint` · `cm-empty` · `cm-toast` (`.ok` `.error`) · `cm-skel` · `cm-shake` |
 
 | Component | สเปก |
 |---|---|
@@ -231,6 +241,7 @@ Large title → ค้นหาฟีเจอร์ → segmented บัตร/
 ## 5. Iconography & Content
 
 - **ไอคอน 2.5D** (สิ่งของ): หน้าไล่สีบน→ล่าง + ฐานหนา 1.3px สีเข้มโทนเดียวกัน + รายละเอียดสีขาว · วางบน tile `--elevated` เสมอ · ชุดเดียวทั้งแอป เป็น SVG inline
+- **โค้ด:** `icons_v2.js` → `window.MTIcons` · `tile(key, opts)` · `svg(key, px)` · `glyph(name, px)` · `iconFor(entity)` (ใช้ `iconKey` ก่อน แล้ว emoji ใน `icon` แล้วชนิดกระเป๋า ไม่รู้จัก = `other`) · `names.icons` / `names.glyphs` · สีใน `HUE` เป็นสีของภาพไอคอน ไม่ใช่สี UI · ไฟล์นี้ generate จาก mockup แก้ที่ต้นทางแล้ว generate ใหม่
 - **ไอคอนเส้น duotone** (การกระทำ/สถานะ): `currentColor` + ชั้นโปร่ง 32% · nav 24px · inline 18–22px
 - ในแถวเดียวกันหรือการ์ดเดียวกัน อย่าผสมไอคอน 2 ชนิด
 - **emoji:** เลิกใช้ใน UI ทั้งหมด หมวดหมู่และกระเป๋าเลือกไอคอนจากชุด 2.5D แทนการพิมพ์ emoji — ข้อมูลเก่าที่เก็บ emoji ไว้ให้ map เป็นไอคอนตอน render (ดู `EMOJI_ICON_MIGRATION.md`)
@@ -291,7 +302,7 @@ Large title → ค้นหาฟีเจอร์ → segmented บัตร/
 
 | เฟส | งาน |
 |---|---|
-| **0** | token ใหม่ §1 + component §3 ใน `ui_v2.css` · ชุดไอคอน 2.5D และไอคอนเส้นเป็น SVG sprite · ตัวช่วย map emoji → ไอคอน |
+| **0** ✅ | token ใหม่ §1 + component `cm-*` §3 ใน `ui_v2.css` · `icons_v2.js` (ไอคอน 2.5D 80 + ไอคอนเส้น 57 + `iconFor`) · gallery ใน `ui_v2_preview.html` |
 | **1** | เพิ่มเติม → กระเป๋า → รายการ → รายงาน → หน้าหลัก |
 | **2** | บันทึกรายการ · บัตรเครดิต · App Lock (ปลดล็อก/ลืมรหัส/ตั้งรหัสด้วยแป้น) · แทนที่ dialog ของเบราว์เซอร์ §3.9 |
 | **3** | ซื้อ/ขายทอง · ติดตั้งแอป · ขอสิทธิ์แจ้งเตือน · ธีมตามระบบ · iPad · Shortcut Inbox + คู่มือในแอป §4.13 |

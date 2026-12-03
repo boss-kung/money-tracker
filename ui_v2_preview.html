@@ -4,9 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>UI v2 — Component Gallery (QA)</title>
-<link rel="stylesheet" href="style_v2.css?v=2026.10.04-css-cleanup-r137">
-<link rel="stylesheet" href="ui_v2.css?v=2026.10.04-css-cleanup-r137">
+<link rel="stylesheet" href="style_v2.css?v=2026.12.03-calm-foundation-r161">
+<link rel="stylesheet" href="ui_v2.css?v=2026.12.03-calm-foundation-r161">
 <style>
+  @font-face { font-family: "LINE Seed Sans TH"; src: url("./assets/fonts/LINESeedSansTH_Rg.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "LINE Seed Sans TH"; src: url("./assets/fonts/LINESeedSansTH_Bd.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+  body { font-family: var(--font-line); }
   body { position: static; overflow: auto !important; height: auto; background: var(--bg); padding: 16px; }
   .gal { max-width: 430px; margin: 0 auto; }
   .gal > h3 { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; margin: 20px 0 8px; }
@@ -23,6 +26,9 @@
     <button onclick="document.documentElement.classList.toggle('hide-money')">Toggle hide-money</button>
   </div>
 
+  <h3>Calm Minimal (cm-*) — Phase 0 components</h3>
+  <div id="cm-gallery"></div>
+  <h3>Legacy Calm Banking (v2-*) — removed as screens migrate</h3>
   <h3>Brand header + overlap sheet + header bento</h3>
   <div class="v2-header">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
@@ -100,5 +106,75 @@
     <div style="height:30px"></div>
   </div>
 </div>
+<script src="icons_v2.js"></script>
+<script>
+(function () {
+  const I = window.MTIcons
+  const B = t => `<span class="cm-baht">฿</span>${t}`
+  const row = o => `<div class="cm-row${o.cls ? ' ' + o.cls : ''}">${o.lead || ''}<div class="cm-row-main"><div class="cm-row-title">${o.dot ? `<i class="cm-dot" style="--wallet-color:${o.dot}"></i>` : ''}${o.t}</div>${o.s ? `<div class="cm-row-sub">${o.s}</div>` : ''}${o.b ? `<div class="cm-row-badges">${o.b}</div>` : ''}</div>${o.v ? `<div class="cm-row-value ${o.vc || ''}">${o.v}</div>` : ''}${o.r || ''}${o.chev ? `<span class="cm-chev">${I.glyph('chevR', 18)}</span>` : ''}</div>`
+  const el = document.getElementById('cm-gallery')
+  el.innerHTML = `
+    <h1 class="cm-title">กระเป๋าเงิน</h1>
+    <div class="cm-label"><span>มูลค่าสุทธิ</span></div>
+    <div class="cm-hero">${B('61,280')}</div>
+    <div class="cm-card pad" style="margin-top:12px"><div class="cm-stats">
+      <div class="cm-stat"><span class="cm-stat-label">รายรับ</span><span class="cm-stat-value cm-in">+${B('35,000')}</span></div>
+      <div class="cm-stat"><span class="cm-stat-label">รายจ่าย</span><span class="cm-stat-value cm-out">−${B('1,517')}</span></div>
+    </div></div>
+    <div class="cm-label"><span>ต้องจัดการ</span><span>2 รายการ</span></div>
+    <div class="cm-card attn">
+      ${row({ cls: 'has-btn', lead: I.tile('card'), t: 'KTC Cashback', s: 'ครบกำหนดอีก 3 วัน', b: '<span class="cm-badge amber">ใกล้ครบกำหนด</span>', r: '<button class="cm-btn ghost mini">ชำระ</button>' })}
+      ${row({ cls: 'has-btn', lead: I.tile('bolt'), t: 'ค่าไฟ', s: 'เลยกำหนด 2 วัน', b: '<span class="cm-badge expense">เลยกำหนด</span>', r: '<button class="cm-btn ghost mini">จ่าย</button>' })}
+    </div>
+    <div class="cm-label"><span>บัญชี</span></div>
+    <div class="cm-card">
+      ${row({ lead: I.tile(I.iconFor({ icon: '🏦' })), t: 'ธ.ไทยพาณิชย์', dot: '#4E2A84', s: 'ออมทรัพย์ ••••5521', v: B('28,500.00'), chev: 1 })}
+      ${row({ lead: I.tile(I.iconFor({ icon: '💵' })), t: 'เงินสด', s: 'กระเป๋าสตางค์', v: B('3,200.00'), chev: 1 })}
+      ${row({ lead: I.tile(I.iconFor({ icon: '🛍️' })), t: 'Shopee — รายการที่ชื่อยาวมากเพื่อทดสอบการขึ้นบรรทัดใหม่ของชื่อแถว', s: 'แจ้งเตือน 12:58 · KTC ••••1234', v: `−${B('1,250.00')}`, vc: 'cm-out', b: '<span class="cm-badge amber">อาจซ้ำ</span>', chev: 1 })}
+      ${row({ lead: I.tile(I.iconFor({ icon: '💼' })), t: 'เงินเดือน', s: 'วันนี้', v: `+${B('35,000.00')}`, vc: 'cm-in', chev: 1 })}
+    </div>
+    <div class="cm-label"><span>Segmented · Chip</span></div>
+    <div class="cm-seg"><button aria-pressed="true">ทั้งหมด</button><button aria-pressed="false">บัญชี</button><button aria-pressed="false">บัตร</button><button aria-pressed="false">ลงทุน</button></div>
+    <div class="cm-chips" style="margin-top:12px"><button class="cm-chip on">K PLUS</button><button class="cm-chip">SCB EASY</button><button class="cm-chip">${I.svg('coffee', 20)}กาแฟ</button></div>
+    <div class="cm-label"><span>Buttons</span></div>
+    <div style="display:grid;gap:8px">
+      <button class="cm-btn">บันทึก</button>
+      <button class="cm-btn ghost">ยกเลิก</button>
+      <button class="cm-btn outline">${I.glyph('upload', 20)}บันทึกขึ้น cloud</button>
+      <div style="display:flex;gap:8px"><button class="cm-btn danger-soft">ลบ</button><button class="cm-btn danger">ลบถาวร</button></div>
+      <div style="display:flex;gap:8px;align-items:center"><button class="cm-btn primary sm">เปิดใช้</button><button class="cm-btn sm" disabled>ปิดอยู่</button><button class="cm-btn text">ดูทั้งหมด</button><button class="cm-btn text danger">ทิ้งรายการ</button></div>
+    </div>
+    <div class="cm-label"><span>Toggle · Meter · Badge</span></div>
+    <div class="cm-card">
+      ${row({ lead: I.tile('lock'), t: 'ล็อกแอป', r: '<button class="cm-toggle" role="switch" aria-checked="true" aria-label="ล็อกแอป"></button>' })}
+      ${row({ lead: I.tile('moon'), t: 'โหมดมืด', r: '<button class="cm-toggle" role="switch" aria-checked="false" aria-label="โหมดมืด"></button>' })}
+    </div>
+    <div class="cm-card pad" style="margin-top:12px;display:grid;gap:10px">
+      <div class="cm-meter"><i style="--v:42%"></i></div>
+      <div class="cm-meter ok"><i style="--v:30%"></i></div>
+      <div class="cm-meter warn"><i style="--v:84%"></i></div>
+      <div class="cm-meter over"><i style="--v:100%"></i></div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px"><span class="cm-badge">ปิดใช้งาน</span><span class="cm-badge amber">อาจซ้ำ</span><span class="cm-badge expense">เลยกำหนด</span><span class="cm-badge income">ผ่าน</span><span class="cm-badge primary">ใหม่</span></div>
+    </div>
+    <div class="cm-label"><span>Banner · Input</span></div>
+    <div style="display:grid;gap:8px">
+      <div class="cm-banner">${I.glyph('warn', 20)}<span>มี 3 รายการยังไม่ขึ้น cloud</span><b>บันทึกตอนนี้</b></div>
+      <div class="cm-banner info">${I.glyph('info', 20)}<span>ตัวอย่างอยู่ในเครื่องนี้เท่านั้น</span></div>
+      <div class="cm-banner error">${I.glyph('wifiOff', 20)}<span>เชื่อมต่อไม่ได้</span><b>ลองใหม่</b></div>
+      <div class="cm-field"><label for="cm-g1">ชื่อกระเป๋า</label><input id="cm-g1" class="cm-input" placeholder="เช่น บัญชีเงินเดือน"></div>
+      <div class="cm-field"><label for="cm-g2">จำนวนเงิน</label><input id="cm-g2" class="cm-input" value="abc" aria-invalid="true"><span class="cm-hint error">ใส่เป็นตัวเลข</span></div>
+    </div>
+    <div class="cm-label"><span>Empty · Toast · Skeleton</span></div>
+    <div class="cm-card"><div class="cm-empty">${I.tile('shortcut', { size: 'xl' })}<b>ไม่มีรายการรอตรวจ</b><p>แจ้งเตือนธนาคารที่ Shortcut ส่งมาจะรอตรงนี้ก่อนบันทึก</p><button class="cm-btn sm">ตั้งค่า Shortcut</button></div></div>
+    <div style="display:grid;gap:8px;margin-top:12px">
+      <div class="cm-toast ok"><span class="cm-toast-ic">${I.glyph('check', 18)}</span><div class="cm-toast-body">บันทึกรายการแล้ว<small>อาหาร · ${B('85')}</small></div><button class="cm-toast-action">เลิกทำ</button></div>
+      <div class="cm-toast error"><span class="cm-toast-ic">${I.glyph('x', 18)}</span><div class="cm-toast-body">บันทึกไม่สำเร็จ</div></div>
+      <div class="cm-card pad" style="display:grid;gap:8px"><span class="cm-skel" style="width:55%"></span><span class="cm-skel" style="width:35%"></span></div>
+    </div>
+    <div class="cm-label"><span>Icons (${I.names.icons.length})</span></div>
+    <div class="cm-card pad" style="display:flex;flex-wrap:wrap;gap:8px">${I.names.icons.map(n => `<span title="${n}">${I.tile(n, { size: 'sm' })}</span>`).join('')}</div>
+    <div class="cm-card pad" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;color:var(--muted)">${I.names.glyphs.map(n => `<span title="${n}">${I.glyph(n, 22)}</span>`).join('')}</div>`
+})()
+</script>
 </body>
 </html>
