@@ -1950,7 +1950,6 @@ html.ui-v2.dark {
 .ui-v2 .home-need-row { flex-wrap: wrap; cursor: pointer; }
 .ui-v2 .home-need-row .cm-row-value { font-weight: 600; }
 .ui-v2 .home-need-row .home-need-pay { flex: none; margin-left: auto; }
-.ui-v2 .home-need-actions { display: flex; gap: 6px; flex: 1 0 100%; justify-content: flex-end; padding-bottom: 4px; }
 .ui-v2 .home-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .ui-v2 .home-tiles + .home-tiles { margin-top: 8px; }
 .ui-v2 .home-tile { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 12px; text-align: left; font: inherit; color: var(--text); }

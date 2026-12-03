@@ -4462,13 +4462,20 @@ Calc.getUsableMoney = function(wallets, state = null) {
         <button type="button" class="cm-btn sm home-need-pay" onclick="event.stopPropagation();App.openCCPay(${MTSafeRender.jsArg(card.id)})">ชำระ</button>
       </div>`
     }).join('')
+    // Same anatomy as the card and bill rows: badge · kind, amount, one action.
+    // Tapping the row opens its actions (ข้ามรอบนี้, เลื่อน +7 วัน, หยุดชั่วคราว).
     const recurringRows = d.recurringDue.map(r => {
       const overdueCount = Number(r._overdueCount || 0)
-      return `<div class="cm-row home-need-row mt-recurring-alert" role="button" tabindex="0" onclick="App.openRecurringScreen()">
+      const due = String(r.nextDueDate || '').slice(0, 10)
+      const lateDays = due ? Math.round((new Date(`${getTODAY()}T00:00:00`) - new Date(`${due}T00:00:00`)) / 86400000) : 0
+      const badge = overdueCount > 1 ? `<span class="cm-badge expense">ค้าง ${overdueCount} รอบ</span>`
+        : lateDays > 0 ? `<span class="cm-badge expense">เลยกำหนด ${lateDays} วัน</span>`
+          : `<span class="cm-badge amber">ครบกำหนดวันนี้</span>`
+      return `<div class="cm-row home-need-row mt-recurring-alert" role="button" tabindex="0" onclick="App.openRecurringActions(${MTSafeRender.jsArg(r.id)})">
         ${I.tile('recurring', { size: 'sm' })}
-        <div class="cm-row-main"><div class="cm-row-title mt-recurring-alert-name">${ESC(r.name)}</div><div class="cm-row-sub">รายการประจำถึงกำหนด${overdueCount > 1 ? ` · <span class="cm-badge amber">เกินกำหนด ${overdueCount} รอบ</span>` : ''}</div></div>
+        <div class="cm-row-main"><div class="cm-row-title mt-recurring-alert-name">${ESC(r.name)}</div><div class="cm-row-sub">${badge} · รายการประจำ</div></div>
         <div class="cm-row-value">${FMT(r.amount)}</div>
-        <div class="home-need-actions" onclick="event.stopPropagation()"><button type="button" class="cm-btn sm" onclick="App.postRecurringNow(${MTSafeRender.jsArg(r.id)})">บันทึก</button><button type="button" class="cm-btn ghost sm" onclick="App.skipRecurringNow(${MTSafeRender.jsArg(r.id)})">ข้าม</button></div>
+        <button type="button" class="cm-btn sm home-need-pay" onclick="event.stopPropagation();App.postRecurringNow(${MTSafeRender.jsArg(r.id)})">บันทึก</button>
       </div>`
     }).join('')
     const hasNeeds = !!(cardRows || recurringRows)
