@@ -2135,3 +2135,43 @@ html.ui-v2.dark {
 .ui-v2 .rpt-coach-primary-copy .cm-btn { margin-top: 8px; }
 .ui-v2 .rpt-coach-sheet .rpt-sec-head { margin: 8px 0 0; }
 .ui-v2 .rpt-coach-list { display: grid; gap: 10px; }
+
+/* =====================================================================
+   Calm Minimal — App Lock (spec §4.9)
+   Full-screen keypad on --bg; settings is a regular sub-screen.
+   ===================================================================== */
+.ui-v2 #mt-app-lock.cm-lock { place-items: stretch; padding: 0; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.ui-v2 #mt-app-lock.cm-lock.privacy-only { background: color-mix(in srgb, var(--bg) 55%, transparent); }
+.ui-v2 #mt-app-lock.cm-lock .mt-lock-panel { width: 100% !important; max-width: 480px; height: 100%; margin: 0 auto; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; color: var(--text); text-align: center; animation: none; transform: none; opacity: 1; }
+.ui-v2 .cm-lock-screen { display: flex; flex-direction: column; height: 100%; padding: calc(var(--safe-t) + 4px) 20px calc(var(--safe-b) + 20px); }
+.ui-v2 .cm-lock-head { display: flex; align-items: center; justify-content: space-between; height: 52px; flex: none; margin: 0 -8px; }
+.ui-v2 .cm-lock-head .btn-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; color: var(--text); }
+.ui-v2 .cm-lock-head .cm-caption { padding-right: 8px; }
+.ui-v2 .cm-lock-main { flex: 1; display: flex; flex-direction: column; align-items: center; padding-top: 24px; min-height: 0; }
+.ui-v2 .cm-lock-screen.is-unlock .cm-lock-main { padding-top: 72px; }
+.ui-v2 .cm-lock-hero { display: grid; justify-items: center; gap: 6px; }
+.ui-v2 .cm-lock-title { margin: 10px 0 0; font-size: 20px; font-weight: 700; line-height: 1.3; color: var(--text); }
+.ui-v2 .cm-lock-sub { min-height: 1.45em; margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.ui-v2 .cm-lock-sub.is-error { color: var(--expense); }
+.ui-v2 .cm-lock-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 24px; }
+.ui-v2 .cm-lock-dots > span { width: 14px; height: 14px; border: 1.5px solid var(--border-strong); border-radius: 50%; transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+.ui-v2 .cm-lock-dots > span.on { background: var(--text); border-color: var(--text); }
+.ui-v2 .cm-lock-dots.is-error > span.on { background: var(--expense); border-color: var(--expense); }
+.ui-v2 .cm-lock-keypad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; flex: none; margin-top: 16px; }
+.ui-v2 #mt-app-lock .cm-lock-key { display: grid; place-items: center; height: 56px; padding: 0; border: 0; border-radius: 14px; background: var(--elevated); color: var(--text); font: inherit; font-size: 24px !important; font-weight: 400; font-variant-numeric: tabular-nums; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform 80ms var(--ease), opacity var(--dur-fast) var(--ease); }
+.ui-v2 #mt-app-lock .cm-lock-key:active:not(:disabled) { transform: scale(.96); }
+.ui-v2 #mt-app-lock .cm-lock-key.is-icon { color: var(--muted); }
+.ui-v2 #mt-app-lock .cm-lock-key.is-blank { background: none; }
+.ui-v2 #mt-app-lock .cm-lock-key:disabled { opacity: .35; }
+.ui-v2 #mt-app-lock .cm-lock-key:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ui-v2 .cm-lock-submit { flex: none; margin-top: 12px; }
+.ui-v2 .cm-lock-cover { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 100%; padding: 0 32px; }
+.ui-v2 .lock-calm { display: flex; flex-direction: column; gap: 16px; padding: 8px 16px calc(var(--safe-b) + 24px); background: var(--bg); }
+.ui-v2 .lock-calm .lock-row.is-dim .cm-tile, .ui-v2 .lock-calm .lock-row.is-dim .cm-row-main { opacity: .5; }
+.ui-v2 .lock-calm .cm-toggle:disabled { opacity: .5; }
+.ui-v2 .lock-calm-hero { display: grid; justify-items: center; gap: 6px; padding: 20px 0 6px; text-align: center; }
+.ui-v2 .lock-calm-hero h3 { margin: 10px 0 0; font-size: 20px; font-weight: 700; color: var(--text); }
+.ui-v2 .lock-calm-hero p { max-width: 280px; margin: 0; }
+.ui-v2 .lock-calm-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ui-v2 .lock-calm-actions .cm-btn { gap: 6px; padding: 0 12px; }
+.ui-v2 .lock-calm-off, .ui-v2 .lock-calm-primary { margin-top: auto; }
