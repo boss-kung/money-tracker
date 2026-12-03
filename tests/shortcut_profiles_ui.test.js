@@ -136,7 +136,7 @@ test('profile list failure still lets the user start a new profile', () => {
 })
 
 test('profile wizard release assets are present and versioned in production and demo', () => {
-  assert.equal(release.version, '2026.12.03-calm-gold-trade-r169')
+  assert.equal(release.version, '2026.12.03-calm-cc-detail-r170')
   for (const html of [productionHtml, demoHtml]) {
     assert.match(html, new RegExp(`style_v2\\.css\\?v=${release.version}`))
     assert.match(html, new RegExp(`ui_v2\\.css\\?v=${release.version}`))

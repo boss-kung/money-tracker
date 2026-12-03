@@ -17080,7 +17080,8 @@ App._pickMerchant = function(name, opts = {}) {
     const offset = App._getCCDetailCycleOffset(cardId)
     const st = App._getCCDetailStatementAtOffset(card, offset)
     const rewardAcct = App.getRewardAccountForCard(cardId)
-    const rewardAcctHtml = rewardAcct ? `<div class="v5-reward-acct-info"><span>⭐ ${esc(rewardAcct.name)}</span><strong>${App.getRewardAccountBalance(rewardAcct.id).toLocaleString('en-US')} คะแนน</strong></div>` : ''
+    const star = document.documentElement.classList.contains('ui-v2') ? '' : '⭐ '
+    const rewardAcctHtml = rewardAcct ? `<div class="v5-reward-acct-info"><span>${star}${esc(rewardAcct.name)}</span><strong>${App.getRewardAccountBalance(rewardAcct.id).toLocaleString('en-US')} คะแนน</strong></div>` : ''
     return `${App._renderCCCyclePager(cardId, offset, st)}${App._renderCCStatementPanel(cardId, st)}${App._renderCCBenefitPanel(cardId, st, rewardAcctHtml)}`
   }
 
@@ -17135,6 +17136,58 @@ App._pickMerchant = function(name, opts = {}) {
     const heroBreakdown = committedInstallments > 0
       ? `<div style="display:flex;justify-content:space-between;font-size:11px;opacity:.75;margin-top:6px;margin-bottom:2px"><span>ค้างชำระปัจจุบัน ${money(postedOwed)}</span><span>ผ่อนกันวงเงิน ${money(committedInstallments)}</span></div>`
       : ''
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+      // Calm Minimal credit card detail (spec §4.6): ink card (due date, status
+      // badge, statement amount, 7-day strip, pay) → credit usage meter →
+      // statement cycles → installments → recent transactions. Keeps
+      // .cc-detail-screen and .cc-cycle-swipe-zone for the swipe pager,
+      // reward animation and tx-row bindings.
+      const I = window.MTIcons
+      const hide = Boolean(S.settings?.hideMoney)
+      const dueAmount = Math.max(0, Number(due?.amount || 0))
+      const days = Number(due?.daysLeft)
+      const paid = !due || dueAmount <= 0
+      const status = paid ? { cls: 'income', text: 'ชำระครบแล้ว' }
+        : days < 0 ? { cls: 'expense', text: `เลยกำหนด ${-days} วัน` }
+        : days === 0 ? { cls: 'amber', text: 'ครบกำหนดวันนี้' }
+        : { cls: days <= 3 ? 'amber' : '', text: `อีก ${days} วัน` }
+      const todayIso = today()
+      const dayCell = offsetDays => {
+        const [y, m, d] = todayIso.split('-').map(Number)
+        const dt = new Date(y, m - 1, d + offsetDays)
+        const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+        const isDue = !paid && iso === due?.dateStr
+        const cls = `${offsetDays === 0 ? ' is-today' : ''}${isDue ? ' is-due' : ''}`
+        return `<li class="cc-day${cls}"${isDue ? ' aria-label="วันครบกำหนด"' : ''}><span>${dt.toLocaleDateString('th-TH', { weekday: 'narrow' })}</span><b>${dt.getDate()}</b></li>`
+      }
+      const strip = paid ? '' : `<ol class="cc-day-strip" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6].map(dayCell).join('')}</ol>`
+      const meterCls = usedPct > 80 ? 'over' : usedPct > 50 ? 'warn' : 'ok'
+      const usage = limit
+        ? `<div class="cm-card cc-usage"><div class="cc-usage-head"><span class="cm-caption">ใช้วงเงิน</span><b class="cm-num">${hide ? '*****' : `${usedPct.toFixed(0)}%`}</b></div><div class="cm-meter ${meterCls}"><i style="--v:${hide ? 0 : usedPct.toFixed(1)}%"></i></div><div class="cm-stats"><div class="cm-stat"><span class="cm-stat-label">ใช้ไป</span><b class="cm-num">${money(owed)}</b></div><div class="cm-stat"><span class="cm-stat-label">คงเหลือ</span><b class="cm-num">${money(Math.max(0, limit - owed))}</b></div></div>${committedInstallments > 0 ? `<p class="cm-caption cc-usage-note">รวมผ่อนที่กันวงเงิน ${money(committedInstallments)}</p>` : ''}</div>`
+        : ''
+      const instRows = installments.length
+        ? installments.map(g => `<div class="cm-row cc-inst-row"><div class="cm-row-main"><span class="cm-row-title">${esc(g.merchant)}</span><span class="cm-row-sub">${g.next ? `งวด ${g.next.installmentNo}/${g.next.installmentMonths} · ${thaiDate(g.next.date)}` : 'ครบแล้ว'}</span></div><b class="cm-num">${money(g.remaining || 0)}</b></div>`).join('')
+        : '<p class="cm-caption cc-inst-empty">ยังไม่มีรายการผ่อน</p>'
+      App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>${esc(card.name)}</h2><button type="button" class="cm-btn text sm" onclick="App.openWalletForm(${jsArg(cardId)})">แก้ไข</button></div>
+      <div class="sub-scroll cc-detail-screen cc-detail-calm" data-card-id="${esc(cardId)}">
+        <section class="cc-ink" aria-label="ยอดที่ต้องชำระ">
+          <div class="cc-ink-top"><span>${paid ? 'ไม่มียอดต้องชำระ' : `ครบกำหนด ${esc(thaiDate(due.dateStr))}`}</span><span class="cm-badge ${status.cls}">${status.text}</span></div>
+          <span class="cc-ink-label">ยอดใบแจ้งยอด</span>
+          <div class="cm-hero md cc-ink-amount">${money(dueAmount)}</div>
+          ${strip}
+          <button type="button" class="cm-btn cc-ink-pay" onclick="App.closeSubScreen();App.openCCPay(${jsArg(cardId)}, '', ${jsArg(st?.id || '')})">ชำระบัตร</button>
+          <span class="cc-ink-cycle">ตัดรอบวันที่ ${esc(statementText)}</span>
+        </section>
+        ${usage}
+        <div class="cc-cycle-swipe-zone" data-card-id="${esc(cardId)}">${cycleContentHtml}</div>
+        <div class="cm-label"><span>ผ่อนชำระ</span><button type="button" class="cm-btn text sm" onclick="App.openInstallmentCenter(${jsArg(cardId)})">ดูทั้งหมด</button></div>
+        <div class="cm-card cc-inst">${instRows}</div>
+        <div class="cm-label"><span>รายการล่าสุด</span><span>${txns.length} รายการ</span></div>
+        <div class="cm-card wallet-detail-history"><div class="wallet-detail-history-inner">${txns.length ? txns.map(tx => App._txRow(tx, { showDate: true })).join('') : App._emptyState('clipboard', 'ยังไม่มีรายการ', '')}</div></div>
+      </div>`)
+      setTimeout(() => { App._bindTxRows?.('sub-screen'); App._bindCCCycleSwipe?.(cardId) }, 0)
+      return
+    }
     App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>${esc(card.icon||'')} ${esc(card.name)}</h2><div style="display:flex;gap:6px"><button class="btn btn-secondary btn-sm" onclick="App.openWalletForm(${jsArg(cardId)})" style="width:auto">แก้ไข</button><button class="btn btn-primary btn-sm" onclick="App.closeSubScreen();App.openCCPay(${jsArg(cardId)}, '', ${jsArg(st?.id || '')})" style="width:auto">ชำระ</button></div></div><div class="sub-scroll cc-detail-screen" data-card-id="${esc(cardId)}"><div class="cc-hero" style="background:linear-gradient(135deg,${esc(card.color||'#DC2626')},${esc(card.color||'#DC2626')}BB);color:#fff;border:0"><div style="font-size:12px;opacity:.75;margin-bottom:14px">รอบบัญชีตัดวันที่ ${esc(statementText)}</div><div style="font-size:13px;opacity:.72;margin-bottom:4px">วงเงินที่ใช้ทั้งหมด</div><div class="big">${money(owed)}</div>${heroBreakdown}${limit ? `<div style="background:rgba(255,255,255,.2);border-radius:999px;height:8px;overflow:hidden;margin:14px 0 8px"><div style="height:100%;width:${usedPct}%;background:${usedPct>80?'#FCA5A5':'rgba(255,255,255,.88)'};border-radius:999px"></div></div><div style="font-size:12px;opacity:.78">ใช้ ${usedPct.toFixed(0)}%${due?` · ครบ ${esc(due.dueStr)} (${due.daysLeft} วัน)`:''}</div>` : ''}</div><div class="cc-cycle-swipe-zone" data-card-id="${esc(cardId)}">${cycleContentHtml}</div>${App._sectionHeader ? App._sectionHeader('ผ่อนชำระ', 'ดูทั้งหมด', `App.openInstallmentCenter(${jsArg(cardId)})`) : ''}<div class="card" style="margin-bottom:14px"><div style="padding:0 12px">${installments.length ? installments.map(g => `<div class="installment-mini-row"><div><b>${esc(g.merchant)}</b><span>${g.next?`งวด ${g.next.installmentNo}/${g.next.installmentMonths} · ${thaiDate(g.next.date)}`:'ครบแล้ว'}</span></div><strong>${money(g.remaining||0)}</strong></div>`).join('') : App._emptyState?.('🧾','ยังไม่มีรายการผ่อน','') || ''}</div></div>${App._sectionHeader ? App._sectionHeader('รายการล่าสุดของบัตรนี้') : ''}<div class="card"><div style="padding:0 16px">${txns.length ? txns.map(tx => App._txRow(tx, { showDate: true })).join('') : App._emptyState?.('📋','ยังไม่มีรายการ','') || ''}</div></div></div>`)
     setTimeout(() => { App._bindTxRows?.('sub-screen'); App._bindCCCycleSwipe?.(cardId) }, 0)
   }
