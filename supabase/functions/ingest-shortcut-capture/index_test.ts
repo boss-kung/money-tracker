@@ -744,3 +744,38 @@ Deno.test('outcome recording failures never change the ingest response', async (
   equal((await handler(request({ raw_text: unknownBankText, capture_method: 'line_notification', captured_at: '2026-10-25T16:19:00+07:00' }))).status, 202)
   equal((await handler(request({ raw_text: 'ยืม 500 บาทหน่อย', capture_method: 'line_notification' }))).status, 200)
 })
+
+const slipText = 'SCB\nโอนเงินสำเร็จ\n25 ต.ค. 2569 - 16:05\nรหัสอ้างอิง: 202610251605ABC1234\nจาก\nนาย ทดสอบ\nxxx-xxx123-4\nไปยัง\nร้านทดสอบ\nจำนวนเงิน\n1,250.00'
+
+Deno.test('a completed slip queues a structured capture and a re-send is a duplicate', async () => {
+  const db = fakeDatabase({ tokenRow })
+  const encrypted: Array<Record<string, unknown>> = []
+  const handler = createIngestShortcutCaptureHandler(capturingDeps(db, encrypted))
+  const first = await handler(request({ raw_text: slipText, capture_method: 'slip_image', captured_at: '2026-10-25T16:10:00+07:00' }))
+  equal(first.status, 202)
+  const payload = encrypted[0]
+  equal([payload.source, payload.bank, payload.amount, payload.direction, payload.merchant, payload.account_last4, payload.transaction_reference, payload.transaction_datetime, payload.capture_method, payload.parse_status],
+    ['scb_easy_slip', 'SCB', '1250.00', 'debit', 'ร้านทดสอบ', '1234', '202610251605ABC1234', '2026-10-25T16:05:00+07:00', 'slip_image', 'complete'])
+  const store = db.calls.find(call => call.method === 'rpc:mt_shortcut_store_capture')?.args as Record<string, unknown>
+  equal(store.p_is_strong, true)
+  // The automation and a manual run 20 minutes later send the same slip.
+  const again = await handler(request({ raw_text: slipText, capture_method: 'slip_image', captured_at: '2026-10-25T16:19:00+07:00' }))
+  equal(again.status, 200)
+  equal((await body(again)).duplicate, true)
+  equal(outcomes(db), ['queued', 'duplicate'])
+})
+
+Deno.test('a partial slip goes to review with hints and a non-slip photo stores nothing', async () => {
+  const db = fakeDatabase({ tokenRow })
+  const encrypted: Array<Record<string, unknown>> = []
+  const handler = createIngestShortcutCaptureHandler(capturingDeps(db, encrypted))
+  const partial = await handler(request({ raw_text: 'โอนเงินสำเร็จ\nจำนวนเงิน 40.00 บาท', capture_method: 'slip_image', captured_at: '2026-10-25T16:10:00+07:00' }))
+  equal(partial.status, 202)
+  equal([encrypted[0].source, encrypted[0].reason, encrypted[0].amount_hint, encrypted[0].direction_hint, encrypted[0].capture_method], ['unrecognized', 'incomplete_fields', '40.00', 'debit', 'slip_image'])
+
+  const photo = await handler(request({ raw_text: 'เมนูวันนี้ ข้าวผัด 50.00 บาท', capture_method: 'slip_image', captured_at: '2026-10-25T16:10:00+07:00' }))
+  equal(photo.status, 200)
+  equal(await body(photo), { status: 'ignored', ignored: true, reason: 'not_financial' })
+  equal(encrypted.length, 1)
+  equal(outcomes(db), ['needs_review', 'ignored_not_financial'])
+})

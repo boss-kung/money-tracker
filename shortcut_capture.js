@@ -376,21 +376,32 @@
     return `${amount.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${String(item?.currency || 'THB')}`
   }
 
+  const CHANNEL_LABELS = Object.freeze({ line_notification: 'แจ้งเตือน', slip_image: 'สลิป', whats_on_screen: 'หน้าจอ' })
+  const SOURCE_LABELS = Object.freeze({ bank_slip: 'สลิปธนาคาร', unrecognized: 'แจ้งเตือน' })
+
+  function duplicateHint(flag) {
+    if (!flag) return ''
+    if (flag.kind === 'saved') return 'อาจซ้ำกับรายการที่บันทึกแล้ว'
+    return `อาจซ้ำกับรายการจาก${CHANNEL_LABELS[flag.otherMethod] || 'Shortcut'}`
+  }
+
   function renderInboxMarkup(state = snapshot(), view = inboxView, error = inboxError) {
     const items = Array.isArray(state.summaries) ? state.summaries : []
     const dismissed = view === 'dismissed'
+    const duplicates = !dismissed && core?.findPossibleDuplicates ? core.findPossibleDuplicates(items, appState()?.transactions || []) : new Map()
     const rows = items.map(item => {
       const id = escapeHtml(item.capture_id)
       const needsReview = item.parse_status === 'needs_review'
       const title = escapeHtml(needsReview ? needsReviewTitle(item) : (item.merchant || item.description || item.bank || item.source || 'รายการจาก Shortcut'))
-      const detail = escapeHtml(needsReview ? reviewReasonLabel(item.reason) : [item.bank || item.source, item.account_last4 ? `บัญชี ••••${item.account_last4}` : '', item.card_last4 ? `บัตร ••••${item.card_last4}` : ''].filter(Boolean).join(' · '))
+      const duplicate = duplicates.get(String(item.capture_id))
+      const detail = escapeHtml(needsReview ? reviewReasonLabel(item.reason) : [item.bank || SOURCE_LABELS[item.source] || item.source, item.account_last4 ? `บัญชี ••••${item.account_last4}` : '', item.card_last4 ? `บัตร ••••${item.card_last4}` : '', CHANNEL_LABELS[item.capture_method] || '', duplicateHint(duplicate)].filter(Boolean).join(' · '))
       const date = escapeHtml(dateLabel(item.transaction_date || item.transaction_datetime || item.captured_at || item.accepted_at))
       const amount = needsReview ? '—' : escapeHtml(amountLabel(item))
-      const status = escapeHtml(needsReview ? 'ต้องตรวจเอง' : (item.status || (dismissed ? 'dismissed' : 'pending')))
-      return `<article class="shortcut-inbox-item${needsReview ? ' shortcut-inbox-needs-review' : ''}" data-shortcut-inbox-id="${id}">
+      const status = escapeHtml(needsReview ? 'ต้องตรวจเอง' : duplicate ? 'อาจซ้ำ' : (item.status || (dismissed ? 'dismissed' : 'pending')))
+      return `<article class="shortcut-inbox-item${needsReview ? ' shortcut-inbox-needs-review' : ''}${duplicate ? ' shortcut-inbox-possible-duplicate' : ''}" data-shortcut-inbox-id="${id}">
         <button type="button" class="shortcut-inbox-open" data-shortcut-inbox-action="${dismissed ? 'restore' : 'open'}" data-shortcut-inbox-id="${id}" aria-label="${dismissed ? 'กู้คืนรายการ' : 'ตรวจสอบรายการ'} ${title}">
           <span class="shortcut-inbox-item-main"><strong>${title}</strong><span>${detail || 'ไม่พบข้อมูลบัญชีหรือบัตร'}${date ? ` · ${date}` : ''}</span></span>
-          <span class="shortcut-inbox-item-amount">${amount || '—'}<small>${status}</small></span>
+          <span class="shortcut-inbox-item-amount">${amount || '—'}<small${duplicate ? ' class="status-pill amber"' : ''}>${status}</small></span>
         </button>
         <button type="button" class="shortcut-inbox-dismiss" data-shortcut-inbox-action="${dismissed ? 'restore' : 'dismiss'}" data-shortcut-inbox-id="${id}">${dismissed ? 'กู้คืน' : 'ซ่อน'}</button>
       </article>`
@@ -604,7 +615,7 @@
   }
 
   const publicApi = { refresh, claim, release, dismiss, restore, openDraft, openNeedsReview, openInbox, openTokenSettings, openShortcutProfileSettings, listTokens, createToken, revokeToken, listProfiles, getProfile, createProfile, updateProfile, archiveProfile, retryAcknowledgements, snapshot }
-  if (typeof module !== 'undefined' && module.exports) publicApi.__test = Object.freeze({ renderTokenMarkup, renderInboxMarkup, renderNeedsReviewMarkup, manualReviewSeed })
+  if (typeof module !== 'undefined' && module.exports) publicApi.__test = Object.freeze({ renderTokenMarkup, renderInboxMarkup, renderNeedsReviewMarkup, manualReviewSeed, duplicateHint })
   const api = Object.freeze(publicApi)
   root.MTScreenHooks?.register?.('transactionSave', 'shortcut-capture.save-before-ack', onTransactionSave, { priority: 200 })
   root.MTScreenHooks?.register?.('transactionClose', 'shortcut-capture.release-claim', onTransactionClose, { priority: 200 })

@@ -4,8 +4,13 @@ import {
   validateShortcutTransactionDate,
 } from './shortcut_date.ts'
 
-const SOURCES = new Set(['uob_thai', 'scb_connect', 'line_wallet'])
-const CAPTURE_METHODS = new Set(['line_notification', 'whats_on_screen'])
+const SOURCES = new Set(['uob_thai', 'scb_connect', 'line_wallet', 'scb_easy_slip', 'truemoney_slip', 'bank_slip'])
+const SOURCE_BANKS: Record<string, string> = { scb_connect: 'SCB', uob_thai: 'UOB', scb_easy_slip: 'SCB', truemoney_slip: 'TrueMoney' }
+const CAPTURE_METHODS = new Set(['line_notification', 'whats_on_screen', 'slip_image'])
+// Methods that run unattended, so unreadable text goes to the review bucket.
+const UNATTENDED_METHODS = new Set(['line_notification', 'slip_image'])
+
+export type CaptureMethod = 'line_notification' | 'whats_on_screen' | 'slip_image'
 const DIRECTIONS = new Set(['debit', 'credit'])
 const CURRENCY = 'THB'
 const SCHEMA_VERSION = 'money-tracker.capture.v1'
@@ -27,7 +32,7 @@ export type CaptureEnvelopeV1 = {
   transaction_reference: string | null
   transaction_datetime: string | null
   captured_at: string
-  capture_method: 'line_notification' | 'whats_on_screen'
+  capture_method: CaptureMethod
   raw_text: string
   relevant_text: string
   parse_status: 'complete'
@@ -69,7 +74,7 @@ export type ValidatedUnrecognizedCaptureV1 = {
   parser_version: string
   source: 'unrecognized'
   captured_at: string
-  capture_method: 'line_notification'
+  capture_method: 'line_notification' | 'slip_image'
   raw_text: string
   relevant_text: string
   parse_status: 'needs_review'
@@ -265,7 +270,7 @@ export async function validateNeedsReviewCapture(input: unknown, serverNow = new
 }
 
 export async function validateUnrecognizedCapture(input: unknown, serverNow = new Date()): Promise<ValidatedUnrecognizedCaptureV1> {
-  if (!isRecord(input) || input.schema_version !== SCHEMA_VERSION || input.source !== 'unrecognized' || input.parse_status !== 'needs_review' || input.capture_method !== 'line_notification') throw invalid()
+  if (!isRecord(input) || input.schema_version !== SCHEMA_VERSION || input.source !== 'unrecognized' || input.parse_status !== 'needs_review' || !UNATTENDED_METHODS.has(String(input.capture_method))) throw invalid()
   if (input.reason !== 'unrecognized_format' && input.reason !== 'incomplete_fields') throw invalid()
   const rawText = normalizeCaptureText(input.raw_text)
   const relevantText = normalizeCaptureText(input.relevant_text)
@@ -281,7 +286,7 @@ export async function validateUnrecognizedCapture(input: unknown, serverNow = ne
     parser_version: String(input.parser_version || '').trim().slice(0, 80),
     source: 'unrecognized',
     captured_at: capturedAt,
-    capture_method: 'line_notification',
+    capture_method: input.capture_method as ValidatedUnrecognizedCaptureV1['capture_method'],
     raw_text: rawText,
     relevant_text: relevantText,
     parse_status: 'needs_review',
@@ -322,7 +327,7 @@ export async function validateCaptureV1(input: unknown, serverNow = new Date()):
     schema_version: SCHEMA_VERSION,
     parser_version: input.parser_version.trim().slice(0, 80),
     source: String(input.source),
-    bank: String(input.source) === 'scb_connect' ? 'SCB' : String(input.source) === 'uob_thai' ? 'UOB' : null,
+    bank: SOURCE_BANKS[String(input.source)] ?? null,
     amount,
     currency: CURRENCY,
     direction: String(input.direction) as 'debit' | 'credit',
@@ -334,7 +339,7 @@ export async function validateCaptureV1(input: unknown, serverNow = new Date()):
     transaction_reference: transactionReference,
     transaction_datetime: transactionDateTime,
     captured_at: capturedAt,
-    capture_method: String(input.capture_method) as 'line_notification' | 'whats_on_screen',
+    capture_method: String(input.capture_method) as CaptureMethod,
     raw_text: rawText,
     relevant_text: relevantText,
     parse_status: 'complete',

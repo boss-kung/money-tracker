@@ -16,6 +16,7 @@ import { normalizeShortcutCapturedAt } from '../_shared/shortcut_date.ts'
 import { matchShortcutProfile, parseShortcutProfileMarker, validateShortcutProfileRule, type ShortcutProfileRule } from '../_shared/shortcut_profile.ts'
 import { hasKnownShortcutAnchor, parseRawShortcutCaptures, type RawCaptureBatch } from '../_shared/shortcut_capture_parser.ts'
 import { classifyNotificationText, type NotificationIgnoredReason } from '../_shared/shortcut_notification_gate.ts'
+import { parseSlipText } from '../_shared/shortcut_slip_parser.ts'
 import {
   encryptCapture,
   decryptShortcutJson,
@@ -286,9 +287,9 @@ async function prepareCustomCapture(input: Record<string, unknown>, marker: { sh
   return { ignored: false, capture: draft, identity }
 }
 
-async function prepareUnrecognized(text: string, capturedAt: string, reason: ValidatedUnrecognizedCaptureV1['reason'], hints: { amountHint: string | null; directionHint: 'debit' | 'credit' | null }, receivedAt: Date): Promise<PreparedNotification> {
+async function prepareUnrecognized(text: string, capturedAt: string, reason: ValidatedUnrecognizedCaptureV1['reason'], hints: { amountHint: string | null; directionHint: 'debit' | 'credit' | null }, receivedAt: Date, captureMethod: ValidatedUnrecognizedCaptureV1['capture_method'] = 'line_notification'): Promise<PreparedNotification> {
   const draft: ValidatedUnrecognizedCaptureV1 = {
-    schema_version: 'money-tracker.capture.v1', parser_version: 'shortcut-gate-1', source: 'unrecognized', captured_at: capturedAt, capture_method: 'line_notification',
+    schema_version: 'money-tracker.capture.v1', parser_version: 'shortcut-gate-1', source: 'unrecognized', captured_at: capturedAt, capture_method: captureMethod,
     raw_text: text, relevant_text: text, parse_status: 'needs_review', reason, amount_hint: hints.amountHint, direction_hint: hints.directionHint, dedupe_version: 2, dedupe_key: '0'.repeat(64),
   }
   const identity = await buildNeedsReviewDedupeIdentity(draft)
@@ -300,7 +301,34 @@ async function prepareUnrecognized(text: string, capturedAt: string, reason: Val
 // 400 nobody sees. Built-in parsers run first; if they produce nothing, the text
 // is either queued for manual review (looks financial) or ignored without storing
 // anything (OTP, promotion, chat, empty).
+// A slip is OCR text of the newest photo, usually sent by an unattended "bank app
+// closed" automation. A completed slip queues a structured capture whose reference
+// or time makes re-sends duplicates; a readable-but-partial slip or other
+// financial-looking text goes to review; any other photo text is ignored unstored.
+async function prepareSlip(input: Record<string, unknown>, receivedAt: Date): Promise<PreparedNotification> {
+  const capturedAt = normalizeShortcutCapturedAt(input.captured_at, receivedAt.toISOString())
+  const text = typeof input.raw_text === 'string' ? input.raw_text.trim() : ''
+  if (!text || text.length > 32 * 1024) return { kind: 'ignored', reason: 'empty' }
+  const slip = parseSlipText(text)
+  if (slip?.complete && slip.amount) {
+    const draft = {
+      schema_version: 'money-tracker.capture.v1', parser_version: 'shortcut-slip-1', source: slip.source, bank: slip.bank, amount: slip.amount, currency: 'THB', direction: slip.direction,
+      merchant: slip.merchant, description: slip.merchant, account_last4: slip.accountLast4, card_last4: null, transaction_date: slip.transactionDate,
+      transaction_reference: slip.transactionReference, transaction_datetime: slip.transactionDateTime, captured_at: capturedAt, capture_method: 'slip_image',
+      raw_text: text, relevant_text: text, parse_status: 'complete', dedupe_version: 2, dedupe_key: '0'.repeat(64),
+    } as ValidatedCaptureV1
+    draft.dedupe_key = (await buildCaptureDedupeIdentity(draft)).dedupeKey
+    const capture = await validateCaptureV1(draft, receivedAt)
+    return { kind: 'batch', batch: { found: 1, captures: [{ item: 1, capture }], failures: [] } }
+  }
+  if (slip) return prepareUnrecognized(text, capturedAt, 'incomplete_fields', { amountHint: slip.amount, directionHint: slip.direction }, receivedAt, 'slip_image')
+  const gate = classifyNotificationText(text)
+  if (gate.kind === 'ignored') return { kind: 'ignored', reason: gate.reason }
+  return prepareUnrecognized(text, capturedAt, 'unrecognized_format', gate, receivedAt, 'slip_image')
+}
+
 async function prepareNotification(input: Record<string, unknown>, receivedAt: Date): Promise<PreparedNotification> {
+  if (input.capture_method === 'slip_image') return prepareSlip(input, receivedAt)
   if (input.capture_method !== 'line_notification') return { kind: 'batch', batch: await parseRawShortcutCaptures(input, receivedAt.toISOString()) }
   const capturedAt = normalizeShortcutCapturedAt(input.captured_at, receivedAt.toISOString())
   let batch: RawCaptureBatch | null = null
