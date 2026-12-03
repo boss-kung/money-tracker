@@ -64,7 +64,7 @@ For `capture_method: line_notification` (every notification path), ingestion nev
 
 1. A built-in parser match queues a complete capture as before.
 2. Otherwise, a known bank anchor with missing fields, or text that has both a transaction word and an amount, is queued encrypted as `source: unrecognized`, `parse_status: needs_review`, `reason: unrecognized_format | incomplete_fields`, with `amount_hint`/`direction_hint` only inside the encrypted payload. The list preview shows source, reason and capture time only.
-3. OTPs, promotions, chat-like text and empty input return `200 {"status":"ignored","reason":...}`. Nothing is encrypted or stored except the Token's `last_outcome` code.
+3. OTPs, promotions, chat-like text and empty input return `200 {"status":"ignored","reason":...}`. So do declined/failed movements (`failed`), payment reminders (`reminder`) and statement summaries (`statement`), unless the text explicitly confirms a completed payment; `otp`, `failed`, `reminder` and `statement` are dropped even when a known bank anchor matches, and failed transfer screens are never parsed as slips. These three new reasons are stored as the existing `ignored_not_financial` outcome, so no migration is needed. Nothing is encrypted or stored except the Token's `last_outcome` code.
 4. A `MT-PROFILE` marker whose profile is missing, disabled or undecryptable falls back to steps 1–3 instead of returning `400`.
 
 `whats_on_screen` captures keep the explicit `400 invalid_capture` response, because the user is watching the Quick Look result.

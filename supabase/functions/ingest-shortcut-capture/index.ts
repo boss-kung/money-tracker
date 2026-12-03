@@ -241,6 +241,11 @@ const IGNORED_OUTCOME: Record<NotificationIgnoredReason, IngestOutcome> = {
   otp: 'ignored_otp',
   promotion: 'ignored_promotion',
   not_financial: 'ignored_not_financial',
+  // No money moved. They share the stored outcome code (the token screen shows
+  // "ไม่ใช่รายการเงิน"); the response still names the exact reason.
+  failed: 'ignored_not_financial',
+  reminder: 'ignored_not_financial',
+  statement: 'ignored_not_financial',
 }
 
 async function lookupProfile(supabase: AdminClientLike, userId: string, shortCode: string, deps: IngestShortcutCaptureDeps): Promise<Record<string, unknown> | null> {
@@ -327,6 +332,8 @@ async function prepareSlip(input: Record<string, unknown>, receivedAt: Date): Pr
   return prepareUnrecognized(text, capturedAt, 'unrecognized_format', gate, receivedAt, 'slip_image')
 }
 
+const NOT_A_MOVEMENT = new Set<NotificationIgnoredReason>(['otp', 'failed', 'reminder', 'statement'])
+
 async function prepareNotification(input: Record<string, unknown>, receivedAt: Date): Promise<PreparedNotification> {
   if (input.capture_method === 'slip_image') return prepareSlip(input, receivedAt)
   if (input.capture_method !== 'line_notification') return { kind: 'batch', batch: await parseRawShortcutCaptures(input, receivedAt.toISOString()) }
@@ -340,8 +347,10 @@ async function prepareNotification(input: Record<string, unknown>, receivedAt: D
   if (batch?.captures.length) return { kind: 'batch', batch }
   const text = typeof input.raw_text === 'string' ? input.raw_text.trim() : ''
   const gate = classifyNotificationText(text)
+  // OTPs and movements that did not happen are dropped even in a known bank format.
+  if (gate.kind === 'ignored' && NOT_A_MOVEMENT.has(gate.reason)) return { kind: 'ignored', reason: gate.reason }
   if (hasKnownShortcutAnchor(text)) {
-    // A known bank format with missing fields is financial by definition.
+    // A known bank format with missing fields is otherwise financial by definition.
     const hints = gate.kind === 'financial' ? gate : { amountHint: null, directionHint: null }
     return prepareUnrecognized(text, capturedAt, 'incomplete_fields', hints, receivedAt)
   }

@@ -52,3 +52,34 @@ Deno.test('chat-like or amount-less text is not financial', () => {
 Deno.test('amount hints ignore account numbers and dates', () => {
   equal(classifyNotificationText('03/12/26 14:05 บัญชี 123-4-56789-0 เงินออก 75.50 บาท'), { kind: 'financial', amountHint: '75.50', directionHint: 'debit' })
 })
+
+Deno.test('declined or failed movements are ignored even though they read like success words', () => {
+  for (const text of [
+    'โอนเงินไม่สำเร็จ จำนวน 500.00 บาท กรุณาลองใหม่',
+    'รายการใช้บัตร x1234 ถูกปฏิเสธ 1,250.00 บาท ที่ TEST SHOP',
+    'ชำระเงินไม่ผ่าน ยอดเงินในบัญชีไม่เพียงพอ 89.00 บาท',
+    'Card x9999 purchase declined THB 300.00 at TEST MART',
+    'Transfer unsuccessful. Amount 2,000.00 THB',
+    'Payment failed: insufficient funds for THB 150.00',
+  ]) equal(classifyNotificationText(text), { kind: 'ignored', reason: 'failed' }, text)
+})
+
+Deno.test('payment reminders and statement summaries are ignored', () => {
+  for (const text of [
+    'บัตร x1234 ครบกำหนดชำระ 15/12 ยอดชำระ 1,500.00 บาท',
+    'กรุณาชำระค่าบริการ 599.00 บาท ภายในวันที่ 20',
+    'ยอดชำระขั้นต่ำ 500.00 บาท ชำระได้ที่แอป',
+    'Your payment of THB 2,300.00 is due on 15 Dec',
+  ]) equal(classifyNotificationText(text), { kind: 'ignored', reason: 'reminder' }, text)
+  for (const text of [
+    'สรุปยอดใช้จ่ายบัตร รอบบัญชี พ.ย. 12,000.00 บาท',
+    'ใบแจ้งยอดบัตรเครดิตของคุณพร้อมแล้ว ยอดใช้จ่าย 8,450.00 บาท',
+    'Your e-Statement is ready. Total spent THB 5,000.00',
+  ]) equal(classifyNotificationText(text), { kind: 'ignored', reason: 'statement' }, text)
+})
+
+Deno.test('a confirmed payment still counts when it mentions a due date or minimum payment', () => {
+  equal(classifyNotificationText('ชำระยอดบัตรเครดิตสำเร็จ 5,000.00 บาท ยอดชำระขั้นต่ำรอบถัดไป 0.00'), { kind: 'financial', amountHint: '5000.00', directionHint: 'debit' })
+  equal(classifyNotificationText('ได้รับชำระค่าบัตร 3,200.00 บาท ก่อนครบกำหนด ขอบคุณค่ะ'), { kind: 'financial', amountHint: '3200.00', directionHint: 'debit' })
+  equal(classifyNotificationText('Payment successful THB 120.00 to TEST SHOP'), { kind: 'financial', amountHint: '120.00', directionHint: 'debit' })
+})
