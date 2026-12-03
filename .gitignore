@@ -2,3 +2,5 @@
 supabase/.temp/
 .claude/
 .superpowers/
+__pycache__/
+*.pyc
