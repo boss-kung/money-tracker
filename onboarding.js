@@ -186,11 +186,16 @@
     const hint = document.createElement('div')
     hint.className = 'ob-reports-hint'
     hint.style.cssText = 'display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;padding:14px 16px;background:var(--card);border-radius:var(--radius,12px);border:1px solid var(--border);margin-bottom:12px;font-size:13px;color:var(--muted)'
-    hint.innerHTML = `
+    const calmHead = document.documentElement.classList.contains('ui-v2') ? content.querySelector(':scope > .rpt-head') : null
+    hint.innerHTML = calmHead
+      ? `<span>รายงานจะแสดงทันทีหลังบันทึกรายการแรก</span>
+      <button type="button" class="cm-btn sm" onclick="App.openAddTx()">บันทึกรายการ</button>`
+      : `
       <span>📊 รายงานจะแสดงทันทีหลังบันทึกรายการแรก</span>
       <button class="btn btn-primary btn-sm" style="width:auto" onclick="App.openAddTx()">+ บันทึกรายการ</button>
     `
-    content.insertAdjacentElement('afterbegin', hint)
+    if (calmHead) calmHead.insertAdjacentElement('afterend', hint)
+    else content.insertAdjacentElement('afterbegin', hint)
   }, { priority: 100 })
 
   // ════════════════════════════════════════════════════════════
