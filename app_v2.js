@@ -7160,11 +7160,11 @@ Calc.getUsableMoney = function(wallets, state = null) {
       const removed = S.transactions.filter(t => t.installmentGroupId === groupId)
       S.transactions = S.transactions.filter(t => t.installmentGroupId !== groupId)
       App.recalculateWalletBalances({ save:false, recordSnapshot:true })
-      App.openInstallmentCenter()
+      App.openInstallmentCenter(App._installmentCenterCardId || '')
       App._withUndo(`ลบชุดผ่อน “${g.merchant}” แล้ว`, () => {
         S.transactions = S.transactions.concat(removed).sort((a,b) => String(b.date||'').localeCompare(String(a.date||'')))
         App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
-        App.openInstallmentCenter()
+        App.openInstallmentCenter(App._installmentCenterCardId || '')
       }, () => persist())
     }})
   }
@@ -9070,6 +9070,86 @@ App._pickMerchant = function(name, opts = {}) {
     return list
   }
 
+  // ── Calm Minimal edit sheet (atlas "แก้แผนผ่อน") ─────────────────
+  // Same ieg-* ids as the legacy sheet, so saveInstallmentGroupEdit is
+  // unchanged; the scope segmented control writes the hidden ieg-scope.
+  // A live summary shows ต่องวด / รวมทั้งหมด / คงเหลือ as numbers change.
+  const isCalmInstEdit = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+
+  App._installmentEditPreviewCalm = function() {
+    const box = document.getElementById('ieg-preview')
+    if (!box) return
+    const total = Number(document.getElementById('ieg-total')?.value || 0)
+    const months = Math.round(Number(document.getElementById('ieg-months')?.value || 0))
+    const scope = document.getElementById('ieg-scope')?.value || 'future'
+    const pastCount = Number(box.dataset.pastCount || 0)
+    const paidKept = Number(box.dataset.paidKept || 0)
+    const left = scope === 'future' ? Math.max(0, months - pastCount) : Math.max(0, months)
+    const leftAmount = scope === 'future' ? Math.max(0, total - paidKept) : Math.max(0, total)
+    const per = left > 0 ? leftAmount / left : 0
+    const set = (key, text) => { const el = box.querySelector(`[data-k="${key}"]`); if (el) el.textContent = text }
+    set('per', left > 0 ? money(Math.round(per * 100) / 100) : '-')
+    set('total', money(total))
+    set('left', `${money(Math.round(leftAmount * 100) / 100)} · ${left} งวด`)
+  }
+
+  App._installmentEditScopeCalm = function(btn, scope) {
+    const input = document.getElementById('ieg-scope')
+    if (input) input.value = scope
+    btn?.parentElement?.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'))
+    const hint = document.getElementById('ieg-scope-hint')
+    if (hint) hint.textContent = scope === 'all'
+      ? 'แก้ทั้งชุด ยอดย้อนหลังในรายงานและกระเป๋าจะถูกคำนวณใหม่ด้วย'
+      : 'งวดที่ผ่านไปแล้วคงเดิม แบ่งยอดที่เหลือให้งวดถัดไป'
+    App._installmentEditPreviewCalm()
+  }
+
+  App._deleteInstallmentGroupCalm = function(groupId) {
+    App.closeDynamicSheet('installment-edit-overlay')
+    App.deleteInstallmentGroup(groupId)
+  }
+
+  function openEditInstallmentGroupCalm(g, groupId, cardId, rows, past, first, total, paidKept) {
+    const w = (S.wallets || []).find(x => x.id === first.walletId)
+    const months = rows.length || first.installmentMonths || 2
+    const walletOpts = (S.wallets || []).filter(x => !isInvestWallet(x)).map(x => `<option value="${esc(x.id)}"${first.walletId === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')
+    const catOpts = (S.categories.expense || []).map(c => `<option value="${esc(c.id)}"${first.categoryId === c.id ? ' selected' : ''}>${esc(c.label)}</option>`).join('')
+    const recalc = 'oninput="App._installmentEditPreviewCalm()"'
+    const body = `<div class="inst-edit-calm">
+      <p class="cm-caption inst-edit-sub">${esc([g.merchant || 'ผ่อนชำระ', w?.name].filter(Boolean).join(' · '))}</p>
+      <div class="inst-pair">
+        <div class="form-group"><label class="form-label" for="ieg-months">จำนวนงวด</label><input class="form-input" type="number" min="2" max="600" step="1" inputmode="numeric" id="ieg-months" value="${esc(months)}" ${recalc}></div>
+        <div class="form-group"><span class="form-label">จ่ายแล้ว</span><div class="inst-readonly" aria-label="จ่ายแล้ว ${past.length} งวด"><b class="cm-num">${past.length}</b><span>งวด</span></div></div>
+      </div>
+      <div class="form-group"><label class="form-label" for="ieg-total">ยอดรวมทั้งชุด</label><div class="inst-suffix"><input class="form-input" type="number" min="0" step="0.01" inputmode="decimal" id="ieg-total" value="${esc(total)}" ${recalc}><span>บาท</span></div></div>
+      <input type="hidden" id="ieg-scope" value="future">
+      <div class="cm-seg inst-scope" role="group" aria-label="ขอบเขตการแก้ไข">
+        <button type="button" aria-pressed="true" onclick="App._installmentEditScopeCalm(this, 'future')">งวดที่เหลือ</button>
+        <button type="button" aria-pressed="false" onclick="App._installmentEditScopeCalm(this, 'all')">ทั้งชุด</button>
+      </div>
+      <p class="cm-hint inst-scope-hint" id="ieg-scope-hint">งวดที่ผ่านไปแล้วคงเดิม แบ่งยอดที่เหลือให้งวดถัดไป</p>
+      <div class="inst-preview" id="ieg-preview" data-past-count="${past.length}" data-paid-kept="${esc(paidKept)}">
+        <div class="inst-fact"><span>ต่องวด</span><b class="cm-num" data-k="per"></b></div>
+        <div class="inst-fact"><span>รวมทั้งหมด</span><b class="cm-num" data-k="total"></b></div>
+        <div class="inst-fact"><span>คงเหลือ</span><b class="cm-num" data-k="left"></b></div>
+      </div>
+      <div class="cm-label inst-more-label"><span>รายละเอียด</span></div>
+      <div class="form-group"><label class="form-label" for="ieg-merchant">ชื่อร้านค้า / รายการ</label><input class="form-input" id="ieg-merchant" value="${esc(first.merchant || g.merchant || '')}"></div>
+      <div class="inst-pair">
+        <div class="form-group"><label class="form-label" for="ieg-start">วันที่งวดแรก</label><input class="form-input" type="date" id="ieg-start" value="${esc(rows[0]?.date || today())}"></div>
+        <div class="form-group"><label class="form-label" for="ieg-wallet">บัตร / กระเป๋า</label><select class="form-input" id="ieg-wallet">${walletOpts}</select></div>
+      </div>
+      <div class="form-group"><label class="form-label" for="ieg-category">หมวดหมู่</label><select class="form-input" id="ieg-category">${catOpts}</select></div>
+      <div class="form-group"><label class="form-label" for="ieg-note">หมายเหตุ</label><input class="form-input" id="ieg-note" value="${esc(first.note || '')}"></div>
+      <div class="inst-edit-actions">
+        <button type="button" class="cm-btn danger-soft" onclick="App._deleteInstallmentGroupCalm(${MTSafeRender.jsArg(groupId)})">ลบแผนผ่อน</button>
+        <button type="button" class="cm-btn" onclick="App.saveInstallmentGroupEdit(${MTSafeRender.jsArg(groupId)},${MTSafeRender.jsArg(cardId)})">บันทึก</button>
+      </div>
+    </div>`
+    App.openDynamicSheet('installment-edit-overlay', 'แก้แผนผ่อน', body)
+    App._installmentEditPreviewCalm()
+  }
+
   App.openEditInstallmentGroup = function(groupId, cardId = '') {
     const g = groupById(groupId)
     if (!g) { toast('ไม่พบชุดผ่อนนี้', 'error'); return }
@@ -9077,6 +9157,7 @@ App._pickMerchant = function(name, opts = {}) {
     const first = rows[0] || {}
     const total = Number(g.total || rows.reduce((s,t)=>s+Number(t.amount||0),0))
     const paidKept = past.reduce((s,t)=>s+Number(t.amount||0),0)
+    if (isCalmInstEdit()) return openEditInstallmentGroupCalm(g, groupId, cardId, rows, past, first, total, paidKept)
     const walletOpts = (S.wallets || []).filter(w => !isInvestWallet(w)).map(w => `<option value="${esc(w.id)}"${first.walletId===w.id?' selected':''}>${esc(w.icon || '')} ${esc(w.name)}</option>`).join('')
     const catOpts = (S.categories.expense || []).map(c => `<option value="${esc(c.id)}"${first.categoryId===c.id?' selected':''}>${esc(c.icon || '')} ${esc(c.label)}</option>`).join('')
     const overlayId = 'installment-edit-overlay'
@@ -9169,7 +9250,7 @@ App._pickMerchant = function(name, opts = {}) {
       S.transactions.sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')))
       App.refreshTransactionRewardEstimates?.()
       App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
-      persist(); document.getElementById('installment-edit-overlay')?.remove(); App.openInstallmentCenter(cardId); toast('แก้ไขชุดผ่อนแล้ว', 'success')
+      persist(); App.closeDynamicSheet('installment-edit-overlay'); App.openInstallmentCenter(cardId); toast(isCalmInstEdit() ? 'บันทึกแผนผ่อนแล้ว' : 'แก้ไขชุดผ่อนแล้ว', 'success')
     }
 
     if (scope === 'all') {
@@ -19266,7 +19347,7 @@ App._pickMerchant = function(name, opts = {}) {
         ? `<div class="cm-card cc-usage"><div class="cc-usage-head"><span class="cm-caption">ใช้วงเงิน</span><b class="cm-num">${hide ? '*****' : `${usedPct.toFixed(0)}%`}</b></div><div class="cm-meter ${meterCls}"><i style="--v:${hide ? 0 : usedPct.toFixed(1)}%"></i></div><div class="cm-stats"><div class="cm-stat"><span class="cm-stat-label">ใช้ไป</span><b class="cm-num">${money(owed)}</b></div><div class="cm-stat"><span class="cm-stat-label">คงเหลือ</span><b class="cm-num">${money(Math.max(0, limit - owed))}</b></div></div>${committedInstallments > 0 ? `<p class="cm-caption cc-usage-note">รวมผ่อนที่กันวงเงิน ${money(committedInstallments)}</p>` : ''}</div>`
         : ''
       const instRows = installments.length
-        ? installments.map(g => `<div class="cm-row cc-inst-row"><div class="cm-row-main"><span class="cm-row-title">${esc(g.merchant)}</span><span class="cm-row-sub">${g.next ? `งวด ${g.next.installmentNo}/${g.next.installmentMonths} · ${thaiDate(g.next.date)}` : 'ครบแล้ว'}</span></div><b class="cm-num">${money(g.remaining || 0)}</b></div>`).join('')
+        ? installments.map(g => `<div class="cm-row cc-inst-row" role="button" tabindex="0" onclick="App.openEditInstallmentGroup(${jsArg(g.id)}, ${jsArg(cardId)})"><div class="cm-row-main"><span class="cm-row-title">${esc(g.merchant)}</span><span class="cm-row-sub">${g.next ? `งวด ${g.next.installmentNo}/${g.next.installmentMonths} · ${thaiDate(g.next.date)}` : 'ครบแล้ว'}</span></div><b class="cm-num">${money(g.remaining || 0)}</b></div>`).join('')
         : '<p class="cm-caption cc-inst-empty">ยังไม่มีรายการผ่อน</p>'
       App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>${esc(card.name)}</h2><button type="button" class="cm-btn text sm" onclick="App.openWalletForm(${jsArg(cardId)})">แก้ไข</button></div>
       <div class="sub-scroll cc-detail-screen cc-detail-calm" data-card-id="${esc(cardId)}">
@@ -20655,9 +20736,78 @@ App._pickMerchant = function(name, opts = {}) {
     return groups
   }
 
+  // ── Calm Minimal installment center (atlas "ศูนย์ผ่อนชำระ") ──────
+  // Totals on top (ยอดผ่อนคงเหลือ / ต่อเดือน), one row per plan with a
+  // progress meter; the row opens the edit sheet (which also deletes).
+  // A card filter in the header when plans sit on more than one card.
+  const isCalmInst = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+  const jsArgI = v => MTSafeRender.jsArg(String(v ?? ''))
+
+  function instRowCalm(g, cardId) {
+    const I = window.MTIcons
+    const w = walletById(g.walletId)
+    const cat = (S.categories?.expense || []).find(c => c.id === g.categoryId)
+    const total = g.totalCount ?? g.rows.length
+    const posted = g.postedCount ?? g.rows.filter(t => String(t.date || '') <= today()).length
+    const pct = total > 0 ? Math.round(posted / total * 100) : 0
+    const done = !g.next
+    const sub = [w?.name || '', done ? `ครบ ${total} งวด` : `งวด ${posted}/${total}`, done ? '' : `ถัดไป ${thaiDateP2(g.next.date)}`].filter(Boolean).join(' · ')
+    return `<div class="cm-row inst-row${done ? ' is-done' : ''}" role="button" tabindex="0" data-group-id="${esc(g.id)}" onclick="App.openEditInstallmentGroup(${jsArgI(g.id)}, ${jsArgI(cardId)})">
+      ${I.tile(I.iconFor(cat || {}, 'card'))}
+      <div class="cm-row-main">
+        <span class="cm-row-title">${esc(g.merchant || 'ผ่อนชำระ')}</span>
+        <span class="cm-row-sub">${esc(sub)}</span>
+        <div class="cm-meter${done ? ' ok' : ''}" role="progressbar" aria-label="ผ่อนไปแล้ว" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${posted}"><i style="--v:${pct}%"></i></div>
+      </div>
+      <div class="cm-row-value inst-value">${done ? '<span class="cm-badge income">ครบแล้ว</span>' : `<b class="cm-num">${money(g.remaining || 0)}</b><span class="cm-caption">คงเหลือ</span>`}</div>
+      ${I.glyph('chevR', 18)}
+    </div>`
+  }
+
+  function openInstallmentCenterCalm(cardId, groups) {
+    const I = window.MTIcons
+    const back = cardId ? `App.openCCDetail(${jsArgI(cardId)})` : 'App.closeSubScreen()'
+    const allGroups = App.getInstallmentGroups?.() || []
+    const cardIds = [...new Set(allGroups.map(g => g.walletId).filter(Boolean))]
+    const filterLabel = cardId ? (walletById(cardId)?.name || 'บัตรนี้') : 'ทุกบัตร'
+    const filterBtn = cardIds.length > 1 || (cardId && cardIds.length)
+      ? `<button type="button" class="cm-btn outline sm inst-filter" aria-haspopup="dialog" aria-label="เลือกบัตร: ${esc(filterLabel)}" onclick="App._installmentCardFilterCalm(${jsArgI(cardId)})"><span>${esc(filterLabel)}</span>${I.glyph('chevD', 16)}</button>`
+      : '<span class="inst-filter-gap" aria-hidden="true"></span>'
+    const active = groups.filter(g => g.next)
+    const finished = groups.filter(g => !g.next)
+    const remaining = active.reduce((sum, g) => sum + Number(g.remaining || 0), 0)
+    const monthly = active.reduce((sum, g) => sum + Number(g.next?.amount || 0), 0)
+    const hint = '<p class="cm-caption inst-hint">เปิดผ่อนได้ตอนบันทึกรายจ่ายด้วยบัตรเครดิต</p>'
+    const body = groups.length
+      ? `<div class="cm-stats inst-stats">
+          <div class="cm-stat"><span class="cm-stat-label">ยอดผ่อนคงเหลือ</span><b class="cm-num">${money(remaining)}</b></div>
+          <div class="cm-stat"><span class="cm-stat-label">ต่อเดือน</span><b class="cm-num">${money(monthly)}</b></div>
+        </div>
+        ${active.length ? `<div class="cm-card inst-list">${active.map(g => instRowCalm(g, cardId)).join('')}</div>` : ''}
+        ${finished.length ? `<div class="cm-label"><span>ผ่อนครบแล้ว</span><span>${finished.length} แผน</span></div><div class="cm-card inst-list">${finished.map(g => instRowCalm(g, cardId)).join('')}</div>` : ''}
+        ${hint}`
+      : `<div class="cm-empty">${I.tile('card', { size: 'xl' })}<b>ยังไม่มีรายการผ่อน</b><p>บันทึกรายจ่ายด้วยบัตรเครดิต แล้วเปิด "ผ่อนชำระ" แอปจะแบ่งงวดและติดตามยอดคงเหลือให้</p></div>`
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="${back}">${I.glyph('chevL', 22)}</button>
+        <h2>ศูนย์ผ่อนชำระ</h2>
+        ${filterBtn}
+      </div>
+      <div class="sub-scroll inst-calm" data-card-id="${esc(cardId)}">${body}</div>`)
+  }
+
+  App._installmentCardFilterCalm = function(cardId = '') {
+    const ids = [...new Set((App.getInstallmentGroups?.() || []).map(g => g.walletId).filter(Boolean))]
+    const actions = [{ label: 'ทุกบัตร', icon: cardId ? '' : 'check', run: () => App.openInstallmentCenter('') }]
+      .concat(ids.map(id => ({ label: walletById(id)?.name || 'บัตร', icon: id === cardId ? 'check' : '', run: () => App.openInstallmentCenter(id) })))
+      .filter(Boolean)
+    App.openActionSheet({ title: 'แสดงแผนผ่อนของ', actions })
+  }
+
   // Override installment center to show progress bar + "ชำระแล้ว X/Y งวด"
   App.openInstallmentCenter = function(cardId = '') {
     const groups = (App.getInstallmentGroups?.() || []).filter(g => !cardId || g.walletId === cardId)
+    App._installmentCenterCardId = cardId || ''
+    if (isCalmInst()) return openInstallmentCenterCalm(cardId, groups)
     const back   = cardId ? `App.openCCDetail(${MTSafeRender.jsArg(cardId)})` : 'App.closeSubScreen()'
 
     if (!groups.length) {
