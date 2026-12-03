@@ -180,7 +180,7 @@
 - [ ] บันทึกการกระทำ (S) · `openActionAuditLog`
 - [ ] ประวัติฟีเจอร์ (S) · `openFeatureHistory`
 - [ ] dialog ยืนยันกลาง (D) · `showConfirm` — **เปลือกร่วม เฟส 0**
-- [ ] sheet/overlay primitive (Sh) · `openDynamicSheet`, `openOverlay`, `openSubScreen` — **เปลือกร่วม เฟส 0**
+- [x] sheet/overlay primitive (Sh) · `openDynamicSheet`, `openOverlay`, `openSubScreen` — **Calm Minimal shell (r164):** CSS ใต้ flag ปรับของเดิมใน `#sub-screen` และ `.overlay` (หัว ← / ✕, การ์ด, หัวข้อกลุ่ม, settings-row, ปุ่ม ink, ช่องกรอก, toggle, segmented, chip) · `App._applyCalmChrome` เปลี่ยนปุ่ม ← / ✕ เป็นไอคอนเส้น · `App._emptyState` ใช้ tile 2.5D · เนื้อหาเฉพาะจอยังเป็นของเดิม รอ PR ของจอนั้น
 - [ ] toast (—) · `showToast` — ปรับสไตล์เฟส 0
 
 ### C16. Standalone / Full-screen — เฟส 7

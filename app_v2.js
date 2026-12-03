@@ -2659,8 +2659,50 @@ App.pickEmoji=(p,e)=>{
   App._esc = esc
 
   App._emptyState = function(icon, title, sub) {
+    // Calm Minimal: the emoji maps to a 2.5D tile (spec §3 empty state).
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+      const key = MTIcons.keyForEmoji(icon) || (MTIcons.has(icon) ? icon : 'other')
+      return `<div class="cm-empty">${MTIcons.tile(key, { size: 'xl' })}<b>${esc(title)}</b>${sub ? `<p>${esc(sub)}</p>` : ''}</div>`
+    }
     return `<div class="empty"><div class="empty-icon">${esc(icon)}</div><div class="empty-title">${esc(title)}</div>${sub ? `<div class="empty-sub">${esc(sub)}</div>` : ''}</div>`
   }
+
+  // ── Calm Minimal shell chrome ─────────────────────────────────────────
+  // Sub-screens and sheets still build their headers with text arrows; while
+  // the flag is on, the plain ← / ✕ / × buttons become line glyphs (with a
+  // label) without touching the 100+ call sites. Runs after each render of
+  // #sub-screen or an open sheet.
+  const CALM_CHROME_GLYPHS = { '←': ['chevL', 'กลับ'], '✕': ['x', 'ปิด'], '×': ['x', 'ปิด'] }
+  App._applyCalmChrome = function (root = document) {
+    if (!document.documentElement.classList.contains('ui-v2') || !window.MTIcons) return
+    root.querySelectorAll?.('.sub-header .btn-icon, .sheet-header .btn-icon').forEach(btn => {
+      if (btn.dataset.cmChrome) return
+      const glyph = CALM_CHROME_GLYPHS[btn.textContent.trim()]
+      if (!glyph || btn.children.length) return
+      btn.dataset.cmChrome = '1'
+      btn.innerHTML = MTIcons.glyph(glyph[0], glyph[0] === 'x' ? 18 : 22)
+      if (!btn.getAttribute('aria-label')) btn.setAttribute('aria-label', glyph[1])
+    })
+  }
+  let _calmChromeQueued = false
+  const queueCalmChrome = () => {
+    if (_calmChromeQueued) return
+    _calmChromeQueued = true
+    requestAnimationFrame(() => {
+      _calmChromeQueued = false
+      App._applyCalmChrome(document.getElementById('sub-screen') || document)
+      document.querySelectorAll('.overlay.open').forEach(el => App._applyCalmChrome(el))
+    })
+  }
+  try {
+    new MutationObserver(records => {
+      for (const rec of records) {
+        const t = rec.target
+        if (t.nodeType === 1 && (t.id === 'sub-screen' || t.closest?.('#sub-screen, .overlay'))) { queueCalmChrome(); return }
+        for (const n of rec.addedNodes) if (n.nodeType === 1 && n.classList?.contains('overlay')) { queueCalmChrome(); return }
+      }
+    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] })
+  } catch (_) {}
 
   App._sectionHeader = function(title, actionLabel, action) {
     return `<div class="section-header"><h3>${esc(title)}</h3>${actionLabel ? `<button type="button" onclick="${action}">${esc(actionLabel)}</button>` : ''}</div>`
