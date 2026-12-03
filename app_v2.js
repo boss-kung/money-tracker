@@ -3089,6 +3089,9 @@ App.pickEmoji=(p,e)=>{
     return false
   }
 
+  // Calm Minimal add-tx (spec §4.3): presentation only; calculator logic untouched.
+  const isCalmAddTx = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+
   function syncAddTxAmountUI() {
     if (S.tx?.step !== 'amount') return false
     const box = document.getElementById('add-tx-content')
@@ -3105,8 +3108,9 @@ App.pickEmoji=(p,e)=>{
     const color = typeColor(S.tx.type)
     const hasLeft = !!S.tx.calcOp && numericAmount(S.tx.calcLeft || '0') > 0
     const canNext = num > 0 || hasLeft
-    displayEl.style.color = (num > 0 || S.tx.calcOp) ? color : '#D1D5DB'
-    displayEl.textContent = `${S.tx.type === 'income' ? '+' : S.tx.type === 'expense' ? '-' : ''}฿${display}`
+    const calm = isCalmAddTx()
+    displayEl.style.color = (num > 0 || S.tx.calcOp) ? color : (calm ? 'var(--border-strong)' : '#D1D5DB')
+    displayEl.textContent = `${S.tx.type === 'income' ? '+' : S.tx.type === 'expense' ? (calm ? '\u2212' : '-') : ''}฿${display}`
     if (exprHint) {
       exprHint.textContent = S.tx.calcOp
         ? `฿${formatDraftAmount(S.tx.calcLeft || '0')} ${S.tx.calcOp}`
@@ -3120,6 +3124,11 @@ App.pickEmoji=(p,e)=>{
       clearBtn.disabled = !canNext
     }
     if (typeLabelEl) typeLabelEl.textContent = typeLabel(S.tx.type)
+    if (calm) {
+      nextBtn.textContent = canNext ? 'ถัดไป' : 'ใส่จำนวนเงิน'
+      nextBtn.classList.toggle('is-empty', !canNext)
+      return true
+    }
     nextBtn.textContent = canNext ? 'ถัดไป →' : 'ใส่จำนวนเงิน'
     nextBtn.style.background = canNext ? color : '#D1D5DB'
     nextBtn.style.boxShadow = canNext ? `0 4px 16px ${color}44` : 'none'
@@ -3198,6 +3207,29 @@ App.pickEmoji=(p,e)=>{
     const canNext = num > 0
     const box = document.getElementById('add-tx-content')
     if (!box) return
+    if (isCalmAddTx()) {
+      const I = window.MTIcons
+      const sign = S.tx.type === 'income' ? '+' : S.tx.type === 'expense' ? '\u2212' : ''
+      const labels = { expense: 'รายจ่าย', income: 'รายรับ', transfer: 'โอน' }
+      box.innerHTML = `<div class="add-amount-calm">
+      <div class="sheet-header"><h2>${esc(title)}</h2><button type="button" class="btn-icon" aria-label="ปิด" onclick="App.closeAddTx()">${I.glyph('x', 20)}</button></div>
+      <div class="type-tabs cm-seg tx-type-seg" role="group" aria-label="ประเภทรายการ">${tabs.map(([v]) => `<button type="button" class="type-tab type-${v}${S.tx.type === v ? ' active' : ''}" aria-pressed="${S.tx.type === v}" onclick="App._setTxType('${v}')">${labels[v]}</button>`).join('')}</div>
+      <div class="add-amount-stage">
+        <div class="tx-amount-display-wrap">
+          <div class="amount-display" data-role="tx-amount-display" style="color:${canNext ? color : 'var(--border-strong)'}">${sign}฿${display}</div>
+          <button type="button" class="tx-amount-clear" data-role="tx-amount-clear" aria-label="ล้างจำนวนเงิน" onclick="App._clearTxAmount()"${canNext ? '' : ' hidden disabled'}>${I.glyph('x', 18)}</button>
+        </div>
+        <div class="calc-expr-hint" data-role="calc-expr-hint">${S.tx.calcOp ? `฿${formatDraftAmount(S.tx.calcLeft || '0')} ${S.tx.calcOp}` : ''}</div>
+        <div class="calc-op-row">${['+','-','×','÷'].map(op => `<button type="button" class="calc-op-btn${S.tx.calcOp === op ? ' active' : ''}" data-calc-op="${op}" aria-label="${op === '-' ? 'ลบ' : op}">${op === '-' ? '\u2212' : op}</button>`).join('')}<button type="button" class="calc-op-btn calc-eval-btn${S.tx.calcOp ? ' ready' : ''}" data-calc-eval="1">=</button></div>
+      </div>
+      <div class="add-amount-pad">
+        <div class="numpad">${['7','8','9','4','5','6','1','2','3','.','0','⌫'].map(k => `<button type="button" class="numpad-key${k === '⌫' ? ' del' : ''}" data-numpad-key="${esc(k)}"${k === '⌫' ? ' aria-label="ลบตัวเลข"' : ''}>${k === '⌫' ? I.glyph('bs', 22) : k}</button>`).join('')}</div>
+        <button type="button" class="btn btn-primary tx-next-btn${canNext ? '' : ' is-empty'}" data-role="tx-next-btn" onclick="App._goToDetail()">${canNext ? 'ถัดไป' : 'ใส่จำนวนเงิน'}</button>
+      </div>
+    </div>`
+      App._bindAddTxAmountEvents()
+      return
+    }
     box.innerHTML = `<div style="display:flex;flex-direction:column;height:100%">
       <div class="sheet-header"><h2>${esc(title)}</h2><button class="btn-icon" onclick="App.closeAddTx()">✕</button></div>
       <div class="type-tabs">${tabs.map(([v,l,i]) => `<button class="type-tab type-${v}${S.tx.type === v ? ' active' : ''}" onclick="App._setTxType('${v}')"><span aria-hidden="true">${i}</span> ${l}</button>`).join('')}</div>
@@ -3808,9 +3840,14 @@ App.pickEmoji=(p,e)=>{
     const pickableWallets = isTransfer
       ? transferWallets
       : activeWallets.filter(w => !INVEST_TYPES.has(w.type) && (BNPL_FEATURE_ENABLED ? (type !== 'income' || w.type !== 'bnpl') : w.type !== 'bnpl'))
-    const walletOptions = pickableWallets.map(w => `<option value="${esc(w.id)}"${S.tx.walletId === w.id ? ' selected' : ''}>${esc(w.icon)} ${esc(w.name)}</option>`).join('')
-    const toWalletOptions = transferWallets.filter(w => w.id !== S.tx.walletId).map(w => `<option value="${esc(w.id)}"${S.tx.toWalletId === w.id ? ' selected' : ''}>${esc(w.icon)} ${esc(w.name)}</option>`).join('')
+    const optIcon = w => document.documentElement?.classList.contains('ui-v2') || !w.icon ? '' : `${esc(w.icon)} `
+    const walletOptions = pickableWallets.map(w => `<option value="${esc(w.id)}"${S.tx.walletId === w.id ? ' selected' : ''}>${optIcon(w)}${esc(w.name)}</option>`).join('')
+    const toWalletOptions = transferWallets.filter(w => w.id !== S.tx.walletId).map(w => `<option value="${esc(w.id)}"${S.tx.toWalletId === w.id ? ' selected' : ''}>${optIcon(w)}${esc(w.name)}</option>`).join('')
     const isExpense = type === 'expense'
+    // Calm Minimal (spec §4.3): tiles instead of emoji, ink save; ids and handlers unchanged.
+    const calm = !!document.documentElement?.classList.contains('ui-v2') && !!window.MTIcons
+    const CI = calm ? window.MTIcons : null
+    const sign = type === 'income' ? '+' : type === 'expense' ? (calm ? '\u2212' : '-') : ''
     const box = document.getElementById('add-tx-content')
     if (!box) return
     const _scrollEl = box.querySelector('.add-detail-scroll')
@@ -3818,8 +3855,9 @@ App.pickEmoji=(p,e)=>{
     box.innerHTML = `<div class="sheet-header"><h2>${S.txMode === 'edit' ? 'แก้ไขรายละเอียด' : 'รายละเอียดรายการ'}</h2><button class="btn-icon" onclick="App.closeAddTx()">✕</button></div>
       <div class="add-detail-shell">
         <div class="add-detail-scroll">
-          <div class="amount-summary-card ${type === 'income' ? 'income' : type === 'transfer' ? 'transfer' : 'expense'}" onclick="App._backToAmount()"><div><small><b>${type === 'income' ? 'รายรับ' : type === 'transfer' ? 'โอนเงิน' : 'รายจ่าย'}</b><span> · แตะเพื่อแก้ไข</span></small><strong>${type === 'income' ? '+' : type === 'expense' ? '-' : ''}฿${display}</strong></div><div style="font-size:20px">✏️</div></div>
-          ${needsCat ? `<div class="form-group"><label class="form-label">หมวดหมู่ที่ใช้บ่อย</label><div id="cat-grid" style="display:flex;flex-direction:row;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:0 2px 6px;margin:0 -2px">${orderedCats.map(c => `<button type="button" data-catid="${esc(c.id)}" class="cat-btn${S.tx.categoryId === c.id ? ' active' : ''}" onclick="App._selectCat(${MTSafeRender.jsArg(c.id)})" style="flex:0 0 110px;width:110px;scroll-snap-align:start;font-size:12px;font-weight:600"><span class="cat-icon">${esc(c.icon)}</span><span>${esc(c.label)}</span></button>`).join('')}</div></div>` : ''}
+          <div class="amount-summary-card ${type === 'income' ? 'income' : type === 'transfer' ? 'transfer' : 'expense'}" onclick="App._backToAmount()"><div><small><b>${type === 'income' ? 'รายรับ' : type === 'transfer' ? 'โอนเงิน' : 'รายจ่าย'}</b><span> · แตะเพื่อแก้ไข</span></small><strong>${sign}฿${display}</strong></div>${calm ? `<span class="amount-summary-edit" aria-hidden="true">${CI.glyph('edit', 20)}</span>` : '<div style="font-size:20px">✏️</div>'}</div>
+          ${needsCat && calm ? `<div class="form-group"><label class="form-label">หมวดหมู่ที่ใช้บ่อย</label><div id="cat-grid" class="cat-strip-calm" role="group" aria-label="หมวดหมู่">${orderedCats.map(c => `<button type="button" data-catid="${esc(c.id)}" class="cat-btn${S.tx.categoryId === c.id ? ' active' : ''}" aria-pressed="${S.tx.categoryId === c.id}" onclick="App._selectCat(${MTSafeRender.jsArg(c.id)})"><span class="cat-icon">${CI.tile(CI.iconFor(c, 'other'))}</span><span class="cat-label">${esc(c.label)}</span></button>`).join('')}</div></div>` : ''}
+          ${needsCat && !calm ? `<div class="form-group"><label class="form-label">หมวดหมู่ที่ใช้บ่อย</label><div id="cat-grid" style="display:flex;flex-direction:row;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:0 2px 6px;margin:0 -2px">${orderedCats.map(c => `<button type="button" data-catid="${esc(c.id)}" class="cat-btn${S.tx.categoryId === c.id ? ' active' : ''}" onclick="App._selectCat(${MTSafeRender.jsArg(c.id)})" style="flex:0 0 110px;width:110px;scroll-snap-align:start;font-size:12px;font-weight:600"><span class="cat-icon">${esc(c.icon)}</span><span>${esc(c.label)}</span></button>`).join('')}</div></div>` : ''}
           ${isExpense ? `<div class="form-group"><label class="form-label">ช่องทางการใช้จ่าย</label><select class="form-input" id="tx-channel" onchange="App._txField('channel',this.value);App._renderAddTxDetail()">${(App.getBenefitChannelOptions?.() || [['','ไม่ระบุ'],['online','ออนไลน์'],['offline','หน้าร้าน / ออฟไลน์']]).map(([value,label]) => `<option value="${esc(value)}"${S.tx.channel === value ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></div>` : ''}
           <div class="form-group"><label class="form-label">${type === 'transfer' ? 'จากบัญชี' : 'บัญชีที่ใช้'}</label><select class="form-input" id="tx-wallet" onchange="App._txField('walletId',this.value);App._renderAddTxDetail()">${walletOptions}</select></div>
           ${type === 'transfer'
@@ -3867,7 +3905,7 @@ App.pickEmoji=(p,e)=>{
                 <div id="tx-bnpl-schedule-preview" style="font-size:12px;opacity:.65;margin-top:6px">${esc(_schedulePreview)}</div>
               </div>`
             }
-            return `<div class="form-group"><label class="form-label">ตัวเลือก</label><div class="tx-flag-grid"><button type="button" class="flag-pill${S.tx.isRecurring ? ' active' : ''}" onclick="App._toggleTxFlag('isRecurring')">🔁 ประจำ</button><button type="button" class="flag-pill installment${S.tx.isInstallment ? ' active' : ''}" onclick="App._toggleTxFlag('isInstallment')">📦 ผ่อนชำระ</button></div></div>${S.tx.isRecurring ? (App._recurringInlineHtml?.() || '') : ''}${S.tx.isInstallment ? `<div class="form-group"><label class="form-label">จำนวนงวด</label><div class="installment-month-grid">${[3,6,10,12].map(m => `<button type="button" class="${String(S.tx.installmentMonths || '') === String(m) ? 'active' : ''}" onclick="App._txField('installmentMonths','${m}');App._renderAddTxDetail()">${m}</button>`).join('')}</div><input class="form-input" type="number" min="2" max="600" step="1" inputmode="numeric" value="${esc(S.tx.installmentMonths || '')}" placeholder="หรือกรอกจำนวนงวดเอง" oninput="App._txField('installmentMonths',this.value)" style="margin-top:8px"></div>` : ''}`
+            return `<div class="form-group"><label class="form-label">ตัวเลือก</label><div class="tx-flag-grid"><button type="button" class="flag-pill${S.tx.isRecurring ? ' active' : ''}" onclick="App._toggleTxFlag('isRecurring')"${calm ? ` aria-pressed="${!!S.tx.isRecurring}"` : ''}>${calm ? CI.glyph('refresh', 16) : '🔁'} ประจำ</button><button type="button" class="flag-pill installment${S.tx.isInstallment ? ' active' : ''}" onclick="App._toggleTxFlag('isInstallment')"${calm ? ` aria-pressed="${!!S.tx.isInstallment}"` : ''}>${calm ? CI.glyph('cal', 16) : '📦'} ผ่อนชำระ</button></div></div>${S.tx.isRecurring ? (App._recurringInlineHtml?.() || '') : ''}${S.tx.isInstallment ? `<div class="form-group"><label class="form-label">จำนวนงวด</label><div class="installment-month-grid">${[3,6,10,12].map(m => `<button type="button" class="${String(S.tx.installmentMonths || '') === String(m) ? 'active' : ''}" onclick="App._txField('installmentMonths','${m}');App._renderAddTxDetail()">${m}</button>`).join('')}</div><input class="form-input" type="number" min="2" max="600" step="1" inputmode="numeric" value="${esc(S.tx.installmentMonths || '')}" placeholder="หรือกรอกจำนวนงวดเอง" oninput="App._txField('installmentMonths',this.value)" style="margin-top:8px"></div>` : ''}`
           })()}
           ${(() => {
             try {
@@ -3896,7 +3934,7 @@ App.pickEmoji=(p,e)=>{
                 const _selected = S.tx.rewardRuleIds.includes(rule.id)
                 const _disabled = !!rule.fullyUsed
                 const _typeText = rule.type === 'cashback' ? 'เงินคืน' : rule.type === 'points' ? 'คะแนน' : rule.type === 'both' ? 'เงินคืน + คะแนน' : 'ส่วนลดทันที'
-                const _meta = [_typeText, rule.suggested ? 'แนะนำ' : '', rule.fullyUsedReason || '', rule.trackLocked ? '🔒 ยังไม่ถึงยอด' : '', rule.allowStacking ? '' : 'ใช้สิทธิ์ซ้อนกันไม่ได้'].filter(Boolean).join(' · ')
+                const _meta = [_typeText, rule.suggested ? 'แนะนำ' : '', rule.fullyUsedReason || '', rule.trackLocked ? `${calm ? '' : '🔒 '}ยังไม่ถึงยอด` : '', rule.allowStacking ? '' : 'ใช้สิทธิ์ซ้อนกันไม่ได้'].filter(Boolean).join(' · ')
                 const _trackHint = rule.trackLocked ? `<span class="list-item-sub" style="color:var(--expense)">สะสมผ่าน${esc(rule.trackChannelLabel)}อีก ${esc(fmt(rule.trackRemaining))} ในรอบนี้เพื่อปลดล็อก</span>` : ''
                 const _disabledHint = _disabled ? `<span class="list-item-sub" style="color:var(--muted)">สิทธิ์นี้ครบแล้ว ไม่สามารถเลือกได้</span>` : ''
                 const _merchantCashbackRem = rule.merchantCashbackRemaining != null ? _normBenefitValue(rule.type, rule.merchantCashbackRemaining) : null
@@ -3970,7 +4008,7 @@ App.pickEmoji=(p,e)=>{
             }
           })()}
         </div>
-        <div class="add-detail-actions"><button class="btn btn-secondary" onclick="App._backToAmount()">← แก้จำนวน</button><button class="btn btn-primary" ${hasEnoughForTransfer ? `style="background:${color};box-shadow:0 4px 16px ${color}44"` : 'disabled style="opacity:.45;cursor:not-allowed"'} onclick="App.saveTx()">${S.txMode === 'edit' ? 'บันทึก' : `บันทึก ${type === 'income' ? '+' : type === 'expense' ? '-' : ''}฿${display}`}</button></div>
+        ${calm ? `<div class="add-detail-actions add-detail-actions-calm"><button type="button" class="btn btn-secondary" onclick="App._backToAmount()">แก้จำนวน</button><button type="button" class="btn btn-primary tx-save-btn"${hasEnoughForTransfer ? '' : ' disabled'} onclick="App.saveTx()">${S.txMode === 'edit' ? 'บันทึก' : `บันทึก ${sign}฿${display}`}</button></div>` : `<div class="add-detail-actions"><button class="btn btn-secondary" onclick="App._backToAmount()">← แก้จำนวน</button><button class="btn btn-primary" ${hasEnoughForTransfer ? `style="background:${color};box-shadow:0 4px 16px ${color}44"` : 'disabled style="opacity:.45;cursor:not-allowed"'} onclick="App.saveTx()">${S.txMode === 'edit' ? 'บันทึก' : `บันทึก ${type === 'income' ? '+' : type === 'expense' ? '-' : ''}฿${display}`}</button></div>`}
       </div>`
     if (_savedScroll > 0) {
       requestAnimationFrame(() => {
@@ -23553,11 +23591,11 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         if (grid) {
           const hasSuggestion = !!(S.tx?.txSuggestedFields?.categoryId)
           const otherBtn = Array.from(grid.children).find(b => {
-            const lbl = b.querySelector('span:last-child')?.textContent?.trim()
+            const lbl = (b.querySelector('.cat-label') || b.querySelector('span:last-child'))?.textContent?.trim()
             return lbl === 'อื่น' || lbl === 'อื่นๆ'
           })
           const isOtherActive = Array.from(grid.children).some(btn => {
-            const lbl = btn.querySelector('span:last-child')?.textContent?.trim()
+            const lbl = (btn.querySelector('.cat-label') || btn.querySelector('span:last-child'))?.textContent?.trim()
             return btn.dataset.catid === S.tx?.categoryId && (lbl === 'อื่น' || lbl === 'อื่นๆ')
           })
           if (!hasSuggestion && !isOtherActive) {
