@@ -2846,6 +2846,34 @@ App.pickEmoji=(p,e)=>{
     const unitPrice = inv ? App._investmentUnitPriceTHB(w) : 0
     const chips = [['all','ทั้งหมด'],['month','เดือนนี้'],['3m','3 เดือน'],['year','ปีนี้'],['custom','กำหนดเอง']].map(([k,l]) => `<button class="chip${S.walletTxRange === k ? ' active' : ''}" onclick="App.setWalletTxRange('${k}',${MTSafeRender.jsArg(id)})">${l}</button>`).join('')
     const custom = S.walletTxRange === 'custom' ? `<div class="wallet-filter-custom"><input class="form-input" type="date" id="wallet-filter-start" value="${esc(S.walletTxStart || '')}"><input class="form-input" type="date" id="wallet-filter-end" value="${esc(S.walletTxEnd || '')}"><button class="btn btn-primary btn-sm" onclick="App.setWalletTxCustom(${MTSafeRender.jsArg(id)})" style="width:auto;min-width:60px">ดู</button></div>` : ''
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+      // Calm Minimal wallet detail (spec §4.5): ← name แก้ไข → balance → history.
+      // Keeps .wallet-detail-screen / .wallet-detail-hero so the availability
+      // block and the tx-row bindings still find their places.
+      const I = window.MTIcons
+      const value = walletValue(w)
+      const color = App._walletDotColor ? App._walletDotColor(w) : ''
+      const unit = w.type === 'gold' ? 'บาททอง' : (w.symbol || 'หน่วย')
+      const stats = inv
+        ? `<div class="cm-stats wallet-detail-stats"><div class="cm-stat"><span class="cm-stat-label">จำนวน</span><b class="cm-num">${S.settings.hideMoney ? '*****' : `${Number(w.units || 0).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${esc(unit)}`}</b></div><div class="cm-stat"><span class="cm-stat-label">ราคา/หน่วย</span><b class="cm-num">${unitPrice ? fmt(unitPrice) : 'ยังไม่ Sync'}</b></div></div>`
+        : ''
+      App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>${esc(w.name)}</h2><button type="button" class="cm-btn text sm wallet-detail-edit" onclick="App.openWalletForm(${MTSafeRender.jsArg(w.id)})">แก้ไข</button></div>
+      <div class="sub-scroll wallet-detail-screen wallet-detail-calm" data-wallet-id="${esc(id)}">
+        <div class="wallet-detail-hero">
+          ${I.tile(I.iconFor(w, 'wallet'), { size: 'lg', dot: color })}
+          <span class="cm-caption">${inv ? 'มูลค่าตามราคารับซื้อ' : 'ยอดคงเหลือ'}</span>
+          <div class="cm-hero md${value < 0 ? ' cm-out' : ''}">${value < 0 && !S.settings.hideMoney ? '-' : ''}${fmt(Math.abs(value))}</div>
+          <span class="cm-caption">${esc(App._walletTypeLabel ? App._walletTypeLabel(w.type) : w.type)}</span>
+          ${stats}
+        </div>
+        <div class="cm-label"><span>ประวัติ</span><span>${tx.length} รายการ</span></div>
+        <div class="chips wallet-detail-range" role="group" aria-label="ช่วงเวลา">${chips}</div>
+        ${custom}
+        <div class="cm-card wallet-detail-history"><div class="wallet-detail-history-inner">${tx.length ? tx.map(t => App._txRow(t, { showDate: true })).join('') : App._emptyState('clipboard', 'ไม่พบรายการ', 'ลองเปลี่ยนช่วงเวลา')}</div></div>
+      </div>`, { animate })
+      setTimeout(() => App._bindTxRows('sub-screen'), 0)
+      return
+    }
     App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>${esc(w.icon)} ${esc(w.name)}</h2><button class="btn btn-secondary btn-sm" onclick="App.openWalletForm(${MTSafeRender.jsArg(w.id)})" style="width:auto">แก้ไข</button></div>
       <div class="sub-scroll wallet-detail-screen" data-wallet-id="${esc(id)}">
         <div class="wallet-detail-hero">
