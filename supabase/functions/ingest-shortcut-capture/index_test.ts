@@ -779,3 +779,25 @@ Deno.test('a partial slip goes to review with hints and a non-slip photo stores 
   equal(encrypted.length, 1)
   equal(outcomes(db), ['needs_review', 'ignored_not_financial'])
 })
+
+Deno.test('declined payments, reminders and statements are ignored unstored, even in a known bank format or as a slip', async () => {
+  const cases: Array<[string, string, string]> = [
+    ['โอนเงินไม่สำเร็จ จำนวน 500.00 บาท', 'line_notification', 'failed'],
+    ['มีการใช้บัตร UOB-1111 ที่ร้าน SHOP วันที่ 25/10 รายการถูกปฏิเสธ', 'line_notification', 'failed'],
+    ['บัตร x1234 ครบกำหนดชำระ 15/12 ยอดชำระ 1,500.00 บาท', 'line_notification', 'reminder'],
+    ['สรุปยอดใช้จ่ายบัตร รอบบัญชี พ.ย. 12,000.00 บาท', 'line_notification', 'statement'],
+    ['โอนเงินไม่สำเร็จ\nจำนวนเงิน 500.00 บาท\nรหัสอ้างอิง ABC123456', 'slip_image', 'failed'],
+  ]
+  for (const [text, method, reason] of cases) {
+    const db = fakeDatabase({ tokenRow })
+    const encrypted: Array<Record<string, unknown>> = []
+    const handler = createIngestShortcutCaptureHandler(capturingDeps(db, encrypted))
+    const response = await handler(request({ raw_text: text, capture_method: method, captured_at: '2026-10-25T16:19:00+07:00' }))
+    equal(response.status, 200, text)
+    equal(await body(response), { status: 'ignored', ignored: true, reason }, text)
+    equal(encrypted.length, 0, text)
+    if (db.calls.some(call => call.method === 'rpc:mt_shortcut_store_capture')) throw new Error(`${text} must not store`)
+    // The stored outcome stays within the existing token check constraint.
+    equal(outcomes(db), ['ignored_not_financial'], text)
+  }
+})

@@ -7,6 +7,7 @@
 // line first and then the next lines.
 
 import { normalizeCaptureText } from './shortcut_capture.ts'
+import { looksFailed } from './shortcut_notification_gate.ts'
 
 export type SlipSource = 'scb_easy_slip' | 'truemoney_slip' | 'bank_slip'
 
@@ -23,7 +24,7 @@ export type ParsedSlip = {
   complete: boolean
 }
 
-const SUCCESS = /สำเร็จ|successful|success|completed/iu
+const SUCCESS = /(?<!ไม่)สำเร็จ|(?<!un)successful|(?<!un)success|completed/iu
 const AMOUNT_LABEL = /จำนวนเงิน|จำนวน|ยอดเงิน|ยอดชำระ|ยอดโอน|amount|total/iu
 const FEE_LABEL = /ค่าธรรมเนียม|fee/iu
 const REFERENCE_LABEL = /รหัสอ้างอิง|เลขที่อ้างอิง|หมายเลขอ้างอิง|เลขที่รายการ|รหัสรายการ|หมายเลขรายการ|ref(?:erence)?\.?\s*(?:no\.?|number|id|code)?|transaction\s*(?:id|no\.?|number)/iu
@@ -181,7 +182,8 @@ function slipSource(text: string): { source: SlipSource; bank: string | null } {
 export function parseSlipText(rawText: string): ParsedSlip | null {
   const all = lines(rawText)
   const text = all.join('\n')
-  if (!SUCCESS.test(text)) return null
+  // A failed or declined transfer screen is not a slip; the gate then drops it.
+  if (!SUCCESS.test(text) || looksFailed(text)) return null
   const amount = findAmount(all)
   if (!amount) return null
   const { source, bank } = slipSource(text)

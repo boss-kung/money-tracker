@@ -84,3 +84,7 @@ Deno.test('OCR that splits Thai SARA AM still matches labels', () => {
   const decomposed = 'โอนเงินสำเร็จ\nจำนวนเงิน 12.00 บาท\nรหัสอ้างอิง REF0001'.normalize('NFKC')
   equal(parseSlipText(decomposed)?.amount, '12.00')
 })
+
+Deno.test('a failed transfer screen is not a slip', () => {
+  for (const text of ['โอนเงินไม่สำเร็จ\nจำนวนเงิน 500.00 บาท\nรหัสอ้างอิง ABC123456', 'Transfer unsuccessful\nAmount 300.50 THB\nRef No. TXN99887766']) equal(parseSlipText(text), null, text)
+})
