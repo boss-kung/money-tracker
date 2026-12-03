@@ -10821,6 +10821,7 @@ App._pickMerchant = function(name, opts = {}) {
   // UPDATED openWalletForm — adds CC fields
   // ══════════════════════════════════════════════════════════
 
+  const WF_TYPE_ICONS = { bank: 'bank', cash: 'cash', ewallet: 'ewallet', credit: 'card', bnpl: 'installment', gold: 'gold', fcd: 'fcd' }
   App.openWalletForm = function(walletId) {
     S.editingWalletId = walletId
     const w = walletId ? (S.wallets || []).find(x => x.id === walletId) : null
@@ -10836,7 +10837,12 @@ App._pickMerchant = function(name, opts = {}) {
     const isCC   = type === 'credit'
     const isBNPL = type === 'bnpl'
     const isInv  = ['gold','fcd'].includes(type)
-    const formSection = (id, title, body, extraStyle = '') => `<div id="${id}" class="card card-pad" style="margin-bottom:12px;${extraStyle}"><div style="font-size:14px;font-weight:800;margin-bottom:12px">${title}</div><div>${body}</div></div>`
+    // Calm Minimal (spec §3, wallet form): same ids and handlers, Calm cards,
+    // an icon type grid and no emoji. Flag-off keeps the legacy markup.
+    const calm = document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+    const formSection = calm
+      ? (id, title, body, extraStyle = '') => `<section id="${id}" class="cm-card wf-section"${extraStyle ? ` style="${extraStyle}"` : ''}><h3 class="wf-section-title">${title}</h3><div>${body}</div></section>`
+      : (id, title, body, extraStyle = '') => `<div id="${id}" class="card card-pad" style="margin-bottom:12px;${extraStyle}"><div style="font-size:14px;font-weight:800;margin-bottom:12px">${title}</div><div>${body}</div></div>`
 
     const creditLimitMode = w?.creditLimitMode || 'individual'
     const issuer          = w?.issuer || ''
@@ -10867,7 +10873,7 @@ App._pickMerchant = function(name, opts = {}) {
       const sameIssuerCards = (S.wallets||[]).filter(x => x.id !== walletId && x.type === 'credit' && x.issuer && x.issuer.toLowerCase() === issuer.toLowerCase())
       if (sameIssuerCards.length > 0 && creditLimitMode !== 'shared') {
         const names = sameIssuerCards.map(c => esc(c.name)).join(', ')
-        issuerSuggestion = `<div class="form-hint v5-issuer-hint">💡 พบบัตรจากผู้ออกบัตรเดียวกัน: ${names} — ลองเลือก "ใช้วงเงินร่วม"</div>`
+        issuerSuggestion = `<div class="form-hint v5-issuer-hint">${calm ? '' : '💡 '}พบบัตรจากผู้ออกบัตรเดียวกัน: ${names} — ลองเลือก "ใช้วงเงินร่วม"</div>`
       }
     }
 
@@ -10998,8 +11004,8 @@ App._pickMerchant = function(name, opts = {}) {
       </div>`
 
     const investHtml = `
-      <div id="wf-invest-acc" class="card card-pad" style="margin-bottom:12px;${isInv ? '' : 'display:none;'}">
-        <div style="font-size:14px;font-weight:800;margin-bottom:12px">ข้อมูลสินทรัพย์</div>
+      <div id="wf-invest-acc" class="${calm ? 'cm-card wf-section' : 'card card-pad'}" style="${calm ? '' : 'margin-bottom:12px;'}${isInv ? '' : 'display:none;'}">
+        ${calm ? '<h3 class="wf-section-title">ข้อมูลสินทรัพย์</h3>' : '<div style="font-size:14px;font-weight:800;margin-bottom:12px">ข้อมูลสินทรัพย์</div>'}
         <div id="wf-invest-fields" style="${isInv?'':'display:none'}">
           <div class="form-group"><label class="form-label">Symbol / สกุลเงิน</label><input class="form-input" id="wf-symbol" placeholder="USD, JPY, บาททอง" value="${esc(w?.symbol||w?.currency||'')}"></div>
           <div class="form-group"><label class="form-label">จำนวน Asset</label><input class="form-input" type="number" step="0.00000001" id="wf-units" value="${w?.units||''}" placeholder="เช่น 1, 2.5, 1000"></div>
@@ -11015,9 +11021,11 @@ App._pickMerchant = function(name, opts = {}) {
         <div class="form-group"><label class="form-label">ชื่อกระเป๋า</label><input class="form-input" id="wf-name" value="${esc(w?.name||'')}"></div>
         <div class="form-group">
           <label class="form-label">ประเภท</label>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px" id="wf-type-grid">
+          ${calm
+            ? `<div class="wf-type-grid" id="wf-type-grid" role="group" aria-label="ประเภทกระเป๋า">${TYPES.map(([v,,lbl]) => `<button type="button" class="cat-btn wf-type-btn${type===v?' active':''}" aria-pressed="${type===v}" onclick="App._selectWalletType('${v}')" data-type="${v}">${window.MTIcons.tile(WF_TYPE_ICONS[v] || 'wallet', { size: 'sm' })}<small>${lbl}</small></button>`).join('')}</div>`
+            : `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px" id="wf-type-grid">
             ${TYPES.map(([v,icon,lbl]) => `<button class="cat-btn${type===v?' active':''}" onclick="App._selectWalletType('${v}')" data-type="${v}">${icon}<br><small>${lbl}</small></button>`).join('')}
-          </div>
+          </div>`}
           <input type="hidden" id="wf-type" value="${type}">
         </div>
         <div class="form-group">
@@ -11058,7 +11066,9 @@ App._pickMerchant = function(name, opts = {}) {
         </div>
       `)}</div>
       ${investHtml}
-      ${w ? `<button class="btn btn-outline" onclick="App.deleteWallet(${MTSafeRender.jsArg(w.id)})" style="margin-top:12px">ลบ</button>` : ''}`
+      ${w ? (calm
+        ? `<button type="button" class="cm-btn danger-soft wf-delete" onclick="App.deleteWallet(${MTSafeRender.jsArg(w.id)})">ลบกระเป๋านี้</button>`
+        : `<button class="btn btn-outline" onclick="App.deleteWallet(${MTSafeRender.jsArg(w.id)})" style="margin-top:12px">ลบ</button>`) : ''}`
     App.openOverlay('overlay-wallet-form')
     App._syncWalletFormSections?.()
     if (isCC) try { App._refreshDueDatePreview?.() } catch (_) {}
@@ -11122,7 +11132,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (sameIssuer.length) {
       const names = sameIssuer.map(c => esc(c.name)).join(', ')
       const mode = document.getElementById('wf-credit-limit-mode')?.value
-      hint.innerHTML = mode !== 'shared' ? `<div class="form-hint v5-issuer-hint">💡 พบบัตร ${esc(sameIssuer.length)} ใบจากผู้ออกบัตรนี้: ${names}</div>` : ''
+      hint.innerHTML = mode !== 'shared' ? `<div class="form-hint v5-issuer-hint">${document.documentElement.classList.contains('ui-v2') ? '' : '💡 '}พบบัตร ${esc(sameIssuer.length)} ใบจากผู้ออกบัตรนี้: ${names}</div>` : ''
     } else {
       hint.innerHTML = ''
     }
@@ -11171,7 +11181,7 @@ App._pickMerchant = function(name, opts = {}) {
     const label = (typeof Calc?.labelDate === 'function') ? Calc.labelDate(next) : next
     const days  = (typeof Calc?.daysUntilDate === 'function') ? Calc.daysUntilDate(next) : null
     const daysSuffix = (Number.isFinite(days) && days >= 0) ? ` · ${days === 0 ? 'วันนี้' : `เหลืออีก ${days} วัน`}` : ''
-    previewEl.innerHTML = `📅 วันชำระรอบถัดไป (โดยประมาณ): <strong>${esc(label)}</strong>${daysSuffix}`
+    previewEl.innerHTML = `${document.documentElement.classList.contains('ui-v2') ? '' : '📅 '}วันชำระรอบถัดไป (โดยประมาณ): <strong>${esc(label)}</strong>${daysSuffix}`
   }
 
   // ── CCB due-date mode helpers (benefit screen, ccb- IDs) ────
@@ -11216,14 +11226,17 @@ App._pickMerchant = function(name, opts = {}) {
     const label = (typeof Calc?.labelDate === 'function') ? Calc.labelDate(next) : next
     const days  = (typeof Calc?.daysUntilDate === 'function') ? Calc.daysUntilDate(next) : null
     const daysSuffix = (Number.isFinite(days) && days >= 0) ? ` · ${days === 0 ? 'วันนี้' : `เหลืออีก ${days} วัน`}` : ''
-    previewEl.innerHTML = `📅 วันชำระรอบถัดไป (โดยประมาณ): <strong>${esc(label)}</strong>${daysSuffix}`
+    previewEl.innerHTML = `${document.documentElement.classList.contains('ui-v2') ? '' : '📅 '}วันชำระรอบถัดไป (โดยประมาณ): <strong>${esc(label)}</strong>${daysSuffix}`
   }
 
   // ── Updated _selectWalletType ───────────────────────────────
   App._selectWalletType = function(type) {
     if (!new Set(['bank','cash','ewallet','credit','bnpl','gold','fcd']).has(type)) type = 'bank'
     document.getElementById('wf-type').value = type
-    document.querySelectorAll('#wf-type-grid .cat-btn').forEach(b => b.classList.toggle('active', b.dataset.type === type))
+    document.querySelectorAll('#wf-type-grid .cat-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.type === type)
+      if (b.classList.contains('wf-type-btn')) b.setAttribute('aria-pressed', String(b.dataset.type === type))
+    })
     const isInv = ['gold','fcd'].includes(type)
     const balLabel = document.getElementById('wf-balance-label')
     if (balLabel) balLabel.textContent = isInv ? 'มูลค่าปัจจุบัน / ราคาสำรอง (฿)' : 'มูลค่าปัจจุบัน (฿)'
