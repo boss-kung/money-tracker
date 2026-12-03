@@ -2773,3 +2773,37 @@ html.ui-v2.dark {
 .ui-v2 .loan-rep-calm .loan-rep-amount > input:focus { border-bottom-color: var(--primary); }
 .ui-v2 .loan-rep-calm .loan-rep-chips { justify-content: center; margin-bottom: 16px; }
 .ui-v2 .loan-rep-calm > .cm-btn { width: 100%; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Split bill (atlas "หารบิล" / "รายละเอียดบิล" / "สมาชิก" /
+   "เก็บบิล" / "เก็บสมาชิก" / "หารบิล · ว่าง")
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 #sub-screen .sb-calm { padding: 4px 16px calc(32px + var(--safe-b)); }
+.ui-v2 .cm-subhead .sb-head-actions { flex: none; display: flex; align-items: center; gap: 2px; }
+.ui-v2 .cm-subhead .sb-head-gap { flex: none; width: 40px; }
+.ui-v2 .sb-calm .sb-stats { margin: 0 -14px 12px; }
+.ui-v2 .sb-calm .sb-stats .cm-num { overflow-wrap: anywhere; }
+.ui-v2 .sb-calm .sb-list { margin-bottom: 12px; }
+.ui-v2 .sb-calm .sb-hint { margin: 0 2px 12px; }
+.ui-v2 .sb-list .cm-row { flex-wrap: nowrap; align-items: center; }
+.ui-v2 .sb-list .cm-row[role="button"] { cursor: pointer; }
+.ui-v2 .sb-list .cm-row[role="button"]:active { background: var(--elevated); }
+.ui-v2 .sb-list .cm-row-main { flex: 1 1 auto; min-width: 0; }
+.ui-v2 .sb-list .cm-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-v2 .sb-list .cm-row-sub { overflow-wrap: anywhere; }
+.ui-v2 .sb-list .cm-row-badges { display: flex; gap: 6px; margin-top: 4px; }
+.ui-v2 .sb-list .cm-row > svg { flex: none; color: var(--muted-2); }
+.ui-v2 .sb-list .cm-row > .cm-num, .ui-v2 .sb-list .cm-row > .cm-btn { flex: none; }
+.ui-v2 .sb-list .sb-value { flex: none; display: grid; justify-items: end; gap: 1px; }
+.ui-v2 .sb-list .cm-row.is-done .cm-row-title { color: var(--muted); }
+.ui-v2 .sb-list .cm-row.is-done > .cm-tile { opacity: .6; }
+.ui-v2 .sb-list .sb-initial, .ui-v2 .sb-list .sb-link-ico { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 999px; background: var(--elevated); color: var(--muted); font-size: 15px; font-weight: 600; }
+.ui-v2 .sb-list .sb-link-ico { border-radius: 12px; color: var(--primary); }
+.ui-v2 .sb-detail-calm .sb-hero { display: grid; gap: 4px; margin: 4px 2px 14px; }
+.ui-v2 .sb-detail-calm .sb-hero .cm-hero { white-space: normal; overflow-wrap: anywhere; }
+.ui-v2 .sb-detail-calm .sb-warn { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; padding: 12px 14px; border-radius: 14px; background: var(--amber-soft); color: var(--text); font-size: 14px; line-height: 1.5; }
+.ui-v2 .sb-detail-calm .sb-warn > svg { flex: none; margin-top: 1px; color: var(--amber); }
+.ui-v2 .sb-detail-calm .sb-copy-buffer { position: absolute; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; }
+.ui-v2 .sb-people-calm .sb-add-person { display: flex; gap: 8px; margin-bottom: 14px; }
+.ui-v2 .sb-people-calm .sb-add-person > .form-input { flex: 1 1 auto; min-width: 0; }
+.ui-v2 .sb-people-calm .sb-add-person > .cm-btn { flex: none; }
