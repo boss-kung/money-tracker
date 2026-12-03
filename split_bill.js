@@ -681,6 +681,7 @@
   }
 
   function _lineText(bill, result) {
+    if (isCalmSb()) return _lineTextCalm(bill, result)
     const div = '──────────────'
     const transferLines = result.transfers.length
       ? result.transfers.map(t => `• ${t.fromName} โอนให้ ${t.toName} ${fmt(t.amount)}`).join('\n')
@@ -695,6 +696,24 @@
       '💰 ยอดจ่ายต่อคน',
       shareLines,
       div,
+      `ยอดรวม ${fmt(result.finalTotal)}`,
+    ].join('\n')
+  }
+
+  // Calm: the same message without emoji (the copy people paste in chat).
+  function _lineTextCalm(bill, result) {
+    const transferLines = result.transfers.length
+      ? result.transfers.map(t => `• ${t.fromName} โอนให้ ${t.toName} ${fmt(t.amount)}`).join('\n')
+      : 'ทุกคนจ่ายครบแล้ว ไม่ต้องโอนกัน'
+    return [
+      `${bill.title || 'หารบิล'} · ${thaiDate(bill.date)}`,
+      '',
+      'สรุปการโอน',
+      transferLines,
+      '',
+      'ยอดของแต่ละคน',
+      result.personResults.map(p => `• ${p.name}: ${fmt(p.finalShare)}`).join('\n'),
+      '',
       `ยอดรวม ${fmt(result.finalTotal)}`,
     ].join('\n')
   }
@@ -1224,6 +1243,7 @@
   //  STEP 1 — ข้อมูลบิล + คน (merged)
   // ══════════════════════════════════════════════════════════════
   function _sbStep1(opts) {
+    if (isCalmSb()) return _sbStep1Calm(opts)
     const selected = _draft.peopleIds
     const people   = SbStore.loadPeople().filter(p => !p.archived || selected.includes(p.id))
     const ownerOptions = selected.map(id => {
@@ -1303,7 +1323,23 @@
     _sbRender()
   }
 
+  // Step 1 re-renders on every people change; keep what was typed so a
+  // chip tap does not wipe the bill name, date, total or owner.
+  function _sbKeepStep1Fields() {
+    if (!_draft) return
+    const title = document.getElementById('sb1-title')
+    if (!title) return
+    _draft.title = title.value.trim()
+    const date = document.getElementById('sb1-date')?.value
+    if (date) _draft.date = date
+    const total = document.getElementById('sb1-total')
+    if (total) _draft.manualTotal = numVal(total)
+    const owner = document.getElementById('sb1-owner')
+    if (owner) _draft.ownerPersonId = owner.value || ''
+  }
+
   App._sbTogglePerson = function (id) {
+    _sbKeepStep1Fields()
     const i = _draft.peopleIds.indexOf(id)
     if (i >= 0) {
       _draft.peopleIds.splice(i, 1)
@@ -1318,12 +1354,14 @@
   }
 
   App._sbSelectAllPeople = function () {
+    _sbKeepStep1Fields()
     const people = SbStore.loadPeople().filter(p => !p.archived)
     people.forEach(p => { if (!_draft.peopleIds.includes(p.id)) _draft.peopleIds.push(p.id) })
     _sbStep1(noAnim)
   }
 
   App._sbClearAllPeople = function () {
+    _sbKeepStep1Fields()
     _draft.peopleIds = []
     _draft.ownerPersonId = ''
     _sbStep1(noAnim)
@@ -1335,6 +1373,7 @@
     if (!name) return
     const person = { id: genId(), name, emoji: '👤', color: '#2563EB', note: '', archived: false, createdAt: nowISO(), updatedAt: nowISO() }
     if (!SbStore.upsertPerson(person)) return notify('เพิ่มสมาชิกไม่สำเร็จ กรุณาลองใหม่', 'error')
+    _sbKeepStep1Fields()
     _draft.peopleIds.push(person.id)
     _sbStep1(noAnim)
   }
@@ -1419,6 +1458,7 @@
   }
 
   function _sbStep3(opts) {
+    if (isCalmSb()) return _sbStep3Calm(opts)
     const items = _draft.items || []
     const sub   = itemSubtotal(_draft)
 
@@ -1577,6 +1617,7 @@
   //  STEP 4 — ส่วนลด / ค่าบริการอื่น SC / VAT + rounding
   // ══════════════════════════════════════════════════════════════
   function _sbBuildPreviewRows() {
+    if (isCalmSb()) return _sbPreviewRowsCalm()
     const sub = itemSubtotal(_draft)
     const { finalTotal, steps, roundingDelta } = runPipeline(sub, _draft.pipeline, _draft.rounding)
     const lines = []
@@ -1619,6 +1660,7 @@
   }
 
   function _sbStep4(opts) {
+    if (isCalmSb()) return _sbStep4Calm(opts)
     const sub = itemSubtotal(_draft)
     const pipeline = _draft.pipeline
     const rm = _draft.rounding
@@ -1751,6 +1793,7 @@
   //  STEP 5 — ใครจ่ายไปแล้ว
   // ══════════════════════════════════════════════════════════════
   function _sbStep5(opts) {
+    if (isCalmSb()) return _sbStep5Calm(opts)
     const { finalTotal } = runPipeline(itemSubtotal(_draft), _draft.pipeline, _draft.rounding)
 
     const { shares } = calcShares(_draft)
@@ -1835,6 +1878,17 @@
       paid = r2(paid + (inp ? numVal(inp) : (_draft.payments[id] || 0)))
     })
     const remaining = r2(finalTotal - paid)
+    if (isCalmSb()) {
+      el.innerHTML = remaining === 0 ? '<span class="cm-badge income">จ่ายครบยอดบิลแล้ว</span>'
+        : remaining > 0 ? `<span class="cm-badge amber">ยังขาดอีก ${fmt(remaining)}</span>`
+          : `<span class="cm-badge">จ่ายเกินมา ${fmt(Math.abs(remaining))}</span>`
+      _draft.peopleIds.forEach(id => {
+        const x = document.getElementById(`pay-x-${id}`)
+        const inp = document.getElementById(`pay-${id}`)
+        if (x && inp) x.hidden = !(numVal(inp) > 0)
+      })
+      return
+    }
     if (remaining === 0) {
       el.innerHTML = `<span style="color:var(--success,#22c55e);font-weight:600">ครบแล้ว</span>`
     } else if (remaining > 0) {
@@ -1848,6 +1902,7 @@
   //  STEP 6 — สรุป
   // ══════════════════════════════════════════════════════════════
   function _sbStep6(opts) {
+    if (isCalmSb()) return _sbStep6Calm(opts)
     const result = calcResult(_draft)
 
     const transferRows = result.transfers.length
@@ -1923,8 +1978,230 @@
     }
     _clearDraft(false)
     const id = _draft.id; _draft = null
-    notify('บันทึกบิลแล้ว 🎉', 'success')
+    notify(isCalmSb() ? 'บันทึกบิลแล้ว' : 'บันทึกบิลแล้ว 🎉', 'success')
     App.openSplitBillDetail(id)
+  }
+
+  // ── Calm Minimal bill wizard (atlas "สร้างบิล 1–5") ─────────────────
+  // Same draft, ids and handlers as the legacy steps; only the markup
+  // changes. Back lives in the header, the next step is one button in a
+  // sticky footer, items are rows with no buttons (tap to edit, delete
+  // inside the item card).
+  const SB_STEP_TITLES_CALM = ['', 'ข้อมูลบิลและคน', 'รายการอาหาร', 'ค่าบริการและส่วนลด', 'ใครจ่ายไปแล้ว', 'สรุปและส่ง']
+
+  function sbWizHeadCalm(backFn) {
+    const I = window.MTIcons
+    return `<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="ย้อนกลับ" onclick="${backFn}">${I.glyph('chevL', 22)}</button>
+        <h2>${esc(SB_STEP_TITLES_CALM[_step])}</h2>
+        <span class="cm-caption sb-wiz-count">${_step}/5</span>
+      </div>
+      <div class="sb-wiz-steps" role="progressbar" aria-label="ขั้นตอน" aria-valuemin="1" aria-valuemax="5" aria-valuenow="${_step}">${[1, 2, 3, 4, 5].map(n => `<i class="${n < _step ? 'done' : n === _step ? 'on' : ''}"></i>`).join('')}</div>`
+  }
+  function sbWizFootCalm(label, fn) {
+    return `<div class="sb-wiz-foot"><button type="button" class="cm-btn" onclick="${fn}">${esc(label)}</button></div>`
+  }
+  function sbWizOpenCalm(html, opts) {
+    App.openSubScreen(html, opts)
+  }
+
+  function _sbStep1Calm(opts) {
+    const I = window.MTIcons
+    const selected = _draft.peopleIds
+    const people = SbStore.loadPeople().filter(p => !p.archived || selected.includes(p.id))
+    const ownerOptions = selected.map(id => {
+      const person = SbStore.getPerson(id)
+      return person ? `<option value="${esc(id)}"${_draft.ownerPersonId === id ? ' selected' : ''}>${esc(person.name)}</option>` : ''
+    }).join('')
+    const chips = people.map(p => {
+      const on = selected.includes(p.id)
+      return `<button type="button" class="cm-chip sb-person-chip" aria-pressed="${on}" onclick="App._sbTogglePerson(${jsArg(p.id)})"><span class="sb-chip-initial" aria-hidden="true">${initialSb(p.name)}</span>${esc(p.name)}</button>`
+    }).join('')
+    sbWizOpenCalm(`${sbWizHeadCalm('App._sbBack()')}
+      <div class="sub-scroll sb-calm sb-wiz-calm">
+        <div class="form-group"><label class="form-label" for="sb1-title">ชื่อบิล</label><input class="form-input" id="sb1-title" value="${esc(_draft.title)}" placeholder="เช่น ข้าวเย็นวันศุกร์"></div>
+        <div class="sb-pair">
+          <div class="form-group"><label class="form-label" for="sb1-date">วันที่</label><input class="form-input" type="date" id="sb1-date" value="${esc(_draft.date)}"></div>
+          <div class="form-group"><label class="form-label" for="sb1-total">ยอดบิล</label><div class="sb-suffix"><input class="form-input" type="text" inputmode="decimal" id="sb1-total" value="${_draft.manualTotal || ''}" placeholder="ไม่ระบุ" oninput="App._fmtNum(this)"><span>บาท</span></div></div>
+        </div>
+        <div class="cm-label sb-wiz-label"><span>สมาชิกในบิลนี้</span><span class="sb-wiz-label-actions"><button type="button" class="cm-btn text sm" onclick="App._sbSelectAllPeople()">เลือกทั้งหมด</button><button type="button" class="cm-btn text sm" onclick="App._sbClearAllPeople()">ล้าง</button></span></div>
+        ${chips ? `<div class="cm-chips sb-person-chips" role="group" aria-label="สมาชิกในบิลนี้">${chips}</div>` : '<p class="cm-hint">ยังไม่มีสมาชิก พิมพ์ชื่อด้านล่างเพื่อเพิ่ม</p>'}
+        <div class="sb-add-person"><input class="form-input" id="sb2-newname" placeholder="เพิ่มคนใหม่" maxlength="50" aria-label="ชื่อสมาชิกใหม่" onkeydown="if(event.key==='Enter')App._sbQuickAdd()"><button type="button" class="cm-btn ghost sm" onclick="App._sbQuickAdd()">${I.glyph('plus', 18)}เพิ่ม</button></div>
+        <div class="form-group"><label class="form-label" for="sb1-owner">คนที่เป็นเรา</label><select class="form-input" id="sb1-owner"><option value="">ยังไม่ระบุ</option>${ownerOptions}</select><span class="cm-hint">ใช้เชื่อมกับรายการจ่ายของคุณ และติดตามเงินที่เพื่อนต้องคืน</span></div>
+        ${sbWizFootCalm(`ถัดไป: รายการอาหาร (${selected.length} คน)`, 'App._sbNext1()')}
+      </div>`, opts)
+  }
+
+  function _sbItemFormCalm(item, index) {
+    const I = window.MTIcons
+    const chips = _draft.peopleIds.map(id => {
+      const on = !!(item.participants || []).find(p => p.personId === id)
+      const person = SbStore.getPerson(id)
+      return `<button type="button" class="cm-chip" aria-pressed="${on}" onclick="App._sbItemTogglePerson(${jsArg(id)})">${esc(person ? person.name : '?')}</button>`
+    }).join('')
+    const ratio = item.splitMode === 'ratio'
+      ? `<div class="sb-ratio-grid">${(item.participants || []).filter(p => _draft.peopleIds.includes(p.personId)).map(p => {
+          const person = SbStore.getPerson(p.personId)
+          return `<label class="sb-ratio"><span>${esc(person ? person.name : '?')}</span><input class="form-input" type="number" inputmode="decimal" id="sbi-ratio-${esc(p.personId)}" value="${p.ratio || 1}" aria-label="สัดส่วนของ ${esc(person ? person.name : '?')}"><small>ส่วน</small></label>`
+        }).join('')}</div>`
+      : ''
+    const disc = item.discount || {}
+    const displayPrice = item.price != null ? (item.price || '') : ((Number(item.qty) || 1) * (Number(item.pricePerUnit) || 0) || '')
+    return `<div class="cm-card sb-item-form">
+      <div class="form-group"><label class="form-label" for="sbi-name">ชื่อรายการ</label><input class="form-input" id="sbi-name" value="${esc(item.name)}" placeholder="เช่น ผัดไทย"></div>
+      <div class="form-group"><label class="form-label" for="sbi-price">ราคา</label><div class="sb-suffix"><input class="form-input" type="text" inputmode="decimal" id="sbi-price" value="${displayPrice}" placeholder="0" oninput="App._fmtNum(this)"><span>บาท</span></div></div>
+      <div class="sb-switch-row"><span>ส่วนลดเฉพาะรายการนี้</span><button type="button" class="cm-toggle" role="switch" aria-checked="${!!disc.enabled}" aria-label="ส่วนลดเฉพาะรายการนี้" onclick="App._sbItemToggleDiscount()"></button></div>
+      ${disc.enabled ? `<div class="sb-pair"><select class="form-input" id="sbi-disc-mode" aria-label="ชนิดส่วนลด"><option value="percent"${(disc.mode || 'percent') === 'percent' ? ' selected' : ''}>ลด %</option><option value="fixed"${disc.mode === 'fixed' ? ' selected' : ''}>ลดเป็นบาท</option></select><input class="form-input" type="text" inputmode="decimal" id="sbi-disc-val" value="${disc.value || ''}" placeholder="0" aria-label="ส่วนลด" oninput="App._fmtNum(this)"></div>` : ''}
+      <span class="form-label">วิธีหาร</span>
+      <div class="cm-seg sb-mode-seg" role="group" aria-label="วิธีหาร"><button type="button" aria-pressed="${item.splitMode !== 'ratio'}" onclick="App._sbItemSetMode('equal')">เท่ากัน</button><button type="button" aria-pressed="${item.splitMode === 'ratio'}" onclick="App._sbItemSetMode('ratio')">ตามสัดส่วน</button></div>
+      <span class="form-label">ใครกินรายการนี้</span>
+      <div class="cm-chips sb-item-people" role="group" aria-label="ใครกินรายการนี้">${chips}</div>
+      ${ratio}
+      <div class="sb-item-actions">
+        ${_editingNewItem ? '' : `<button type="button" class="cm-btn text danger sm" onclick="App._sbDeleteItem(${index})">${I.glyph('trash', 18)}ลบรายการ</button>`}
+        <span class="sb-item-actions-gap"></span>
+        <button type="button" class="cm-btn ghost sm" onclick="App._sbItemCancel()">ยกเลิก</button>
+        <button type="button" class="cm-btn sm" onclick="App._sbItemSave()">ตกลง</button>
+      </div>
+    </div>`
+  }
+
+  function _sbStep3Calm(opts) {
+    const I = window.MTIcons
+    const items = _draft.items || []
+    const sub = itemSubtotal(_draft)
+    const editing = _editingItemIdx !== -1
+    const rowCalm = (item, i) => {
+      const who = (item.participants || []).map(p => SbStore.getPerson(p.personId)?.name).filter(Boolean)
+      const disc = item.discount?.enabled ? ` · ลด ${item.discount.mode === 'percent' ? `${item.discount.value}%` : fmt(item.discount.value)}` : ''
+      const people = who.length === _draft.peopleIds.length && who.length > 1 ? 'ทุกคน' : who.join(', ') || 'ยังไม่เลือกคน'
+      return `<div class="cm-row sb-item-row" role="button" tabindex="0" onclick="App._sbEditItem(${i})">
+        <div class="cm-row-main"><span class="cm-row-title">${esc(item.name || `รายการที่ ${i + 1}`)}</span><span class="cm-row-sub">${esc(`${item.splitMode === 'ratio' ? 'ตามสัดส่วน · ' : ''}${people}${disc}`)}</span></div>
+        <b class="cm-num">${fmt(itemEffectivePrice(item))}</b>
+      </div>`
+    }
+    const group = list => list.length ? `<div class="cm-card sb-list sb-items">${list.map(([item, i]) => rowCalm(item, i)).join('')}</div>` : ''
+    const indexed = items.map((item, i) => [item, i])
+    const list = editing
+      ? `${group(indexed.slice(0, _editingItemIdx))}${_sbItemFormCalm(items[_editingItemIdx], _editingItemIdx)}${group(indexed.slice(_editingItemIdx + 1))}`
+      : group(indexed)
+    sbWizOpenCalm(`${sbWizHeadCalm('App._sbBack()')}
+      <div class="sub-scroll sb-calm sb-wiz-calm">
+        ${items.length ? list : '<p class="cm-hint sb-hint">ยังไม่มีรายการ เพิ่มอาหารที่สั่งทีละรายการ แล้วเลือกว่าใครกินบ้าง</p>'}
+        ${editing ? '' : `<button type="button" class="cm-btn ghost sb-add-item" onclick="App._sbAddItem()">${I.glyph('plus', 18)}เพิ่มรายการ</button>`}
+        ${items.length && !editing ? `<div class="sb-fact sb-subtotal"><span>รวมก่อนค่าบริการ</span><b class="cm-num">${fmt(sub)}</b></div>` : ''}
+        ${editing ? '' : sbWizFootCalm('ถัดไป: ค่าบริการ', 'App._sbNext3()')}
+      </div>`, opts)
+    if (editing) setTimeout(() => document.getElementById('sbi-name')?.focus({ preventScroll: true }), 80)
+  }
+
+  function _sbPreviewRowsCalm() {
+    const sub = itemSubtotal(_draft)
+    const { finalTotal, steps, roundingDelta } = runPipeline(sub, _draft.pipeline, _draft.rounding)
+    const line = (label, value, cls = '') => `<div class="sb-fact${cls}"><span>${label}</span><b class="cm-num">${value}</b></div>`
+    return [
+      line('ยอดอาหาร', fmt(sub)),
+      ...steps.slice(1).map(st => line(`${esc(st.label)}${st.base === 'food' ? ' (จากยอดอาหาร)' : ''}`, `${st.delta < 0 ? '−' : '+'}${fmt(Math.abs(st.delta))}`)),
+      _draft.rounding.mode !== 'off' && roundingDelta !== 0 ? line('ปัดเศษ', `${roundingDelta < 0 ? '−' : '+'}${fmt(Math.abs(roundingDelta))}`) : '',
+      line('ยอดรวม', fmt(finalTotal), ' is-total'),
+    ].join('')
+  }
+
+  function _sbStep4Calm(opts) {
+    const I = window.MTIcons
+    const sub = itemSubtotal(_draft)
+    const pipeline = _draft.pipeline
+    const rm = _draft.rounding
+    const run = runPipeline(sub, pipeline, rm)
+    let enabledIdx = 0
+    const rows = pipeline.map((p, i) => {
+      const step = p.enabled ? run.steps[++enabledIdx] : null
+      const showBase = p.enabled && p.mode === 'percent' && p.type !== 'discount'
+      return `<div class="sb-pipe-row${p.enabled ? '' : ' is-off'}">
+        <div class="sb-pipe-head">
+          <span class="sb-pipe-name">${esc(p.label)}${p.enabled && p.mode === 'percent' ? ` ${esc(String(p.value || 0))}%` : ''}</span>
+          ${step ? `<b class="cm-num">${step.delta < 0 ? '−' : '+'}${fmt(Math.abs(step.delta))}</b>` : ''}
+          <button type="button" class="cm-toggle" role="switch" aria-checked="${!!p.enabled}" aria-label="${esc(p.label)}" onclick="App._sbPipeToggle(${i})"></button>
+        </div>
+        ${p.enabled ? `<div class="sb-pipe-body">
+          <div class="sb-pair">
+            <select class="form-input" id="pipe-mode-${i}" aria-label="หน่วยของ ${esc(p.label)}" onchange="App._sbPipeSave();App._sbUpdatePreview()"><option value="percent"${p.mode === 'percent' ? ' selected' : ''}>เปอร์เซ็นต์ (%)</option><option value="fixed"${p.mode === 'fixed' ? ' selected' : ''}>จำนวนเงิน (บาท)</option></select>
+            <input class="form-input" type="text" inputmode="decimal" id="pipe-val-${i}" aria-label="ค่าของ ${esc(p.label)}" value="${p.value || ''}" oninput="App._fmtNum(this);App._sbPipeSave();App._sbUpdatePreview()">
+          </div>
+          <div class="sb-pipe-tools">
+            ${showBase ? `<div class="cm-chips" role="group" aria-label="คิดจาก"><button type="button" class="cm-chip" aria-pressed="${p.base !== 'food'}" onclick="App._sbPipeBaseToggle(${i},'running')">คิดจากยอดสะสม</button><button type="button" class="cm-chip" aria-pressed="${p.base === 'food'}" onclick="App._sbPipeBaseToggle(${i},'food')">คิดจากยอดอาหาร</button></div>` : '<span></span>'}
+            <span class="sb-pipe-move">${i > 0 ? `<button type="button" class="btn-icon" aria-label="เลื่อนขึ้น" onclick="App._sbPipeMove(${i},-1)">${I.glyph('up', 18)}</button>` : ''}${i < pipeline.length - 1 ? `<button type="button" class="btn-icon" aria-label="เลื่อนลง" onclick="App._sbPipeMove(${i}, 1)">${I.glyph('down', 18)}</button>` : ''}</span>
+          </div>
+        </div>` : ''}
+      </div>`
+    }).join('')
+    sbWizOpenCalm(`${sbWizHeadCalm('App._sbBack()')}
+      <div class="sub-scroll sb-calm sb-wiz-calm">
+        <div class="cm-card sb-pipe">${rows}
+          <div class="sb-pipe-row${rm.mode !== 'off' ? '' : ' is-off'}">
+            <div class="sb-pipe-head"><span class="sb-pipe-name">ปัดเศษยอดรวม</span><button type="button" class="cm-toggle" role="switch" aria-checked="${rm.mode !== 'off'}" aria-label="ปัดเศษยอดรวม" onclick="App._sbToggleRounding()"></button></div>
+            ${rm.mode !== 'off' ? `<div class="sb-pipe-body">
+              <div class="cm-chips" role="group" aria-label="วิธีปัดเศษ"><button type="button" class="cm-chip" aria-pressed="${rm.mode === 'satang25'}" onclick="App._sbSetRoundingMode('satang25')">ทุก 25 สตางค์</button><button type="button" class="cm-chip" aria-pressed="${rm.mode === 'custom'}" onclick="App._sbSetRoundingMode('custom')">กำหนดเอง</button></div>
+              ${rm.mode === 'custom' ? `<div class="sb-round-custom"><button type="button" class="cm-btn ghost sm" aria-label="สลับบวกหรือลบ" onclick="App._sbToggleRoundingSign()">${rm.amount > 0 ? 'บวก' : 'ลบ'}</button><input class="form-input" type="number" inputmode="numeric" id="rounding-custom" value="${Math.round(Math.abs(rm.amount) * 100) || ''}" placeholder="0" min="0" max="99" step="1" aria-label="สตางค์" oninput="if(this.value !== '' && this.value > 99) this.value = 99; if(this.value !== '' && this.value < 0) this.value = 0; App._sbUpdatePreview()"><span class="cm-caption">สตางค์</span></div>` : ''}
+            </div>` : ''}
+          </div>
+        </div>
+        <div class="cm-label"><span>ยอดหลังค่าบริการ</span></div>
+        ${sub > 0 ? `<div id="sb-preview-card" class="cm-card sb-preview">${_sbPreviewRowsCalm()}</div>` : '<p class="cm-hint sb-hint">ยังไม่มีรายการอาหาร ยอดจะคำนวณเมื่อเพิ่มรายการแล้ว</p>'}
+        ${sbWizFootCalm('ถัดไป: ใครจ่ายไปแล้ว', 'App._sbNext4()')}
+      </div>`, opts)
+  }
+
+  function _sbStep5Calm(opts) {
+    const I = window.MTIcons
+    const { finalTotal } = runPipeline(itemSubtotal(_draft), _draft.pipeline, _draft.rounding)
+    const { shares } = calcShares(_draft)
+    const rows = _draft.peopleIds.map(id => {
+      const person = SbStore.getPerson(id)
+      const name = person ? person.name : '?'
+      const paidRaw = _draft.payments[id] || 0
+      const paid = paidRaw ? String(paidRaw).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : ''
+      const domId = esc(id)
+      const jsId = jsArg(id)
+      return `<div class="cm-row sb-pay-row">
+        <span class="sb-initial" aria-hidden="true">${initialSb(name)}</span>
+        <div class="cm-row-main"><span class="cm-row-title">${esc(name)}${id === _draft.ownerPersonId ? ' (คุณ)' : ''}</span><span class="cm-row-sub">ส่วนที่ต้องจ่าย ${fmt(r2(shares[id] || 0))}</span><button type="button" class="sb-pay-all" onclick="App._sbPayAll(${jsId})">จ่ายทั้งบิล</button></div>
+        <div class="sb-pay-input"><input class="form-input" type="text" inputmode="decimal" id="pay-${domId}" value="${paid || ''}" placeholder="0" aria-label="${esc(name)} จ่ายไป" oninput="App._fmtNum(this);App._sbUpdatePayRemaining()"><button type="button" id="pay-x-${domId}" class="sb-pay-clear" aria-label="ล้าง" ${paidRaw > 0 ? '' : 'hidden'} onclick="App._sbPayClear(${jsId})">${I.glyph('x', 16)}</button></div>
+      </div>`
+    }).join('')
+    sbWizOpenCalm(`${sbWizHeadCalm('App._sbBack()')}
+      <div class="sub-scroll sb-calm sb-wiz-calm">
+        <p class="cm-hint sb-hint">ใส่ยอดที่แต่ละคนจ่ายไปแล้ว คนที่ยังไม่ได้จ่ายเว้นว่างไว้</p>
+        <div class="cm-card sb-list">${rows || '<p class="cm-caption sb-hint">ยังไม่มีคน</p>'}</div>
+        <div class="sb-fact is-total"><span>ยอดรวมทั้งหมด</span><b class="cm-num">${fmt(finalTotal)}</b></div>
+        <div id="sb-pay-remaining" class="sb-pay-remaining" aria-live="polite"></div>
+        ${sbWizFootCalm('ถัดไป: สรุป', 'App._sbNext5()')}
+      </div>`, opts)
+    App._sbUpdatePayRemaining()
+  }
+
+  function _sbStep6Calm(opts) {
+    const I = window.MTIcons
+    const result = calcResult(_draft)
+    const copyText = _lineText(_draft, result)
+    const transfers = result.transfers.length
+      ? result.transfers.map(t => `<div class="cm-row sb-transfer-row"><div class="cm-row-main"><span class="cm-row-title">${esc(t.fromName)} โอนให้ ${esc(t.toName)}</span></div><b class="cm-num">${fmt(t.amount)}</b></div>`).join('')
+      : '<p class="cm-caption sb-hint">ทุกคนจ่ายครบตามส่วนแล้ว ไม่ต้องโอนกัน</p>'
+    const shares = result.personResults.map(p => `<div class="sb-fact"><span>${esc(p.name)}</span><b class="cm-num">${fmt(p.finalShare)}</b></div>`).join('')
+    const warns = result.warnings.map(w => `<div class="sb-warn" role="note">${I.glyph('warn', 18)}<span>${esc(w)}</span></div>`).join('')
+    sbWizOpenCalm(`${sbWizHeadCalm('App._sbBack()')}
+      <div class="sub-scroll sb-calm sb-wiz-calm sb-detail-calm">
+        <section class="sb-hero" aria-label="ยอดสุดท้าย"><span class="cm-caption">ยอดสุดท้าย</span><div class="cm-hero">${fmt(result.finalTotal)}</div>${_draft.manualTotal && Math.abs(r2(_draft.manualTotal - result.finalTotal)) > 0.5 ? `<span class="cm-caption">ยอดบนใบเสร็จ ${fmt(_draft.manualTotal)}</span>` : ''}</section>
+        ${warns}
+        <div class="cm-label"><span>ใครต้องโอนให้ใคร</span></div>
+        ${result.transfers.length ? `<div class="cm-card sb-list">${transfers}</div>` : transfers}
+        <div class="cm-label"><span>ส่วนของแต่ละคน</span></div>
+        <div class="cm-card sb-preview">${shares}</div>
+        <div class="cm-label"><span>ข้อความสรุปสำหรับส่งในแชต</span></div>
+        <div class="cm-card sb-message"><textarea id="sb6-copy-text" class="sb-message-text" readonly rows="${copyText.split('\n').length + 1}" aria-label="ข้อความสรุป">${esc(copyText)}</textarea></div>
+        <button type="button" class="cm-btn ghost sb-copy-btn" onclick="App._sbCopyLine()">${I.glyph('copy', 18)}คัดลอกข้อความ</button>
+        ${sbWizFootCalm('บันทึกบิล', 'App._sbSaveBill()')}
+      </div>`, opts)
   }
 
   // ── Back helper ───────────────────────────────────────────────
