@@ -5214,6 +5214,36 @@ Calc.getUsableMoney = function(wallets, state = null) {
       return { w, netFlow, baseline, expected, current, gap, unitGap, expectedUnits: expectedState.expectedUnits }
     })
     const anyGap = rows.some(r => r.gap > 0.01 || r.unitGap > 1e-8)
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+      // Calm Minimal balance repair: summary → wallet rows (mismatches first)
+      // → fix all / reset baseline. Same repair handlers as the legacy screen.
+      const I = window.MTIcons
+      const off = r => r.gap > 0.01 || r.unitGap > 1e-8
+      const sorted = rows.slice().sort((a, b) => Number(off(b)) - Number(off(a)))
+      const offCount = rows.filter(off).length
+      const units = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 8 })
+      const rowHtml = r => {
+        const bad = off(r)
+        const sub = r.expected === null
+          ? 'ยังไม่มี baseline'
+          : `เก็บไว้ ${fmt(r.current)} · คำนวณ ${fmt(r.expected)}${r.expectedUnits !== null ? ` · ${units(r.expectedUnits)} หน่วย` : ''}`
+        const badge = bad
+          ? `<span class="cm-badge expense">ต่าง ${fmt(r.gap)}${r.unitGap > 1e-8 ? ` · ${units(r.unitGap)} หน่วย` : ''}</span>`
+          : '<span class="cm-badge income">ตรง</span>'
+        return `<div class="cm-row repair-row${bad ? ' is-off' : ''}" data-wallet-id="${esc(r.w.id)}">${I.tile(I.iconFor(r.w, 'wallet'), { size: 'sm' })}<div class="cm-row-main"><span class="cm-row-title">${esc(r.w.name)}</span><span class="cm-row-sub">${sub}</span><span>${badge}</span></div>${bad ? `<button type="button" class="cm-btn ghost mini" onclick="App._repairOneWallet(${MTSafeRender.jsArg(r.w.id)})">แก้ไข</button>` : ''}</div>`
+      }
+      App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>ตรวจสอบยอดคงเหลือ</h2></div>
+      <div class="sub-scroll repair-calm">
+        <div class="cm-card repair-summary">${I.tile(anyGap ? 'warn' : 'success')}<div><b>${anyGap ? `${offCount} กระเป๋ายอดไม่ตรง` : 'ยอดทุกกระเป๋าตรงกัน'}</b><p class="cm-caption">เทียบยอดที่เก็บไว้กับยอดที่คำนวณจาก baseline + รายการทั้งหมด</p></div></div>
+        <div class="cm-label"><span>กระเป๋า</span><span>${rows.length} รายการ</span></div>
+        <div class="cm-card repair-list">${sorted.map(rowHtml).join('')}</div>
+        <div class="repair-actions">
+          ${anyGap ? '<button type="button" class="cm-btn" onclick="App._rebuildWalletBalances();App.closeSubScreen()">แก้ทั้งหมด</button>' : ''}
+          <button type="button" class="cm-btn outline" onclick="App._resetOpeningBalances()">รีเซ็ต Baseline ใหม่</button>
+        </div>
+      </div>`)
+      return
+    }
     const rowsHtml = rows.map(r => `
       <div class="card card-pad" style="margin-bottom:10px">
         <div style="display:flex;justify-content:space-between;align-items:flex-start">
