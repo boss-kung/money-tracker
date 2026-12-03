@@ -1157,3 +1157,249 @@ html.dark.ui-v2 .mt-net-card::after { background: var(--bg); }
 .shortcut-inbox-needs-review .shortcut-inbox-item-amount { color: var(--text-muted, #777); }
 .shortcut-needs-review { padding: 1rem; }
 .shortcut-needs-review .shortcut-inbox-raw pre { white-space: pre-wrap; max-height: 16rem; overflow: auto; }
+
+/* ============================================================================
+   Calm Minimal — Phase 0 foundation (docs/UI_DESIGN_SPEC.md §1, §3, §6)
+   ----------------------------------------------------------------------------
+   Everything below applies only with the `.ui-v2` flag on <html>.
+   - Tokens: existing names get the Calm Minimal values; new tokens are added.
+     Every token set in `html.ui-v2` is also set in `html.ui-v2.dark`, so the
+     later-loaded light block never leaks into dark mode.
+   - Components use the `cm-` prefix. The older `v2-*` classes above are the
+     Calm Banking look; each screen moves to `cm-*` in its own PR and the old
+     rules are deleted once nothing uses them.
+   - Icons come from icons_v2.js (window.MTIcons).
+   ============================================================================ */
+
+html.ui-v2 {
+  --bg: #F6F7FB;
+  --surface: #FFFFFF;
+  --elevated: #F1F3F7;
+  --text: #0F172A;
+  --muted: #4B5565;
+  --muted-2: #5F6A7D;
+  --border: #E7EAF0;
+  --border-strong: #D5DAE3;
+  --primary: #2563EB;
+  --primary-soft: #EEF3FE;
+  --income: #15803D;
+  --income-soft: #EAF6EE;
+  --expense: #A94F46;
+  --expense-soft: #F8EDEB;
+  --amber: #985C06;
+  --amber-soft: #FBF3DF;
+  --ink: #0F172A;
+  --on-ink: #FFFFFF;
+  --card-ink: #111827;
+  --on-card-ink: #F8FAFC;
+  --on-primary: #FFFFFF;
+  --on-danger: #FFFFFF;
+  --ok-on-ink: #4CC88A;
+  --err-on-ink: #DB958E;
+  --link-on-ink: #93B8FF;
+  --info-on-ink: rgba(255, 255, 255, .18);
+  --text-on-ink-2: rgba(255, 255, 255, .72);
+  --glyph-on-tone: #0B0F17;
+  --thumb: #FFFFFF;
+  --knob: #FFFFFF;
+  --overlay: rgba(15, 23, 42, .36);
+  --shadow-xs: 0 1px 1px rgba(15, 23, 42, .05);
+  --shadow-sm: 0 1px 1px rgba(15, 23, 42, .04), 0 4px 12px rgba(15, 23, 42, .07);
+  --shadow-float: 0 12px 32px rgba(15, 23, 42, .18);
+  /* deprecated names kept pointing at the new palette until their users migrate */
+  --shadow-md: var(--shadow-sm);
+  --surface-soft: var(--surface);
+  --card-2: var(--elevated);
+  --transfer: var(--muted);
+  --transfer-soft: var(--elevated);
+  --dark-card: var(--card-ink);
+  /* motion §6 */
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --ease-spring: cubic-bezier(.34, 1.36, .64, 1);
+  --dur-fast: 150ms;
+  --dur-med: 250ms;
+  --dur-slow: 350ms;
+}
+
+html.ui-v2.dark {
+  --bg: #0B0F17;
+  --surface: #141A24;
+  --elevated: #1C2331;
+  --text: #F1F5F9;
+  --muted: #B4BECC;
+  --muted-2: #8A95A6;
+  --border: #242C3A;
+  --border-strong: #334155;
+  --primary: #6B9BFF;
+  --primary-soft: rgba(107, 155, 255, .15);
+  --income: #4CC88A;
+  --income-soft: rgba(76, 200, 138, .14);
+  --expense: #DB958E;
+  --expense-soft: rgba(219, 149, 142, .14);
+  --amber: #E8B44E;
+  --amber-soft: rgba(232, 180, 78, .14);
+  --ink: #F1F5F9;
+  --on-ink: #0B0F17;
+  --card-ink: #2A3550;
+  --on-card-ink: #F8FAFC;
+  --on-primary: #0B0F17;
+  --on-danger: #0B0F17;
+  --ok-on-ink: #15803D;
+  --err-on-ink: #A94F46;
+  --link-on-ink: #1D4ED8;
+  --info-on-ink: rgba(15, 23, 42, .12);
+  --text-on-ink-2: rgba(11, 15, 23, .68);
+  --glyph-on-tone: #FFFFFF;
+  --thumb: #2A3344;
+  --knob: #FFFFFF;
+  --overlay: rgba(0, 0, 0, .55);
+  --shadow-xs: 0 1px 1px rgba(0, 0, 0, .35);
+  --shadow-sm: 0 1px 1px rgba(0, 0, 0, .3), 0 4px 12px rgba(0, 0, 0, .4);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, .55);
+  --shadow-md: var(--shadow-sm);
+  --surface-soft: var(--surface);
+  --card-2: var(--elevated);
+  --transfer: var(--muted);
+  --transfer-soft: var(--elevated);
+  --dark-card: var(--card-ink);
+}
+
+/* ── Text ─────────────────────────────────────────────────────────────────── */
+.ui-v2 .cm-title { font-size: 26px; font-weight: 700; line-height: 1.25; color: var(--text); margin: 0; }
+.ui-v2 .cm-hero { font-size: 40px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text); }
+.ui-v2 .cm-hero.md { font-size: 32px; }
+.ui-v2 .cm-baht { font-size: max(.72em, min(1em, 14px)); margin-right: .06em; }
+.ui-v2 .cm-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 20px 4px 8px; font-size: 13.5px; color: var(--muted); }
+.ui-v2 .cm-caption { font-size: 12.5px; color: var(--muted-2); line-height: 1.45; }
+.ui-v2 .cm-in { color: var(--income); }
+.ui-v2 .cm-out { color: var(--expense); }
+.ui-v2 .cm-neutral { color: var(--muted); }
+
+/* ── Tile (2.5D icon holder) ──────────────────────────────────────────────── */
+.ui-v2 .cm-tile { position: relative; flex: none; display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; background: var(--elevated); color: var(--muted); }
+.ui-v2 .cm-tile.sm { width: 34px; height: 34px; border-radius: 10px; }
+.ui-v2 .cm-tile.lg { width: 60px; height: 60px; border-radius: 18px; }
+.ui-v2 .cm-tile.xl { width: 84px; height: 84px; border-radius: 24px; }
+.ui-v2 .cm-tile-dot { position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; border-radius: 50%; background: var(--wallet-color, var(--muted)); border: 2.5px solid var(--surface); }
+.ui-v2 .cm-gl { flex: none; }
+
+/* ── List card + row ──────────────────────────────────────────────────────── */
+.ui-v2 .cm-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-xs); }
+.ui-v2 .cm-card.pad { padding: 16px; }
+.ui-v2 .cm-card.attn { background: var(--amber-soft); border-color: transparent; box-shadow: none; }
+.ui-v2 .cm-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 4px; min-height: 62px; padding: 10px 16px; color: var(--text); text-align: left; width: 100%; background: none; border: 0; font: inherit; }
+.ui-v2 .cm-row + .cm-row { border-top: 1px solid var(--border); }
+.ui-v2 .cm-row.has-btn { min-height: 54px; }
+.ui-v2 .cm-row-main { flex: 1 1 140px; min-width: 0; display: grid; gap: 2px; }
+.ui-v2 .cm-row-title { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.ui-v2 .cm-row-sub { font-size: 12.5px; line-height: 1.4; color: var(--muted-2); overflow-wrap: anywhere; }
+.ui-v2 .cm-row-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.ui-v2 .cm-row-value { margin-left: auto; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.ui-v2 .cm-row-value small { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted-2); }
+.ui-v2 .cm-chev { flex: none; color: var(--muted-2); display: inline-flex; }
+.ui-v2 .cm-row > .cm-btn, .ui-v2 .cm-row > .cm-toggle { flex: none; margin-left: auto; }
+.ui-v2 .cm-row-value ~ .cm-btn, .ui-v2 .cm-row-value ~ .cm-toggle { margin-left: 0; }
+.ui-v2 .cm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--wallet-color, var(--muted)); margin-right: 8px; vertical-align: middle; }
+.ui-v2 button.cm-row { cursor: pointer; }
+.ui-v2 button.cm-row:active { background: var(--elevated); }
+
+/* ── Stat row ─────────────────────────────────────────────────────────────── */
+.ui-v2 .cm-stats { display: flex; flex-wrap: wrap; }
+.ui-v2 .cm-stat { flex: 1 1 110px; min-width: 0; padding: 4px 14px; display: grid; gap: 2px; }
+.ui-v2 .cm-stat + .cm-stat { border-left: 1px solid var(--border); }
+.ui-v2 .cm-stat-label { font-size: 13px; color: var(--muted); }
+.ui-v2 .cm-stat-value { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ── Segmented ────────────────────────────────────────────────────────────── */
+.ui-v2 .cm-seg { display: flex; gap: 2px; padding: 3px; border-radius: 13px; background: var(--elevated); overflow-x: auto; scrollbar-width: none; }
+.ui-v2 .cm-seg::-webkit-scrollbar { display: none; }
+.ui-v2 .cm-seg > button { flex: 1 0 auto; min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; white-space: nowrap; transition: background var(--dur-med) var(--ease), color var(--dur-med) var(--ease), box-shadow var(--dur-med) var(--ease); }
+.ui-v2 .cm-seg > button[aria-pressed="true"], .ui-v2 .cm-seg > button.on { background: var(--thumb); color: var(--text); font-weight: 700; box-shadow: var(--shadow-sm); }
+.ui-v2 .cm-seg.scroll > button { flex: 0 0 auto; }
+
+/* ── Chip ─────────────────────────────────────────────────────────────────── */
+.ui-v2 .cm-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui-v2 .cm-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
+.ui-v2 .cm-chip[aria-pressed="true"], .ui-v2 .cm-chip.on { border-color: var(--text); background: var(--elevated); }
+
+/* ── Buttons ──────────────────────────────────────────────────────────────── */
+.ui-v2 .cm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; padding: 0 20px; border: 0; border-radius: 16px; background: var(--ink); color: var(--on-ink); font: inherit; font-size: 16px; font-weight: 700; text-decoration: none; transition: transform 80ms var(--ease), opacity var(--dur-fast) var(--ease); }
+.ui-v2 .cm-btn:active:not(:disabled) { transform: scale(.96); }
+.ui-v2 .cm-btn:disabled { opacity: .4; }
+.ui-v2 .cm-btn.sm { flex: none; white-space: nowrap; width: auto; min-height: 36px; padding: 0 14px; border-radius: 12px; font-size: 14px; }
+.ui-v2 .cm-btn.mini { flex: none; white-space: nowrap; width: auto; min-height: 34px; padding: 0 14px; border-radius: 999px; font-size: 14px; }
+.ui-v2 .cm-btn.primary { background: var(--primary); color: var(--on-primary); }
+.ui-v2 .cm-btn.ghost { background: var(--elevated); color: var(--text); }
+.ui-v2 .cm-card.attn .cm-btn.ghost { background: var(--surface); }
+.ui-v2 .cm-btn.outline { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.ui-v2 .cm-btn.danger-soft { background: var(--expense-soft); color: var(--expense); }
+.ui-v2 .cm-btn.danger { background: var(--expense); color: var(--on-danger); }
+.ui-v2 .cm-btn.text { background: transparent; color: var(--primary); }
+.ui-v2 .cm-btn.text.danger { background: transparent; color: var(--expense); }
+.ui-v2 .cm-btn:focus-visible, .ui-v2 .cm-row:focus-visible, .ui-v2 .cm-chip:focus-visible, .ui-v2 .cm-seg > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ── Toggle ───────────────────────────────────────────────────────────────── */
+.ui-v2 .cm-toggle { position: relative; flex: none; width: 50px; height: 30px; padding: 0; border: 0; border-radius: 999px; background: var(--border-strong); transition: background var(--dur-med) var(--ease); }
+.ui-v2 .cm-toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--knob); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: transform var(--dur-med) var(--ease-spring); }
+.ui-v2 .cm-toggle[aria-checked="true"], .ui-v2 .cm-toggle.on { background: var(--primary); }
+.ui-v2 .cm-toggle[aria-checked="true"]::after, .ui-v2 .cm-toggle.on::after { transform: translateX(20px); }
+
+/* ── Meter ────────────────────────────────────────────────────────────────── */
+.ui-v2 .cm-meter { height: 6px; border-radius: 999px; background: var(--elevated); overflow: hidden; }
+.ui-v2 .cm-meter > i { display: block; height: 100%; width: var(--v, 0%); border-radius: inherit; background: var(--muted); }
+.ui-v2 .cm-meter.ok > i { background: var(--income); }
+.ui-v2 .cm-meter.warn > i { background: var(--amber); }
+.ui-v2 .cm-meter.over > i { background: var(--expense); }
+
+/* ── Badge ────────────────────────────────────────────────────────────────── */
+.ui-v2 .cm-badge { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 999px; background: var(--elevated); color: var(--muted); font-size: 12px; white-space: nowrap; }
+.ui-v2 .cm-badge.amber { background: var(--amber-soft); color: var(--amber); }
+.ui-v2 .cm-badge.expense { background: var(--expense-soft); color: var(--expense); }
+.ui-v2 .cm-badge.income { background: var(--income-soft); color: var(--income); }
+.ui-v2 .cm-badge.primary { background: var(--primary-soft); color: var(--primary); }
+
+/* ── Banner ───────────────────────────────────────────────────────────────── */
+.ui-v2 .cm-banner { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--amber-soft); color: var(--amber); font-size: 14px; line-height: 1.4; }
+.ui-v2 .cm-banner > span { flex: 1; min-width: 0; color: var(--text); }
+.ui-v2 .cm-banner > b, .ui-v2 .cm-banner > button { flex: none; background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: inherit; }
+.ui-v2 .cm-banner.info { background: var(--primary-soft); color: var(--primary); }
+.ui-v2 .cm-banner.error { background: var(--expense-soft); color: var(--expense); }
+.ui-v2 .cm-banner.ok { background: var(--income-soft); color: var(--income); }
+
+/* ── Input ────────────────────────────────────────────────────────────────── */
+.ui-v2 .cm-field { display: grid; gap: 6px; }
+.ui-v2 .cm-field > label { font-size: 13.5px; color: var(--muted); }
+.ui-v2 .cm-input { width: 100%; min-height: 50px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; font-size: 16px; transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+.ui-v2 textarea.cm-input { min-height: 96px; padding: 12px 14px; resize: vertical; line-height: 1.5; }
+.ui-v2 .cm-input::placeholder { color: var(--muted-2); }
+.ui-v2 .cm-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4px var(--primary-soft); }
+.ui-v2 .cm-input[aria-invalid="true"] { border-color: var(--expense); box-shadow: 0 0 0 4px var(--expense-soft); }
+.ui-v2 .cm-hint { font-size: 12.5px; color: var(--muted-2); }
+.ui-v2 .cm-hint.error { color: var(--expense); }
+
+/* ── Empty state ──────────────────────────────────────────────────────────── */
+.ui-v2 .cm-empty { display: grid; justify-items: center; gap: 8px; padding: 32px 16px; text-align: center; }
+.ui-v2 .cm-empty > b { margin-top: 8px; font-size: 17px; font-weight: 700; color: var(--text); }
+.ui-v2 .cm-empty > p { max-width: 270px; margin: 0 0 8px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+
+/* ── Toast ────────────────────────────────────────────────────────────────── */
+.ui-v2 .cm-toast { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow-float); font-size: 14px; }
+.ui-v2 .cm-toast-ic { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--info-on-ink); color: var(--on-ink); }
+.ui-v2 .cm-toast.ok .cm-toast-ic { background: var(--ok-on-ink); color: var(--glyph-on-tone); }
+.ui-v2 .cm-toast.error .cm-toast-ic { background: var(--err-on-ink); color: var(--glyph-on-tone); }
+.ui-v2 .cm-toast-body { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ui-v2 .cm-toast-body small { font-size: 12.5px; color: var(--text-on-ink-2); }
+.ui-v2 .cm-toast-action { flex: none; background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--link-on-ink); }
+
+/* ── Skeleton ─────────────────────────────────────────────────────────────── */
+.ui-v2 .cm-skel { display: block; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--elevated) 0%, var(--border) 50%, var(--elevated) 100%); background-size: 200% 100%; animation: cm-shimmer 1.3s linear infinite; }
+@keyframes cm-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes cm-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(6px); } 50% { transform: translateX(-6px); } 75% { transform: translateX(4px); } }
+.ui-v2 .cm-shake { animation: cm-shake 280ms linear; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-v2 .cm-skel { animation: none; }
+  .ui-v2 .cm-shake { animation: none; }
+  .ui-v2 .cm-btn, .ui-v2 .cm-toggle, .ui-v2 .cm-toggle::after, .ui-v2 .cm-seg > button { transition: opacity var(--dur-fast) linear, background var(--dur-fast) linear; }
+  .ui-v2 .cm-btn:active:not(:disabled) { transform: none; }
+}
