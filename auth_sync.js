@@ -693,6 +693,7 @@
   }
 
   async function confirmSignOut() {
+    if (isCalmAccount() && typeof root.App?.askAction === 'function') return confirmSignOutCalm()
     const ok = await askConfirm({
       title: state.dirty ? 'มีข้อมูลที่ยังไม่ขึ้น cloud' : 'ออกจากระบบ?',
       body: state.dirty
@@ -703,6 +704,41 @@
       danger: true
     }, true)
     if (!ok) return
+    signOut({ clearLocalData: true }).catch(error => toastSafe(`ออกจากระบบไม่สำเร็จ: ${error.message}`, 'error'))
+  }
+
+  // Calm: unsaved changes can be saved first ("บันทึกแล้วออก"); sign-out only
+  // goes ahead once that save succeeded.
+  async function confirmSignOutCalm() {
+    const choice = state.dirty
+      ? await root.App.askAction({
+        title: 'มีข้อมูลที่ยังไม่ขึ้น cloud',
+        body: 'ถ้าออกตอนนี้ รายการเหล่านี้จะหายพร้อมข้อมูลในเครื่อง',
+        icon: 'warn',
+        confirmLabel: 'บันทึกแล้วออก',
+        extraLabel: 'ออกโดยไม่บันทึก',
+        extraDanger: true,
+      })
+      : await root.App.askAction({
+        title: 'ออกจากระบบ?',
+        body: 'ข้อมูลบน cloud ยังอยู่กับบัญชีนี้ ส่วนข้อมูลในเครื่องนี้จะถูกล้างเพื่อไม่ให้ปนกับบัญชีอื่น',
+        confirmLabel: 'ออกจากระบบ',
+        danger: true,
+      })
+    if (!choice) return
+    if (state.dirty && choice === 'confirm') {
+      try {
+        await syncNow({ direction: 'push' })
+      } catch (error) {
+        toastSafe(`บันทึกไม่สำเร็จ จึงยังไม่ออกจากระบบ: ${error.message}`, 'error')
+        return
+      }
+      if (state.dirty) {
+        toastSafe('ยังบันทึกไม่ครบ จึงยังไม่ออกจากระบบ', 'warn')
+        return
+      }
+    }
+    try { root.App.closeSubScreen?.() } catch (_) {}
     signOut({ clearLocalData: true }).catch(error => toastSafe(`ออกจากระบบไม่สำเร็จ: ${error.message}`, 'error'))
   }
 
@@ -1308,7 +1344,45 @@
     return remote
   }
 
+  function downloadBackup(payload, name) {
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+    appStorage()?.triggerDownload?.(blob, `${name}-${new Date().toISOString().slice(0, 10)}.json`)
+  }
+
+  // Calm: pick which copy to keep. Whichever copy is replaced is downloaded
+  // as a file first. Keeping this device's copy needs the cloud copy to
+  // decrypt with the current key, then writes over exactly that revision.
+  async function handleRemoteConflictCalm(remote) {
+    const localWhen = formatWhen(typeof S !== 'undefined' ? S?.settings?.storageMeta?.lastSavedAt : '')
+    const remoteWhen = formatWhen(remote?.updated_at)
+    const pick = await root.App.askChoice({
+      title: 'มีข้อมูลใหม่กว่าบน cloud',
+      body: 'อีกเครื่องบันทึกหลังจากเครื่องนี้ เลือกชุดที่จะใช้ต่อ',
+      icon: 'cloud',
+      choices: [
+        { value: 'cloud', label: 'ข้อมูลบน cloud', sub: remoteWhen ? `บันทึก${remoteWhen}` : '' },
+        { value: 'local', label: 'ข้อมูลในเครื่องนี้', sub: localWhen ? `แก้ล่าสุด${localWhen}` : '' },
+      ],
+      choice: 'cloud',
+      note: 'ชุดที่ไม่ได้เลือกจะถูกแทนที่ ระบบดาวน์โหลดไฟล์สำรองไว้ให้ก่อน',
+      confirmLabel: 'ใช้ข้อมูลที่เลือก',
+    })
+    if (!pick) throw new Error('ยังไม่ได้เลือกข้อมูล รายการในเครื่องนี้ยังไม่ขึ้น cloud')
+    await waitForStorageBridge()
+    if (pick === 'cloud') {
+      try { downloadBackup(currentPayload(), 'local-before-cloud') } catch (_) {}
+      return restoreRemoteWithCurrentKey(remote)
+    }
+    if (!state.dataKey) throw new Error('ต้องกรอกรหัสกู้ข้อมูลก่อนบันทึก')
+    const cryptoVault = root.MTCryptoVault
+    const cloudPayload = await cryptoVault.decryptVault(remote.ciphertext, state.dataKey, remote.iv, remote.checksum)
+    downloadBackup(cloudPayload, 'cloud-before-local')
+    state.vaultMeta = remote
+    return pushEncryptedVault()
+  }
+
   async function handleRemoteConflict(remote) {
+    if (isCalmAccount() && typeof root.App?.askChoice === 'function') return handleRemoteConflictCalm(remote)
     const useRemote = await askConfirm({
       title: 'พบข้อมูลที่ใหม่กว่าบน cloud',
       body: 'ใช้ข้อมูลบน cloud แทนข้อมูลในเครื่องนี้ หรือสำรองข้อมูลในเครื่องเป็นไฟล์ไว้ก่อน',
@@ -1402,6 +1476,7 @@
 
   function render() {
     renderAuthGate()
+    try { refreshAccountScreen() } catch (_) {}
     try { if (root.App?.renderMore && root.App?._cloudState?.()?.page === 'more') root.App.renderMore() } catch (_) {}
   }
 
@@ -1578,7 +1653,66 @@
     }
   }
 
+  // ── Calm Minimal account screen (spec §4.11) ───────────────────────────
+  // The avatar opens a sub-screen instead of the floating menu. Same actions
+  // (data-mt-auth-action) as the legacy popover.
+  function isCalmAccount() {
+    return isCalmGate() && typeof root.App?.openSubScreen === 'function'
+  }
+
+  function formatWhen(value) {
+    const date = new Date(value)
+    if (!value || Number.isNaN(date.getTime())) return ''
+    const time = date.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })
+    const day = new Date(date); day.setHours(0, 0, 0, 0)
+    const today = new Date(); today.setHours(0, 0, 0, 0)
+    const diff = Math.round((today - day) / 86400000)
+    if (diff === 0) return `วันนี้ ${time}`
+    if (diff === 1) return `เมื่อวาน ${time}`
+    return `${date.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })} ${time}`
+  }
+
+  function accountScreenBody() {
+    const I = root.MTIcons
+    const email = state.user?.email || storageLoad().email || 'Google'
+    const recoverySaved = Boolean(readDeviceRecoveryKey())
+    const saving = state.syncing || state.creatingVault
+    const savedAt = formatWhen(state.vaultMeta?.updated_at)
+    const row = (lead, title, sub, extra = '') => `${lead}<div class="cm-row-main"><div class="cm-row-title">${esc(title)}</div>${sub ? `<div class="cm-row-sub">${esc(sub)}</div>` : ''}</div>${extra}`
+    let status
+    if (saving) {
+      status = `<div class="cm-card"><div class="cm-row" role="status">${row(`<span class="acct-calm-spin" aria-hidden="true"></span>`, 'กำลังบันทึกขึ้น cloud', 'เข้ารหัสในเครื่องก่อนส่ง')}</div></div>`
+    } else if (state.dirty) {
+      status = `<div class="cm-banner acct-calm-banner">${I.glyph('upload', 20)}<span>มีข้อมูลที่ยังไม่ขึ้น cloud</span><button type="button" data-mt-auth-action="sync">บันทึกตอนนี้</button></div>`
+    } else {
+      status = `<div class="cm-card"><div class="cm-row">${row(I.tile('success'), 'บันทึกขึ้น cloud แล้ว', `${savedAt ? `ล่าสุด${savedAt} · ` : ''}เข้ารหัสในเครื่องก่อนส่ง`)}</div></div>`
+    }
+    return `
+      <div class="cm-card"><div class="cm-row">${row(`<span class="acct-calm-avatar" aria-hidden="true">${esc(accountInitial(email))}</span>`, email, 'เข้าสู่ระบบด้วย Google')}</div></div>
+      ${status}
+      <div class="cm-card"><button type="button" class="cm-row" data-mt-auth-action="show-recovery-key">${row(I.tile('key'), 'รหัสกู้ข้อมูล', recoverySaved ? 'ดูและคัดลอกรหัสของเครื่องนี้' : 'ยังไม่มีรหัสบนเครื่องนี้', `<span class="cm-chev">${I.glyph('chevR', 18)}</span>`)}</button></div>
+      ${state.dirty || saving ? '' : `<button type="button" class="cm-btn ghost" data-mt-auth-action="sync">${I.glyph('upload', 20)}บันทึกข้อมูลตอนนี้</button>`}
+      <div class="acct-calm-foot">
+        <button type="button" class="cm-btn ghost" data-mt-auth-action="confirm-sign-out">ออกจากระบบ</button>
+        <button type="button" class="cm-btn text danger" data-mt-auth-action="delete-account">ลบบัญชีถาวร</button>
+      </div>`
+  }
+
+  function showAccountScreen() {
+    const I = root.MTIcons
+    root.App.openSubScreen(`<div class="sub-header cm-subhead"><button class="btn-icon" type="button" onclick="App.closeSubScreen()" aria-label="กลับ">${I.glyph('chevL', 22)}</button><h2>บัญชีและการกู้ข้อมูล</h2></div><div class="sub-scroll acct-calm">${accountScreenBody()}</div>`)
+  }
+
+  function refreshAccountScreen() {
+    const body = document.querySelector?.('#sub-screen .acct-calm')
+    if (body) body.innerHTML = accountScreenBody()
+  }
+
   function accountMenuHtml() {
+    if (isCalmAccount()) {
+      const email = state.user?.email || storageLoad().email || 'Google'
+      return `<button class="mt-account-button acct-calm-button" type="button" aria-label="บัญชีและการกู้ข้อมูล" data-mt-auth-action="open-account"><span>${esc(accountInitial(email))}</span></button>`
+    }
     const email = state.user?.email || storageLoad().email || 'Google'
     const recoverySaved = Boolean(readDeviceRecoveryKey())
     const status = state.syncing || state.creatingVault ? 'กำลังบันทึก' : (state.dirty ? 'รอบันทึก' : 'บันทึกแล้ว')
@@ -1753,6 +1887,7 @@
         confirmSignOut()
       }
       if (action === 'toggle-account-menu') toggleAccountMenu()
+      if (action === 'open-account') showAccountScreen()
       if (action === 'unlock') promptUnlock()
       if (action === 'sync') {
         closeAccountMenu()
