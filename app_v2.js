@@ -6803,8 +6803,71 @@ Calc.getUsableMoney = function(wallets, state = null) {
     }})
   }
 
+  // ── Calm Minimal recurring form (atlas "แก้รายการประจำ") ──────────
+  // Same field ids as the legacy form, so App.saveRecurring is unchanged:
+  // the segmented controls write the hidden rec-type / rec-rectype inputs.
+  // "รายสัปดาห์" is the days rule with 7 days.
+  function recCategoryOptionsCalm(type, selected) {
+    return (S.categories?.[type] || []).map(c => `<option value="${esc(c.id)}"${selected === c.id ? ' selected' : ''}>${esc(c.label || '')}</option>`).join('')
+  }
+
+  App._recFormTypeCalm = function(btn, type) {
+    const input = document.getElementById('rec-type')
+    if (input) input.value = type
+    btn?.parentElement?.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'))
+    const cat = document.getElementById('rec-cat')
+    if (cat) cat.innerHTML = recCategoryOptionsCalm(type, cat.value)
+  }
+
+  App._recFormFreqCalm = function(btn, freq) {
+    const rectype = document.getElementById('rec-rectype')
+    if (rectype) rectype.value = freq === 'monthly' ? 'monthly' : 'days'
+    const days = document.getElementById('rec-days')
+    if (days && freq === 'weekly') days.value = '7'
+    const monthly = document.getElementById('rec-monthly-fields')
+    if (monthly) monthly.hidden = freq !== 'monthly'
+    const daysField = document.getElementById('rec-days-field')
+    if (daysField) daysField.hidden = freq !== 'days'
+    btn?.parentElement?.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'))
+  }
+
+  function openRecurringFormCalm(id, r) {
+    const I = window.MTIcons
+    const type = r?.type === 'income' ? 'income' : 'expense'
+    const monthly = r ? (r.recurrenceType === 'monthly' || !!r.recurringDayOfMonth || !!r.durationMonths || !!r.totalOccurrences) : true
+    const everyDays = Math.max(1, Number(r?.everyDays || 30) || 30)
+    const freq = monthly ? 'monthly' : everyDays === 7 ? 'weekly' : 'days'
+    const dayOfMonth = Number(r?.recurringDayOfMonth || String(r?.nextDueDate || today()).slice(-2)) || 1
+    const seg = (items, current, fn) => items.map(([key, label]) => `<button type="button" aria-pressed="${current === key}" onclick="${fn}(this, '${key}')">${label}</button>`).join('')
+    const wallets = (S.wallets || []).filter(w => !isInvestWallet(w) && !w.archived)
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.openRecurringScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>${r ? 'แก้รายการประจำ' : 'เพิ่มรายการประจำ'}</h2>
+        <button type="button" class="btn btn-primary btn-sm" onclick="App.saveRecurring(${MTSafeRender.jsArg(id || '')})">บันทึก</button>
+      </div>
+      <div class="sub-scroll rec-form-calm">
+        <input type="hidden" id="rec-type" value="${type}">
+        <div class="cm-seg rec-form-seg" role="group" aria-label="ประเภท">${seg([['expense', 'รายจ่าย'], ['income', 'รายรับ']], type, 'App._recFormTypeCalm')}</div>
+        <div class="form-group"><label class="form-label" for="rec-name">ชื่อรายการ</label><input class="form-input" id="rec-name" value="${esc(r?.name || '')}" placeholder="เช่น ค่าเช่าห้อง, เงินเดือน" autocomplete="off"></div>
+        <div class="form-group"><label class="form-label" for="rec-amount">จำนวนเงิน (฿)</label><input class="form-input" type="number" inputmode="decimal" id="rec-amount" value="${esc(r?.amount || '')}" placeholder="0"></div>
+        <input type="hidden" id="rec-rectype" value="${monthly ? 'monthly' : 'days'}">
+        <div class="form-group"><span class="form-label" id="rec-freq-label">ความถี่</span><div class="cm-seg rec-form-seg" role="group" aria-labelledby="rec-freq-label">${seg([['monthly', 'รายเดือน'], ['weekly', 'รายสัปดาห์'], ['days', 'ทุกกี่วัน']], freq, 'App._recFormFreqCalm')}</div></div>
+        <div id="rec-monthly-fields" class="bill-form-pair"${freq === 'monthly' ? '' : ' hidden'}>
+          <div class="form-group"><label class="form-label" for="rec-day-of-month">ทุกวันที่</label><select class="form-input" id="rec-day-of-month">${Array.from({ length: 31 }, (_, i) => i + 1).map(d => `<option value="${d}"${d === dayOfMonth ? ' selected' : ''}>${d}</option>`).join('')}</select></div>
+          <div class="form-group"><label class="form-label" for="rec-duration-months">จำนวนเดือน</label><input class="form-input" type="number" inputmode="numeric" id="rec-duration-months" min="1" value="${esc(r?.durationMonths || '')}" placeholder="ไม่จำกัด"></div>
+        </div>
+        <div id="rec-days-field"${freq === 'days' ? '' : ' hidden'}><div class="form-group"><label class="form-label" for="rec-days">ทุกกี่วัน</label><input class="form-input" type="number" inputmode="numeric" id="rec-days" min="1" value="${everyDays}"></div></div>
+        <div class="form-group"><label class="form-label" for="rec-next">ครบกำหนดถัดไป</label><input class="form-input" type="date" id="rec-next" value="${esc(r?.nextDueDate || r?.startDate || today())}"><span class="cm-hint">รายเดือน: ถ้าเดือนไหนไม่มีวันที่นั้น จะใช้วันสุดท้ายของเดือน</span></div>
+        <div class="bill-form-pair">
+          <div class="form-group"><label class="form-label" for="rec-wallet">บัญชี</label><select class="form-input" id="rec-wallet">${wallets.map(w => `<option value="${esc(w.id)}"${r?.walletId === w.id ? ' selected' : ''}>${esc(w.name || '')}</option>`).join('')}</select></div>
+          <div class="form-group"><label class="form-label" for="rec-cat">หมวด</label><select class="form-input" id="rec-cat">${recCategoryOptionsCalm(type, r?.categoryId)}</select></div>
+        </div>
+      </div>`)
+  }
+
   App.openRecurringForm = function(id) {
     const r = id ? (S.recurring || []).find(x => x.id === id) : null
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) return openRecurringFormCalm(id, r)
     const cats = [...(S.categories?.expense || []), ...(S.categories?.income || [])]
     const walletOpts = (S.wallets || []).filter(w => !isInvestWallet(w) && !w.archived)
       .map(w => `<option value="${esc(w.id)}"${r?.walletId===w.id?' selected':''}>${esc(w.icon||'')} ${esc(w.name)}</option>`).join('')
@@ -6851,9 +6914,10 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const g = i => document.getElementById(i)
     const name = g('rec-name')?.value?.trim() || ''
     const type = g('rec-type')?.value || 'expense'
-    const amount = Number(g('rec-amount')?.value || 0)
+    // The blur formatter adds a thousands comma; Number('1,200') is NaN.
+    const amount = readNumberInput('rec-amount', 0)
     const recType = g('rec-rectype')?.value || 'days'
-    const everyDays = parseInt(g('rec-days')?.value || 30)
+    const everyDays = Math.max(1, parseInt(stripNumberCommas(g('rec-days')?.value || '30'), 10) || 30)
     const dayOfMonth = Math.max(1, Math.min(31, parseInt(g('rec-day-of-month')?.value || 1) || 1))
     const durationMonths = parseInt(g('rec-duration-months')?.value || 0) || null
     const categoryId = g('rec-cat')?.value || ''
@@ -8500,7 +8564,98 @@ App._pickMerchant = function(name, opts = {}) {
     if (document.body.classList.contains('keyboard-open')) requestAnimationFrame(reassertStableAppHeight)
   }, { passive:true })
 
+  // ── Calm Minimal recurring (atlas "รายการประจำ") ─────────────────
+  // Totals per month, then one row shape: tile · name · frequency · next date
+  // · status badge, signed amount, and one action (บันทึก when due, else a
+  // chevron). Everything else (ข้าม, เลื่อน, แก้ไข, หยุด, ลบ) is in the row menu.
+  const isCalmRec = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+
+  function recDateCalm(dateStr) {
+    const [y, m, d] = String(dateStr || '').split('-').map(Number)
+    if (!y || !m || !d) return esc(dateStr || '-')
+    return `${d} ${TH_MONTHS[m - 1] || ''}${String(y) === today().slice(0, 4) ? '' : ` ${String((y + 543) % 100).padStart(2, '0')}`}`
+  }
+
+  function recFrequencyCalm(r) {
+    const monthly = r.recurrenceType === 'monthly' || r.recurringDayOfMonth || r.durationMonths || r.totalOccurrences
+    if (monthly) return `ทุกเดือน วันที่ ${Number(r.recurringDayOfMonth || String(r.startDate || r.nextDueDate || '').slice(-2)) || 1}`
+    const days = Math.max(1, Number(r.everyDays || 30) || 30)
+    return days === 7 ? 'ทุกสัปดาห์' : `ทุก ${days} วัน`
+  }
+
+  // Normalises any frequency to one month so the two totals can be compared.
+  function recPerMonth(r) {
+    const monthly = r.recurrenceType === 'monthly' || r.recurringDayOfMonth || r.durationMonths || r.totalOccurrences
+    const amount = Number(r.amount || 0)
+    return monthly ? amount : amount * (365 / 12) / Math.max(1, Number(r.everyDays || 30) || 30)
+  }
+
+  function recStatusCalm(r) {
+    if (r.paused) return r.completedAt ? { badge: 'ครบแล้ว', tone: '' } : { badge: 'หยุดชั่วคราว', tone: '' }
+    const due = r.nextDueDate || today()
+    const late = Math.round((new Date(`${today()}T00:00:00`) - new Date(`${due}T00:00:00`)) / 86400000)
+    if (late > 0) return { badge: `เลยกำหนด ${late} วัน`, tone: 'expense', due: true }
+    if (late === 0) return { badge: 'ถึงกำหนดวันนี้', tone: 'amber', due: true }
+    return { badge: '', tone: '' }
+  }
+
+  function recRowCalm(r) {
+    const I = window.MTIcons
+    const st = recStatusCalm(r)
+    const income = r.type === 'income'
+    const sub = `${recFrequencyCalm(r)}${r.paused ? '' : ` · ถัดไป ${recDateCalm(r.nextDueDate || today())}`}`
+    const amount = S.settings?.hideMoney ? money(r.amount) : `${income ? '+' : '−'}${money(r.amount)}`
+    const action = st.due
+      ? `<button type="button" class="cm-btn sm rec-row-post" onclick="event.stopPropagation();App.postRecurringNow(${MTSafeRender.jsArg(r.id)})">บันทึก</button>`
+      : `<span class="cm-chev">${I.glyph('chevR', 18)}</span>`
+    return `<div class="cm-row rec-row${r.paused ? ' is-paused' : ''}" role="button" tabindex="0" data-recurring-id="${esc(r.id)}" aria-label="${esc(r.name || 'รายการประจำ')} ตัวเลือกเพิ่มเติม" onclick="App.openRecurringActions(${MTSafeRender.jsArg(r.id)})">
+      ${I.tile(I.iconFor({ icon: r.icon }, 'recurring'))}
+      <div class="cm-row-main"><div class="cm-row-title">${esc(r.name || 'ไม่ระบุชื่อ')}</div><div class="cm-row-sub">${esc(sub)}</div>${st.badge ? `<div class="cm-row-badges"><span class="cm-badge${st.tone ? ` ${st.tone}` : ''}">${esc(st.badge)}</span></div>` : ''}</div>
+      <div class="bill-row-end"><div class="cm-row-value${income ? ' cm-in' : ' cm-out'}">${amount}</div>${action}</div>
+    </div>`
+  }
+
+  function openRecurringScreenCalm() {
+    const I = window.MTIcons
+    const all = S.recurring || []
+    // Active first (by next date), then paused, then completed.
+    const rank = r => r.paused ? (r.completedAt ? 2 : 1) : 0
+    const rows = all.slice().sort((a, b) => rank(a) - rank(b) || String(a.nextDueDate || '').localeCompare(String(b.nextDueDate || '')))
+    const active = all.filter(r => !r.paused)
+    const out = active.filter(r => r.type !== 'income').reduce((sum, r) => sum + recPerMonth(r), 0)
+    const inc = active.filter(r => r.type === 'income').reduce((sum, r) => sum + recPerMonth(r), 0)
+    const body = rows.length
+      ? `<section class="rec-stats" aria-label="สรุปต่อเดือน">
+          <div><span class="cm-caption">รายจ่ายประจำ/เดือน</span><b class="cm-num">${money(Math.round(out))}</b></div>
+          <div><span class="cm-caption">รายรับประจำ/เดือน</span><b class="cm-num cm-in">${money(Math.round(inc))}</b></div>
+        </section>
+        <div class="cm-card rec-list">${rows.map(recRowCalm).join('')}</div>
+        <p class="cm-caption rec-hint">แตะที่แถวเพื่อข้าม เลื่อน แก้ไข หรือหยุดชั่วคราว</p>`
+      : `<div class="cm-empty">${I.tile('recurring', { size: 'xl' })}<b>ยังไม่มีรายการประจำ</b><p>เช่น ค่าเช่า Netflix หรือเงินเดือน แอปจะเตือนเมื่อถึงกำหนดและบันทึกให้ในแตะเดียว</p><button type="button" class="cm-btn sm" onclick="App.openRecurringForm()">${I.glyph('plus', 18)}เพิ่มรายการประจำ</button></div>`
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>รายการประจำ</h2>
+        <button type="button" class="btn-icon" aria-label="เพิ่มรายการประจำ" onclick="App.openRecurringForm()">${I.glyph('plus', 22)}</button>
+      </div>
+      <div class="sub-scroll rec-calm">${body}</div>`)
+  }
+
+  function openRecurringActionsCalm(r) {
+    const st = recStatusCalm(r)
+    const sub = `${money(r.amount)} · ${r.paused ? recFrequencyCalm(r) : `ถัดไป ${recDateCalm(r.nextDueDate || today())}`}`
+    const actions = [
+      r.paused ? null : { label: st.due ? 'บันทึกรอบนี้' : 'บันทึกรอบนี้ตอนนี้', icon: 'check', run: () => App.postRecurringNow(r.id) },
+      r.paused ? null : { label: 'ข้ามรอบนี้', icon: 'chevR', run: () => App.skipRecurring(r.id) },
+      r.paused ? null : { label: 'เลื่อน +7 วัน', icon: 'cal', run: () => App.snoozeRecurring(r.id, 7) },
+      { label: 'แก้ไข', icon: 'edit', run: () => App.openRecurringForm(r.id) },
+      { label: r.paused ? 'เริ่มใช้งานอีกครั้ง' : 'หยุดชั่วคราว', icon: 'clock', run: () => App.toggleRecurring(r.id) },
+      { label: 'ลบ', icon: 'trash', tone: 'text danger', run: () => App.deleteRecurring(r.id) },
+    ].filter(Boolean)
+    App.openActionSheet({ title: r.name || 'รายการประจำ', sub, actions })
+  }
+
   App.openRecurringScreen = function() {
+    if (isCalmRec()) return openRecurringScreenCalm()
     const rows = (S.recurring || []).slice().sort((a,b) => String(a.nextDueDate || '').localeCompare(String(b.nextDueDate || '')))
     App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>รายการประจำ</h2><button class="btn btn-primary btn-sm" onclick="App.openRecurringForm()" style="width:auto">+ เพิ่ม</button></div><div class="sub-scroll" style="padding:12px 16px 40px">${rows.length ? rows.map(r => { const due = r.nextDueDate || today(); const dueNow = due <= today(); return `<div class="recurring-item ${r.paused?'paused':''}" data-recurring-id="${esc(r.id)}"><div class="list-item-icon" style="background:${esc(r.color || '#2563EB')}33">${esc(r.icon || '🔁')}</div><div class="list-item-info"><div class="list-item-name">${esc(r.name)}</div><div class="list-item-sub">${money(r.amount)} · ${r.type === 'income' ? 'รายรับ' : 'รายจ่าย'} · ครบกำหนด ${thaiDateShort(due)}${dueNow ? ' · ถึงกำหนดแล้ว' : ''}</div></div><div class="recurring-actions"><button class="icon-btn" onclick="App.postRecurringNow(${MTSafeRender.jsArg(r.id)})" aria-label="บันทึกตอนนี้">✓</button><button class="icon-btn" onclick="App.openRecurringForm(${MTSafeRender.jsArg(r.id)})" aria-label="แก้ไข">✏️</button><button class="icon-btn" onclick="App.openRecurringActions(${MTSafeRender.jsArg(r.id)})" aria-label="ตัวเลือกเพิ่มเติม">⋯</button></div></div>` }).join('') : App._emptyState('🔁','ยังไม่มีรายการประจำ','')}</div>`)
   }
@@ -8508,6 +8663,7 @@ App._pickMerchant = function(name, opts = {}) {
   App.openRecurringActions = function(id) {
     const r = (S.recurring || []).find(x => x.id === id)
     if (!r) return
+    if (isCalmRec() && App.openActionSheet) return openRecurringActionsCalm(r)
     document.getElementById('recurring-actions-overlay')?.remove()
     const el = document.createElement('div')
     el.id = 'recurring-actions-overlay'
@@ -19153,6 +19309,35 @@ App._pickMerchant = function(name, opts = {}) {
       return
     }
 
+    // Option B posts with today first, then moves the new tx to the due date.
+    const postOnDueDate = () => {
+      const beforeIds = new Set((S.transactions || []).map(t => t.id))
+      if (_prevPostRecurringNow) _prevPostRecurringNow(id)
+      const newTx = (S.transactions || []).find(t => !beforeIds.has(t.id) && t.sourceRecurringId === id)
+      if (newTx && dueDate) {
+        newTx.date = dueDate
+        // dueDate is past → not scheduled
+        if (newTx.scheduled === true) delete newTx.scheduled
+        App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
+        persist()
+        App.render?.()
+      }
+    }
+
+    // Calm: the app's one dialog, no emoji. Both dates are named on the buttons.
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+      App.showConfirm({
+        title: r.name || 'รายการประจำ',
+        icon: 'calendar',
+        body: `ครบกำหนด ${thaiDateP2(dueDate)} (${daysDiff} วันที่แล้ว) จะบันทึกด้วยวันที่ใด`,
+        confirmLabel: `วันนี้ (${thaiDateP2(todayStr)})`,
+        extraLabel: `วันครบกำหนด (${thaiDateP2(dueDate)})`,
+        onConfirm: () => { if (_prevPostRecurringNow) _prevPostRecurringNow(id) },
+        onExtra: postOnDueDate,
+      })
+      return
+    }
+
     // Remove any existing confirm overlay, then build date-choice modal
     document.getElementById('v23-confirm-overlay')?.remove()
     const el = document.createElement('div')
@@ -19187,17 +19372,7 @@ App._pickMerchant = function(name, opts = {}) {
     // Option B: use original due date — post with today first, then patch tx date
     el.querySelector('#p2-rec-orig').onclick = () => {
       el.remove()
-      const beforeIds = new Set((S.transactions || []).map(t => t.id))
-      if (_prevPostRecurringNow) _prevPostRecurringNow(id)
-      const newTx = (S.transactions || []).find(t => !beforeIds.has(t.id) && t.sourceRecurringId === id)
-      if (newTx && dueDate) {
-        newTx.date = dueDate
-        // dueDate is past → not scheduled
-        if (newTx.scheduled === true) delete newTx.scheduled
-        App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
-        persist()
-        App.render?.()
-      }
+      postOnDueDate()
     }
 
     el.querySelector('#p2-rec-cancel').onclick = () => el.remove()
@@ -24684,7 +24859,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     prevOpenRecurringScreen?.(...args)
     if (!toggledRecurringId) return
     nextFrame(() => {
-      document.querySelector(`.recurring-item[data-recurring-id="${cssEscape(toggledRecurringId)}"]`)?.classList.add('mt-recurring-state')
+      document.querySelector(`.recurring-item[data-recurring-id="${cssEscape(toggledRecurringId)}"], .rec-row[data-recurring-id="${cssEscape(toggledRecurringId)}"]`)?.classList.add('mt-recurring-state')
       toggledRecurringId = ''
     })
   }

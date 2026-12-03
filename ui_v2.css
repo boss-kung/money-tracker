@@ -2389,3 +2389,30 @@ html.ui-v2.dark {
 .ui-v2 .upcoming-calm .upcoming-cal-row { flex-wrap: nowrap; align-items: flex-start; }
 .ui-v2 .upcoming-calm .upcoming-cal-row > .cm-tile { margin-top: 2px; }
 .ui-v2 .upcoming-calm .bill-row-end .cm-chev { display: inline-flex; color: var(--muted-2); }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Recurring (atlas "รายการประจำ" / "แก้รายการประจำ" / "เมนูรายการประจำ")
+   openRecurringScreen / openRecurringForm / openRecurringActions under the flag.
+   Rows share the bills row end column (.bill-row-end): amount, then one action
+   (บันทึก when due, a chevron otherwise); the rest sits in App.openActionSheet.
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 #sub-screen .rec-calm { padding: 4px 16px calc(32px + var(--safe-b)); }
+.ui-v2 .rec-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 16px; margin: 4px 4px 16px; }
+.ui-v2 .rec-stats > div { display: grid; gap: 2px; min-width: 0; }
+.ui-v2 .rec-stats b { font-size: 22px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.ui-v2 .rec-stats b.cm-in { color: var(--income); }
+.ui-v2 .rec-list .rec-row { flex-wrap: nowrap; align-items: flex-start; cursor: pointer; }
+.ui-v2 .rec-list .rec-row > .cm-tile { margin-top: 2px; }
+.ui-v2 .rec-list .rec-row:active { background: var(--elevated); }
+.ui-v2 .rec-list .rec-row.is-paused .cm-row-title,
+.ui-v2 .rec-list .rec-row.is-paused .cm-row-value { color: var(--muted); }
+.ui-v2 .rec-list .rec-row.is-paused > .cm-tile { opacity: .55; }
+.ui-v2 .rec-list .bill-row-end .cm-chev { display: inline-flex; color: var(--muted-2); }
+.ui-v2 .rec-list .rec-row.mt-recurring-state { animation: mt-recurring-state var(--dur-med) var(--ease) both; }
+.ui-v2 .rec-hint { margin: 10px 4px 0; text-align: center; }
+.ui-v2 #sub-screen .rec-form-calm { padding: 8px 16px calc(40px + var(--safe-b)); }
+.ui-v2 .rec-form-calm .form-group { margin-bottom: 14px; }
+.ui-v2 .rec-form-calm > .rec-form-seg { margin-bottom: 14px; }
+.ui-v2 .rec-form-calm .rec-form-seg > button { flex: 1 1 0; }
+.ui-v2 .rec-form-calm .cm-hint { display: block; margin-top: 6px; }
+.ui-v2 .rec-form-calm [hidden] { display: none !important; }
