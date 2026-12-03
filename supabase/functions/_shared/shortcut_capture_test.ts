@@ -252,3 +252,27 @@ Deno.test('rejects a streamed body over 32 KiB and malformed UTF-8', async () =>
   await rejectsCode(() => readBoundedJson(new Request('https://example.test', streamedRequest), 32768), 'payload_too_large')
   await rejectsCode(() => readBoundedJson(new Request('https://example.test', { method: 'POST', body: new Uint8Array([0xc3, 0x28]) }), 32768), 'invalid_json')
 })
+
+Deno.test('unrecognized captures validate hints and bind the review dedupe key', async () => {
+  const { buildNeedsReviewDedupeIdentity, validateUnrecognizedCapture } = await import('./shortcut_capture.ts')
+  const now = new Date('2026-10-25T16:20:00+07:00')
+  const draft: Record<string, unknown> = {
+    schema_version: 'money-tracker.capture.v1', parser_version: 'shortcut-gate-1', source: 'unrecognized', captured_at: '2026-10-25T16:19:00+07:00', capture_method: 'line_notification',
+    raw_text: 'เงินออก 500.00 บาท', relevant_text: 'เงินออก 500.00 บาท', parse_status: 'needs_review', reason: 'unrecognized_format', amount_hint: '500', direction_hint: 'debit', dedupe_version: 2, dedupe_key: '',
+  }
+  draft.dedupe_key = (await buildNeedsReviewDedupeIdentity(draft as { source: string; raw_text: string; captured_at: string })).dedupeKey
+  const valid = await validateUnrecognizedCapture(draft, now)
+  if (valid.amount_hint !== '500.00' || valid.direction_hint !== 'debit') throw new Error('hints not canonical')
+  for (const bad of [
+    { ...draft, reason: 'no_variant_match' },
+    { ...draft, direction_hint: 'sideways' },
+    { ...draft, amount_hint: '-5' },
+    { ...draft, raw_text: '   ' },
+    { ...draft, capture_method: 'whats_on_screen' },
+    { ...draft, dedupe_key: 'f'.repeat(64) },
+  ]) {
+    let rejected = false
+    try { await validateUnrecognizedCapture(bad, now) } catch { rejected = true }
+    if (!rejected) throw new Error(`accepted invalid unrecognized capture ${JSON.stringify(bad).slice(0, 80)}`)
+  }
+})

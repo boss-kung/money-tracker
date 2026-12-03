@@ -88,6 +88,11 @@ function anchorSource(line: string): CaptureSource | null {
   return null
 }
 
+// True when any line starts like a notification format the built-in parsers know.
+export function hasKnownShortcutAnchor(text: string): boolean {
+  return normalizeForParsing(String(text ?? '')).split('\n').some(line => anchorSource(line) !== null)
+}
+
 function candidateSegments(text: string): Array<{ source: CaptureSource; text: string }> {
   const lines = text.split('\n')
   const anchors: Array<{ line: number; source: CaptureSource }> = []

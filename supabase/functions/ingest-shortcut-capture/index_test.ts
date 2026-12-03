@@ -614,6 +614,168 @@ Deno.test('explicit profile exclusion is ignored without encryption or store', a
     encrypt: async payload => { encryptCalls++; return { ciphertext: new Uint8Array([1]), iv: new Uint8Array(12), keyVersion: 1 } },
   }))
   const response = await handler(request({ raw_text: 'MT-PROFILE:ABC234\nUCHOOSE OTP code 1234', capture_method: 'line_notification' }))
-  equal(response.status, 200); equal(await body(response), { status: 'ignored', ignored: true }); equal(encryptCalls, 0)
+  equal(response.status, 200); equal(await body(response), { status: 'ignored', ignored: true, reason: 'profile_rule' }); equal(encryptCalls, 0)
+  equal(outcomes(db), ['ignored_profile_rule'])
 })
 
+
+function outcomes(db: ReturnType<typeof fakeDatabase>) {
+  return db.calls.filter(call => call.method === 'rpc:mt_shortcut_record_outcome').map(call => (call.args as Record<string, unknown>).p_outcome)
+}
+
+function capturingDeps(db: ReturnType<typeof fakeDatabase>, sink: Array<Record<string, unknown>>, overrides: Partial<IngestShortcutCaptureDeps> = {}) {
+  let next = 0
+  return deps(db, {
+    encrypt: async payload => { sink.push(payload as Record<string, unknown>); return { ciphertext: new Uint8Array([1]), iv: new Uint8Array(12), keyVersion: 1 } },
+    randomUUID: () => `33333333-3333-4333-8333-${String(++next).padStart(12, '0')}`,
+    ...overrides,
+  })
+}
+
+const unknownBankText = 'K PLUS\nบัญชี x-1234 เงินออก 500.00 บาท คงเหลือ 1,234.56 บาท'
+
+Deno.test('queues an unrecognized financial notification for manual review instead of rejecting it', async () => {
+  const db = fakeDatabase({ tokenRow })
+  const encrypted: Array<Record<string, unknown>> = []
+  const handler = createIngestShortcutCaptureHandler(capturingDeps(db, encrypted))
+  const response = await handler(request({ raw_text: unknownBankText, capture_method: 'line_notification', captured_at: '2026-10-25T16:19:00+07:00' }))
+  equal(response.status, 202)
+  equal(await body(response), { status: 'queued', capture_id: '33333333-3333-4333-8333-000000000001', duplicate: false, needs_review: true })
+  equal(encrypted.length, 1)
+  const payload = encrypted[0]
+  equal([payload.source, payload.parse_status, payload.reason, payload.amount_hint, payload.direction_hint, payload.capture_method], ['unrecognized', 'needs_review', 'unrecognized_format', '500.00', 'debit', 'line_notification'])
+  equal(payload.raw_text, unknownBankText)
+  const store = db.calls.find(call => call.method === 'rpc:mt_shortcut_store_capture')?.args as Record<string, unknown>
+  equal([store.p_dedupe_version, store.p_is_strong, String(store.p_dedupe_key).length], [2, false, 64])
+  equal(outcomes(db), ['needs_review'])
+})
+
+Deno.test('a repeated unrecognized notification within the window is a duplicate', async () => {
+  const db = fakeDatabase({ tokenRow })
+  const handler = createIngestShortcutCaptureHandler(capturingDeps(db, []))
+  const first = await handler(request({ raw_text: unknownBankText, capture_method: 'line_notification', captured_at: '2026-10-25T16:19:00+07:00' }))
+  const second = await handler(request({ raw_text: unknownBankText, capture_method: 'line_notification', captured_at: '2026-10-25T16:19:30+07:00' }))
+  equal([first.status, second.status], [202, 200])
+  equal(await body(second), { status: 'queued', capture_id: '33333333-3333-4333-8333-000000000001', duplicate: true })
+  equal(outcomes(db), ['needs_review', 'duplicate'])
+})
+
+Deno.test('OTP, promotion, chat and empty notifications are ignored without storing any text', async () => {
+  const cases: Array<[string, string]> = [
+    ['OTP=123456 (Ref:ABCD) สำหรับชำระ 1,000.00 บาท', 'otp'],
+    ['ช้อปครบ 1,000 บาท รับเงินคืน 10% เมื่อใช้บัตร', 'promotion'],
+    ['ยืม 500 บาทหน่อย', 'not_financial'],
+    ['   ', 'empty'],
+  ]
+  for (const [text, reason] of cases) {
+    const db = fakeDatabase({ tokenRow })
+    const encrypted: Array<Record<string, unknown>> = []
+    const handler = createIngestShortcutCaptureHandler(capturingDeps(db, encrypted))
+    const response = await handler(request({ raw_text: text, capture_method: 'line_notification', captured_at: '2026-10-25T16:19:00+07:00' }))
+    equal(response.status, 200, reason)
+    equal(await body(response), { status: 'ignored', ignored: true, reason }, reason)
+    equal(encrypted.length, 0, reason)
+    if (db.calls.some(call => call.method === 'rpc:mt_shortcut_store_capture')) throw new Error(`${reason} must not store`)
+    const outcomeCall = db.calls.find(call => call.method === 'rpc:mt_shortcut_record_outcome')
+    equal(outcomeCall?.args, { p_token_id: tokenId, p_outcome: `ignored_${reason}`, p_now: '2026-10-25T09:20:00.000Z' }, reason)
+  }
+})
+
+Deno.test('a known bank format with missing fields is queued as incomplete instead of rejected', async () => {
+  const db = fakeDatabase({ tokenRow })
+  const encrypted: Array<Record<string, unknown>> = []
+  const handler = createIngestShortcutCaptureHandler(capturingDeps(db, encrypted))
+  // The built-in UOB anchor matches, but the amount was cut off by iOS.
+  const response = await handler(request({ raw_text: 'มีการใช้บัตร UOB-1111 ที่ร้าน SHOP วันที่ 25/10', capture_method: 'line_notification', captured_at: '2026-10-25T16:19:00+07:00' }))
+  equal(response.status, 202)
+  equal([encrypted[0]?.source, encrypted[0]?.reason, encrypted[0]?.amount_hint, encrypted[0]?.direction_hint], ['unrecognized', 'incomplete_fields', null, null])
+  equal(outcomes(db), ['needs_review'])
+})
+
+Deno.test('manual screen captures keep the explicit unreadable response', async () => {
+  const db = fakeDatabase({ tokenRow })
+  const handler = createIngestShortcutCaptureHandler(capturingDeps(db, []))
+  const response = await handler(request({ raw_text: unknownBankText, capture_method: 'whats_on_screen', captured_at: '2026-10-25T16:19:00+07:00' }))
+  equal(response.status, 400)
+  equal(await body(response), { error: 'invalid_capture', code: 'invalid_capture' })
+  equal(outcomes(db), ['invalid_capture'])
+})
+
+Deno.test('a missing or disabled profile falls back to the built-in parsers and review bucket', async () => {
+  for (const profile of [null, { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', user_id: userId, short_code: 'ABC234', name: 'Old', enabled: false, disabled_at: '2026-10-20T00:00:00Z', format_version: 1, profile_version: 1 }]) {
+    const db = fakeDatabase({ tokenRow })
+    const encrypted: Array<Record<string, unknown>> = []
+    const handler = createIngestShortcutCaptureHandler(capturingDeps(db, encrypted, { lookupProfile: async () => profile }))
+    const response = await handler(request({ raw_text: `MT-PROFILE:ABC234\n${unknownBankText}`, capture_method: 'line_notification', captured_at: '2026-10-25T16:19:00+07:00' }))
+    equal(response.status, 202)
+    equal([encrypted[0]?.source, encrypted[0]?.raw_text], ['unrecognized', unknownBankText])
+  }
+  const db = fakeDatabase({ tokenRow })
+  const encrypted: Array<Record<string, unknown>> = []
+  const handler = createIngestShortcutCaptureHandler(capturingDeps(db, encrypted, { lookupProfile: async () => null }))
+  const response = await handler(request({ raw_text: 'MT-PROFILE:ABC234\nรายการเงินออก -80.00 บาท\nจากบัญชี SAMPLE X-1111\nเข้าบัญชี SHOP\nยอดเงินที่ใช้ได้ 1,000.00 บาท', capture_method: 'line_notification', captured_at: '2026-10-25T16:19:00+07:00' }))
+  equal(response.status, 202)
+  equal([encrypted[0]?.source, encrypted[0]?.parse_status], ['scb_connect', 'complete'])
+  equal(outcomes(db), ['queued'])
+})
+
+Deno.test('records rate-limit and invalid outcomes but never for revoked or unknown tokens', async () => {
+  const limited = fakeDatabase({ tokenRow, rate: false })
+  equal((await createIngestShortcutCaptureHandler(deps(limited))(request({ raw_text: unknownBankText, capture_method: 'line_notification' }))).status, 429)
+  equal(outcomes(limited), ['rate_limited'])
+
+  const revoked = fakeDatabase({ tokenRow: { ...tokenRow, revoked_at: '2026-10-17T00:00:00Z' } })
+  equal((await createIngestShortcutCaptureHandler(deps(revoked))(request({ raw_text: unknownBankText, capture_method: 'line_notification' }))).status, 401)
+  equal(outcomes(revoked), [])
+
+  const stale = fakeDatabase({ tokenRow })
+  equal((await createIngestShortcutCaptureHandler(deps(stale))(request({ raw_text: unknownBankText, capture_method: 'line_notification', captured_at: '2026-10-01T16:20:00+07:00' }))).status, 400)
+  equal(outcomes(stale), ['invalid_capture'])
+})
+
+Deno.test('outcome recording failures never change the ingest response', async () => {
+  const db = fakeDatabase({ tokenRow })
+  const originalRpc = db.rpc.bind(db)
+  db.rpc = async (name: string, args: Record<string, unknown>) => {
+    if (name === 'mt_shortcut_record_outcome') throw new Error('column does not exist')
+    return originalRpc(name, args)
+  }
+  const handler = createIngestShortcutCaptureHandler(capturingDeps(db, []))
+  equal((await handler(request({ raw_text: unknownBankText, capture_method: 'line_notification', captured_at: '2026-10-25T16:19:00+07:00' }))).status, 202)
+  equal((await handler(request({ raw_text: 'ยืม 500 บาทหน่อย', capture_method: 'line_notification' }))).status, 200)
+})
+
+const slipText = 'SCB\nโอนเงินสำเร็จ\n25 ต.ค. 2569 - 16:05\nรหัสอ้างอิง: 202610251605ABC1234\nจาก\nนาย ทดสอบ\nxxx-xxx123-4\nไปยัง\nร้านทดสอบ\nจำนวนเงิน\n1,250.00'
+
+Deno.test('a completed slip queues a structured capture and a re-send is a duplicate', async () => {
+  const db = fakeDatabase({ tokenRow })
+  const encrypted: Array<Record<string, unknown>> = []
+  const handler = createIngestShortcutCaptureHandler(capturingDeps(db, encrypted))
+  const first = await handler(request({ raw_text: slipText, capture_method: 'slip_image', captured_at: '2026-10-25T16:10:00+07:00' }))
+  equal(first.status, 202)
+  const payload = encrypted[0]
+  equal([payload.source, payload.bank, payload.amount, payload.direction, payload.merchant, payload.account_last4, payload.transaction_reference, payload.transaction_datetime, payload.capture_method, payload.parse_status],
+    ['scb_easy_slip', 'SCB', '1250.00', 'debit', 'ร้านทดสอบ', '1234', '202610251605ABC1234', '2026-10-25T16:05:00+07:00', 'slip_image', 'complete'])
+  const store = db.calls.find(call => call.method === 'rpc:mt_shortcut_store_capture')?.args as Record<string, unknown>
+  equal(store.p_is_strong, true)
+  // The automation and a manual run 20 minutes later send the same slip.
+  const again = await handler(request({ raw_text: slipText, capture_method: 'slip_image', captured_at: '2026-10-25T16:19:00+07:00' }))
+  equal(again.status, 200)
+  equal((await body(again)).duplicate, true)
+  equal(outcomes(db), ['queued', 'duplicate'])
+})
+
+Deno.test('a partial slip goes to review with hints and a non-slip photo stores nothing', async () => {
+  const db = fakeDatabase({ tokenRow })
+  const encrypted: Array<Record<string, unknown>> = []
+  const handler = createIngestShortcutCaptureHandler(capturingDeps(db, encrypted))
+  const partial = await handler(request({ raw_text: 'โอนเงินสำเร็จ\nจำนวนเงิน 40.00 บาท', capture_method: 'slip_image', captured_at: '2026-10-25T16:10:00+07:00' }))
+  equal(partial.status, 202)
+  equal([encrypted[0].source, encrypted[0].reason, encrypted[0].amount_hint, encrypted[0].direction_hint, encrypted[0].capture_method], ['unrecognized', 'incomplete_fields', '40.00', 'debit', 'slip_image'])
+
+  const photo = await handler(request({ raw_text: 'เมนูวันนี้ ข้าวผัด 50.00 บาท', capture_method: 'slip_image', captured_at: '2026-10-25T16:10:00+07:00' }))
+  equal(photo.status, 200)
+  equal(await body(photo), { status: 'ignored', ignored: true, reason: 'not_financial' })
+  equal(encrypted.length, 1)
+  equal(outcomes(db), ['needs_review', 'ignored_not_financial'])
+})

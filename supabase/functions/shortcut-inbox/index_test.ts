@@ -162,9 +162,21 @@ Deno.test('needs-review list preview omits guessed financial fields but claim re
   const handler = createShortcutInboxHandler(deps(db, { decrypt: async () => review }))
   const listed = await body(await handler(req('GET', '/shortcut-inbox?view=pending')))
   const item = (listed.items as Record<string, unknown>[])[0]
-  equal(item.parse_status, 'needs_review'); equal(item.profile_name, 'UChoose')
+  equal(item.parse_status, 'needs_review'); equal(item.profile_name, 'UChoose'); equal(item.reason, 'incomplete_fields')
   if ('amount' in item || 'merchant' in item || 'raw_text' in item) throw new Error('needs-review preview leaked financial or raw fields')
   const claimed = await body(await handler(req('POST', '/shortcut-inbox/claim', { capture_id: captureId })))
   equal((claimed.capture as Record<string, unknown>).raw_text, 'secret notification')
 })
 
+
+Deno.test('unrecognized notifications list only metadata and keep hints for the claimed review', async () => {
+  const review = { schema_version: 'money-tracker.capture.v1', source: 'unrecognized', parse_status: 'needs_review', reason: 'unrecognized_format', captured_at: '2026-10-18T10:00:00+07:00', capture_method: 'line_notification', raw_text: 'secret bank text', relevant_text: 'secret bank text', amount_hint: '500.00', direction_hint: 'debit', dedupe_version: 2, dedupe_key: 'a'.repeat(64) }
+  const db = database({ rows: [captureRow()], row: captureRow() })
+  const handler = createShortcutInboxHandler(deps(db, { decrypt: async () => review }))
+  const listed = await body(await handler(req('GET', '/shortcut-inbox?view=pending')))
+  const item = (listed.items as Record<string, unknown>[])[0]
+  equal([item.source, item.parse_status, item.reason], ['unrecognized', 'needs_review', 'unrecognized_format'])
+  for (const key of ['raw_text', 'relevant_text', 'amount_hint', 'direction_hint', 'amount']) if (key in item) throw new Error(`preview leaked ${key}`)
+  const claimed = (await body(await handler(req('POST', '/shortcut-inbox/claim', { capture_id: captureId })))).capture as Record<string, unknown>
+  equal([claimed.raw_text, claimed.amount_hint, claimed.direction_hint], ['secret bank text', '500.00', 'debit'])
+})
