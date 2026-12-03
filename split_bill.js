@@ -43,7 +43,7 @@
     // Production writes go through State Commit so readback, rollback and Vault
     // dirty revisions stay coupled. The direct path remains for isolated tests and
     // early boot environments where the main app has not installed App.saveAll yet.
-    if (hasState && typeof App?.saveAll === 'function' && typeof Storage !== 'undefined') {
+    if (hasState && typeof App?.saveAll === 'function') {
       if (App.saveAll('split-bill') === true) return true
       S[stateKey] = previousState
       try {
@@ -581,7 +581,7 @@
     const previousRaw = (() => { try { return localStorage.getItem(DRAFT_KEY) } catch (_) { return null } })()
     if (hasState) S.splitBillDraft = draft
 
-    if (hasState && typeof App?.saveAll === 'function' && typeof Storage !== 'undefined') {
+    if (hasState && typeof App?.saveAll === 'function') {
       if (App.saveAll('split-bill-draft') === true) return true
       S.splitBillDraft = previousState
       try {
@@ -616,7 +616,7 @@
       try { localStorage.removeItem(DRAFT_KEY) } catch (_) {}
       return true
     }
-    if (hasState && typeof App?.saveAll === 'function' && typeof Storage !== 'undefined') {
+    if (hasState && typeof App?.saveAll === 'function') {
       if (App.saveAll('split-bill-draft-clear') === true) return true
       S.splitBillDraft = previousState
       try {
