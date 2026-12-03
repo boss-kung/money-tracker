@@ -29,6 +29,7 @@ function tokenFixture(id = '11111111-1111-4111-8111-111111111111') {
 
 function database(options: {
   rows?: Record<string, unknown>[]
+  selectError?: (columns: string) => unknown
   rpc?: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>
   revoke?: { data: unknown; error: unknown }
 }) {
@@ -43,12 +44,16 @@ function database(options: {
     from(table: string) {
       equal(table, 'mt_shortcut_tokens', 'table')
       const query: Record<string, any> = {}
-      query.select = (...args: unknown[]) => { calls.push({ method: 'select', args }); return query }
+      let selected = ''
+      query.select = (...args: unknown[]) => { selected = String(args[0] ?? ''); calls.push({ method: 'select', args }); return query }
       query.eq = (...args: unknown[]) => { calls.push({ method: 'eq', args }); return query }
       query.is = (...args: unknown[]) => { calls.push({ method: 'is', args }); return query }
       query.order = (...args: unknown[]) => { calls.push({ method: 'order', args }); return query }
       query.update = (...args: unknown[]) => { calls.push({ method: 'update', args }); return query }
-      query.then = (resolve: (value: unknown) => unknown) => resolve({ data: rows, error: null })
+      query.then = (resolve: (value: unknown) => unknown) => {
+        const error = options.selectError?.(selected) ?? null
+        return resolve(error ? { data: null, error } : { data: rows, error: null })
+      }
       query.maybeSingle = async () => {
         calls.push({ method: 'maybeSingle' })
         return options.revoke ?? { data: null, error: null }
@@ -143,3 +148,19 @@ Deno.test('revoke is owner-scoped and idempotent', async () => {
   equal((await handler(request('POST', '/manage-shortcut-tokens/not-a-uuid/revoke'))).status, 400)
 })
 
+
+Deno.test('list includes the last ingest outcome and survives a missing outcome migration', async () => {
+  const row = { id: 'token-1', label: 'iPhone', secret_prefix: 'abc', created_at: 'c', last_used_at: 'u', revoked_at: null, last_queued_at: 'q', last_outcome: 'ignored_otp', last_outcome_at: 'o' }
+  const db = database({ rows: [row] })
+  const response = await createManageShortcutTokensHandler(deps({ user: 'user-1', admin: db }).deps)(request('GET'))
+  equal((await json(response)).tokens, [row])
+
+  const legacy = database({
+    rows: [{ id: 'token-1', label: 'iPhone', secret_prefix: 'abc', created_at: 'c', last_used_at: 'u', revoked_at: null }],
+    selectError: columns => columns.includes('last_outcome') ? { code: '42703', message: 'column does not exist' } : null,
+  })
+  const legacyResponse = await createManageShortcutTokensHandler(deps({ user: 'user-1', admin: legacy }).deps)(request('GET'))
+  equal(legacyResponse.status, 200)
+  equal((await json(legacyResponse)).tokens, [{ id: 'token-1', label: 'iPhone', secret_prefix: 'abc', created_at: 'c', last_used_at: 'u', revoked_at: null }])
+  equal(legacy.calls.filter(call => call.method === 'select').length, 2)
+})

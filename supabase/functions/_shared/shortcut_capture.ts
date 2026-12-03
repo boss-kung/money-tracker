@@ -61,6 +61,25 @@ export type ValidatedNeedsReviewCaptureV1 = {
   dedupe_key: string
 }
 
+// A financial-looking notification that no built-in parser or profile could read.
+// Stored encrypted like any capture so the user can review it manually; the raw
+// text is only revealed after a claim.
+export type ValidatedUnrecognizedCaptureV1 = {
+  schema_version: string
+  parser_version: string
+  source: 'unrecognized'
+  captured_at: string
+  capture_method: 'line_notification'
+  raw_text: string
+  relevant_text: string
+  parse_status: 'needs_review'
+  reason: 'unrecognized_format' | 'incomplete_fields'
+  amount_hint: string | null
+  direction_hint: 'debit' | 'credit' | null
+  dedupe_version: 2
+  dedupe_key: string
+}
+
 export type CaptureDedupeIdentity = {
   version: 1 | 2
   dedupeKey: string
@@ -217,10 +236,10 @@ export async function buildCaptureDedupeIdentity(
   return { version: version as 1 | 2, dedupeKey, baseKey, legacyKey, strong, capturedAt }
 }
 
-export async function buildNeedsReviewDedupeIdentity(capture: Pick<ValidatedNeedsReviewCaptureV1, 'source' | 'profile_id' | 'raw_text' | 'captured_at'>): Promise<CaptureDedupeIdentity> {
+export async function buildNeedsReviewDedupeIdentity(capture: { source: string; profile_id?: string; raw_text: string; captured_at: string }): Promise<CaptureDedupeIdentity> {
   const capturedAt = isoDate(capture.captured_at)
   const rawHash = await sha256Hex(normalizeCaptureText(capture.raw_text))
-  const baseKey = await sha256Hex(['v2-custom-review', capture.source, capture.profile_id, rawHash].join('|'))
+  const baseKey = await sha256Hex(['v2-custom-review', capture.source, capture.profile_id || '', rawHash].join('|'))
   const bucket = Math.floor(Date.parse(capturedAt) / (5 * 60 * 1000))
   const dedupeKey = await sha256Hex(['v2-custom-review-window', baseKey, bucket].join('|'))
   return { version: 2, dedupeKey, baseKey, legacyKey: dedupeKey, strong: false, capturedAt }
@@ -240,6 +259,38 @@ export async function validateNeedsReviewCapture(input: unknown, serverNow = new
   const dedupeKey = typeof input.dedupe_key === 'string' ? input.dedupe_key : ''
   if (!/^[0-9a-f]{64}$/.test(dedupeKey)) throw invalid('invalid_dedupe_key')
   const normalized: ValidatedNeedsReviewCaptureV1 = { schema_version: SCHEMA_VERSION, parser_version: String(input.parser_version || '').trim().slice(0, 80), source: 'custom_profile', profile_id: profileId, profile_version: profileVersion, profile_name: profileName, captured_at: capturedAt, capture_method: 'line_notification', raw_text: rawText, relevant_text: relevantText, parse_status: 'needs_review', reason: reason as ValidatedNeedsReviewCaptureV1['reason'], dedupe_version: 2, dedupe_key: dedupeKey }
+  const expected = await buildNeedsReviewDedupeIdentity(normalized)
+  if (expected.dedupeKey !== dedupeKey) throw invalid('invalid_dedupe_key')
+  return normalized
+}
+
+export async function validateUnrecognizedCapture(input: unknown, serverNow = new Date()): Promise<ValidatedUnrecognizedCaptureV1> {
+  if (!isRecord(input) || input.schema_version !== SCHEMA_VERSION || input.source !== 'unrecognized' || input.parse_status !== 'needs_review' || input.capture_method !== 'line_notification') throw invalid()
+  if (input.reason !== 'unrecognized_format' && input.reason !== 'incomplete_fields') throw invalid()
+  const rawText = normalizeCaptureText(input.raw_text)
+  const relevantText = normalizeCaptureText(input.relevant_text)
+  if (!rawText || rawText.length > MAX_TEXT_LENGTH || relevantText.length > MAX_TEXT_LENGTH) throw invalid()
+  const amountHint = input.amount_hint === null || input.amount_hint === undefined || input.amount_hint === '' ? null : canonicalAmount(input.amount_hint)
+  const directionHint = input.direction_hint === null || input.direction_hint === undefined || input.direction_hint === '' ? null : String(input.direction_hint)
+  if (directionHint !== null && !DIRECTIONS.has(directionHint)) throw invalid()
+  const capturedAt = normalizeShortcutCapturedAt(input.captured_at, serverNow.toISOString())
+  const dedupeKey = typeof input.dedupe_key === 'string' ? input.dedupe_key : ''
+  if (!/^[0-9a-f]{64}$/.test(dedupeKey)) throw invalid('invalid_dedupe_key')
+  const normalized: ValidatedUnrecognizedCaptureV1 = {
+    schema_version: SCHEMA_VERSION,
+    parser_version: String(input.parser_version || '').trim().slice(0, 80),
+    source: 'unrecognized',
+    captured_at: capturedAt,
+    capture_method: 'line_notification',
+    raw_text: rawText,
+    relevant_text: relevantText,
+    parse_status: 'needs_review',
+    reason: input.reason,
+    amount_hint: amountHint,
+    direction_hint: directionHint as ValidatedUnrecognizedCaptureV1['direction_hint'],
+    dedupe_version: 2,
+    dedupe_key: dedupeKey,
+  }
   const expected = await buildNeedsReviewDedupeIdentity(normalized)
   if (expected.dedupeKey !== dedupeKey) throw invalid('invalid_dedupe_key')
   return normalized

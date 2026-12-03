@@ -1,6 +1,6 @@
 # Shortcut Inbox deployment and rollback
 
-This feature is review-first: a LINE notification or `Get What's On Screen` capture is queued, then the user opens Money Tracker, reviews/edits it, and presses Save. The iOS Shortcut never receives a service-role key and never writes a transaction directly.
+This feature is review-first: a finance-app notification (bank, wallet, SMS or LINE) or `Get What's On Screen` capture is queued, then the user opens Money Tracker, reviews/edits it, and presses Save. The iOS Shortcut never receives a service-role key and never writes a transaction directly.
 
 ## Before deployment
 
@@ -17,7 +17,7 @@ This feature is review-first: a LINE notification or `Get What's On Screen` capt
 
 ## Deploy order
 
-Deploy in this order and complete the smoke checks for each phase before moving on: database migration → authenticated profile/ingestion/Inbox Edge Functions → web client → native Shortcuts. Run from the repository root. Use the project-link/profile mechanism approved for the deployment environment; do not include secret values in command arguments or logs.
+Deploy in this order and complete the smoke checks for each phase before moving on: database migration → authenticated profile/ingestion/Inbox Edge Functions → web client → native Shortcuts. The outcome migration (`202612030001_shortcut_ingest_outcome.sql`) must land before the functions that call `mt_shortcut_record_outcome`; both functions tolerate its absence (ingest skips the record, the token list falls back to the old columns), so a partial deploy degrades without failing. Run from the repository root. Use the project-link/profile mechanism approved for the deployment environment; do not include secret values in command arguments or logs.
 
 ```sh
 # Phase 1: migration and grants first
@@ -52,9 +52,22 @@ Publish the matching web release only after the migration and functions are heal
 
 ### Notification automation check
 
-Importing a `.shortcut` does not install an iPhone Personal Automation. On the iPhone, create `Shortcuts → Automation → Notification`, choose `App = LINE`, build a `Text` action from the Notification's available `Title`, `Subtitle`, and `Message/Body` fields, then add `Run Shortcut → Money Tracker - Notification Inbox` with that Text as its input. Passing the Notification object directly can lose the message body on some iOS versions. Keep `Ask Before Running` enabled for the first test. A normal LINE notification without this device-local trigger cannot reach the ingestion endpoint.
+Importing a `.shortcut` does not install an iPhone Personal Automation. On the iPhone, create `Shortcuts → Automation → Notification`, select every finance app the user has (bank apps, wallets, Messages for bank SMS, LINE for bank Official Accounts) in one automation where iOS allows multiple apps, choose **Run Immediately**, and add `Run Shortcut → Money Tracker - Notification Inbox` with the `Notification` Magic Variable (or a `Text` action that joins Title/Subtitle/Body) as input. A normal notification without this device-local trigger cannot reach the ingestion endpoint. See `outputs/money-tracker-shortcut-simple-setup-th.md` §2 for the user-facing steps and the LINE/Messages privacy filter.
 
-The corrected native workflow has a local guard: a missing input shows a diagnostic and stops before `Get Contents of URL`. If that diagnostic appears, repair the Automation's `Run Shortcut` input rather than changing the Token. Background automation may not display Quick Look; the authoritative result is the authenticated Money Tracker Inbox after refresh.
+The native notification workflow reads **Shortcut Input** as its first action with an explicit `ExtensionInput` binding. Workflows built before December 2026 placed `Get Text from Input` after the date actions with no explicit input, so it read the formatted date instead of the notification and every request was rejected as unreadable. Rebuild and re-sign on macOS (`python3 scripts/build_ios_shortcuts.py`) and ask users to replace the old file. The notification workflow no longer opens Quick Look (it ran for every notification under Run Immediately); a missing input still shows a diagnostic and stops before `Get Contents of URL`.
+
+The app's token screen shows the last ingest outcome per Token (**ได้รับล่าสุด**, outcome label, **เข้า Inbox ล่าสุด**). Use it as the first diagnostic: an unchanged time means the Automation never ran or the Token is wrong; `ข้าม: …` means the text arrived but was not financial.
+
+### Unrecognized notification handling
+
+For `capture_method: line_notification` (every notification path), ingestion never discards a financial-looking message just because no parser matches:
+
+1. A built-in parser match queues a complete capture as before.
+2. Otherwise, a known bank anchor with missing fields, or text that has both a transaction word and an amount, is queued encrypted as `source: unrecognized`, `parse_status: needs_review`, `reason: unrecognized_format | incomplete_fields`, with `amount_hint`/`direction_hint` only inside the encrypted payload. The list preview shows source, reason and capture time only.
+3. OTPs, promotions, chat-like text and empty input return `200 {"status":"ignored","reason":...}`. Nothing is encrypted or stored except the Token's `last_outcome` code.
+4. A `MT-PROFILE` marker whose profile is missing, disabled or undecryptable falls back to steps 1–3 instead of returning `400`.
+
+`whats_on_screen` captures keep the explicit `400 invalid_capture` response, because the user is watching the Quick Look result.
 
 ## Synthetic smoke test
 
@@ -76,6 +89,13 @@ Verify in the app that the item appears in Transactions → Shortcut Inbox, open
 2. Repeat with a transaction at the Bangkok midnight boundary (for example `23:59` and `00:01`). Confirm the date comes from the transaction text/timezone, not the server's UTC date.
 3. Submit an otherwise timeless capture twice with `captured_at` values in the same five-minute bucket. Confirm the second response is `duplicate`.
 4. Submit the same timeless capture more than five minutes later. It may queue as a new item; verify the warning/date and do not save without review.
+
+### Unrecognized notification and outcome smoke
+
+1. Send a synthetic notification for an unsupported bank, e.g. `{"raw_text":"บัญชี x-1234 เงินออก 500.00 บาท คงเหลือ 1,234.56 บาท","capture_method":"line_notification"}`. Expect `202 {"status":"queued","needs_review":true}`. The Inbox shows **แจ้งเตือนที่ยังอ่านไม่ได้** with no amount; after opening it, **สร้างรายการเอง** pre-fills 500.00 as an expense.
+2. Repeat it within five minutes: `200` duplicate with the same `capture_id`.
+3. Send `OTP=123456 สำหรับชำระ 1,000.00 บาท`: `200 {"status":"ignored","reason":"otp"}` and no Inbox row.
+4. Open the token screen and confirm **ได้รับล่าสุด** moved and shows `ข้าม: รหัส OTP`, while **เข้า Inbox ล่าสุด** still shows the time of step 1.
 
 ### Custom profile smoke
 

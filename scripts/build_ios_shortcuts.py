@@ -52,6 +52,14 @@ def direct_token(output_uuid: str, output_name: str) -> dict:
     }
 
 
+def shortcut_input_token() -> dict:
+    """Explicit reference to the Shortcut Input (the automation's Notification)."""
+    return {
+        "Value": {"Type": "ExtensionInput"},
+        "WFSerializationType": "WFTextTokenAttachment",
+    }
+
+
 def field_item(key: str, value: dict | str, item_type: int = 0) -> dict:
     return {
         "WFItemType": item_type,
@@ -171,11 +179,21 @@ def make_workflow(name: str, capture_method: str, manual: bool) -> dict:
     dictionary_uuid = uid()
     request_uuid = uid()
 
-    actions: list[dict] = [
+    detect_text = {
+        "WFWorkflowActionIdentifier": "is.workflow.actions.detect.text",
+        "WFWorkflowActionParameters": {
+            "CustomOutputName": "Text",
+            "UUID": text_uuid,
+        },
+    }
+    date_actions = [
         current_date_action(date_uuid),
         format_date_action(formatted_date_uuid, date_uuid),
     ]
+    actions: list[dict] = []
     if manual:
+        # Get Text from Input reads the screen action placed right before it.
+        actions.extend(date_actions)
         actions.append(
             {
                 "WFWorkflowActionIdentifier": "is.workflow.actions.getonscreencontext",
@@ -185,15 +203,15 @@ def make_workflow(name: str, capture_method: str, manual: bool) -> dict:
                 },
             }
         )
-    actions.append(
-        {
-            "WFWorkflowActionIdentifier": "is.workflow.actions.detect.text",
-            "WFWorkflowActionParameters": {
-                "CustomOutputName": "Text",
-                "UUID": text_uuid,
-            },
-        }
-    )
+        actions.append(detect_text)
+    else:
+        # The notification text arrives as Shortcut Input. Read it first and bind it
+        # explicitly: an implicit input after the date actions would be the
+        # formatted date, so the server would receive a timestamp instead of the
+        # notification.
+        detect_text["WFWorkflowActionParameters"]["WFInput"] = shortcut_input_token()
+        actions.append(detect_text)
+        actions.extend(date_actions)
     if manual:
         actions.extend([
             dictionary_action(dictionary_uuid, text_uuid, capture_method, formatted_date_uuid),
@@ -205,8 +223,9 @@ def make_workflow(name: str, capture_method: str, manual: bool) -> dict:
         actions.extend([
             conditional_action(uid(), grouping_uuid, 0, text_uuid),
             dictionary_action(dictionary_uuid, text_uuid, capture_method, formatted_date_uuid),
+            # No Quick Look here: a Run Immediately automation must stay silent for
+            # every bank/app notification. The app shows the last received result.
             request_action(request_uuid, text_uuid, capture_method, formatted_date_uuid),
-            quick_look_action(request_uuid),
             conditional_action(uid(), grouping_uuid, 1),
             show_result_action(
                 "Money Tracker: ไม่ได้รับข้อความจาก Notification Automation\n"

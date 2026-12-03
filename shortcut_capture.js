@@ -244,10 +244,37 @@
     } catch (_) { return '' }
   }
 
+  const REVIEW_REASON_LABELS = Object.freeze({
+    notification_content_unavailable: 'ไม่พบเนื้อหาแจ้งเตือน',
+    no_variant_match: 'รูปแบบยังไม่ตรงกับโปรไฟล์',
+    ambiguous_variant: 'ตรงกับหลายรูปแบบ',
+    incomplete_fields: 'ข้อมูลธุรกรรมไม่ครบ',
+    unsupported_currency: 'สกุลเงินยังไม่รองรับ',
+    unrecognized_format: 'ยังไม่รู้จักรูปแบบแจ้งเตือนนี้',
+  })
+
+  function reviewReasonLabel(reason) { return REVIEW_REASON_LABELS[reason] || 'ต้องตรวจสอบด้วยตนเอง' }
+
+  function isUnrecognized(item) { return item?.source === 'unrecognized' }
+
+  function needsReviewTitle(item) {
+    return String(item?.profile_name || '') || (isUnrecognized(item) ? 'แจ้งเตือนที่ยังอ่านไม่ได้' : 'ต้องตรวจเอง')
+  }
+
   function renderNeedsReviewMarkup(payload, id) {
-    const reason = { notification_content_unavailable: 'ไม่พบเนื้อหาแจ้งเตือน', no_variant_match: 'รูปแบบยังไม่ตรงกับโปรไฟล์', ambiguous_variant: 'ตรงกับหลายรูปแบบ', incomplete_fields: 'ข้อมูลธุรกรรมไม่ครบ', unsupported_currency: 'สกุลเงินยังไม่รองรับ' }[payload.reason] || 'ต้องตรวจสอบด้วยตนเอง'
+    const reason = reviewReasonLabel(payload.reason)
     const raw = escapeHtml(payload.raw_text || payload.relevant_text || '')
-    return `<section class="shortcut-needs-review" data-shortcut-needs-review-id="${escapeHtml(id)}"><div class="sub-header"><button type="button" class="btn-icon" data-needs-review-action="back" aria-label="ย้อนกลับ">←</button><h2>ต้องตรวจเอง</h2><div></div></div><div class="card card-pad"><h3>${escapeHtml(payload.profile_name || 'โปรไฟล์แจ้งเตือน')}</h3><p role="status">${escapeHtml(reason)}</p><details class="shortcut-inbox-raw"><summary>ดูข้อความต้นฉบับ</summary><pre>${raw}</pre></details><div class="shortcut-needs-review-actions"><button type="button" class="btn btn-primary" data-needs-review-action="manual">สร้างรายการเอง</button><button type="button" class="btn btn-secondary" data-needs-review-action="edit-profile">ปรับรูปแบบ</button><button type="button" class="btn btn-danger" data-needs-review-action="dismiss">ทิ้งรายการ</button></div></div></section>`
+    const unrecognized = isUnrecognized(payload)
+    const hint = unrecognized ? '<p class="form-hint">ตรวจข้อความแล้วสร้างรายการเอง หรือสอนรูปแบบนี้เพื่อให้ครั้งต่อไปอ่านได้อัตโนมัติ</p>' : ''
+    const teachLabel = unrecognized ? 'สอนรูปแบบนี้' : 'ปรับรูปแบบ'
+    return `<section class="shortcut-needs-review" data-shortcut-needs-review-id="${escapeHtml(id)}"><div class="sub-header"><button type="button" class="btn-icon" data-needs-review-action="back" aria-label="ย้อนกลับ">←</button><h2>ต้องตรวจเอง</h2><div></div></div><div class="card card-pad"><h3>${escapeHtml(unrecognized ? needsReviewTitle(payload) : (payload.profile_name || 'โปรไฟล์แจ้งเตือน'))}</h3><p role="status">${escapeHtml(reason)}</p>${hint}<details class="shortcut-inbox-raw"${unrecognized ? ' open' : ''}><summary>ดูข้อความต้นฉบับ</summary><pre>${raw}</pre></details><div class="shortcut-needs-review-actions"><button type="button" class="btn btn-primary" data-needs-review-action="manual">สร้างรายการเอง</button><button type="button" class="btn btn-secondary" data-needs-review-action="edit-profile">${teachLabel}</button><button type="button" class="btn btn-danger" data-needs-review-action="dismiss">ทิ้งรายการ</button></div></div></section>`
+  }
+
+  function manualReviewSeed(payload, currentType) {
+    const hint = Number(payload?.amount_hint)
+    const amount = Number.isFinite(hint) && hint > 0 ? hint.toFixed(2) : '0.00'
+    const type = payload?.direction_hint === 'credit' ? 'income' : payload?.direction_hint === 'debit' ? 'expense' : (currentType === 'income' ? 'income' : 'expense')
+    return { amount, type }
   }
 
   function bindNeedsReviewActions() {
@@ -286,7 +313,8 @@
     if (!state) throw new TransportError('APP_STATE_UNAVAILABLE', 'app_state_unavailable')
     const date = capturedDate(payload.captured_at)
     state.txMode = 'add'; state.editingTxId = null
-    state.tx = { ...(state.tx || {}), type: state.tx?.type === 'income' ? 'income' : 'expense', amount: '0.00', walletId: '', toWalletId: '', categoryId: '', merchant: '', note: '', date, externalCapture: { provider: 'ios_shortcut', captureId: String(id), dedupeVersion: payload.dedupe_version, dedupeKey: payload.dedupe_key } }
+    const seed = manualReviewSeed(payload, state.tx?.type)
+    state.tx = { ...(state.tx || {}), type: seed.type, amount: seed.amount, walletId: '', toWalletId: '', categoryId: '', merchant: '', note: '', date, externalCapture: { provider: 'ios_shortcut', captureId: String(id), dedupeVersion: payload.dedupe_version, dedupeKey: payload.dedupe_key } }
     activeCaptureId = String(id)
     activeDateFallback = date ? { captureId: String(id), date } : null
     root.App?.openOverlay?.('overlay-add-tx'); root.App?._renderAddTxDetail?.(); injectReviewDisclosure()
@@ -354,8 +382,8 @@
     const rows = items.map(item => {
       const id = escapeHtml(item.capture_id)
       const needsReview = item.parse_status === 'needs_review'
-      const title = escapeHtml(needsReview ? (item.profile_name || 'ต้องตรวจเอง') : (item.merchant || item.description || item.bank || item.source || 'รายการจาก Shortcut'))
-      const detail = escapeHtml([item.bank || item.source, item.account_last4 ? `บัญชี ••••${item.account_last4}` : '', item.card_last4 ? `บัตร ••••${item.card_last4}` : ''].filter(Boolean).join(' · '))
+      const title = escapeHtml(needsReview ? needsReviewTitle(item) : (item.merchant || item.description || item.bank || item.source || 'รายการจาก Shortcut'))
+      const detail = escapeHtml(needsReview ? reviewReasonLabel(item.reason) : [item.bank || item.source, item.account_last4 ? `บัญชี ••••${item.account_last4}` : '', item.card_last4 ? `บัตร ••••${item.card_last4}` : ''].filter(Boolean).join(' · '))
       const date = escapeHtml(dateLabel(item.transaction_date || item.transaction_datetime || item.captured_at || item.accepted_at))
       const amount = needsReview ? '—' : escapeHtml(amountLabel(item))
       const status = escapeHtml(needsReview ? 'ต้องตรวจเอง' : (item.status || (dismissed ? 'dismissed' : 'pending')))
@@ -430,9 +458,35 @@
     try { await refresh(inboxView); rerenderInbox() } catch (error) { rerenderInbox(error) }
   }
 
+  const OUTCOME_LABELS = Object.freeze({
+    queued: 'เข้า Inbox แล้ว',
+    needs_review: 'เข้า Inbox (ต้องตรวจเอง)',
+    duplicate: 'ซ้ำกับรายการเดิม',
+    ignored_otp: 'ข้าม: รหัส OTP',
+    ignored_promotion: 'ข้าม: โปรโมชัน',
+    ignored_not_financial: 'ข้าม: ไม่ใช่รายการเงิน',
+    ignored_empty: 'ข้าม: ไม่มีข้อความ',
+    ignored_profile_rule: 'ข้ามตามโปรไฟล์',
+    unreadable: 'อ่านไม่สำเร็จ',
+    invalid_capture: 'ข้อมูลไม่ถูกต้อง (ตรวจเวลาเครื่อง)',
+    rate_limited: 'ส่งถี่เกินไป ลองใหม่ภายหลัง',
+    server_error: 'ระบบขัดข้องชั่วคราว',
+  })
+
+  function tokenActivityMarkup(item) {
+    if (item.revoked_at) return ''
+    if (!item.last_used_at && !item.last_outcome_at) return '<small class="shortcut-token-activity">ยังไม่เคยได้รับข้อมูลจาก Shortcut นี้</small>'
+    const parts = []
+    const lastSeen = item.last_outcome_at || item.last_used_at
+    if (lastSeen) parts.push(`ได้รับล่าสุด ${dateLabel(lastSeen)}`)
+    if (item.last_outcome) parts.push(OUTCOME_LABELS[item.last_outcome] || String(item.last_outcome))
+    const queued = item.last_queued_at ? `<small class="shortcut-token-activity">เข้า Inbox ล่าสุด ${escapeHtml(dateLabel(item.last_queued_at))}</small>` : ''
+    return `<small class="shortcut-token-activity">${escapeHtml(parts.join(' · '))}</small>${queued}`
+  }
+
   function renderTokenMarkup(result = {}, issue = null) {
     const tokens = Array.isArray(result?.tokens) ? result.tokens : []
-    const rows = tokens.map(item => `<div class="shortcut-token-row"><div><strong>${escapeHtml(item.label || 'iOS Shortcut')}</strong><small>${escapeHtml(item.secret_prefix || '')} · ${item.revoked_at ? 'ถูกยกเลิก' : 'ใช้งานอยู่'}</small></div>${item.revoked_at ? '' : `<button type="button" class="shortcut-token-revoke" data-shortcut-token-id="${escapeHtml(item.id)}">ยกเลิก</button>`}</div>`).join('')
+    const rows = tokens.map(item => `<div class="shortcut-token-row"><div><strong>${escapeHtml(item.label || 'iOS Shortcut')}</strong><small>${escapeHtml(item.secret_prefix || '')} · ${item.revoked_at ? 'ถูกยกเลิก' : 'ใช้งานอยู่'}</small>${tokenActivityMarkup(item)}</div>${item.revoked_at ? '' : `<button type="button" class="shortcut-token-revoke" data-shortcut-token-id="${escapeHtml(item.id)}">ยกเลิก</button>`}</div>`).join('')
     const issued = tokenResult?.token ? `<div class="shortcut-token-issued" role="status"><strong>คัดลอก Token นี้ตอนนี้</strong><p>Token จะแสดงครั้งเดียวและจะไม่สามารถดูซ้ำได้</p><code>${escapeHtml(tokenResult.token)}</code><button type="button" class="btn btn-primary shortcut-token-copy" data-shortcut-token-copy="${escapeHtml(tokenResult.token)}">คัดลอก Token</button></div>` : ''
     return `<section class="shortcut-token-screen"><div class="sub-header shortcut-token-sub-header"><button type="button" class="btn-icon" data-shortcut-token-action="close" aria-label="ย้อนกลับ">←</button><h2>เชื่อมต่อ iOS Shortcut</h2><div></div></div><div class="shortcut-inbox-header"><div><h2>เชื่อมต่อ iOS Shortcut</h2><p>สร้าง Token สำหรับส่งแจ้งเตือนเข้า Money Tracker</p></div></div>
       ${issue ? `<div class="shortcut-inbox-state shortcut-inbox-error" role="alert">${escapeHtml(issue.message || issue.code || 'โหลด Token ไม่สำเร็จ')}</div>` : ''}
@@ -549,7 +603,9 @@
     host.appendChild(warning)
   }
 
-  const api = Object.freeze({ refresh, claim, release, dismiss, restore, openDraft, openNeedsReview, openInbox, openTokenSettings, openShortcutProfileSettings, listTokens, createToken, revokeToken, listProfiles, getProfile, createProfile, updateProfile, archiveProfile, retryAcknowledgements, snapshot })
+  const publicApi = { refresh, claim, release, dismiss, restore, openDraft, openNeedsReview, openInbox, openTokenSettings, openShortcutProfileSettings, listTokens, createToken, revokeToken, listProfiles, getProfile, createProfile, updateProfile, archiveProfile, retryAcknowledgements, snapshot }
+  if (typeof module !== 'undefined' && module.exports) publicApi.__test = Object.freeze({ renderTokenMarkup, renderInboxMarkup, renderNeedsReviewMarkup, manualReviewSeed })
+  const api = Object.freeze(publicApi)
   root.MTScreenHooks?.register?.('transactionSave', 'shortcut-capture.save-before-ack', onTransactionSave, { priority: 200 })
   root.MTScreenHooks?.register?.('transactionClose', 'shortcut-capture.release-claim', onTransactionClose, { priority: 200 })
   root.MTScreenHooks?.register?.('transactions', 'shortcut-capture.inbox-button', injectShortcutLauncher, { priority: 200 })
