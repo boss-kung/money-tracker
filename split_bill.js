@@ -975,6 +975,99 @@
     })
   }
 
+  // ── Calm shared money (atlas "เงินที่แชร์กับคนอื่น") ────────────────
+  // Who owes you and whom you owe, from your side of each active bill
+  // (bills that say which person is you), net of refunds already recorded
+  // against the linked expense. Opened from App.openSharedFinanceDashboard.
+  function sharedLedgerCalm() {
+    const bills = SbStore.loadBills().filter(b => !b.archived)
+    const rows = new Map()
+    let waiting = 0, owe = 0, noOwner = 0
+    bills.forEach(b => {
+      const ownerId = b.ownerPersonId || ''
+      if (!ownerId) { if ((b.items || []).length) noOwner++; return }
+      const st = billStateCalm(b)
+      st.result.transfers.forEach(t => {
+        let otherId, otherName, amount
+        if (String(t.to) === String(ownerId)) {
+          const settle = st.settlements.find(x => String(x.from) === String(t.from) && String(x.to) === String(ownerId))
+          amount = r2(settle ? Math.max(0, Number(settle.remaining || 0)) : t.amount)
+          otherId = t.from; otherName = t.fromName
+          waiting += amount
+        } else if (String(t.from) === String(ownerId)) {
+          amount = -r2(t.amount)
+          otherId = t.to; otherName = t.toName
+          owe += -amount
+        } else return
+        const row = rows.get(otherId) || { id: otherId, name: SbStore.getPerson(otherId)?.name || otherName || 'ไม่ทราบชื่อ', net: 0, bills: [] }
+        row.net = r2(row.net + amount)
+        row.bills.push({ id: b.id, title: b.title || 'ไม่มีชื่อ', amount })
+        rows.set(otherId, row)
+      })
+    })
+    const people = [...rows.values()].sort((a, b) => (Math.abs(b.net) > 0.005) - (Math.abs(a.net) > 0.005) || Math.abs(b.net) - Math.abs(a.net))
+    return { billCount: bills.length, waiting: r2(waiting), owe: r2(owe), net: r2(waiting - owe), people, noOwner }
+  }
+
+  function sharedPersonRowCalm(row) {
+    const I = window.MTIcons
+    const open = row.bills.filter(x => Math.abs(x.amount) > 0.005)
+    const settled = !open.length
+    const titles = (settled ? row.bills : open).map(x => x.title)
+    const sub = settled ? 'เคลียร์แล้ว' : titles.slice(0, 2).join(', ') + (titles.length > 2 ? ` และอีก ${titles.length - 2} บิล` : '')
+    const value = settled ? '' : `<b class="cm-num ${row.net >= 0 ? 'cm-in' : 'cm-out'}">${row.net >= 0 ? '+' : '−'}${fmt(Math.abs(row.net))}</b>`
+    return `<div class="cm-row sb-row shared-person-row${settled ? ' is-done' : ''}" role="button" tabindex="0" data-person-id="${esc(row.id)}" onclick="App._sharedPersonBillsCalm(${jsArg(row.id)})">
+      <span class="sb-initial" aria-hidden="true">${initialSb(row.name)}</span>
+      <div class="cm-row-main"><span class="cm-row-title">${esc(row.name)}</span><span class="cm-row-sub">${esc(sub)}</span>${settled ? '<span class="cm-row-badges"><span class="cm-badge income">สมดุล</span></span>' : row.net < 0 ? '<span class="cm-row-badges"><span class="cm-badge amber">คุณต้องจ่าย</span></span>' : ''}</div>
+      ${value ? `<div class="cm-row-value">${value}</div>` : ''}
+      ${I.glyph('chevR', 18)}
+    </div>`
+  }
+
+  App._openSharedFinanceDashboardCalm = function () {
+    const I = window.MTIcons
+    const s = sharedLedgerCalm()
+    const caption = s.net > 0.005 ? 'คนอื่นค้างคุณมากกว่า' : s.net < -0.005 ? 'คุณค้างคนอื่นมากกว่า' : s.people.length ? 'ไม่มียอดค้างกัน' : 'ยังไม่มียอดค้าง'
+    const hero = `<section class="sb-hero shared-hero" aria-label="ยอดสุทธิ">
+        <span class="cm-caption">สุทธิ</span>
+        <div class="cm-hero ${s.net > 0.005 ? 'cm-in' : s.net < -0.005 ? 'cm-out' : ''}">${s.net > 0.005 ? '+' : s.net < -0.005 ? '−' : ''}${fmt(Math.abs(s.net))}</div>
+        <span class="cm-caption">${caption}</span>
+      </section>
+      <div class="cm-stats sb-stats">
+        <div class="cm-stat"><span class="cm-stat-label">รอรับ</span><b class="cm-num">${fmt(s.waiting)}</b></div>
+        <div class="cm-stat"><span class="cm-stat-label">ต้องจ่าย</span><b class="cm-num">${fmt(s.owe)}</b></div>
+      </div>`
+    const hint = s.noOwner ? `<p class="cm-hint sb-hint">มี ${s.noOwner} บิลที่ยังไม่ได้ระบุว่าใครคือคุณ จึงยังไม่นับในยอดนี้ แก้ได้ที่ "คนที่เป็นเรา" ในบิล</p>` : ''
+    const links = `<div class="shared-links">
+        <button type="button" class="cm-btn ghost" onclick="App.openSplitBillScreen()">ไปหารบิล</button>
+        <button type="button" class="cm-btn ghost" onclick="App.openGoalRebalanceCompare?.()">เทียบแผนเป้าหมาย</button>
+      </div>`
+    const body = s.billCount
+      ? `${hero}
+        ${s.people.length ? `<div class="cm-card sb-list">${s.people.map(sharedPersonRowCalm).join('')}</div>` : '<p class="cm-caption sb-hint">ยังไม่มีใครต้องคืนเงินกัน</p>'}
+        ${hint}${links}`
+      : `<div class="cm-empty">${I.tile('people', { size: 'xl' })}<b>ยังไม่มีบิลร่วม</b><p>สร้างบิลแรกเพื่อดูว่าใครต้องคืนเงินคุณ และคุณต้องคืนใคร</p><button type="button" class="cm-btn sm" onclick="App.openSplitBillForm()">${I.glyph('plus', 18)}สร้างบิล</button></div>`
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>เงินที่แชร์กับคนอื่น</h2>
+      </div>
+      <div class="sub-scroll sb-calm sb-detail-calm shared-calm">${body}</div>`)
+  }
+
+  // Row tap: one bill opens it; several list them to pick from.
+  App._sharedPersonBillsCalm = function (personId) {
+    const row = sharedLedgerCalm().people.find(x => String(x.id) === String(personId))
+    if (!row) return
+    const open = row.bills.filter(x => Math.abs(x.amount) > 0.005)
+    const list = open.length ? open : row.bills
+    if (list.length === 1) return App.openSplitBillDetail(list[0].id)
+    App.openActionSheet({
+      title: row.name,
+      sub: row.net > 0.005 ? `ค้างคุณ ${fmt(row.net)}` : row.net < -0.005 ? `คุณต้องจ่าย ${fmt(-row.net)}` : 'เคลียร์แล้ว',
+      actions: list.map(x => ({ label: Math.abs(x.amount) > 0.005 ? `${x.title} · ${x.amount > 0 ? '+' : '−'}${fmt(Math.abs(x.amount))}` : x.title, icon: 'split', run: () => App.openSplitBillDetail(x.id) })).filter(Boolean),
+    })
+  }
+
   // ══════════════════════════════════════════════════════════════
   //  HOME / HISTORY
   // ══════════════════════════════════════════════════════════════

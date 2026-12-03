@@ -24206,6 +24206,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App.openSharedFinanceDashboard = function() {
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) return App.ensureFeatureAndCall('advanced', '_openSharedFinanceDashboardCalm')
     const s = FinanceIntelligence.sharedFinance(S)
     const sharedMax = Math.max(1, ...s.balances.map(p => Math.abs(Number(p.net || 0))))
     const headline = s.netSettlement > 0
@@ -27720,13 +27721,43 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const scheduledAware = App.getSharedExpenseReimbursements?.(tx.id, { includeScheduled:true }) || []
     const reimbursements = scheduledAware.length ? scheduledAware : (settlement?.reimbursements || [])
     if (!reimbursements.length) return false
+    const refundTotal = reimbursements.reduce((s,t)=>s+Number(t.amount||0),0)
+    const keepOnly = () => {
+      deleteTxOnly(tx)
+      finalizeSharedDelete({ ...context, closeDetail:true })
+    }
+    const deleteAll = () => {
+      const ids = new Set([tx.id, ...reimbursements.map(t => t.id)])
+      S.transactions = (S.transactions || []).filter(t => !ids.has(t.id))
+      if (typeof BNPL !== 'undefined') {
+        S.bnplPlans = (S.bnplPlans || []).filter(p => !ids.has(p.txId))
+        ids.forEach(_id => BNPL.store.unlinkPaymentByTxId(_id))
+      }
+      S.deleteConfirm = false
+      finalizeSharedDelete({ ...context, closeDetail:true })
+    }
+    // Calm: the shared dialog; delete with refunds is the main action,
+    // delete only this one is the extra, cancel last.
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons && typeof App.showConfirm === 'function') {
+      App.showConfirm({
+        title: 'ลบรายการที่มีเงินคืน',
+        body: `รายการนี้มีเงินคืนผูกอยู่ ${reimbursements.length} รายการ รวม ${money(refundTotal)} ลบเงินคืนไปด้วย หรือเก็บเงินคืนไว้แล้วลบเฉพาะรายการนี้ก็ได้`,
+        confirmLabel: 'ลบพร้อมเงินคืน',
+        danger: true,
+        extraLabel: 'ลบเฉพาะรายการนี้',
+        extraDanger: true,
+        onExtra: () => { keepOnly(); toast('ลบรายการแล้ว เงินคืนที่ผูกไว้ยังอยู่', 'success') },
+        onConfirm: () => { deleteAll(); toast('ลบรายการพร้อมเงินคืนแล้ว', 'success') },
+      })
+      return true
+    }
     document.getElementById('shared-delete-choice-overlay')?.remove()
     const el = document.createElement('div')
     el.id = 'shared-delete-choice-overlay'
     el.className = 'v23-confirm-overlay'
     el.innerHTML = `<div class="v23-confirm-sheet" role="alertdialog" aria-modal="true">
       <div class="v23-confirm-title">ลบรายการที่มีเงินคืน</div>
-      <div class="v23-confirm-body">รายการนี้มีเงินคืนที่ผูกอยู่ ${reimbursements.length} รายการ รวม ${money(reimbursements.reduce((s,t)=>s+Number(t.amount||0),0))}</div>
+      <div class="v23-confirm-body">รายการนี้มีเงินคืนที่ผูกอยู่ ${reimbursements.length} รายการ รวม ${money(refundTotal)}</div>
       <div class="v23-confirm-actions" style="flex-direction:column">
         <button class="btn btn-secondary" data-action="keep">ลบเฉพาะรายการนี้</button>
         <button class="btn v23-btn-danger" data-action="all">ลบพร้อมรายการรับคืน</button>
@@ -27737,20 +27768,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     el.querySelector('[data-action="cancel"]').onclick = () => el.remove()
     el.querySelector('[data-action="keep"]').onclick = () => {
       el.remove()
-      deleteTxOnly(tx)
-      finalizeSharedDelete({ ...context, closeDetail:true })
+      keepOnly()
       toast('ลบรายการแล้ว รายการรับคืนจะถูกแสดงเป็น orphan หากเปิดดูย้อนหลัง', 'success')
     }
     el.querySelector('[data-action="all"]').onclick = () => {
       el.remove()
-      const ids = new Set([tx.id, ...reimbursements.map(t => t.id)])
-      S.transactions = (S.transactions || []).filter(t => !ids.has(t.id))
-      if (typeof BNPL !== 'undefined') {
-        S.bnplPlans = (S.bnplPlans || []).filter(p => !ids.has(p.txId))
-        ids.forEach(_id => BNPL.store.unlinkPaymentByTxId(_id))
-      }
-      S.deleteConfirm = false
-      finalizeSharedDelete({ ...context, closeDetail:true })
+      deleteAll()
       toast('ลบรายการพร้อมเงินคืนที่เกี่ยวข้องแล้ว', 'success')
     }
     return true
