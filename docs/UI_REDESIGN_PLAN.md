@@ -206,6 +206,7 @@
 - [x] `privacy.html` (X) — นโยบายความเป็นส่วนตัว (r207: Calm tokens ใน inline `:root` light/dark, ไม่มีอีโมจิ, CSP เดิม ไม่มีสคริปต์)
 - [x] `rescue.html` (X) — กู้ข้อมูล (r207: Calm tokens, สรุปสถานะอ่านง่าย + JSON ใน details, ยืนยันกู้คืนในหน้าแทน native confirm/alert)
 - [x] `demo/index.html` (X) — เดโม (sync สคริปต์เวอร์ชันให้ตรง; ตรวจ r207: เวอร์ชันตรง, เปิด flag ไม่มีอีโมจิ 5 หน้า, ไม่มี error)
+- [x] Readiness crawl ก่อนเปิดทุกคน (G3a, r208) — เปิดทุก `App.open*` (98 จอ) ใน demo ใต้ flag: ไม่มีอีโมจิที่มองเห็น ไม่มี page error ไม่มี scroll แนวนอน · แก้: chevron ของแถวรายการประจำ/ปฏิทินบิลอยู่ข้างยอด (ไม่ตกบรรทัด) · toast ใต้ flag ตัดอีโมจิในข้อความ (รวมไอคอนหมวดจากข้อมูล) โดยวงไอคอนบอกความหมายแทน
 - [ ] App shell skeleton / boot (X) · `index.html` boot screen (commit a72b6bf/aea255f — ระวัง white-flash) — ทำพร้อมการเปิด Calm เป็นค่าเริ่มต้น (G3) เพราะสี pre-paint/splash ต้องตรงกับหน้าตาที่ผู้ใช้เห็นจริง
 
 ---
