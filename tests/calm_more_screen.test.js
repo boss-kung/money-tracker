@@ -28,9 +28,13 @@ test('renderMore uses the Calm Minimal renderer only behind the ui-v2 flag', () 
 test('Calm More keeps every legacy entry except the retired accent picker', () => {
   const legacyActions = actions(legacy)
   assert.ok(legacyActions.size >= 30)
+  // The dark-mode toggle moved into the Appearance screen (light / dark / system).
+  const movedToAppearance = new Set(['App.toggleDark()'])
   for (const action of legacyActions) {
+    if (movedToAppearance.has(action)) continue
     assert.ok(calm.includes(action), `${action} is still reachable in Calm More`)
   }
+  assert.match(calm, /App\.openAppearanceScreen\(\)/)
   assert.doesNotMatch(calm, /setAccent/, 'Calm Minimal has one --primary (spec §4.10)')
   for (const id of ['finance-summary-row', 'shortcut-token-settings', 'import-file-v5b', 'more-search']) {
     assert.ok(calm.includes(id), `${id} kept for existing hooks`)

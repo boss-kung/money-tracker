@@ -1203,6 +1203,15 @@ html.ui-v2 {
   --dur-fast: 150ms;
   --dur-med: 250ms;
   --dur-slow: 350ms;
+  /* Fixed swatches for the theme preview cards (Appearance): the light and dark
+     palettes above, shown side by side whatever the current mode. */
+  --theme-light-bg: #F6F7FB;
+  --theme-light-line: #E7EAF0;
+  --theme-light-ink: #0F172A;
+  --theme-dark-bg: #0B0F17;
+  --theme-dark-line: #1C2331;
+  --theme-dark-ink: #F1F5F9;
+  --theme-dark-border: #242C3A;
 }
 
 html.ui-v2.dark {
@@ -1246,6 +1255,15 @@ html.ui-v2.dark {
   --transfer: var(--muted);
   --transfer-soft: var(--elevated);
   --dark-card: var(--card-ink);
+  /* Fixed swatches for the theme preview cards (Appearance): the light and dark
+     palettes above, shown side by side whatever the current mode. */
+  --theme-light-bg: #F6F7FB;
+  --theme-light-line: #E7EAF0;
+  --theme-light-ink: #0F172A;
+  --theme-dark-bg: #0B0F17;
+  --theme-dark-line: #1C2331;
+  --theme-dark-ink: #F1F5F9;
+  --theme-dark-border: #242C3A;
 }
 
 /* ── Text ─────────────────────────────────────────────────────────────────── */
@@ -1430,3 +1448,31 @@ html.ui-v2.dark {
 .ui-v2 .more-calm.is-searching .more-data-status,
 .ui-v2 .more-calm.is-searching .more-calm-footer,
 .ui-v2 .more-calm.is-searching .ob-more-hint { display: none; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Appearance (docs/UI_DESIGN_SPEC.md §4.10) · App.openAppearanceScreen
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 .cm-subhead { display: flex; align-items: center; gap: 8px; background: var(--bg); border-bottom: 0; }
+.ui-v2 .cm-subhead .btn-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 12px; color: var(--text); }
+.ui-v2 .cm-subhead h2 { margin: 0; font-size: 17px; font-weight: 700; color: var(--text); }
+.ui-v2 .appearance-calm { padding: 4px 16px 40px; background: var(--bg); }
+.ui-v2 .theme-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ui-v2 .theme-option { display: grid; justify-items: center; gap: 8px; padding: 0; border: 0; background: none; font: inherit; font-size: 14px; color: var(--muted); cursor: pointer; }
+.ui-v2 .theme-option.on { color: var(--text); font-weight: 700; }
+.ui-v2 .theme-option:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; border-radius: 16px; }
+.ui-v2 .theme-preview { position: relative; display: grid; align-content: start; gap: 6px; width: 100%; aspect-ratio: 3 / 4; padding: 10px 9px; border-radius: 16px; border: 1px solid var(--border); overflow: hidden; transition: box-shadow var(--dur-fast) var(--ease); }
+.ui-v2 .theme-option.on .theme-preview { border-color: transparent; box-shadow: 0 0 0 2px var(--text); }
+.ui-v2 .theme-preview i { display: block; height: 7px; border-radius: 4px; }
+.ui-v2 .theme-preview i.b { width: 70%; height: 18px; border-radius: 5px; }
+.ui-v2 .theme-preview i.s { width: 60%; }
+.ui-v2 .theme-preview.light { background: var(--theme-light-bg); }
+.ui-v2 .theme-preview.light i { background: var(--theme-light-line); }
+.ui-v2 .theme-preview.light i.b { background: var(--theme-light-ink); }
+.ui-v2 .theme-preview.dark { background: var(--theme-dark-bg); border-color: var(--theme-dark-border); }
+.ui-v2 .theme-preview.dark i { background: var(--theme-dark-line); }
+.ui-v2 .theme-preview.dark i.b { background: var(--theme-dark-ink); }
+.ui-v2 .theme-preview.system { background: linear-gradient(135deg, var(--theme-light-bg) 50%, var(--theme-dark-bg) 50%); }
+.ui-v2 .theme-preview.system i { background: color-mix(in srgb, var(--theme-light-line) 50%, var(--theme-dark-line)); }
+.ui-v2 .theme-preview.system i.b { background: color-mix(in srgb, var(--theme-light-ink) 50%, var(--theme-dark-ink)); }
+.ui-v2 .appearance-note { margin: 12px 4px 0; }
+.ui-v2 .appearance-hide-note { margin-top: 20px; }
