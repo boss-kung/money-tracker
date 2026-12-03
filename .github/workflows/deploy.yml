@@ -3,6 +3,7 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,12 +14,13 @@ concurrency:
   group: pages
   cancel-in-progress: true
 
+# Build and deploy are separate jobs (GitHub's Pages template): when the deploy
+# step hits a transient "artifact not found" error, "Re-run failed jobs" retries
+# only the deploy against the one uploaded artifact. Re-running a single
+# build+deploy job uploads a second "github-pages" artifact and always fails.
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -41,5 +43,12 @@ jobs:
         with:
           path: '.'
 
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v4
