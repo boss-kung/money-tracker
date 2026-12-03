@@ -2546,3 +2546,96 @@ html.ui-v2.dark {
 .ui-v2 .ccbr-type-card .ccbr-type-icon { display: inline-flex; justify-content: center; }
 .ui-v2 .ccbr-type-card.active { border-color: var(--text) !important; background: var(--surface) !important; color: var(--text) !important; }
 .ui-v2 .rule-tx-error .rule-tx-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Benefit overview, cap sheet, import, reward points, shared
+   credit limits (atlas "ภาพรวมสิทธิประโยชน์" / "เพดานเงินคืน" / "นำเข้ากฎ" /
+   "บัญชีคะแนน" / "ประวัติคะแนน" / "เพิ่มบัญชีคะแนน" / "กลุ่มวงเงินร่วม" /
+   "ฟอร์มกลุ่มวงเงิน")
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 #sub-screen .benefit-ov-calm,
+.ui-v2 #sub-screen .reward-calm,
+.ui-v2 #sub-screen .limit-calm { padding: 4px 16px calc(32px + var(--safe-b)); }
+.ui-v2 .cm-month-step { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 12px; }
+.ui-v2 .cm-month-step b { font-size: 16px; font-weight: 700; color: var(--text); }
+.ui-v2 .cm-month-nav { display: inline-grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-xs); color: var(--text); }
+.ui-v2 .cm-month-nav:disabled { opacity: .35; }
+.ui-v2 .cm-month-nav:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ui-v2 .benefit-ov-seg { margin-bottom: 14px; }
+.ui-v2 .benefit-ov-stats { margin: 0 -14px 4px; }
+.ui-v2 .benefit-ov-stats > .cm-stat { border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ui-v2 .benefit-ov-stats > .cm-stat + .cm-stat { border-left: 1px solid var(--border); border-radius: 0; }
+.ui-v2 .benefit-ov-stats > .cm-stat[aria-pressed="true"] .cm-stat-label { color: var(--text); font-weight: 700; }
+.ui-v2 .benefit-ov-stats > .cm-stat[aria-pressed="true"] .cm-stat-value { text-decoration: underline; text-underline-offset: 4px; }
+.ui-v2 .benefit-ov-stats > .cm-stat:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ui-v2 .benefit-ov-head { align-items: center; }
+.ui-v2 .benefit-ov-card { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13.5px; }
+.ui-v2 .benefit-ov-list .benefit-ov-row { flex-wrap: nowrap; align-items: flex-start; cursor: pointer; }
+.ui-v2 .benefit-ov-list .benefit-ov-row > .cm-tile { margin-top: 2px; }
+.ui-v2 .benefit-ov-list .benefit-ov-row .cm-row-main { min-width: 0; }
+.ui-v2 .benefit-ov-list .benefit-ov-row .cm-meter { margin: 8px 0 2px; }
+.ui-v2 .benefit-ov-list .benefit-ov-row > .cm-row-value { flex: none; max-width: 42%; white-space: normal; overflow-wrap: anywhere; }
+.ui-v2 .benefit-ov-list .benefit-ov-row:active { background: var(--elevated); }
+.ui-v2 .benefit-ov-list .benefit-ov-row.is-off .cm-row-title,
+.ui-v2 .benefit-ov-list .benefit-ov-row.is-off > .cm-row-value { color: var(--muted); }
+.ui-v2 .benefit-ov-list .benefit-ov-row.is-off > .cm-tile { opacity: .55; }
+.ui-v2 .cap-calm { padding-bottom: 16px; }
+.ui-v2 .cap-calm .cap-calm-cycle { margin: 0 0 4px; }
+.ui-v2 .cap-calm .cm-hero { white-space: normal; overflow-wrap: anywhere; }
+.ui-v2 .cap-calm .cm-hero small { font-size: 16px; font-weight: 600; color: var(--muted); }
+.ui-v2 .cap-calm .cap-calm-sub { margin: 4px 0 12px; font-size: 14px; color: var(--muted); }
+.ui-v2 .cap-calm .cm-row-badges { margin-top: 10px; }
+.ui-v2 .cap-calm .cap-calm-row { flex-wrap: nowrap; align-items: flex-start; }
+.ui-v2 .cap-calm .cap-calm-row .cm-row-main { min-width: 0; }
+.ui-v2 .cap-calm .cap-calm-row .cm-meter { margin: 8px 0 2px; }
+.ui-v2 .cap-calm .cap-calm-row > .cm-row-value { flex: none; max-width: 40%; white-space: normal; overflow-wrap: anywhere; }
+.ui-v2 .cap-calm .cap-calm-none { margin: 18px 4px 0; text-align: center; }
+.ui-v2 .cap-calm .cap-calm-items { margin-top: 18px; }
+.ui-v2 .import-calm { padding-bottom: 16px; }
+.ui-v2 .import-calm .import-calm-analyze { margin-top: 14px; }
+.ui-v2 .import-calm .import-calm-status { padding: 24px 8px 8px; }
+.ui-v2 .import-calm .cm-label { align-items: center; }
+.ui-v2 .import-calm .import-calm-row { flex-wrap: nowrap; align-items: flex-start; cursor: pointer; }
+.ui-v2 .import-calm .import-calm-row .cm-row-main { display: grid; gap: 2px; min-width: 0; }
+.ui-v2 .import-calm .import-calm-row .cm-row-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.ui-v2 .import-calm .import-calm-row.is-off .cm-row-title { color: var(--muted); }
+.ui-v2 .import-calm .import-calm-check { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--primary); }
+.ui-v2 .import-calm .import-calm-save { margin-top: 16px; }
+.ui-v2 .import-calm .import-calm-manual { margin-top: 6px; }
+.ui-v2 .reward-seg { margin-bottom: 14px; }
+.ui-v2 .reward-acct { display: grid; justify-items: start; gap: 2px; margin-bottom: 12px; padding: 18px 16px; cursor: pointer; }
+.ui-v2 .reward-acct .reward-acct-name { margin-top: 10px; }
+.ui-v2 .reward-acct .cm-hero { white-space: normal; overflow-wrap: anywhere; }
+.ui-v2 .reward-acct .cm-hero small { font-size: 16px; font-weight: 600; color: var(--muted); }
+.ui-v2 .reward-acct .reward-acct-sub { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
+.ui-v2 .reward-acct:active { background: var(--elevated); }
+.ui-v2 .reward-acct:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ui-v2 .reward-row, .ui-v2 .reward-pending-row { flex-wrap: nowrap; align-items: center; }
+.ui-v2 .reward-row .cm-row-main, .ui-v2 .reward-pending-row .cm-row-main { min-width: 0; }
+.ui-v2 .reward-row > .cm-row-value { flex: none; max-width: 42%; white-space: normal; overflow-wrap: anywhere; }
+.ui-v2 .reward-redeem-btn { margin-top: 16px; }
+.ui-v2 .reward-tab-note { margin: 0 4px 10px; }
+.ui-v2 .reward-hist-chips { margin-bottom: 4px; }
+.ui-v2 .reward-form-calm { padding-bottom: 12px; }
+.ui-v2 .reward-form-calm > .cm-caption { margin: 0 0 12px; }
+.ui-v2 .reward-form-calm .form-group { margin-bottom: 14px; }
+.ui-v2 .reward-form-calm .form-group > .cm-hint { display: block; margin-top: 6px; }
+.ui-v2 .reward-form-calm .form-group > .form-label { display: block; margin-bottom: 6px; }
+.ui-v2 .reward-form-calm .cm-chips .cm-chip { padding-left: 8px; }
+.ui-v2 .reward-form-calm .reward-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0 12px; }
+.ui-v2 .reward-form-calm .reward-pair .form-group { margin-bottom: 6px; }
+.ui-v2 .reward-form-calm .reward-pair-hint { display: block; margin: 0 0 14px; }
+.ui-v2 .reward-form-calm .reward-suffix { position: relative; }
+.ui-v2 .reward-form-calm .reward-suffix > .form-input { padding-right: 64px; }
+.ui-v2 .reward-form-calm .reward-suffix > span { position: absolute; top: 50%; right: 14px; transform: translateY(-50%); font-size: 14px; color: var(--muted); pointer-events: none; }
+.ui-v2 .reward-form-calm .reward-form-delete { margin-top: 4px; }
+.ui-v2 .limit-calm-card { padding: 16px; }
+.ui-v2 .limit-calm-card .limit-calm-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.ui-v2 .limit-calm-card .limit-calm-top b { min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+.ui-v2 .limit-calm-card .cm-hero { white-space: normal; overflow-wrap: anywhere; margin-bottom: 10px; }
+.ui-v2 .limit-calm-card .limit-calm-used { margin: 8px 0 0; }
+.ui-v2 .limit-card-row { flex-wrap: nowrap; align-items: center; cursor: pointer; }
+.ui-v2 .limit-card-row .cm-row-main { min-width: 0; }
+.ui-v2 .limit-card-row:active { background: var(--elevated); }
+.ui-v2 .limit-calm-none { margin: 0 4px 16px; }
+.ui-v2 .limit-calm > .cm-label:last-child, .ui-v2 .limit-calm > .cm-card + .cm-card { margin-bottom: 18px; }
