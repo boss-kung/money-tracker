@@ -1193,8 +1193,18 @@ function toast(msg, type = 'info') {
   if (duplicateVisible || (lastToastMeta.msg === text && lastToastMeta.type === type && (now - Number(lastToastMeta.at || 0)) < 1200)) return
   lastToastMeta = { msg: text, type, at: now }
   const el = document.createElement('div')
-  el.className = `toast ${type}`
-  el.textContent = text
+  if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+    // Calm Minimal toast (spec §3): ink pill with a tone circle, above the nav.
+    const tone = type === 'success' ? ' ok' : type === 'error' ? ' error' : ''
+    const glyph = type === 'success' ? 'check' : type === 'error' ? 'x' : (type === 'warn' || type === 'warning') ? 'warn' : 'info'
+    el.className = `toast ${type} cm-toast${tone}`
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status')
+    el.innerHTML = `<span class="cm-toast-ic">${MTIcons.glyph(glyph, 16)}</span><div class="cm-toast-body"></div>`
+    el.querySelector('.cm-toast-body').textContent = text
+  } else {
+    el.className = `toast ${type}`
+    el.textContent = text
+  }
   el.onclick = () => el.remove()
   c.appendChild(el)
   setTimeout(() => el.remove(), 3000)
@@ -2366,7 +2376,9 @@ setTimeout(() => {
     bar.id = 'mt-undo-bar'
     bar.className = 'mt-undo-bar'
     const escLabel = MTSafeRender.escapeHtml(label)
-    bar.innerHTML = `<span class="mt-undo-bar-label">${escLabel}</span><button class="mt-undo-bar-btn" onclick="App._doUndo()">ยกเลิก</button>`
+    const undoLabel = document.documentElement.classList.contains('ui-v2') ? 'เลิกทำ' : 'ยกเลิก'
+    bar.setAttribute('role', 'status')
+    bar.innerHTML = `<span class="mt-undo-bar-label">${escLabel}</span><button class="mt-undo-bar-btn" onclick="App._doUndo()">${undoLabel}</button>`
     document.body.appendChild(bar)
     App._undoState = {
       _undo: undoFn,
@@ -3390,8 +3402,9 @@ App.pickEmoji=(p,e)=>{
   }
 
   App.customEmoji = function(prefix) {
-    const v = prompt('ใส่อีโมจิที่ต้องการ')
-    if (v && v.trim()) App.pickEmoji(prefix, v.trim().slice(0, 4))
+    App.askText({ title: 'ใส่อีโมจิที่ต้องการ', label: 'อีโมจิ', maxLength: 8, confirmLabel: 'ใช้' }).then(v => {
+      if (v) App.pickEmoji(prefix, v.slice(0, 4))
+    })
   }
   App.pickColor = function(prefix, color) {
     const hiddenId = prefix === 'cat' ? 'cat-color' : prefix === 'mer' ? 'mer-color' : prefix === 'wf' ? 'wf-color' : `${prefix}-color`
@@ -4023,33 +4036,54 @@ App.pickEmoji=(p,e)=>{
   }
 
   // ── 1. Inline confirm dialog — replaces all 6 browser confirm() calls ──
-  App.showConfirm = function({ title = 'ยืนยัน', body = '', bodyHtml = false, confirmLabel = 'ยืนยัน', danger = false, requireText = '', onConfirm, onCancel } = {}) {
+  // The app's one dialog (spec §2.1 / §3.9). `input` turns it into a text
+  // prompt: onConfirm receives the trimmed value. `icon` (MTIcons key) and
+  // `cancelLabel` are optional. Never use window.alert/confirm/prompt.
+  App.showConfirm = function({ title = 'ยืนยัน', body = '', bodyHtml = false, confirmLabel = 'ยืนยัน', cancelLabel = 'ยกเลิก', danger = false, requireText = '', input = null, icon = '', onConfirm, onCancel } = {}) {
     document.getElementById('v23-confirm-overlay')?.remove()
+    const calm = document.documentElement.classList.contains('ui-v2') && Boolean(window.MTIcons)
     const el = document.createElement('div')
     el.id = 'v23-confirm-overlay'
-    el.className = 'v23-confirm-overlay'
+    el.className = `v23-confirm-overlay${calm ? ' cm-dialog' : ''}`
+    const inputAttrs = input ? `type="text" placeholder="${ESC(input.placeholder || '')}" value="${ESC(input.value || '')}"${input.maxLength ? ` maxlength="${Number(input.maxLength)}"` : ''} autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="${ESC(input.label || title)}"` : ''
     el.innerHTML = `
-      <div class="v23-confirm-sheet" role="alertdialog" aria-modal="true">
-        <div class="v23-confirm-title">${ESC(title)}</div>
+      <div class="v23-confirm-sheet" role="alertdialog" aria-modal="true" aria-labelledby="v23-confirm-title">
+        ${calm && icon && MTIcons.has(icon) ? `<div class="cm-dialog-icon">${MTIcons.tile(icon, { size: 'lg' })}</div>` : ''}
+        <div class="v23-confirm-title" id="v23-confirm-title">${ESC(title)}</div>
         ${body ? `<div class="v23-confirm-body">${bodyHtml ? body : ESC(body)}</div>` : ''}
         ${requireText ? `<div class="v23-confirm-body" style="margin-top:8px">พิมพ์ <strong>${ESC(requireText)}</strong> เพื่อยืนยัน</div><input id="v23-confirm-text-input" class="v23-confirm-text-input" type="text" placeholder="${ESC(requireText)}" autocomplete="off" autocorrect="off" spellcheck="false">` : ''}
+        ${input ? `<input id="v23-confirm-text-input" class="v23-confirm-text-input v23-confirm-value-input" ${inputAttrs}>` : ''}
         <div class="v23-confirm-actions">
-          <button class="btn btn-secondary v23-cancel-btn">ยกเลิก</button>
-          <button class="btn ${danger ? 'v23-btn-danger' : 'btn-primary'} v23-ok-btn" ${requireText ? 'disabled' : ''}>${ESC(confirmLabel)}</button>
+          <button type="button" class="btn btn-secondary v23-cancel-btn">${ESC(cancelLabel)}</button>
+          <button type="button" class="btn ${danger ? 'v23-btn-danger' : 'btn-primary'} v23-ok-btn" ${requireText || (input && !input.value) ? 'disabled' : ''}>${ESC(confirmLabel)}</button>
         </div>
       </div>`
     document.body.appendChild(el)
-    if (requireText) {
-      const input = el.querySelector('#v23-confirm-text-input')
-      const okBtn = el.querySelector('.v23-ok-btn')
-      input.addEventListener('input', () => {
-        okBtn.disabled = input.value !== requireText
+    const okBtn = el.querySelector('.v23-ok-btn')
+    const field = el.querySelector('#v23-confirm-text-input')
+    if (field) {
+      field.addEventListener('input', () => {
+        okBtn.disabled = requireText ? field.value !== requireText : !field.value.trim()
       })
-      setTimeout(() => input.focus(), 50)
+      field.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); okBtn.click() } })
+      setTimeout(() => field.focus(), 50)
     }
     el.querySelector('.v23-cancel-btn').onclick = () => { el.remove(); onCancel?.() }
-    el.querySelector('.v23-ok-btn').onclick    = () => { if (!el.querySelector('.v23-ok-btn').disabled) { el.remove(); onConfirm?.() } }
+    okBtn.onclick = () => {
+      if (okBtn.disabled) return
+      const value = input ? field.value.trim() : undefined
+      el.remove(); onConfirm?.(value)
+    }
     el.addEventListener('click', e => { if (e.target === el) { el.remove(); onCancel?.() } })
+  }
+
+  // Promise forms for code that used window.confirm / window.prompt.
+  App.askConfirm = function (opts = {}) {
+    return new Promise(resolve => App.showConfirm({ ...opts, onConfirm: () => resolve(true), onCancel: () => resolve(false) }))
+  }
+  App.askText = function (opts = {}) {
+    const { label, placeholder, value, maxLength, ...rest } = opts
+    return new Promise(resolve => App.showConfirm({ ...rest, input: { label, placeholder, value, maxLength }, onConfirm: v => resolve(v || null), onCancel: () => resolve(null) }))
   }
 
   App.resetData = function() {

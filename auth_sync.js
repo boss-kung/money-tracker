@@ -608,9 +608,26 @@
     try { location.reload() } catch (_) { render() }
   }
 
-  function confirmSignOut() {
-    const message = 'ออกจากระบบ?\n\nข้อมูลบน cloud จะยังอยู่กับบัญชี Google นี้ แต่ข้อมูลในเครื่องนี้จะถูกซ่อนและล้างออกเพื่อไม่ให้ปนกับบัญชีอื่น'
-    const ok = typeof root.confirm === 'function' ? root.confirm(message) : true
+  // In-app dialogs (spec §3.9) instead of window.confirm / window.prompt.
+  function askConfirm(opts, fallback) {
+    const ask = root.App?.askConfirm
+    return typeof ask === 'function' ? ask(opts) : Promise.resolve(fallback)
+  }
+  function askText(opts) {
+    const ask = root.App?.askText
+    return typeof ask === 'function' ? ask(opts) : Promise.resolve(null)
+  }
+
+  async function confirmSignOut() {
+    const ok = await askConfirm({
+      title: state.dirty ? 'มีข้อมูลที่ยังไม่ขึ้น cloud' : 'ออกจากระบบ?',
+      body: state.dirty
+        ? 'ถ้าออกตอนนี้ รายการที่ยังไม่บันทึกขึ้น cloud จะหายไปพร้อมข้อมูลในเครื่องนี้'
+        : 'ข้อมูลบน cloud ยังอยู่กับบัญชีนี้ ส่วนข้อมูลในเครื่องนี้จะถูกล้างเพื่อไม่ให้ปนกับบัญชีอื่น',
+      icon: state.dirty ? 'warn' : '',
+      confirmLabel: state.dirty ? 'ออกโดยไม่บันทึก' : 'ออกจากระบบ',
+      danger: true
+    }, true)
     if (!ok) return
     signOut({ clearLocalData: true }).catch(error => toastSafe(`ออกจากระบบไม่สำเร็จ: ${error.message}`, 'error'))
   }
@@ -1218,8 +1235,13 @@
   }
 
   async function handleRemoteConflict(remote) {
-    const message = 'พบข้อมูลที่บันทึกไว้ใหม่กว่า กด OK เพื่อใช้ข้อมูลนั้น หรือ Cancel เพื่อสำรองข้อมูลในเครื่องก่อน'
-    const useRemote = typeof root.confirm === 'function' ? root.confirm(message) : false
+    const useRemote = await askConfirm({
+      title: 'พบข้อมูลที่ใหม่กว่าบน cloud',
+      body: 'ใช้ข้อมูลบน cloud แทนข้อมูลในเครื่องนี้ หรือสำรองข้อมูลในเครื่องเป็นไฟล์ไว้ก่อน',
+      icon: 'cloud',
+      confirmLabel: 'ใช้ข้อมูลบน cloud',
+      cancelLabel: 'สำรองในเครื่องก่อน'
+    }, false)
     if (useRemote) return restoreRemoteWithCurrentKey(remote)
     try {
       await waitForStorageBridge()
@@ -1485,7 +1507,7 @@
 
   async function promptUnlock() {
     const savedKey = readDeviceRecoveryKey()
-    const recoveryKey = savedKey || prompt('กรอกรหัสกู้ข้อมูล')
+    const recoveryKey = savedKey || await askText({ title: 'กรอกรหัสกู้ข้อมูล', body: 'รหัสที่ได้ตอนเปิดการสำรองข้อมูลบน cloud', label: 'รหัสกู้ข้อมูล', confirmLabel: 'กู้ข้อมูล', icon: 'key' })
     if (!recoveryKey) return
     try {
       if (state.vaultMeta) await unlockVault(recoveryKey)
