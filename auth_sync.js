@@ -1466,6 +1466,52 @@
     return true
   }
 
+  // ── Calm Minimal auth gate (spec §4.11) ──────────────────────────────
+  // Same states and data-mt-auth-action hooks as the legacy gate, plus
+  // "session expired": the token was rejected (refresh token cleared) but the
+  // account is still remembered, so the gate says so instead of a passing toast.
+  function isCalmGate() {
+    return !!(document.documentElement?.classList?.contains?.('ui-v2') && root.MTIcons)
+  }
+
+  function maskGateEmail(email) {
+    const [name, domain] = String(email || '').split('@')
+    return name && domain ? `${name[0]}\u2022\u2022\u2022@${domain}` : ''
+  }
+
+  function authGateCalmHtml({ saved, isRestoring, hasNetworkError }) {
+    const I = root.MTIcons
+    const email = maskGateEmail(saved.email)
+    const emailHtml = email ? `<span class="cm-auth-email">${esc(email)}</span>` : ''
+    const mark = `<div class="cm-auth-mark" aria-hidden="true">${I.glyph('wallet', 36)}</div>`
+    const google = '<button class="cm-btn outline cm-auth-google" type="button" data-mt-auth-action="login"><span class="cm-auth-g" aria-hidden="true">G</span>ดำเนินการต่อด้วย Google</button>'
+    const title = text => `<h1 class="cm-auth-title" id="mt-auth-gate-title">${text}</h1>`
+    const screen = (main, foot) => `
+        <div class="cm-auth-screen" role="dialog" aria-modal="true" aria-labelledby="mt-auth-gate-title">
+          <div class="cm-auth-main">${main}</div>
+          <div class="cm-auth-foot">${foot}</div>
+        </div>`
+    if (isRestoring) {
+      return `
+        <div class="cm-auth-screen" role="status" aria-labelledby="mt-auth-gate-title">
+          <div class="cm-auth-main">${mark}${title('กำลังเชื่อมต่อบัญชี')}${emailHtml}<div class="cm-auth-spin" aria-hidden="true"></div></div>
+        </div>`
+    }
+    if (hasNetworkError) {
+      return screen(
+        `<div class="cm-auth-mark soft" aria-hidden="true">${I.glyph('wifiOff', 36)}</div>${title('เชื่อมต่อไม่ได้')}${emailHtml}<p class="cm-auth-sub">ตรวจอินเทอร์เน็ตแล้วลองใหม่</p>`,
+        '<button class="cm-btn" type="button" data-mt-auth-action="retry-restore">ลองใหม่</button><button class="cm-btn text" type="button" data-mt-auth-action="login">เข้าสู่ระบบใหม่</button>')
+    }
+    if (saved.userId && !saved.refreshToken) {
+      return screen(
+        `${mark}${title('เข้าสู่ระบบอีกครั้ง')}${emailHtml}<p class="cm-auth-sub">เซสชันหมดอายุเพื่อความปลอดภัย</p>`,
+        google)
+    }
+    return screen(
+      `${mark}${title('เข้าสู่ระบบเพื่อดูข้อมูล')}<p class="cm-auth-sub">ข้อมูลการเงินถูกซ่อนไว้จนกว่าจะเข้าสู่ระบบด้วยบัญชี Google</p>`,
+      `${google}<button class="cm-btn text" type="button" data-mt-auth-action="try-demo">ลองดูด้วยข้อมูลตัวอย่าง</button><p class="cm-auth-note">ข้อมูลเข้ารหัสในเครื่องก่อนส่งขึ้น cloud</p>`)
+  }
+
   function renderAuthGate() {
     // During boot: update boot screen in place instead of creating a separate overlay
     if (updateBootScreen()) return
@@ -1483,9 +1529,12 @@
     const hasSavedSession = Boolean(saved.refreshToken || saved.userId)
     const isRestoring = state.restoring
     const hasNetworkError = Boolean(state.restoreError) && hasSavedSession
+    const calm = isCalmGate()
 
     let innerHtml
-    if (isRestoring) {
+    if (calm) {
+      innerHtml = authGateCalmHtml({ saved, isRestoring, hasNetworkError })
+    } else if (isRestoring) {
       innerHtml = `
         <div class="mt-auth-gate-panel" role="status" aria-labelledby="mt-auth-gate-title">
           <img class="mt-auth-gate-mark" src="./assets/icon-180.png" alt="" draggable="false">
@@ -1519,6 +1568,7 @@
       gate.id = 'mt-auth-gate'
       document.body.appendChild(gate)
     }
+    gate.className = calm ? 'cm-auth' : ''
     gate.innerHTML = innerHtml
 
     const loginBtn = gate.querySelector('[data-mt-auth-action="login"]')
@@ -1689,7 +1739,7 @@
         render()
         restoreSession()
           .catch(error => {
-            if (!state.restoreError) toastSafe(`เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่`, 'warn')
+            if (!state.restoreError) { if (!isCalmGate()) toastSafe(`เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่`, 'warn') }
             else console.warn('[MTAuthSync] retry restore failed', error.message)
           })
           .finally(() => { state.restoring = false; render() })
@@ -1814,8 +1864,9 @@
         // Network / transient — show retry UI (not a hard "sign in" prompt)
         console.warn('[MTAuthSync] session restore failed (network?)', error.message)
       } else {
-        // Token was explicitly rejected — treat as signed-out
-        toastSafe(`เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่`, 'warn')
+        // Token was explicitly rejected — treat as signed-out. The Calm gate
+        // shows "session expired" itself, so only the legacy gate needs a toast.
+        if (!isCalmGate()) toastSafe(`เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่`, 'warn')
       }
     } finally {
       state.restoring = false

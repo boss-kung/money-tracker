@@ -5,7 +5,7 @@
   if (root) root.MT_RELEASE = manifest
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict'
-  const version = '2026.12.03-calm-forgot-pin-r182'
+  const version = '2026.12.03-calm-auth-gate-r183'
   const coreAssets = Object.freeze([
     './',
     './index.html',
