@@ -1705,3 +1705,24 @@ html.ui-v2.dark {
 .ui-v2 .wallets-calm .cm-drag { position: static; top: auto; left: auto; z-index: auto; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-right: -10px; color: var(--muted); font-size: inherit; touch-action: none; cursor: grab; }
 .ui-v2 .wallet-row.wallet-drag-over { background: var(--primary-soft); }
 .ui-v2 .wallet-drag-ghost { border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-float) !important; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Wallet detail (spec §4.5) · openWalletDetail under the flag
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 .wallet-detail-calm { padding: 0 16px 32px; }
+.ui-v2 .wallet-detail-calm .wallet-detail-hero { display: grid; justify-items: center; gap: 6px; padding: 12px 0 20px; text-align: center; background: none; border: 0; box-shadow: none; }
+.ui-v2 .wallet-detail-calm .wallet-detail-hero > .cm-tile { margin-bottom: 6px; }
+.ui-v2 .wallet-detail-calm .cm-hero { white-space: normal; overflow-wrap: anywhere; }
+.ui-v2 .wallet-detail-stats,
+.ui-v2 .wallet-detail-calm .wallet-detail-availability { display: flex; border-top: 1px solid var(--border); flex-wrap: wrap; justify-content: center; width: 100%; margin-top: 10px; padding: 12px 0; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); }
+.ui-v2 .wallet-detail-calm .wallet-detail-availability > div { flex: 1 1 110px; min-width: 0; display: grid; gap: 2px; padding: 4px 14px; }
+.ui-v2 .wallet-detail-calm .wallet-detail-availability > div + div { border-left: 1px solid var(--border); }
+.ui-v2 .wallet-detail-calm .wallet-detail-availability span { margin: 0; font-size: 13px; color: var(--muted); }
+.ui-v2 .wallet-detail-calm .wallet-detail-availability strong,
+.ui-v2 .wallet-detail-stats b { font-size: 16px !important; font-weight: 700 !important; color: var(--text); font-variant-numeric: tabular-nums; }
+.ui-v2 .wallet-detail-calm .cm-label { margin-top: 4px; }
+.ui-v2 .wallet-detail-range { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 0 0 12px; }
+.ui-v2 .wallet-detail-range .chip { flex: none; }
+.ui-v2 .wallet-detail-history-inner { padding: 0 16px; }
+.ui-v2 .wallet-detail-history-inner > .cm-empty { padding: 24px 0; }
+.ui-v2 .wallet-detail-edit { width: auto; margin-left: auto; padding: 0 8px; }

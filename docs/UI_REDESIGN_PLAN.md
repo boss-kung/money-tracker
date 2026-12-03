@@ -84,7 +84,7 @@
 - [ ] ชำระบัตรเครดิต (Sh) · `openCCPay`, `saveCCPay`, `toggleCCPayDiscount`
 
 ### C3. Wallets — เฟส 1–2
-- [ ] รายละเอียดกระเป๋า (S) · `openWalletDetail`, range chips
+- [x] รายละเอียดกระเป๋า (S) · `openWalletDetail`, range chips — **Calm Minimal (r168, เฟส B2):** ใต้ flag หัว ← ชื่อ (ไม่มีอีโมจิ) แก้ไข · tile + จุดสี, ยอดคงเหลือ/มูลค่าตามราคารับซื้อ, จำนวน + ราคา/หน่วย (ลงทุน), กันไว้จ่าย/ใช้ได้จริง · ประวัติ + chips ช่วงเวลาในการ์ด · แถวรายการยังเป็นของเดิม รอเฟส C · ปุ่มซื้อ/ขายทองอยู่ใน B3
 - [ ] ฟอร์มกระเป๋า/เพิ่ม-แก้ (F) · `openWalletForm`, `_syncWalletFormSections`, `saveWallet`
 - [ ] รายละเอียดบัตรเครดิต (S) · `openCCDetail` (+ statement/cycle)
 - [ ] ซ่อมยอดคงเหลือ (S) · `openBalanceRepairScreen`
