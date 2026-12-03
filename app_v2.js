@@ -28281,6 +28281,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           { icon: 'lock', label: 'ล็อกแอป', keywords: 'app lock ความปลอดภัย', desc: lockStatus.supported ? '' : 'ต้องใช้ HTTPS/PWA ที่รองรับ Web Crypto', value: lockStatus.enabled ? 'เปิดอยู่' : 'ปิดอยู่', onclick: 'MTAppLock.openSettings()' }
         ], after: lockStatus.enabled ? `<button type="button" class="cm-btn ghost more-lock-now" onclick="MTAppLock.lockNow()">${MTIcons.glyph('lock', 20)}ล็อกแอปตอนนี้</button>` : '' },
         { title: 'เชื่อมต่อ', wrapId: 'shortcut-token-settings', rows: [
+          { icon: 'review', label: 'รายการจาก Shortcut', keywords: 'inbox shortcut รอตรวจ แจ้งเตือนธนาคาร สลิป', desc: 'ตรวจรายการจากแจ้งเตือนและสลิปก่อนบันทึก', onclick: "App.ensureFeatureAndCall('capture','openShortcutInbox')" },
           { icon: 'shortcut', label: 'เชื่อมต่อ iOS Shortcut', desc: 'จัดการ Token สำหรับแจ้งเตือน', onclick: "App.ensureFeatureAndCall('capture','openShortcutTokenSettings')" },
           { icon: 'envelope', label: 'รูปแบบแจ้งเตือนธนาคาร', desc: 'เพิ่ม UCHOOSE หรือแอปอื่นจากตัวอย่าง 2 รายการ', onclick: "App.ensureFeatureAndCall('capture','openShortcutProfileSettings')" }
         ] },
