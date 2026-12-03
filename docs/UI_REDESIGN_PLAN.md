@@ -92,17 +92,17 @@
 
 ### C4. CC Benefits / Rewards / Privileges — เฟส 3
 > **สถานะเฟส 3 (r91):** CSS-only reskin ของ cluster (sub-screens). ครอบ **shared shell** (`.sub-scroll .sec-title`→v2 label, `.sub-scroll .chips .chip`→seg-pill) + **bespoke** (`.privilege-card`/`-icon`→purple icon chip, `.privilege-summary-card`, `.ccbr-*` rule form chips/type-grid, reward tiles→purple). Verify computed: `.privilege-card-icon` bg=#F5F3FF ✓, chips pill ✓. ⚠️ overlay sub-screens (`#sub-screen` absolute) transplant ดูภาพไม่ได้ → **ยืนยันภาพจริงบน live deploy** (`?uiv2=1`). flag-off ปลอดภัย (CSS-only)
-- [ ] สิทธิประโยชน์บัตร (S) · `openCCBenefitScreen`
+- [x] สิทธิประโยชน์บัตร (S) · `openCCBenefitScreen` — **Calm Minimal (r193, เฟส F4a):** ใต้ flag แถวบัตร (ชื่อ + รอบบัญชี) → sheet รอบบัญชี (ช่อง `ccb-*` เดิม ใช้ร่วมกับ accordion เดิมผ่าน `ccCycleInfo`, บันทึกด้วย `saveCCBenefit`) · แถวกฎเดียวกันทุกกฎ: tile ตามชนิด · ชื่อ · อัตรา + เงื่อนไข (ชื่อหมวดแทน id) · ได้รอบนี้ / meter เพดานต่อรอบ · ป้าย ปิดอยู่ / สิทธิ์พื้นฐาน / ใช้อีก ฿x จึงได้สิทธิ์ · switch เป็น action เดียว · แตะแถว → เมนูกฎ (แก้ไข · คัดลอกไปบัตรอื่น · ดูรายการที่เข้าเงื่อนไข · ดูเพดานรายร้าน/ช่องทาง เมื่อมี · ปิด/เปิดกฎ · ลบ) · ไม่มีอีโมจิ
 - [ ] ภาพรวมสิทธิประโยชน์ (S) · `openCCBenefitOverviewScreen`
-- [ ] ฟอร์มกฎสิทธิประโยชน์ (F) · `openCCBenefitRuleForm`
-- [ ] คัดลอกกฎ (D) · `openCCBenefitRuleCopyDialog`
+- [x] ฟอร์มกฎสิทธิประโยชน์ (F) · `openCCBenefitRuleForm` — Calm (r193): คง wizard 3 ขั้น (ชนิด/อัตรา · ช่วงเวลา+เงื่อนไข · เพดาน+ปลดล็อก) เพราะ mock หน้าเดียวไม่มีช่วงเวลา เพดานรายร้าน/ช่องทาง และยอดสะสมปลดล็อก · ใต้ flag ชนิดรางวัลใช้ tile 2.5D แทนอีโมจิ ปุ่มไม่มีลูกศร
+- [x] คัดลอกกฎ (D) · `openCCBenefitRuleCopyDialog` — Calm (r193): ไม่มีบัตรอื่น → dialog "ต้องมีบัตรอีกใบก่อนคัดลอก" + ปุ่มเพิ่มบัตรเครดิต (เปิดฟอร์มกระเป๋าเลือกบัตรเครดิตไว้) · มีบัตร → sheet เลือกบัตร (checkbox `.ccbr-copy-target` เดิม) · ปิดผ่าน `closeDynamicSheet`
 - [ ] นำเข้ากฎ (D) · `openCCBenefitImportDialog`
 - [ ] เพดานสิทธิประโยชน์ (Sh) · `openBenefitCapBreakdownSheet`
 - [ ] กลุ่มวงเงินเครดิต (S) · `openCreditLimitGroupScreen`
 - [ ] ฟอร์มกลุ่มวงเงิน (F) · `openCreditLimitGroupForm`
 - [ ] บัญชีคะแนน/Reward ledger (S) · `openRewardLedgerScreen`
 - [ ] ฟอร์มบัญชีคะแนน (F) · `openRewardAccountForm`
-- [ ] รายการตามกฎ (Sh) · `openRuleTransactionsSheet`
+- [x] รายการตามกฎ (Sh) · `openRuleTransactionsSheet` — Calm (r193): สถานะเปิดไม่สำเร็จไม่แสดง stack trace แล้ว → tile เตือน + "คัดลอกรายละเอียด" (`_lastRuleTransactionsDebug`) + "ลองใหม่" · เนื้อ sheet ใช้ shell A2 (ไม่มีอีโมจิ)
 - [ ] หน้าสิทธิพิเศษ (S) · `openPrivilegesScreen`
 - [ ] รายละเอียดสิทธิพิเศษ (S) · `openPrivilegeDetail`
 - [ ] ฟอร์มสิทธิพิเศษ (F) · `openPrivilegeForm`
