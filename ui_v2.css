@@ -3245,3 +3245,19 @@ html.ui-v2.dark {
 .ui-v2 .shortcut-profile-success-icon { display: flex; justify-content: center; width: auto; height: auto; background: none; box-shadow: none; font-size: 0; }
 .ui-v2 #sub-screen > .shortcut-profile-shell { flex: 1 1 auto; }
 .ui-v2 .shortcut-profile-shell [data-profile-heading]:focus { outline: none; }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Calm Minimal — Onboarding (r206, G1): the 3-step card under the home
+   summary and the no-wallet start card.
+   ═══════════════════════════════════════════════════════════════════════ */
+.ui-v2 .ob-calm { display: grid; gap: 10px; margin: 16px 0; padding: 16px 0 4px; overflow: hidden; }
+.ui-v2 .ob-calm .ob-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 16px; }
+.ui-v2 .ob-calm .ob-head > b { font-size: 15px; font-weight: 700; color: var(--text); }
+.ui-v2 .ob-calm > .cm-meter { margin: 0 16px 4px; }
+.ui-v2 .ob-calm .ob-step { flex-wrap: nowrap; border-top: 1px solid var(--border); }
+.ui-v2 .ob-calm .ob-step .cm-row-main { min-width: 0; }
+.ui-v2 .ob-calm .ob-step.is-done .cm-row-title { color: var(--muted); text-decoration: line-through; }
+.ui-v2 .ob-calm .ob-step > .cm-btn:disabled { opacity: .4; cursor: not-allowed; }
+.ui-v2 .ob-calm .ob-check { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--income-soft); color: var(--income); }
+.ui-v2 .p2-setup-calm { margin: 16px 0; padding: 24px 16px; }
+.ui-v2 .p2-setup-calm > .cm-btn { min-width: 200px; }
