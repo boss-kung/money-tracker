@@ -1736,3 +1736,34 @@ html.ui-v2.dark {
 .ui-v2 .invest-trade-err:not([hidden]) { color: var(--expense); }
 .ui-v2 .invest-trade .form-input[aria-invalid="true"] { border-color: var(--expense) !important; }
 .ui-v2 .invest-trade-save { width: 100%; margin-top: 8px; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Credit card detail (spec §4.6) · openCCDetail under the flag
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 .cc-detail-calm { padding: 0 16px 32px; }
+.ui-v2 .cc-ink { display: grid; gap: 6px; margin: 8px 0 12px; padding: 18px; border-radius: 20px; background: var(--card-ink); color: var(--on-card-ink); }
+.ui-v2 .cc-ink-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.ui-v2 .cc-ink-label,
+.ui-v2 .cc-ink-cycle { font-size: 12.5px; opacity: .72; }
+.ui-v2 .cc-ink .cc-ink-amount { color: inherit; white-space: normal; overflow-wrap: anywhere; }
+.ui-v2 .cc-ink-cycle { text-align: center; }
+.ui-v2 .cc-day-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 8px 0 4px; padding: 0; list-style: none; }
+.ui-v2 .cc-day { display: grid; justify-items: center; gap: 2px; padding: 6px 0; border-radius: 12px; font-size: 12px; }
+.ui-v2 .cc-day > span { opacity: .6; }
+.ui-v2 .cc-day > b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.ui-v2 .cc-day.is-today { box-shadow: inset 0 0 0 1px currentColor; }
+.ui-v2 .cc-day.is-due { background: var(--on-card-ink); color: var(--card-ink); }
+.ui-v2 .cc-day.is-due > span { opacity: .8; }
+.ui-v2 .cc-ink .cc-ink-pay { margin-top: 6px; background: var(--on-card-ink); color: var(--card-ink); }
+.ui-v2 .cc-usage { display: grid; gap: 10px; margin-bottom: 12px; padding: 16px; }
+.ui-v2 .cc-usage-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ui-v2 .cc-usage-note { margin: 0; }
+.ui-v2 .cc-detail-calm .cm-label .cm-btn { width: auto; min-height: 32px; }
+.ui-v2 .cc-inst { padding: 0 16px; }
+.ui-v2 .cc-inst-empty { margin: 0; padding: 18px 0; text-align: center; }
+.ui-v2 .cc-inst-row { display: flex; align-items: center; gap: 12px; min-height: 60px; }
+/* Legacy cycle panels (pager, statement, rewards) inside the Calm screen */
+.ui-v2 .cc-detail-calm .reward-tile { background: var(--elevated) !important; border: 0 !important; box-shadow: none !important; }
+.ui-v2 .cc-detail-calm .reward-tile span { color: var(--muted) !important; }
+.ui-v2 .cc-detail-calm .reward-tile strong { color: var(--text) !important; }
+.ui-v2 .cc-detail-calm .v5-reward-acct-info { background: var(--elevated) !important; border: 0 !important; color: var(--text) !important; }
