@@ -2596,7 +2596,7 @@ App.pickEmoji=(p,e)=>{
       delBtn.className = 'tx-row-delete-action'
       delBtn.setAttribute('aria-label', 'ลบรายการ')
       delBtn.setAttribute('role', 'button')
-      delBtn.innerHTML = '🗑'
+      delBtn.innerHTML = document.documentElement.classList.contains('ui-v2') && window.MTIcons ? window.MTIcons.glyph('trash', 20) : '🗑'
       row.appendChild(delBtn)
     })
     if (root._txDelegatedBound) return
@@ -3586,8 +3586,34 @@ App.pickEmoji=(p,e)=>{
     setTimeout(() => document.getElementById('mer-name')?.focus(), 80)
   }
 
+  // Calm Minimal tx row (spec §3 list row): tile → title / one sub line →
+  // signed amount. Keeps .tx-row, .tx-row--{type} and data-txid so swipe,
+  // tap-to-detail, stagger animations and hooks keep finding the row.
+  const TX_FALLBACK_ICON = { income: 'salary', transfer: 'transfer', cc_payment: 'card', bnpl_payment: 'installment', investment_buy: 'invest', investment_sell: 'invest', investment_adjust: 'invest' }
+  const stripEmoji = text => String(text || '').replace(/\p{Extended_Pictographic}\uFE0F?\s*/gu, '').trim()
+  function calmTxRow(tx, v, opts) {
+    const I = window.MTIcons
+    const reimb = App.isReimbursementTx?.(tx)
+    const isTrade = tx.type === 'investment_buy' || tx.type === 'investment_sell'
+    const fallback = reimb ? 'people' : isTrade ? I.iconFor(v.wallet, 'invest') : (TX_FALLBACK_ICON[tx.type] || 'other')
+    const key = (v.merchant && I.keyForEmoji(v.merchant.emoji)) || (v.cat ? I.iconFor(v.cat, fallback) : fallback)
+    const scheduled = tx.scheduled === true && String(tx.date || '') > getTODAY()
+    const dateLabel = opts.showDate && tx.date ? (Calc.labelDate ? Calc.labelDate(tx.date) : tx.date) : ''
+    const sub = [dateLabel, ...v.meta.map(stripEmoji)].filter(Boolean).join(' · ')
+    const tone = scheduled ? '' : (reimb || tx.type === 'income') ? 'cm-in' : ['expense', 'cc_payment', 'bnpl_payment'].includes(tx.type) ? 'cm-out' : ''
+    const shared = tx.type === 'expense' && tx.sharedExpense?.enabled ? (App._sharedExpenseFromTx?.(tx) || tx.sharedExpense) : null
+    const note = scheduled ? 'ยังไม่หัก' : shared ? `งบ ${fmt(shared.myShare || 0)}` : ''
+    const amount = signedAmount(tx).replace(/^-/, '\u2212')
+    return `<div class="tx-row tx-row-modern tx-row-calm cm-row tx-row--${esc(tx.type)}${scheduled ? ' tx-row--scheduled' : ''}" data-txid="${esc(tx.id)}">
+      ${I.tile(key)}
+      <div class="cm-row-main"><span class="cm-row-title">${esc(v.title)}</span>${sub ? `<span class="cm-row-sub">${esc(sub)}</span>` : ''}${scheduled ? '<span class="cm-row-badges"><span class="cm-badge">ตามแผน</span></span>' : ''}</div>
+      <div class="cm-row-value ${tone}">${amount}${note ? `<small>${esc(note)}</small>` : ''}</div>
+    </div>`
+  }
+
   App._txRow = function(tx, opts = {}) {
     const v = txVisual(tx)
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) return calmTxRow(tx, v, opts)
     const bg = v.merchant?.color ? `${v.merchant.color}66` : (v.cat?.color ? `${v.cat.color}66` : 'rgba(37,99,235,.4)')
     // Show a clear "ตามแผน" badge for future-scheduled transactions so the user
     // always knows these rows have NOT yet reduced their real balance.
@@ -7481,7 +7507,59 @@ App._pickMerchant = function(name, opts = {}) {
     return [S.txType && S.txType !== 'all', S.txWalletFilter, S.txCategoryFilter, S.txAmtMin, S.txAmtMax].filter(Boolean).length
   }
 
+  // ── Calm Minimal transactions page (spec §4.2) ─────────────────────────
+  const isCalmTx = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+  function isoLocal(dt) { return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}` }
+  // Daily expense for the 14 days that end today (or at the end of a past month).
+  function txDailyExpense14() {
+    const todayIso = today()
+    let end = todayIso
+    if (S.txMonth && S.txMonth !== 'all' && !todayIso.startsWith(S.txMonth)) {
+      const [y, m] = S.txMonth.split('-').map(Number)
+      const last = isoLocal(new Date(y, m, 0))
+      end = last < todayIso ? last : todayIso
+    }
+    const [ey, em, ed] = end.split('-').map(Number)
+    const days = Array.from({ length: 14 }, (_, i) => isoLocal(new Date(ey, em - 1, ed - 13 + i)))
+    const totals = Object.fromEntries(days.map(d => [d, 0]))
+    ;(S.transactions || []).forEach(t => {
+      if (t.type !== 'expense' || !(t.date in totals)) return
+      if (t.scheduled === true && String(t.date) > todayIso) return
+      totals[t.date] += Number(Calc.getExpenseLedgerAmount?.(t) ?? t.ledgerAmount ?? t.amount ?? 0)
+    })
+    return days.map(d => ({ date: d, amount: totals[d], today: d === todayIso }))
+  }
+  function txCalmChartHtml() {
+    const rows = txDailyExpense14()
+    const max = Math.max(...rows.map(r => r.amount), 0)
+    const total = rows.reduce((sum, r) => sum + r.amount, 0)
+    const hide = Boolean(S.settings?.hideMoney)
+    const bars = rows.map(r => `<i class="${r.today ? 'is-today' : ''}${r.amount > 0 ? '' : ' is-zero'}" style="--h:${max > 0 ? Math.max(4, Math.round(r.amount / max * 100)) : 4}%"></i>`).join('')
+    return `<div class="cm-card tx-chart"><div class="tx-chart-head"><span class="cm-caption">รายจ่าย 14 วัน</span><b class="cm-num">${money(total)}</b></div><div class="tx-chart-bars" role="img" aria-label="รายจ่ายรายวัน 14 วัน รวม ${hide ? 'ซ่อนยอด' : esc(money(total))}">${bars}</div><div class="tx-chart-axis"><span>${esc(thaiDateShort(rows[0].date))}</span><span>${esc(thaiDateShort(rows[rows.length - 1].date))}</span></div></div>`
+  }
+  function txCalmStaticHtml(months) {
+    const walletOpts = `<option value="">ทุกกระเป๋า</option>` + (S.wallets || []).map(w => `<option value="${esc(w.id)}"${S.txWalletFilter===w.id?' selected':''}>${esc(w.name)}</option>`).join('')
+    const catOpts = `<option value="">ทุกหมวด</option>` + [...(S.categories.expense || []), ...(S.categories.income || [])].map(c => `<option value="${esc(c.id)}"${S.txCategoryFilter===c.id?' selected':''}>${esc(c.label)}</option>`).join('')
+    const seg = [['all','ทั้งหมด'],['income','รายรับ'],['expense','รายจ่าย']].map(([v,l]) => `<button type="button" aria-pressed="${S.txType===v}" onclick="App.setTxType('${v}')">${l}</button>`).join('')
+    const moreTypes = [['all','ทุกประเภท'],['transfer','โอน'],['cc_payment','ชำระบัตร']].map(([v,l]) => `<button type="button" aria-pressed="${S.txType===v}" onclick="App.setTxType('${v}')">${l}</button>`).join('')
+    const monthSeg = [['all','ทุกเดือน'], ...months.map(m => [m, Calc.monthLabel(m)])].map(([m,l]) => `<button type="button" aria-pressed="${S.txMonth===m}" onclick="App.setTxMonth('${m}')">${esc(l)}</button>`).join('')
+    return `<div class="tx-list-static-head tx-calm-static">
+      <div class="cm-stats tx-calm-totals"><div class="cm-stat"><span class="cm-stat-label">รายรับ</span><b class="cm-num cm-in" id="tx-income-total">${money(0)}</b></div><div class="cm-stat"><span class="cm-stat-label">รายจ่าย</span><b class="cm-num cm-out" id="tx-expense-total">${money(0)}</b></div></div>
+      ${txCalmChartHtml()}
+      <div class="cm-seg scroll tx-month-seg" id="tx-month-chips" role="group" aria-label="เดือน">${monthSeg}</div>
+      <div class="cm-seg tx-type-seg" role="group" aria-label="ประเภทรายการ">${seg}</div>
+      <div id="tx-filter-panel" class="tx-filter-panel cm-card${S.txFilterOpen ? ' open' : ''}">
+        <div class="cm-seg scroll" id="tx-type-chips" role="group" aria-label="ประเภทอื่น">${moreTypes}</div>
+        <div class="tx-filter-grid"><select class="form-input" aria-label="กระเป๋า" onchange="App.setTxWalletFilter(this.value)">${walletOpts}</select><select class="form-input" aria-label="หมวด" onchange="App.setTxCategoryFilter(this.value)">${catOpts}</select></div>
+        <div class="tx-filter-grid"><input class="form-input" type="number" inputmode="numeric" aria-label="ยอดต่ำสุด" placeholder="฿ ต่ำสุด" value="${esc(S.txAmtMin || '')}" oninput="App.setTxAmountFilter('min', this.value)"><input class="form-input" type="number" inputmode="numeric" aria-label="ยอดสูงสุด" placeholder="฿ สูงสุด" value="${esc(S.txAmtMax || '')}" oninput="App.setTxAmountFilter('max', this.value)"></div>
+        <button type="button" class="cm-btn ghost sm" onclick="App.clearTxFilters()">ล้างตัวกรอง</button>
+      </div>
+      <p class="cm-caption tx-calm-count" id="tx-compact-summary">กำลังคำนวณ...</p>
+    </div>`
+  }
+
   function txStaticControlsHtml(months) {
+    if (isCalmTx()) return txCalmStaticHtml(months)
     const walletOpts = `<option value="">ทุกกระเป๋า</option>` + (S.wallets || []).map(w => `<option value="${esc(w.id)}"${S.txWalletFilter===w.id?' selected':''}>${esc(w.icon || '')} ${esc(w.name)}</option>`).join('')
     const catOpts = `<option value="">ทุกหมวด</option>` + [...(S.categories.expense || []), ...(S.categories.income || [])].map(c => `<option value="${esc(c.id)}"${S.txCategoryFilter===c.id?' selected':''}>${esc(c.icon || '')} ${esc(c.label)}</option>`).join('')
     const typeChips = [['all','ทั้งหมด'],['expense','จ่าย'],['income','รับ'],['transfer','โอน'],['cc_payment','ชำระบัตร']].map(([v,l]) => `<button class="chip mini${S.txType===v?' active':''}" onclick="App.setTxType('${v}')">${l}</button>`).join('')
@@ -7503,6 +7581,12 @@ App._pickMerchant = function(name, opts = {}) {
     const btn = document.querySelector('#page-transactions .tx-filter-toggle')
     if (!btn) return
     const count = txActiveFilterCount()
+    if (btn.classList.contains('tx-head-btn')) {
+      const badge = btn.querySelector('.tx-filter-count')
+      if (badge) { badge.textContent = count ? String(count) : ''; badge.hidden = !count }
+      btn.setAttribute('aria-label', `ตัวกรอง${count ? ` ${count} รายการ` : ''}`)
+      return
+    }
     btn.textContent = `ตัวกรอง${count ? ` (${count})` : ''}`
   }
 
@@ -7511,6 +7595,11 @@ App._pickMerchant = function(name, opts = {}) {
     const header = document.querySelector('#page-transactions .page-header')
     if (!header) return
     const activeCount = txActiveFilterCount()
+    if (isCalmTx()) {
+      const I = window.MTIcons
+      header.innerHTML = `<div class="tx-calm-head"><div class="tx-calm-titlebar"><h1 class="cm-title">รายการ</h1><button type="button" class="tx-head-btn tx-filter-toggle${S.txFilterOpen ? ' is-on' : ''}" aria-expanded="${Boolean(S.txFilterOpen)}" aria-label="ตัวกรอง${activeCount ? ` ${activeCount} รายการ` : ''}" onclick="App.toggleTxFilterPanel()">${I.glyph('filter', 20)}<span class="tx-filter-count"${activeCount ? '' : ' hidden'}>${activeCount || ''}</span></button></div>
+        <div class="search-field-wrap cm-search tx-compact-search">${I.glyph('search', 18)}<input class="cm-input" id="tx-search" type="search" autocomplete="off" placeholder="ค้นหารายการ ร้านค้า หมวด จำนวนเงิน" aria-label="ค้นหารายการ" value="${esc(S.txSearch || '')}"><button type="button" class="search-clear-btn mt-search-clear" aria-label="ล้างการค้นหา"${S.txSearch ? '' : ' hidden'}>${I.glyph('x', 18)}</button></div></div>`
+    } else
     header.innerHTML = `<div class="tx-sticky-slim"><div class="tx-compact-search">
         <input class="form-input" id="tx-search" placeholder="🔍 ค้นหารายการ ร้านค้า หมวด จำนวนเงิน" value="${esc(S.txSearch || '')}">
         <button type="button" class="mt-search-clear" aria-label="ล้างการค้นหา"${S.txSearch ? '' : ' hidden'}>×</button>
@@ -7550,7 +7639,8 @@ App._pickMerchant = function(name, opts = {}) {
     const byDate = {}; visibleFiltered.forEach(t => { (byDate[t.date] ||= []).push(t) })
     const dates = Object.keys(byDate).sort((a,b) => b.localeCompare(a))
     let html = txStaticControlsHtml(months)
-    html += dates.length ? '' : App._emptyState('📋','ไม่มีรายการ', S.txSearch ? 'ไม่พบผลการค้นหา' : 'ยังไม่มีรายการในช่วงนี้')
+    const calm = isCalmTx()
+    html += dates.length ? '' : App._emptyState(calm ? 'clipboard' : '📋','ไม่มีรายการ', S.txSearch ? 'ไม่พบผลการค้นหา' : 'ยังไม่มีรายการในช่วงนี้')
     dates.forEach(date => {
       const rows = byDate[date]
       const dayInc = rows.filter(t => t.type === 'income' && !(Calc.isReimbursementTx?.(t) || App.isReimbursementTx?.(t))).reduce((s,t) => s + Number(t.amount || 0), 0)
@@ -7558,10 +7648,15 @@ App._pickMerchant = function(name, opts = {}) {
         .filter(t => t.type === 'expense')
         .reduce((s,t) => s + expenseAmountForList(t), 0)
       const label = Calc.labelDate ? Calc.labelDate(date) : date
+      if (calm) {
+        const dayTotal = [dayInc ? `<b class="cm-in">+${money(dayInc)}</b>` : '', dayExp ? `<b class="cm-out">\u2212${money(dayExp)}</b>` : ''].join('')
+        html += `<div class="cm-label tx-date-header"><span>${esc(label)}</span><span class="tx-day-total cm-num">${dayTotal}</span></div><div class="tx-group-card">${rows.map(t => App._txRow(t)).join('')}</div>`
+        return
+      }
       html += `<div class="tx-date-header"><span>${esc(label)}</span><div>${dayInc ? `<b class="c-income">+${money(dayInc)}</b>` : ''}${dayExp ? `<b class="c-expense">-${money(dayExp)}</b>` : ''}</div></div><div class="tx-group-card">${rows.map(t => App._txRow(t)).join('')}</div>`
     })
     if (visibleFiltered.length < filtered.length) {
-      html += `<div class="tx-load-more-wrap"><button type="button" class="btn btn-secondary tx-load-more" aria-controls="tx-list-content" aria-label="แสดงรายการเพิ่มเติม" onclick="App.loadMoreTransactions()">แสดงรายการเพิ่มเติม (${visibleFiltered.length}/${filtered.length})</button></div>`
+      html += `<div class="tx-load-more-wrap"><button type="button" class="${calm ? 'cm-btn ghost' : 'btn btn-secondary'} tx-load-more" aria-controls="tx-list-content" aria-label="แสดงรายการเพิ่มเติม" onclick="App.loadMoreTransactions()">แสดงรายการเพิ่มเติม (${visibleFiltered.length}/${filtered.length})</button></div>`
     }
     const el = document.getElementById('tx-list-content')
     if (el) {
@@ -7573,7 +7668,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (summary) summary.textContent = `${filtered.length} รายการ`
     const incEl = document.getElementById('tx-income-total'), expEl = document.getElementById('tx-expense-total')
     if (incEl) incEl.textContent = '+' + money(income)
-    if (expEl) expEl.textContent = '-' + money(expense)
+    if (expEl) expEl.textContent = (calm ? '\u2212' : '-') + money(expense)
     App._bindTxRows?.('tx-list-content')
   }
   App.loadMoreTransactions = function() {
