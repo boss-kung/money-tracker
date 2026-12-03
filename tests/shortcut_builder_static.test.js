@@ -108,3 +108,69 @@ test('notification workflow reads the automation input, never an earlier action 
   assert.equal(manualIds.indexOf('is.workflow.actions.detect.text'), manualIds.indexOf('is.workflow.actions.getonscreencontext') + 1)
   assert.ok(manualIds.includes('is.workflow.actions.previewdocument'))
 })
+
+function loadSlipWorkflow() {
+  const scriptPath = path.join(__dirname, '../scripts/build_ios_shortcuts.py')
+  const probe = [
+    'import importlib.util, json',
+    `spec=importlib.util.spec_from_file_location("builder", ${JSON.stringify(scriptPath)})`,
+    'mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)',
+    'print(json.dumps(mod.make_slip_workflow("Money Tracker - Slip ล่าสุด")))',
+  ].join(';')
+  return JSON.parse(execFileSync('python3', ['-c', probe], { encoding: 'utf8' }))
+}
+
+test('slip Shortcut reads only the newest recent photo, on device, and sends text only when it looks like a slip', () => {
+  const workflow = loadSlipWorkflow()
+  const actions = workflow.WFWorkflowActions
+  assert.deepEqual(actions.map(action => action.WFWorkflowActionIdentifier), [
+    'is.workflow.actions.filter.photos',
+    'is.workflow.actions.conditional',
+    'is.workflow.actions.extracttextfromimage',
+    'is.workflow.actions.text.match',
+    'is.workflow.actions.conditional',
+    'is.workflow.actions.date',
+    'is.workflow.actions.format.date',
+    'is.workflow.actions.downloadurl',
+    'is.workflow.actions.getvalueforkey',
+    'is.workflow.actions.conditional',
+    'is.workflow.actions.notification',
+    'is.workflow.actions.conditional',
+    'is.workflow.actions.conditional',
+    'is.workflow.actions.conditional',
+  ])
+  const [photos, , ocr, match] = actions
+  const filter = photos.WFWorkflowActionParameters
+  assert.equal(filter.WFContentItemLimitNumber, 1)
+  assert.equal(filter.WFContentItemSortOrder, 'Latest First')
+  const [window] = filter.WFContentItemFilter.Value.WFActionParameterFilterTemplates
+  assert.deepEqual([window.Property, window.Operator, window.Values], ['Creation Date', 1001, { Number: '15', Unit: 64 }])
+  assert.equal(ocr.WFWorkflowActionParameters.WFImage.Value.OutputUUID, filter.UUID)
+  assert.match(match.WFWorkflowActionParameters.WFMatchTextPattern, /สำเร็จ/)
+  assert.equal(match.WFWorkflowActionParameters.text.Value.attachmentsByRange['{0, 1}'].OutputUUID, ocr.WFWorkflowActionParameters.UUID)
+
+  // Ifs are properly nested and closed: photo → keywords → queued.
+  const conditionals = actions.filter(action => action.WFWorkflowActionIdentifier === 'is.workflow.actions.conditional').map(action => action.WFWorkflowActionParameters)
+  assert.deepEqual(conditionals.map(item => item.WFControlFlowMode), [0, 0, 0, 2, 2, 2])
+  assert.deepEqual(conditionals.slice(3).map(item => item.GroupingIdentifier), conditionals.slice(0, 3).map(item => item.GroupingIdentifier).reverse())
+  assert.equal(conditionals[0].WFInput.Variable.Value.OutputUUID, filter.UUID)
+  assert.equal(conditionals[1].WFInput.Variable.Value.OutputUUID, match.WFWorkflowActionParameters.UUID)
+  assert.deepEqual([conditionals[2].WFCondition, conditionals[2].WFConditionalActionString], [4, 'queued'])
+
+  // The request is inside the keyword check and posts the OCR text as a slip.
+  const requestIndex = actions.findIndex(action => action.WFWorkflowActionIdentifier === 'is.workflow.actions.downloadurl')
+  assert.ok(requestIndex > 4)
+  const body = actions[requestIndex].WFWorkflowActionParameters.WFJSONValues.Value.WFDictionaryFieldValueItems
+  const field = key => body.find(item => item.WFKey.Value.string === key)
+  assert.equal(field('raw_text').WFValue.Value.attachmentsByRange['{0, 1}'].OutputUUID, ocr.WFWorkflowActionParameters.UUID)
+  assert.equal(field('capture_method').WFValue.Value.string, 'slip_image')
+  assert.equal(field('captured_at').WFValue.Value.attachmentsByRange['{0, 1}'].OutputName, 'Formatted Date')
+
+  // Silent automation: no Quick Look, no Show Result, no image upload.
+  const ids = actions.map(action => action.WFWorkflowActionIdentifier)
+  assert.equal(ids.includes('is.workflow.actions.previewdocument'), false)
+  assert.equal(ids.includes('is.workflow.actions.showresult'), false)
+  assert.doesNotMatch(JSON.stringify(body), /Photos/)
+  assert.equal(workflow.WFWorkflowName, 'Money Tracker - Slip ล่าสุด')
+  assert.match(source, /make_slip_workflow\("Money Tracker - Slip ล่าสุด"\)/)
+})

@@ -59,3 +59,66 @@ test('manual review starts from the server hints when present', () => {
   assert.deepEqual(manualReviewSeed({ amount_hint: null, direction_hint: null }, 'income'), { amount: '0.00', type: 'income' })
   assert.deepEqual(manualReviewSeed({ amount_hint: 'abc' }, undefined), { amount: '0.00', type: 'expense' })
 })
+
+test('a notification and a slip of the same transfer are flagged as possible duplicates, both ways', () => {
+  const { findPossibleDuplicates } = require('../shortcut_capture_core.js')
+  const items = [
+    { capture_id: 'n1', amount: '1250.00', direction: 'debit', capture_method: 'line_notification', captured_at: '2026-12-03T07:05:00Z' },
+    { capture_id: 's1', amount: '1250', direction: 'debit', capture_method: 'slip_image', transaction_datetime: '2026-12-03T14:09:00+07:00' },
+    { capture_id: 'far', amount: '1250.00', direction: 'debit', capture_method: 'slip_image', transaction_datetime: '2026-12-03T14:30:00+07:00' },
+    { capture_id: 'credit', amount: '1250.00', direction: 'credit', capture_method: 'slip_image', transaction_datetime: '2026-12-03T14:06:00+07:00' },
+    { capture_id: 'review', amount: '1250.00', direction: 'debit', capture_method: 'slip_image', parse_status: 'needs_review', captured_at: '2026-12-03T07:05:00Z' },
+  ]
+  const flags = findPossibleDuplicates(items)
+  assert.deepEqual(flags.get('n1'), { kind: 'inbox', otherId: 's1', otherMethod: 'slip_image' })
+  assert.deepEqual(flags.get('s1'), { kind: 'inbox', otherId: 'n1', otherMethod: 'line_notification' })
+  assert.equal(flags.has('far'), false, 'more than 10 minutes apart')
+  assert.equal(flags.has('credit'), false, 'different direction')
+  assert.equal(flags.has('review'), false, 'unreadable items are never flagged')
+})
+
+test('two captures from the same channel are not flagged; they are real repeat transfers or exact duplicates the server already merges', () => {
+  const { findPossibleDuplicates } = require('../shortcut_capture_core.js')
+  const flags = findPossibleDuplicates([
+    { capture_id: 'a', amount: '40.00', direction: 'debit', capture_method: 'slip_image', captured_at: '2026-12-03T07:00:00Z' },
+    { capture_id: 'b', amount: '40.00', direction: 'debit', capture_method: 'slip_image', captured_at: '2026-12-03T07:02:00Z' },
+    { capture_id: 'c', amount: '40.00', direction: 'debit', captured_at: '2026-12-03T07:01:00Z' },
+  ])
+  assert.equal(flags.size, 0)
+})
+
+test('a capture matching a transaction already saved from the Shortcut is flagged, but not its own saved copy', () => {
+  const { findPossibleDuplicates } = require('../shortcut_capture_core.js')
+  const transactions = [
+    { id: 'tx1', type: 'expense', amount: 89, date: '2026-12-03', externalCapture: { provider: 'ios_shortcut', captureId: 'n9' } },
+    { id: 'tx2', type: 'expense', amount: 500, date: '2026-12-03', externalCapture: { provider: 'ios_shortcut', captureId: 'self' } },
+    { id: 'tx3', type: 'expense', amount: 70, date: '2026-12-03' },
+  ]
+  const flags = findPossibleDuplicates([
+    { capture_id: 's9', amount: '89.00', direction: 'debit', capture_method: 'slip_image', transaction_datetime: '2026-12-03T21:15:00+07:00' },
+    { capture_id: 'self', amount: '500.00', direction: 'debit', capture_method: 'slip_image', transaction_date: '2026-12-03' },
+    { capture_id: 'manual', amount: '70.00', direction: 'debit', capture_method: 'slip_image', transaction_date: '2026-12-03' },
+    { capture_id: 'other-day', amount: '89.00', direction: 'debit', capture_method: 'slip_image', transaction_date: '2026-12-02' },
+  ], transactions)
+  assert.deepEqual(flags.get('s9'), { kind: 'saved', otherId: 'tx1', otherMethod: '' })
+  assert.equal(flags.has('self'), false)
+  assert.equal(flags.has('manual'), false, 'only Shortcut transactions are compared')
+  assert.equal(flags.has('other-day'), false)
+})
+
+test('Inbox marks possible duplicates with an amber pill and names the channel; the dismissed view does not', () => {
+  const { renderInboxMarkup, duplicateHint } = load()
+  const summaries = [
+    { capture_id: 'n1', parse_status: 'parsed', source: 'scb_connect', bank: 'SCB', amount: '1250.00', direction: 'debit', capture_method: 'line_notification', captured_at: '2026-12-03T07:05:00Z' },
+    { capture_id: 's1', parse_status: 'parsed', source: 'scb_easy_slip', bank: 'SCB', amount: '1250.00', direction: 'debit', capture_method: 'slip_image', transaction_datetime: '2026-12-03T14:09:00+07:00' },
+  ]
+  const html = renderInboxMarkup({ loaded: true, summaries }, 'pending', '')
+  assert.equal((html.match(/shortcut-inbox-possible-duplicate/g) || []).length, 2)
+  assert.equal((html.match(/class="status-pill amber">อาจซ้ำ</g) || []).length, 2)
+  assert.match(html, /SCB · สลิป · อาจซ้ำกับรายการจากแจ้งเตือน/)
+  assert.match(html, /SCB · แจ้งเตือน · อาจซ้ำกับรายการจากสลิป/)
+  const dismissed = renderInboxMarkup({ loaded: true, summaries }, 'dismissed', '')
+  assert.doesNotMatch(dismissed, /อาจซ้ำ/)
+  assert.equal(duplicateHint({ kind: 'saved' }), 'อาจซ้ำกับรายการที่บันทึกแล้ว')
+  assert.equal(duplicateHint(null), '')
+})

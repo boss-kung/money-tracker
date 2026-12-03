@@ -69,6 +69,18 @@ For `capture_method: line_notification` (every notification path), ingestion nev
 
 `whats_on_screen` captures keep the explicit `400 invalid_capture` response, because the user is watching the Quick Look result.
 
+### Slip image capture
+
+`Money Tracker - Slip ล่าสุด` finds the newest photo created in the last 15 minutes, runs Live Text on the device, and posts the OCR text only when an on-device keyword match (`สำเร็จ|successful|completed|จำนวนเงิน|เลขที่รายการ|รหัสอ้างอิง|transaction`) passes. The image is never uploaded. It posts `capture_method: slip_image`, which is unattended (triggered by an App **Is Closed** automation for SCB EASY / TrueMoney, or Back Tap / Action Button), so it follows the same no-`400` rules as notifications:
+
+1. `parseSlipText` (`_shared/shortcut_slip_parser.ts`, parser version `shortcut-slip-1`) needs a success word and an amount. With a reference or an exact time it queues a complete capture (`source: scb_easy_slip | truemoney_slip | bank_slip`, direction `debit`, merchant = payee, account suffix = payer). The reference/time keeps the dedupe identity strong, so the automation and a manual run of the same slip collapse to one row.
+2. A slip with an amount but no reference/time queues `needs_review` / `incomplete_fields` with encrypted hints.
+3. Anything else goes through the notification gate: financial-looking text becomes `needs_review` / `unrecognized_format`, everything else returns `200 ignored`.
+
+The workflow notifies only when the response `status` is `queued`, so a repeat run on an already-sent slip stays silent. The web Inbox flags **อาจซ้ำ** (amber `status-pill`) when two readable items share amount and direction, come from different `capture_method`s and are within 10 minutes, or when an item matches a saved `ios_shortcut` transaction on date, type and amount. It never removes either row.
+
+No migration is required for slips: `capture_method` and `source` live only inside the encrypted payload.
+
 ## Synthetic smoke test
 
 Use only a fixture such as the SCB text in `work/fixtures/scb-single.input.json`. The expected first response is HTTP `202` with `{ "status": "queued", "duplicate": false }`. Repeating the exact same payload must return HTTP `200` with `{ "duplicate": true }` and the same `capture_id`.
@@ -96,6 +108,14 @@ Verify in the app that the item appears in Transactions → Shortcut Inbox, open
 2. Repeat it within five minutes: `200` duplicate with the same `capture_id`.
 3. Send `OTP=123456 สำหรับชำระ 1,000.00 บาท`: `200 {"status":"ignored","reason":"otp"}` and no Inbox row.
 4. Open the token screen and confirm **ได้รับล่าสุด** moved and shows `ข้าม: รหัส OTP`, while **เข้า Inbox ล่าสุด** still shows the time of step 1.
+
+### Slip smoke
+
+1. Post a synthetic SCB EASY slip OCR text (made-up names/numbers, including `โอนเงินสำเร็จ`, a date/time, `รหัสอ้างอิง` and `จำนวนเงิน`) with `capture_method: slip_image`. Expect `202 queued`; the Inbox row shows SCB · สลิป with the amount.
+2. Send it again a few minutes later with a new `captured_at`: `200 duplicate`, same `capture_id`.
+3. Send a slip without reference or time: `202 queued` with `needs_review: true`.
+4. Send photo text with no slip keywords (e.g. a menu with a price): `200 ignored`, no Inbox row.
+5. With a matching `line_notification` capture of the same amount in the Inbox, confirm both rows show **อาจซ้ำ** in light and dark mode.
 
 ### Custom profile smoke
 
