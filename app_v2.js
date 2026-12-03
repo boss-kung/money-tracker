@@ -2125,6 +2125,7 @@ Object.assign(App, {
   toggleRecurring(id) { const r = S.recurring.find(x => x.id === id); if (r) r.paused = !r.paused; persist(); App.openRecurringScreen() },
 
   openCategoryScreen(type='expense', q='') {
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons && App._openCategoryScreenCalm) return App._openCategoryScreenCalm(type, q)
     const esc = MTSafeRender.escapeHtml
     S.catManageType = type
     const cats = (S.categories[type] || []).filter(c => !q || c.label.toLowerCase().includes(q.toLowerCase()))
@@ -2161,7 +2162,7 @@ Object.assign(App, {
       },
       rollback: () => { S.categories[type] = previousCategories },
       onSuccess: () => {
-        document.getElementById('category-form-overlay')?.remove()
+        App.closeDynamicSheet('category-form-overlay')
         App.openCategoryScreen(type)
         toast('บันทึกหมวดหมู่แล้ว','success')
       },
@@ -2169,6 +2170,7 @@ Object.assign(App, {
   },
 
   openMerchantScreen(q='') {
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons && App._openMerchantScreenCalm) return App._openMerchantScreenCalm(q)
     const esc = MTSafeRender.escapeHtml
     App._ensureV2State()
     const usage = Calc.getMerchantUsage(S.transactions || [])
@@ -2203,7 +2205,7 @@ Object.assign(App, {
       },
       rollback: () => { S.merchants = previousMerchants },
       onSuccess: () => {
-        document.getElementById('merchant-form-overlay')?.remove()
+        App.closeDynamicSheet('merchant-form-overlay')
         App.openMerchantScreen()
         toast('บันทึกร้านค้าแล้ว','success')
       },
@@ -3971,7 +3973,250 @@ App.pickEmoji=(p,e)=>{
     document.querySelectorAll('.color-swatch-custom').forEach(el => el.style.setProperty('--picked', color))
   }
 
+  // ── Calm Minimal categories, merchants, channels (atlas "หมวดหมู่" /
+  // "เพิ่มหมวดหมู่" / "ร้านค้า" / "แก้ไขร้านค้า" / "ช่องทางการจ่าย") ──
+  // One row shape: tile · name · chevron; the whole row is the one action.
+  // Forms keep the legacy field ids (cat-name/cat-icon/cat-color,
+  // mer-name/mer-emoji/mer-color) so saveCategory/saveMerchant are unchanged.
+  // The 2.5D picker stores the emoji the icon map already reads.
+  const isCalmLists = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+  const CAT_ICONS_EXPENSE = [['🍜', 'อาหาร'], ['☕', 'กาแฟ'], ['🚗', 'รถ'], ['🚆', 'ขนส่งสาธารณะ'], ['🛍️', 'ช้อปปิ้ง'], ['🛒', 'ของใช้'], ['🏥', 'สุขภาพ'], ['🎬', 'บันเทิง'], ['⚡', 'ค่าไฟ'], ['💧', 'ค่าน้ำ'], ['🌐', 'อินเทอร์เน็ต'], ['📺', 'สตรีมมิง'], ['📱', 'มือถือ'], ['🏠', 'บ้าน'], ['✈️', 'ท่องเที่ยว'], ['🎁', 'ของขวัญ'], ['🎓', 'การศึกษา'], ['🐾', 'สัตว์เลี้ยง'], ['🛡️', 'ประกัน'], ['💻', 'อุปกรณ์'], ['🧾', 'บิล'], ['💳', 'บัตร'], ['👥', 'ครอบครัว'], ['📦', 'อื่น ๆ']]
+  const CAT_ICONS_INCOME = [['💼', 'เงินเดือน'], ['💵', 'เงินสด'], ['💰', 'เงินเก็บ'], ['📈', 'ลงทุน'], ['🏦', 'ดอกเบี้ย'], ['🪙', 'ปันผล'], ['⭐', 'โบนัส'], ['🎁', 'ของขวัญ'], ['🥇', 'ทอง'], ['₿', 'คริปโต'], ['💱', 'ค่าเงิน'], ['🏪', 'ขายของ'], ['💻', 'ฟรีแลนซ์'], ['🏠', 'ค่าเช่า'], ['👥', 'ครอบครัว'], ['🔁', 'รายรับประจำ'], ['🎯', 'เป้าหมาย'], ['📦', 'อื่น ๆ']]
+  const MERCHANT_ICONS = [['🏪', 'ร้านค้า'], ['🍜', 'ร้านอาหาร'], ['☕', 'คาเฟ่'], ['🛒', 'ซูเปอร์มาร์เก็ต'], ['🛍️', 'ช้อปปิ้ง'], ['🚗', 'เรียกรถ'], ['🚆', 'ขนส่ง'], ['✈️', 'สายการบิน'], ['🎬', 'โรงหนัง'], ['📺', 'สตรีมมิง'], ['🌐', 'อินเทอร์เน็ต'], ['📱', 'แอป / มือถือ'], ['🏥', 'โรงพยาบาล'], ['⚡', 'การไฟฟ้า'], ['💧', 'การประปา'], ['🏠', 'ที่พัก'], ['🎓', 'การศึกษา'], ['🐾', 'สัตว์เลี้ยง'], ['🛡️', 'ประกัน'], ['💳', 'บัตร'], ['🏦', 'ธนาคาร'], ['🎁', 'ของขวัญ'], ['💻', 'ไอที'], ['📦', 'อื่น ๆ']]
+  const CHANNEL_TILES = { online: 'internet', offline: 'store', truemoney: 'ewallet', line_pay: 'chat', shopeepay: 'shopping', rabbit_line_pay: 'card', qr_payment: 'qr' }
+  const sameEmoji = (a, b) => String(a || '').replace(/[\uFE0E\uFE0F]/g, '') === String(b || '').replace(/[\uFE0E\uFE0F]/g, '')
+  const calmSearchField = (id, value, placeholder, oninput, onclear) => `<div class="search-field-wrap cm-search">${window.MTIcons.glyph('search', 18)}<input class="cm-input" id="${id}" type="search" autocomplete="off" placeholder="${placeholder}" aria-label="${placeholder}" value="${esc(value)}" oninput="App._syncSearchClear(this); ${oninput}"><button type="button" class="search-clear-btn" aria-label="ล้างการค้นหา"${value ? '' : ' hidden'} onclick="const input=this.parentElement.querySelector('input'); input.value=''; App._syncSearchClear(input); ${onclear}; input.focus()">${window.MTIcons.glyph('x', 18)}</button></div>`
+
+  // Tiles for the picker. The stored emoji is kept until another tile is
+  // picked: a choice that draws the same tile (a burger and a noodle bowl
+  // are both "food")
+  // shows as selected, and a tile not in the list is added first.
+  function iconPickerCalm(inputId, current, choices, fallback) {
+    const I = window.MTIcons
+    const tileOf = emoji => I.iconFor({ icon: emoji }, fallback)
+    const currentTile = tileOf(current)
+    const match = choices.find(([e]) => sameEmoji(e, current)) || choices.find(([e]) => tileOf(e) === currentTile)
+    const list = match ? choices : [[current, 'ไอคอนเดิม'], ...choices]
+    const selected = match ? match[0] : current
+    const buttons = list.map(([emoji, label]) => `<button type="button" role="radio" aria-checked="${emoji === selected}" aria-label="${esc(label)}" onclick="App._iconPickCalm(this, '${inputId}', ${MTSafeRender.jsArg(emoji)})">${I.tile(tileOf(emoji))}</button>`).join('')
+    return `<input type="hidden" id="${inputId}" value="${esc(current)}"><div class="cm-icon-pick" role="radiogroup" aria-labelledby="${inputId}-label">${buttons}</div>`
+  }
+  App._iconPickCalm = function(btn, inputId, emoji) {
+    const input = document.getElementById(inputId)
+    if (input) input.value = emoji
+    btn?.parentElement?.querySelectorAll('[role="radio"]').forEach(b => b.setAttribute('aria-checked', b === btn ? 'true' : 'false'))
+  }
+
+  function categoryRefs(id) {
+    return (S.transactions || []).filter(t => t.categoryId === id).length + (S.recurring || []).filter(r => r.categoryId === id).length
+  }
+
+  function categoryRowCalm(c) {
+    const I = window.MTIcons
+    const label = c.label || 'ไม่มีชื่อหมวด'
+    return `<div class="cm-row cat-row${c.archived ? ' is-archived' : ''}" role="button" tabindex="0" data-category-id="${esc(c.id || '')}" aria-label="${esc(label)} แก้ไข" onclick="App.openCategoryForm(${MTSafeRender.jsArg(c.id || '')})">
+      ${I.tile(I.iconFor(c, 'other'))}
+      <div class="cm-row-main"><div class="cm-row-title">${esc(label)}</div>${c.archived ? '<div class="cm-row-badges"><span class="cm-badge">ซ่อนอยู่</span></div>' : ''}</div>
+      <span class="cm-chev">${I.glyph('chevR', 18)}</span>
+    </div>`
+  }
+
+  App._openCategoryScreenCalm = function(type = 'expense', q = '') {
+    const I = window.MTIcons
+    type = type === 'income' ? 'income' : 'expense'
+    S.catManageType = type
+    const all = S.categories?.[type] || []
+    const needle = String(q || '').toLowerCase()
+    // Hidden categories go last; they stay editable and can be shown again.
+    const cats = all.filter(c => !needle || String(c.label || '').toLowerCase().includes(needle)).sort((a, b) => (a.archived ? 1 : 0) - (b.archived ? 1 : 0))
+    const count = kind => (S.categories?.[kind] || []).filter(c => !c.archived).length
+    const listHtml = cats.length
+      ? cats.map(categoryRowCalm).join('')
+      : all.length
+        ? `<p class="cm-caption cat-calm-none">ไม่พบหมวดที่ตรงกับ “${esc(q)}”</p>`
+        : `<div class="cm-empty">${I.tile('tag', { size: 'xl' })}<b>ยังไม่มีหมวด${type === 'income' ? 'รายรับ' : 'รายจ่าย'}</b><p>หมวดช่วยแยกดูว่าเงินเข้าออกไปกับอะไร</p><button type="button" class="cm-btn sm" onclick="App.openCategoryForm()">${I.glyph('plus', 18)}เพิ่มหมวดหมู่</button></div>`
+    const tabs = [['expense', 'รายจ่าย'], ['income', 'รายรับ']].map(([kind, label]) => `<button type="button" data-cat-tab="${kind}" aria-pressed="${kind === type}" onclick="App._catCalmTab('${kind}')">${label} ${count(kind)}</button>`).join('')
+    const list = document.getElementById('cat-calm-list')
+    if (list && document.getElementById('sub-screen')?.classList.contains('open')) {
+      list.innerHTML = listHtml
+      list.classList.toggle('is-empty', !cats.length)
+      document.querySelectorAll('#sub-screen [data-cat-tab]').forEach(btn => {
+        const kind = btn.dataset.catTab
+        btn.setAttribute('aria-pressed', kind === type ? 'true' : 'false')
+        btn.textContent = `${kind === 'income' ? 'รายรับ' : 'รายจ่าย'} ${count(kind)}`
+      })
+      return
+    }
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>หมวดหมู่</h2>
+        <button type="button" class="btn-icon" aria-label="เพิ่มหมวดหมู่" onclick="App.openCategoryForm()">${I.glyph('plus', 22)}</button>
+      </div>
+      <div class="sub-scroll cat-calm">
+        <div class="cm-seg cat-calm-tabs" role="group" aria-label="ชนิดหมวด">${tabs}</div>
+        ${calmSearchField('cat-search', q, 'ค้นหาหมวดหมู่', 'App.openCategoryScreen(S.catManageType, this.value)', 'App.openCategoryScreen(S.catManageType, \'\')')}
+        <div class="cm-card cat-calm-list${cats.length ? '' : ' is-empty'}" id="cat-calm-list">${listHtml}</div>
+        <p class="cm-caption cat-calm-hint">แตะที่แถวเพื่อแก้ไข ซ่อน หรือลบ</p>
+      </div>`)
+  }
+
+  App._catCalmTab = function(kind) {
+    const input = document.getElementById('cat-search')
+    if (input) { input.value = ''; App._syncSearchClear(input) }
+    App.openCategoryScreen(kind, '')
+  }
+
+  function openCategoryFormCalm(id) {
+    const type = S.catManageType === 'income' ? 'income' : 'expense'
+    const c = id ? (S.categories?.[type] || []).find(x => x.id === id) : null
+    if (id && !c) return
+    const icon = c?.icon || '📦'
+    const refs = c ? categoryRefs(c.id) : 0
+    const jsId = MTSafeRender.jsArg(id || '')
+    let footer = ''
+    if (c?.archived) {
+      footer = `<p class="cm-hint">หมวดนี้ซ่อนอยู่ จึงไม่แสดงตอนบันทึกรายการ</p>
+        <button type="button" class="cm-btn ghost cat-form-action" onclick="App._catCalmUnarchive(${jsId})">แสดงหมวดนี้อีกครั้ง</button>
+        ${refs ? '' : `<button type="button" class="cm-btn text danger cat-form-action" onclick="App._catCalmDelete(${jsId})">ลบหมวดหมู่</button>`}`
+    } else if (c) {
+      footer = refs
+        ? `<button type="button" class="cm-btn text danger cat-form-action" onclick="App._catCalmDelete(${jsId})">ซ่อนหมวดหมู่</button><p class="cm-hint cat-form-note">มี ${refs.toLocaleString('th-TH')} รายการใช้หมวดนี้ จึงซ่อนแทนการลบ รายการเดิมไม่เปลี่ยน</p>`
+        : `<button type="button" class="cm-btn text danger cat-form-action" onclick="App._catCalmDelete(${jsId})">ลบหมวดหมู่</button>`
+    }
+    App.openDynamicSheet('category-form-overlay', c ? 'แก้ไขหมวดหมู่' : 'เพิ่มหมวดหมู่', `<div class="cm-icon-form">
+        <div class="form-group"><label class="form-label" for="cat-name">ชื่อหมวดหมู่</label><input class="form-input" id="cat-name" value="${esc(c?.label || '')}" placeholder="${type === 'income' ? 'เช่น เงินเดือน, ฟรีแลนซ์' : 'เช่น อาหาร, เดินทาง'}" autocomplete="off"></div>
+        <div class="form-group"><span class="form-label" id="cat-icon-label">ไอคอน</span>${iconPickerCalm('cat-icon', icon, type === 'income' ? CAT_ICONS_INCOME : CAT_ICONS_EXPENSE, 'other')}</div>
+        <div class="form-group"><span class="form-label">สีในกราฟ</span>${renderEditorColor('cat', c?.color || '#2563EB', 'cat-color')}</div>
+        ${footer}
+      </div>`,
+      `<button type="button" class="btn btn-primary btn-sm" onclick="App.saveCategory(${jsId})">บันทึก</button>`)
+    if (!c) setTimeout(() => document.getElementById('cat-name')?.focus(), 80)
+  }
+  App._catCalmDelete = function(id) {
+    App.closeDynamicSheet('category-form-overlay')
+    App.deleteCategory(id)
+  }
+  App._catCalmUnarchive = function(id) {
+    App.closeDynamicSheet('category-form-overlay')
+    App.unarchiveCategory(id)
+  }
+
+  // The category used most often with each merchant name, for the row sub line.
+  function merchantTopCategories() {
+    const byName = new Map()
+    for (const tx of S.transactions || []) {
+      const name = String(tx.merchant || '').trim().toLowerCase()
+      if (!name || !tx.categoryId) continue
+      const counts = byName.get(name) || new Map()
+      counts.set(tx.categoryId, (counts.get(tx.categoryId) || 0) + 1)
+      byName.set(name, counts)
+    }
+    const labels = new Map([...(S.categories?.expense || []), ...(S.categories?.income || [])].map(c => [c.id, c.label]))
+    const top = new Map()
+    for (const [name, counts] of byName) {
+      const [catId] = [...counts].sort((a, b) => b[1] - a[1])[0]
+      if (labels.get(catId)) top.set(name, labels.get(catId))
+    }
+    return top
+  }
+
+  function merchantRowCalm(m, uses, topCat) {
+    const I = window.MTIcons
+    const name = String(m.name || '') || 'ไม่มีชื่อร้าน'
+    const sub = uses ? [topCat, `ใช้ ${uses.toLocaleString('th-TH')} ครั้ง`].filter(Boolean).join(' · ') : 'ยังไม่มีรายการ'
+    return `<div class="cm-row merchant-row" role="button" tabindex="0" data-merchant-id="${esc(m.id || '')}" aria-label="${esc(name)} แก้ไข" onclick="App.openMerchantForm(${MTSafeRender.jsArg(m.id || '')})">
+      ${I.tile(I.iconFor({ icon: m.emoji }, 'store'))}
+      <div class="cm-row-main"><div class="cm-row-title">${esc(name)}</div><div class="cm-row-sub">${esc(sub)}</div></div>
+      <span class="cm-chev">${I.glyph('chevR', 18)}</span>
+    </div>`
+  }
+
+  App._openMerchantScreenCalm = function(q = '') {
+    const I = window.MTIcons
+    App._ensureV2State?.()
+    const usage = Calc.getMerchantUsage(S.transactions || [])
+    const top = merchantTopCategories()
+    const all = S.merchants || []
+    const needle = String(q || '').toLowerCase()
+    const list = all.filter(m => !needle || String(m.name || '').toLowerCase().includes(needle))
+    const listHtml = list.length
+      ? list.map(m => merchantRowCalm(m, usage[String(m.name || '')] || 0, top.get(String(m.name || '').trim().toLowerCase()))).join('')
+      : all.length
+        ? `<p class="cm-caption cat-calm-none">ไม่พบร้านที่ตรงกับ “${esc(q)}”</p>`
+        : `<div class="cm-empty">${I.tile('store', { size: 'xl' })}<b>ยังไม่มีร้านค้า</b><p>ชื่อร้านที่กรอกตอนบันทึกรายการจะถูกเพิ่มที่นี่ให้เอง</p><button type="button" class="cm-btn sm" onclick="App.openMerchantForm()">${I.glyph('plus', 18)}เพิ่มร้านค้า</button></div>`
+    const existing = document.getElementById('merchant-calm-list')
+    if (existing && document.getElementById('sub-screen')?.classList.contains('open')) {
+      existing.innerHTML = listHtml
+      existing.classList.toggle('is-empty', !list.length)
+      return
+    }
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>ร้านค้า</h2>
+        <button type="button" class="btn-icon" aria-label="เพิ่มร้านค้า" onclick="App.openMerchantForm()">${I.glyph('plus', 22)}</button>
+      </div>
+      <div class="sub-scroll cat-calm">
+        ${all.length ? calmSearchField('merchant-search', q, 'ค้นหาร้าน', 'App.openMerchantScreen(this.value)', 'App.openMerchantScreen(\'\')') : ''}
+        <div class="cm-card cat-calm-list${list.length ? '' : ' is-empty'}" id="merchant-calm-list">${listHtml}</div>
+        ${all.length ? '<p class="cm-caption cat-calm-hint">แตะที่แถวเพื่อแก้ไขหรือลบ</p>' : ''}
+      </div>`)
+  }
+
+  function openMerchantFormCalm(id) {
+    App._ensureV2State?.()
+    const m = id ? (S.merchants || []).find(x => x.id === id) : null
+    if (id && !m) return
+    const jsId = MTSafeRender.jsArg(id || '')
+    App.openDynamicSheet('merchant-form-overlay', m ? 'แก้ไขร้านค้า' : 'เพิ่มร้านค้า', `<div class="cm-icon-form">
+        <div class="form-group"><label class="form-label" for="mer-name">ชื่อร้าน</label><input class="form-input" id="mer-name" value="${esc(m?.name || '')}" placeholder="เช่น Grab, Netflix" autocomplete="off"></div>
+        <div class="form-group"><span class="form-label" id="mer-emoji-label">ไอคอน</span>${iconPickerCalm('mer-emoji', m?.emoji || '🏪', MERCHANT_ICONS, 'store')}</div>
+        <div class="form-group"><span class="form-label">สี</span>${renderEditorColor('mer', m?.color || '#2563EB', 'mer-color')}</div>
+        ${m ? `<p class="cm-hint">เปลี่ยนชื่อที่นี่ไม่แก้ชื่อร้านในรายการที่บันทึกไว้แล้ว</p><button type="button" class="cm-btn text danger cat-form-action" onclick="App._merchantCalmDelete(${jsId})">ลบร้านค้า</button>` : ''}
+      </div>`,
+      `<button type="button" class="btn btn-primary btn-sm" onclick="App.saveMerchant(${jsId})">บันทึก</button>`)
+    if (!m) setTimeout(() => document.getElementById('mer-name')?.focus(), 80)
+  }
+  App._merchantCalmDelete = function(id) {
+    App.closeDynamicSheet('merchant-form-overlay')
+    App.deleteMerchant(id)
+  }
+
+  function openChannelScreenCalm(allChannels) {
+    const I = window.MTIcons
+    const rows = allChannels.map(c => `<div class="cm-row channel-row" role="button" tabindex="0" data-channel="${esc(c.value)}" aria-label="${esc(c.label)} ตัวเลือกเพิ่มเติม" onclick="App._channelActionsCalm(${MTSafeRender.jsArg(c.value)})">
+        ${I.tile(c.isDefault ? (CHANNEL_TILES[c.value] || 'tag') : 'tag')}
+        <div class="cm-row-main"><div class="cm-row-title">${esc(c.label)}</div>${c.isDefault ? '' : '<div class="cm-row-sub">เพิ่มเอง</div>'}</div>
+        <span class="cm-chev">${I.glyph('chevR', 18)}</span>
+      </div>`).join('')
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>ช่องทางการจ่าย</h2>
+      </div>
+      <div class="sub-scroll cat-calm">
+        <div class="channel-add-calm">
+          <input class="cm-input" id="new-channel-label" placeholder="เช่น PromptPay, Paotang" aria-label="ชื่อช่องทางใหม่" autocomplete="off" onkeydown="if(event.key==='Enter')App.saveCustomChannel()">
+          <button type="button" class="cm-btn sm" onclick="App.saveCustomChannel()">เพิ่ม</button>
+        </div>
+        <div class="cm-card cat-calm-list">${rows}</div>
+        <p class="cm-caption cat-calm-hint">ใช้เลือกตอนบันทึกรายจ่ายและตั้งสิทธิ์บัตร แตะที่แถวเพื่อเปลี่ยนชื่อหรือลบ</p>
+      </div>`)
+  }
+
+  App._channelActionsCalm = function(value) {
+    const c = channelList().find(x => x.value === value)
+    if (!c) return
+    App.openActionSheet({
+      title: c.label,
+      sub: c.isDefault ? 'ช่องทางเริ่มต้น ลบไม่ได้' : 'ช่องทางที่เพิ่มเอง',
+      actions: [
+        { label: 'เปลี่ยนชื่อ', icon: 'edit', run: () => App.renameChannel(c.value, c.label) },
+        c.isDefault ? null : { label: 'ลบ', icon: 'trash', tone: 'text danger', run: () => App.deleteCustomChannel(c.value) },
+      ].filter(Boolean),
+    })
+  }
+
   App.openCategoryForm = function(id) {
+    if (isCalmLists()) return openCategoryFormCalm(id)
     const type = S.catManageType || 'expense'
     const c = id ? (S.categories[type] || []).find(x => x.id === id) : null
     const overlayId = 'category-form-overlay'
@@ -3999,6 +4244,7 @@ App.pickEmoji=(p,e)=>{
   }
 
   App.openMerchantForm = function(id) {
+    if (isCalmLists()) return openMerchantFormCalm(id)
     App._ensureV2State?.()
     const m = id ? S.merchants.find(x => x.id === id) : null
     const overlayId = 'merchant-form-overlay'
@@ -4096,42 +4342,43 @@ App.pickEmoji=(p,e)=>{
     return [['', 'ไม่ระบุ'], ...defaults, ...custom]
   }
 
+  function channelList() {
+    const labels = S.settings?.channelLabels || {}
+    return [
+      ...DEFAULT_CHANNELS_LIST.map(([v, l]) => ({ value: v, label: labels[v] || l, isDefault: true })),
+      ...(S.settings?.customChannels || []).map(c => ({ value: c.value, label: labels[c.value] || c.label, isDefault: false })),
+    ]
+  }
+
   App.openChannelScreen = function() {
     S.settings ||= {}
-    const labels = S.settings.channelLabels || {}
-    const allChannels = [
-      ...DEFAULT_CHANNELS_LIST.map(([v, l]) => ({ value: v, label: labels[v] || l, isDefault: true })),
-      ...(S.settings.customChannels || []).map(c => ({ value: c.value, label: labels[c.value] || c.label, isDefault: false })),
-    ]
+    const allChannels = channelList()
+    if (isCalmLists()) return openChannelScreenCalm(allChannels)
     const rows = allChannels.map(c =>
       `<div class="list-item"><div class="list-item-info"><div class="list-item-name">${esc(c.label)}</div><div class="list-item-sub" style="font-family:monospace">${esc(c.value)}</div></div><div class="recurring-actions"><button class="icon-btn" onclick="App.renameChannel(${MTSafeRender.jsArg(c.value)},${MTSafeRender.jsArg(c.label)})" title="เปลี่ยนชื่อ">✏️</button>${c.isDefault ? '' : `<button class="icon-btn icon-btn-danger" onclick="App.deleteCustomChannel(${MTSafeRender.jsArg(c.value)})" title="ลบ">🗑</button>`}</div></div>`
     ).join('')
     App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>ช่องทางการใช้จ่าย</h2></div><div class="sub-scroll" style="padding:12px 16px 40px"><div class="card card-pad" style="margin-bottom:16px"><label class="form-label" style="margin-bottom:6px">เพิ่มช่องทางใหม่</label><div style="display:flex;gap:8px;align-items:center"><input class="form-input" id="new-channel-label" placeholder="เช่น PromptPay, Paotang" style="flex:1" onkeydown="if(event.key==='Enter')App.saveCustomChannel()"><button class="btn btn-primary" onclick="App.saveCustomChannel()" style="width:auto;padding:0 16px;height:44px;flex-shrink:0">+ เพิ่ม</button></div></div><div class="card"><div style="padding:0 16px">${rows}</div></div></div>`)
   }
 
+  function applyChannelRename(value, trimmed) {
+    S.settings ||= {}
+    S.settings.channelLabels ||= {}
+    S.settings.channelLabels[value] = trimmed
+    const ci = (S.settings.customChannels || []).findIndex(c => c.value === value)
+    if (ci >= 0) S.settings.customChannels[ci].label = trimmed
+    persist()
+    App.openChannelScreen()
+    toast('เปลี่ยนชื่อแล้ว', 'success')
+  }
+
+  // The name comes back through the dialog's own text field: showConfirm
+  // removes the dialog before onConfirm runs, so an input placed in the body
+  // can no longer be read there (the rename used to be lost every time).
   App.renameChannel = function(value, currentLabel) {
-    App.showConfirm({
-      title: 'เปลี่ยนชื่อช่องทาง',
-      bodyHtml: true,
-      body: `<input id="v23-rename-ch-input" class="v23-confirm-text-input"
-        type="text" value="${esc(currentLabel)}" placeholder="ชื่อช่องทาง"
-        autocomplete="off" autocorrect="off" spellcheck="false"
-        style="margin-top:4px">`,
-      confirmLabel: 'บันทึก',
-      onConfirm() {
-        const trimmed = (document.getElementById('v23-rename-ch-input')?.value || '').trim()
-        if (!trimmed) { toast('กรุณากรอกชื่อ', 'warn'); return }
-        S.settings ||= {}
-        S.settings.channelLabels ||= {}
-        S.settings.channelLabels[value] = trimmed
-        const ci = (S.settings.customChannels || []).findIndex(c => c.value === value)
-        if (ci >= 0) S.settings.customChannels[ci].label = trimmed
-        persist()
-        App.openChannelScreen()
-        toast('เปลี่ยนชื่อแล้ว', 'success')
-      }
+    App.askText({ title: 'เปลี่ยนชื่อช่องทาง', label: 'ชื่อช่องทาง', placeholder: 'ชื่อช่องทาง', value: currentLabel, confirmLabel: 'บันทึก' }).then(v => {
+      const trimmed = String(v || '').trim()
+      if (trimmed && trimmed !== currentLabel) applyChannelRename(value, trimmed)
     })
-    setTimeout(() => document.getElementById('v23-rename-ch-input')?.select(), 80)
   }
 
   App.saveCustomChannel = function() {
