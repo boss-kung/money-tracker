@@ -1138,13 +1138,48 @@ try {
   const _p = new URLSearchParams(location.search)
   if (_p.has('uiv2')) { const v = _p.get('uiv2'); _uiV2Force = !(v === '0' || v === 'false') }
 } catch (_) {}
+// Theme mode (docs/UI_DESIGN_SPEC.md §4.10): 'light' | 'dark' | 'system'.
+// Older data only has S.settings.darkMode, which still decides the mode until
+// the person picks one. 'system' follows prefers-color-scheme live.
+const THEME_MODES = ['light', 'dark', 'system']
+function themeMode() {
+  const mode = S.settings?.themeMode
+  return THEME_MODES.includes(mode) ? mode : (S.settings?.darkMode ? 'dark' : 'light')
+}
+function systemPrefersDark() {
+  try { return Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches) } catch (_) { return false }
+}
+function effectiveDarkMode() {
+  const mode = themeMode()
+  return mode === 'system' ? systemPrefersDark() : mode === 'dark'
+}
+let _systemThemeBound = false
+function bindSystemThemeListener() {
+  if (_systemThemeBound) return
+  let mq = null
+  try { mq = window.matchMedia?.('(prefers-color-scheme: dark)') } catch (_) {}
+  if (!mq) return
+  _systemThemeBound = true
+  const onChange = () => {
+    if (themeMode() !== 'system') return
+    applyTheme()
+    App._refreshAppearanceScreen?.()
+  }
+  if (mq.addEventListener) mq.addEventListener('change', onChange)
+  else mq.addListener?.(onChange)
+}
 function applyTheme() {
-  document.documentElement.classList.toggle('dark', Boolean(S.settings?.darkMode))
+  bindSystemThemeListener()
+  document.documentElement.classList.toggle('dark', effectiveDarkMode())
   document.documentElement.classList.toggle('ui-v2', _uiV2Force !== null ? _uiV2Force : Boolean(S.settings?.uiV2))
   // Calm Minimal has one --primary token; the legacy accent picker only applies outside the flag.
   if (document.documentElement.classList.contains('ui-v2')) document.documentElement.style.removeProperty('--primary')
   else document.documentElement.style.setProperty('--primary', S.settings?.accentColor || '#2563EB')
-  document.getElementById('meta-theme')?.setAttribute('content', S.settings?.darkMode ? '#0F172A' : '#1E293B')
+  // Calm Minimal paints the browser bar with the page background token.
+  const calmBg = document.documentElement.classList.contains('ui-v2')
+    ? getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+    : ''
+  document.getElementById('meta-theme')?.setAttribute('content', calmBg || (effectiveDarkMode() ? '#0F172A' : '#1E293B'))
 }
 
 // ── Toast ─────────────────────────────────────────────────────
@@ -1424,8 +1459,19 @@ const App = {
   // dashboard / transactions / wallets / reports / more
 
   toggleDark() {
-    S.settings.darkMode = !S.settings.darkMode
+    App.setThemeMode(effectiveDarkMode() ? 'light' : 'dark')
+  },
+
+  isDarkMode() { return effectiveDarkMode() },
+  themeMode() { return themeMode() },
+
+  setThemeMode(mode) {
+    if (!THEME_MODES.includes(mode)) return
+    S.settings.themeMode = mode
+    // Keep the legacy flag equal to what is on screen, for flag-off screens and older versions.
+    S.settings.darkMode = effectiveDarkMode()
     persist(); applyTheme(); App.renderMore()
+    App._refreshAppearanceScreen?.()
   },
 
   setAccent(color) {
@@ -23496,7 +23542,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       ],
       settings: [
         { title: 'ทั่วไป', rows: [
-          { icon: 'moon', label: 'โหมดมืด', keywords: 'dark mode การแสดงผล ธีม', toggle: { on: Boolean(S.settings?.darkMode), onclick: 'App.toggleDark()', label: 'สลับโหมดมืด' } },
+          { icon: 'moon', label: 'รูปลักษณ์', keywords: 'appearance theme dark mode โหมดมืด ธีม การแสดงผล', value: App._themeModeLabel(themeMode()), onclick: 'App.openAppearanceScreen()' },
           { icon: 'lock', label: 'ล็อกแอป', keywords: 'app lock ความปลอดภัย', desc: lockStatus.supported ? '' : 'ต้องใช้ HTTPS/PWA ที่รองรับ Web Crypto', value: lockStatus.enabled ? 'เปิดอยู่' : 'ปิดอยู่', onclick: 'MTAppLock.openSettings()' }
         ], after: lockStatus.enabled ? `<button type="button" class="cm-btn ghost more-lock-now" onclick="MTAppLock.lockNow()">${MTIcons.glyph('lock', 20)}ล็อกแอปตอนนี้</button>` : '' },
         { title: 'เชื่อมต่อ', wrapId: 'shortcut-token-settings', rows: [
@@ -23523,6 +23569,36 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         ], after: '<button type="button" class="cm-btn text danger more-reset-all" onclick="App.resetData()">รีเซ็ตข้อมูลทั้งหมด</button>' }
       ]
     }
+  }
+
+  // ── Appearance · Calm Minimal (docs/UI_DESIGN_SPEC.md §4.10) ─────────
+  // Light / dark / follow the device. The accent picker is gone; hiding
+  // amounts stays on the eye button of the home screen.
+  const THEME_LABELS = { light: 'สว่าง', dark: 'มืด', system: 'ตามระบบ' }
+  App._themeModeLabel = mode => THEME_LABELS[mode] || THEME_LABELS.light
+
+  App._appearanceBody = function () {
+    const I = window.MTIcons
+    const mode = themeMode()
+    const options = ['light', 'dark', 'system'].map(key => `<button type="button" class="theme-option${mode === key ? ' on' : ''}" data-theme-mode="${key}" aria-pressed="${mode === key ? 'true' : 'false'}" onclick="App.setThemeMode('${key}')"><span class="theme-preview ${key}" aria-hidden="true"><i class="b"></i><i></i><i class="s"></i><i></i></span><span class="theme-option-label">${THEME_LABELS[key]}</span></button>`).join('')
+    const systemNote = mode === 'system'
+      ? `<p class="cm-caption appearance-note">เปลี่ยนตามการตั้งค่าของเครื่อง · ตอนนี้เป็นโหมด${systemPrefersDark() ? 'มืด' : 'สว่าง'}</p>`
+      : ''
+    return `<div class="cm-label"><span>ธีม</span></div>
+      <div class="theme-picker" role="group" aria-label="ธีม">${options}</div>
+      ${systemNote}
+      <div class="cm-banner info appearance-hide-note">${I.glyph('eye', 20)}<span>ซ่อนยอดเงินได้จากปุ่มตาที่หน้าหลัก แอปจำค่าไว้ให้</span></div>`
+  }
+
+  App.openAppearanceScreen = function () {
+    if (!window.MTIcons) return
+    App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${MTIcons.glyph('chevL', 22)}</button><h2>รูปลักษณ์</h2></div>
+      <div class="sub-scroll appearance-calm">${App._appearanceBody()}</div>`)
+  }
+
+  App._refreshAppearanceScreen = function () {
+    const body = document.querySelector('#sub-screen.open .appearance-calm')
+    if (body) body.innerHTML = App._appearanceBody()
   }
 
   App._renderMoreCalm = function (content) {
@@ -23697,7 +23773,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       </div>
       <div class="sec-title">การแสดงผล</div>
       <div class="card card-pad">
-        ${row({ icon: '🌙', label: 'โหมดมืด', onclick: 'App.toggleDark()', toggle: `<button class="toggle${S.settings.darkMode ? ' on' : ''}" onclick="event.stopPropagation();App.toggleDark()" aria-label="สลับโหมดมืด" aria-pressed="${S.settings.darkMode ? 'true' : 'false'}"></button>` })}
+        ${row({ icon: '🌙', label: 'โหมดมืด', onclick: 'App.toggleDark()', toggle: `<button class="toggle${App.isDarkMode() ? ' on' : ''}" onclick="event.stopPropagation();App.toggleDark()" aria-label="สลับโหมดมืด" aria-pressed="${App.isDarkMode() ? 'true' : 'false'}"></button>` })}
         <div style="padding:14px 0">
           <div style="font-size:15px;font-weight:600;margin-bottom:12px">🎨 สีธีม</div>
           <div class="color-row">${ACCENTS.map(c => `<div class="color-dot${S.settings.accentColor === c ? ' selected' : ''}" style="background:${c}" onclick="App.setAccent('${c}')"></div>`).join('')}</div>
