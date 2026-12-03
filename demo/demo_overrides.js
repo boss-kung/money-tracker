@@ -218,15 +218,15 @@
       'สรุปของฉัน',
       'วางแผนอนาคต',
     ]
-    document.querySelectorAll('.settings-row, .sec-title, .more-tab-pane .card').forEach(el => {
+    document.querySelectorAll('.settings-row, .sec-title, .more-tab-pane .card, .more-row, .more-sec-label, .more-tab-pane .more-card').forEach(el => {
       const text = el.textContent || ''
       if (blocked.some(word => text.includes(word))) el.remove()
     })
     document.querySelectorAll('#more-content .more-tab-pane').forEach(pane => {
       for (let pass = 0; pass < 3; pass += 1) {
-        pane.querySelectorAll('.sec-title').forEach(title => {
+        pane.querySelectorAll('.sec-title, .more-sec-label').forEach(title => {
           const next = title.nextElementSibling
-          if (!next || next.classList.contains('sec-title')) title.remove()
+          if (!next || next.matches('.sec-title, .more-sec-label')) title.remove()
         })
       }
     })

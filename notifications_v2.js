@@ -818,10 +818,23 @@
   function renderNotificationSettings() {
     const prefs = ensureSettings()
     const customCount = getCustomRules().length
+    const syncNote = `${App.notificationSnapshotStatus?.dirty?'มีข้อมูลรอซิงค์':App.notificationSnapshotStatus?.lastSuccess?`ซิงค์ล่าสุด ${esc(new Date(App.notificationSnapshotStatus.lastSuccess).toLocaleString('th-TH'))}`:'ยังไม่มีข้อมูลซิงค์'} · การชำระออฟไลน์จะอัปเดตการเตือนเมื่อซิงค์สำเร็จ`
+
+    // Calm Minimal (docs/UI_DESIGN_SPEC.md §4.8): same actions, cm- rows and 2.5D icons.
+    if (document.documentElement?.classList?.contains('ui-v2') && window.MTIcons) {
+      const I = window.MTIcons
+      return `
+      <div class="cm-label more-sec-label"><span>การแจ้งเตือน</span></div>
+      <div class="cm-card more-card">
+        <div class="cm-row more-row" data-keywords="notification แจ้งเตือน">${I.tile('bell')}<span class="cm-row-main"><span class="cm-row-title">เปิดการแจ้งเตือน</span><span class="cm-row-sub">${esc(statusLabel())}</span></span><button type="button" class="cm-toggle" role="switch" aria-checked="${prefs.enabled ? 'true' : 'false'}" aria-label="เปิดการแจ้งเตือน" onclick="App.toggleNotificationsMaster()"></button></div>
+        <button type="button" class="cm-row more-row" onclick="App.openCustomNotificationRulesScreen()">${I.tile('sliders')}<span class="cm-row-main"><span class="cm-row-title">กฎการแจ้งเตือน</span><span class="cm-row-sub">เพิ่มและแก้ไขกฎการแจ้งเตือนของคุณ</span></span><span class="cm-row-value meta">${customCount} กฎ</span><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>
+      </div>
+      <p class="cm-caption more-data-status">${syncNote}</p>`
+    }
 
     return `
       <div class="sec-title">การแจ้งเตือน</div>
-      <p class="form-hint">${App.notificationSnapshotStatus?.dirty?'มีข้อมูลรอซิงค์':App.notificationSnapshotStatus?.lastSuccess?`ซิงค์ล่าสุด ${esc(new Date(App.notificationSnapshotStatus.lastSuccess).toLocaleString('th-TH'))}`:'ยังไม่มีข้อมูลซิงค์'} · การชำระออฟไลน์จะอัปเดตการเตือนเมื่อซิงค์สำเร็จ</p>
+      <p class="form-hint">${syncNote}</p>
       <div class="card card-pad">
         <div class="settings-row" onclick="App.toggleNotificationsMaster()">
           <div class="s-icon">🔔</div>
@@ -847,7 +860,7 @@
   MTScreenHooks.register('more', 'notifications.settings', function() {
     const content = document.getElementById('more-content')
     if (!content || document.getElementById('mt-notification-settings')) return
-    const systemTitle = [...content.querySelectorAll('.sec-title')]
+    const systemTitle = [...content.querySelectorAll('.sec-title, .more-sec-label')]
       .find(el => String(el.textContent || '').trim() === 'ระบบ')
     const footer = content.querySelector('div[style*="text-align:center"]')
     const wrapper = document.createElement('div')

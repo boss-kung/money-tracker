@@ -213,12 +213,19 @@
     if (!content || content.querySelector('.ob-more-hint')) return
 
     // Find "ควบคุมเงินเดือนนี้" section title to inject before it
-    const secTitles  = content.querySelectorAll('.sec-title')
+    const secTitles  = content.querySelectorAll('.sec-title, .more-sec-label')
     const targetSec  = Array.from(secTitles).find(el => el.textContent.includes('ควบคุมเงินเดือนนี้'))
     if (!targetSec) return
 
     const hint = document.createElement('div')
     hint.className = 'ob-more-hint'
+    if (document.documentElement?.classList?.contains('ui-v2') && window.MTIcons) {
+      // Calm Minimal: info banner with a line glyph instead of the emoji hint.
+      hint.className = 'ob-more-hint cm-banner info'
+      hint.innerHTML = `${window.MTIcons.glyph('info', 20)}<span>มีรายการจ่ายซ้ำทุกเดือน? ตั้ง "รายการประจำ" ให้บันทึกเองอัตโนมัติ</span><button type="button" onclick="App._dismissMoreHint()" aria-label="ปิดคำแนะนำ">ปิด</button>`
+      targetSec.insertAdjacentElement('beforebegin', hint)
+      return
+    }
     hint.style.cssText = 'display:flex;align-items:flex-start;gap:10px;background:var(--card);border-radius:var(--radius,12px);border:1px solid var(--border);padding:12px 14px;margin-bottom:8px'
     hint.innerHTML = `
       <span style="font-size:16px;margin-top:1px">💡</span>
