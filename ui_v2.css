@@ -2175,3 +2175,22 @@ html.ui-v2.dark {
 .ui-v2 .lock-calm-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .ui-v2 .lock-calm-actions .cm-btn { gap: 6px; padding: 0 12px; }
 .ui-v2 .lock-calm-off, .ui-v2 .lock-calm-primary { margin-top: auto; }
+/* forgot PIN sheet (inside the lock overlay) */
+.ui-v2 #mt-app-lock.cm-lock .mt-lock-panel { position: relative; }
+.ui-v2 .cm-lock-forgot { flex: none; min-height: 44px; margin-top: 8px; }
+.ui-v2 .cm-lock-sheet-wrap { position: absolute; inset: 0; display: flex; align-items: flex-end; z-index: 2; }
+.ui-v2 .cm-lock-backdrop { position: absolute; inset: 0; background: var(--overlay); }
+.ui-v2 .cm-lock-sheet-wrap.is-entering .cm-lock-backdrop { animation: cm-fade-in var(--dur-med) var(--ease) both; }
+.ui-v2 .cm-lock-sheet { position: relative; display: grid; gap: 10px; width: 100%; padding: 6px 20px calc(var(--safe-b) + 20px); border-radius: 24px 24px 0 0; background: var(--surface); box-shadow: var(--shadow-float); }
+.ui-v2 .cm-lock-sheet-wrap.is-entering .cm-lock-sheet { animation: cm-lock-sheet-in 400ms var(--ease) both; }
+.ui-v2 .cm-lock-handle { width: 36px; height: 5px; margin: 2px auto 8px; border-radius: 999px; background: var(--border-strong); }
+.ui-v2 .cm-lock-sheet .cm-lock-hero { padding: 4px 0 8px; }
+.ui-v2 .cm-lock-sheet .cm-lock-sub { max-width: 320px; }
+.ui-v2 .cm-lock-sheet .cm-banner { text-align: left; }
+.ui-v2 .cm-lock-spin { width: 28px; height: 28px; margin: 6px auto 18px; border: 3px solid var(--elevated); border-top-color: var(--primary); border-radius: 50%; animation: cm-lock-spin .9s linear infinite; }
+@keyframes cm-lock-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes cm-lock-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .ui-v2 .cm-lock-sheet-wrap.is-entering .cm-lock-sheet { animation: cm-fade-in var(--dur-med) linear both; }
+  .ui-v2 .cm-lock-spin { animation-duration: 2.4s; }
+}

@@ -26,6 +26,13 @@
   let setupKind = 'new'
   let calmVerifying = false
   let lockoutTimer = null
+  // Forgot PIN (spec §4.9): null | { phase: 'ask' | 'verifying' | 'mismatch' | 'error', other }
+  const RESET_KEY = 'mt_app_lock_reset'
+  const RESET_TTL_MS = 15 * 60 * 1000
+  const RESET_VERIFIED_MS = 5 * 60 * 1000
+  let resetState = null
+  let resetVerifiedAt = 0
+  let resetFailsafe = null
 
   function now() { return Date.now() }
   function esc(value) {
@@ -484,6 +491,7 @@
   }
   function renderUnlockCalm(message, config, waitSec, canUseBiometric, opts) {
     clearInterval(lockoutTimer)
+    if (resetVerifiedAt && now() - resetVerifiedAt < RESET_VERIFIED_MS) return startSetupCalm('reset')
     const waiting = waitSec > 0
     const len = savedPinLength(config)
     const title = waiting ? `ใส่ผิด ${Number(config?.failureCount || 0)} ครั้ง` : 'ใส่รหัสเพื่อเข้าแอป'
@@ -495,9 +503,56 @@
       <div class="cm-lock-main">${calmHero(title, sub, { error: !!message && !waiting, countdown: waiting })}${waiting ? '' : calmDots(!!message)}</div>
       ${calmKeypad({ left: canUseBiometric ? 'face' : '', disabled: waiting })}
       ${len || waiting ? '' : `<button type="button" class="cm-btn cm-lock-submit" onclick="MTAppLock.verify()" disabled>ยืนยัน</button>`}
-    </div>`
+      ${resetOwner() ? '<button type="button" class="cm-btn text cm-lock-forgot" onclick="MTAppLock.forgotPin()">ลืมรหัส?</button>' : ''}
+    </div>${resetSheetHtml()}`
     setOverlay(true, false)
     if (waiting) startLockoutCountdown(Number(config.lockedUntil))
+  }
+  function resetOwner() {
+    try { return window.MTAuthSync?.lockResetOwner?.() || null } catch (_) { return null }
+  }
+  function readResetPending() {
+    try {
+      const record = JSON.parse(localStorage.getItem(RESET_KEY) || 'null')
+      const age = now() - Number(record?.startedAt || 0)
+      return record?.ownerId && age >= 0 && age < RESET_TTL_MS ? record : null
+    } catch (_) {
+      return null
+    }
+  }
+  function maskEmail(email) {
+    const [name, domain] = String(email || '').split('@')
+    return name && domain ? `${name[0]}•••@${domain}` : 'บัญชีนี้'
+  }
+  function resetSheetHtml() {
+    if (!resetState) return ''
+    const I = window.MTIcons
+    const email = resetOwner()?.email || readResetPending()?.email || ''
+    const hero = (title, sub) => `<div class="cm-lock-hero">${I.tile('key', { size: 'lg' })}<h2 class="cm-lock-title" id="cm-lock-sheet-title">${esc(title)}</h2>${sub ? `<p class="cm-lock-sub">${esc(sub)}</p>` : ''}</div>`
+    const actions = `<button type="button" class="cm-btn outline" onclick="MTAppLock.startReset()">ดำเนินการต่อด้วย Google</button><button type="button" class="cm-btn ghost" onclick="MTAppLock.closeForgot()">ยกเลิก</button>`
+    let body
+    if (resetState.phase === 'verifying') {
+      body = `<div role="status">${hero('กำลังยืนยันบัญชี', email)}<div class="cm-lock-spin" aria-hidden="true"></div></div>`
+    } else if (resetState.phase === 'mismatch') {
+      body = `${hero('ใช้บัญชีนี้ตั้งรหัสใหม่ไม่ได้', email ? `ข้อมูลในเครื่องนี้เป็นของ ${email}` : '')}<div class="cm-banner error">${I.glyph('warn', 20)}<span>${esc(maskEmail(resetState.other))} ไม่ใช่เจ้าของข้อมูลนี้</span></div>${actions}`
+    } else if (resetState.phase === 'error') {
+      body = `${hero('ยืนยันบัญชีไม่สำเร็จ', resetState.message || 'ตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง')}${actions}`
+    } else {
+      body = `${hero('ตั้งรหัสใหม่ด้วยบัญชี Google', `เข้าสู่ระบบด้วย ${email || 'บัญชีเจ้าของข้อมูล'} อีกครั้ง แล้วตั้งรหัสใหม่ ข้อมูลในเครื่องยังอยู่ครบ`)}${actions}`
+    }
+    const dismiss = resetState.phase === 'verifying' ? '' : ' onclick="MTAppLock.closeForgot()"'
+    // Slide in only when the sheet first appears, not on every phase change.
+    const enter = !document.querySelector('#mt-app-lock .cm-lock-sheet') ? ' is-entering' : ''
+    return `<div class="cm-lock-sheet-wrap${enter}"><div class="cm-lock-backdrop"${dismiss} aria-hidden="true"></div><div class="cm-lock-sheet" role="dialog" aria-modal="true" aria-labelledby="cm-lock-sheet-title"><div class="cm-lock-handle" aria-hidden="true"></div>${body}</div></div>`
+  }
+  function armResetFailsafe() {
+    clearTimeout(resetFailsafe)
+    // If the account check never answers, offer a retry instead of spinning forever.
+    resetFailsafe = setTimeout(() => {
+      if (resetState?.phase !== 'verifying' || unlocked) return
+      resetState = { phase: 'error' }
+      if (mode === 'unlock') renderUnlock('', { auto: false })
+    }, 45000)
   }
   function startSetupCalm(kind) {
     setupKind = kind
@@ -509,9 +564,9 @@
   function renderSetupCalm({ error = false } = {}) {
     mode = 'setup'
     const second = setupStep === 2
-    const change = setupKind === 'change'
+    const change = setupKind !== 'new'
     const title = second ? 'ใส่รหัสอีกครั้ง' : (change ? 'ตั้งรหัสใหม่' : `ตั้งรหัส ${MIN_PIN_LENGTH}–${MAX_PIN_LENGTH} หลัก`)
-    const sub = second ? (error ? 'รหัสไม่ตรงกัน ลองอีกครั้ง' : 'ยืนยันว่าจำได้') : (change ? `ตั้ง ${MIN_PIN_LENGTH}–${MAX_PIN_LENGTH} หลัก` : 'ใช้ปลดล็อกทุกครั้งที่เปิดแอป')
+    const sub = second ? (error ? 'รหัสไม่ตรงกัน ลองอีกครั้ง' : 'ยืนยันว่าจำได้') : (setupKind === 'reset' ? `ยืนยันบัญชีแล้ว · ตั้ง ${MIN_PIN_LENGTH}–${MAX_PIN_LENGTH} หลัก` : change ? `ตั้ง ${MIN_PIN_LENGTH}–${MAX_PIN_LENGTH} หลัก` : 'ใช้ปลดล็อกทุกครั้งที่เปิดแอป')
     const action = second ? (change ? 'บันทึกรหัสใหม่' : 'เปิดใช้ App Lock') : 'ถัดไป'
     calmOverlay().querySelector('.mt-lock-panel').innerHTML = `<div class="cm-lock-screen">
       ${calmHead(`${setupStep}/2`)}
@@ -593,6 +648,11 @@
         lockedUntil: 0,
         createdAt: new Date().toISOString(),
       })
+      if (kind === 'reset') {
+        resetVerifiedAt = 0
+        notify('ตั้งรหัสใหม่แล้ว', 'success')
+        return unlockSuccess(readConfig(), 'reset')
+      }
       unlocked = true
       notify(kind === 'change' ? 'เปลี่ยนรหัสแล้ว' : 'เปิด App Lock แล้ว', 'success')
       renderSettings()
@@ -662,7 +722,11 @@
         callback()
         return
       }
-      renderUnlock()
+      if (readResetPending()) {
+        resetState = { phase: 'verifying' }
+        armResetFailsafe()
+      }
+      renderUnlock('', { auto: !resetState })
       if (!appStarted && typeof callback === 'function') {
         appStarted = true
         callback()
@@ -713,8 +777,46 @@
       }
       setupFirst = ''
       enteredPin = ''
+      if (setupKind === 'reset') resetVerifiedAt = 0
       mode = 'settings'
       MTAppLock.closeSettings()
+    },
+    forgotPin() {
+      if (!isCalm() || !resetOwner() || mode !== 'unlock') return
+      resetState = { phase: 'ask' }
+      renderUnlock('', { auto: false })
+    },
+    closeForgot() {
+      if (resetState?.phase === 'verifying') return
+      resetState = null
+      if (mode === 'unlock') renderUnlock('', { auto: false })
+    },
+    async startReset() {
+      if (!resetOwner() || typeof window.MTAuthSync?.startLockReset !== 'function') return
+      resetState = { phase: 'verifying' }
+      renderUnlock('', { auto: false })
+      try {
+        await window.MTAuthSync.startLockReset()
+      } catch (err) {
+        resetState = { phase: 'error', message: err?.message || '' }
+        if (mode === 'unlock') renderUnlock('', { auto: false })
+      }
+    },
+    // Called by auth_sync.js once the Google sign-in started from "forgot PIN" is checked.
+    completeReset(result = {}) {
+      clearTimeout(resetFailsafe)
+      if (!isCalm() || !readConfig()?.enabled || unlocked) {
+        resetState = null
+        return
+      }
+      if (result.ok) {
+        resetState = null
+        resetVerifiedAt = now()
+        startSetupCalm('reset')
+        return
+      }
+      resetState = result.reason === 'cancelled' ? null : { phase: result.reason === 'mismatch' ? 'mismatch' : 'error', other: result.email || '' }
+      if (mode === 'unlock') renderUnlock('', { auto: false })
     },
     verifyCurrent() {
       if (mode !== 'current' || enteredPin.length < MIN_PIN_LENGTH) return false
