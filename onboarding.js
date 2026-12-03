@@ -149,6 +149,8 @@
 
   MTScreenHooks.register('wallets', 'onboarding.empty-wallets', function () {
     if (_obDismissed()) return
+    // The Calm Minimal wallets list has its own empty rows with an add action.
+    if (document.documentElement?.classList?.contains('ui-v2')) return
 
     const hasWallet = (S.wallets || []).filter(w => !w.hiddenFromWalletList).length > 0
     if (hasWallet) return
