@@ -53,5 +53,5 @@ test('Calm form CSS uses tokens and is scoped to the form', () => {
   const block = css.slice(css.indexOf('Calm Minimal — Wallet form'))
   assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b/)
   assert.match(block, /\.ui-v2 #wallet-form-content \.v5-lm-tab\.active \{ background: var\(--thumb\) !important;/)
-  assert.match(block, /minmax\(min\(100%, 5\.5em\), 1fr\)/, 'type grid reflows at large text')
+  assert.match(block, /\.wf-type-grid \{ display: grid; grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/, 'six types sit 3 + 3')
 })
