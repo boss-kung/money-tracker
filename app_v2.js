@@ -2704,6 +2704,7 @@ App.pickEmoji=(p,e)=>{
       _calmChromeQueued = false
       App._applyCalmChrome(document.getElementById('sub-screen') || document)
       document.querySelectorAll('.overlay.open').forEach(el => App._applyCalmChrome(el))
+      App._syncSubHeader()
     })
   }
   try {
@@ -2715,6 +2716,75 @@ App.pickEmoji=(p,e)=>{
       }
     }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] })
   } catch (_) {}
+
+  // Sub-screen header (spec §2.2): --bg while at the top, --surface + 1px
+  // line once its .sub-scroll has scrolled. Scroll events don't bubble, so
+  // one capture listener on #sub-screen covers every sub-screen.
+  App._syncSubHeader = function () {
+    const ss = document.getElementById('sub-screen')
+    const header = ss?.querySelector('.sub-header')
+    if (!header) return
+    const sc = ss.querySelector('.sub-scroll')
+    header.classList.toggle('is-scrolled', Boolean(sc && sc.scrollTop > 2))
+  }
+  document.getElementById('sub-screen')?.addEventListener('scroll', e => {
+    if (e.target?.classList?.contains('sub-scroll')) App._syncSubHeader()
+  }, { capture: true, passive: true })
+
+  // Header B (spec §2.2): a route page's large title (.cm-title) scrolls with
+  // the content; once it slides under the top, a compact bar fades in with
+  // the title and the screen's key figure. Call from the page's renderer;
+  // `figure` may be a function so the bar always shows the current value.
+  App._headerB = function (pageId, { title = '', figure = '' } = {}) {
+    const page = document.getElementById(pageId)
+    const scroller = page?.querySelector(':scope > .page-scroll')
+    if (!scroller) return
+    let bar = page.querySelector(':scope > .cm-collapsed-bar')
+    if (!document.documentElement.classList.contains('ui-v2')) { bar?.remove(); return }
+    if (!bar) {
+      bar = document.createElement('div')
+      bar.className = 'cm-collapsed-bar'
+      bar.setAttribute('aria-hidden', 'true')
+      bar.innerHTML = '<div class="cm-collapsed-inner"><b class="cm-collapsed-title"></b><span class="cm-collapsed-figure cm-num"></span></div>'
+      bar.firstElementChild.addEventListener('click', () => {
+        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+        scroller.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+      })
+      page.insertBefore(bar, page.firstChild)
+    }
+    bar._cmHeaderB = { title, figure }
+    if (!scroller._cmHeaderB) {
+      scroller._cmHeaderB = true
+      let queued = false
+      scroller.addEventListener('scroll', () => {
+        if (queued) return
+        queued = true
+        requestAnimationFrame(() => { queued = false; App._syncHeaderB(pageId) })
+      }, { passive: true })
+    }
+    App._syncHeaderB(pageId)
+  }
+  App._syncHeaderB = function (pageId) {
+    const page = document.getElementById(pageId)
+    const bar = page?.querySelector(':scope > .cm-collapsed-bar')
+    const scroller = page?.querySelector(':scope > .page-scroll')
+    if (!bar || !scroller || !bar._cmHeaderB) return
+    const { title, figure } = bar._cmHeaderB
+    const inner = bar.firstElementChild
+    const big = scroller.querySelector('.cm-title')
+    const collapsed = big
+      ? big.getBoundingClientRect().bottom < inner.getBoundingClientRect().bottom
+      : scroller.scrollTop > 48
+    if (collapsed) {
+      let value = ''
+      try { value = typeof figure === 'function' ? figure() : figure } catch (_) {}
+      inner.querySelector('.cm-collapsed-title').textContent = title
+      const fig = inner.querySelector('.cm-collapsed-figure')
+      fig.textContent = value || ''
+      fig.hidden = !value
+    }
+    bar.classList.toggle('is-collapsed', collapsed)
+  }
 
   App._sectionHeader = function(title, actionLabel, action) {
     return `<div class="section-header"><h3>${esc(title)}</h3>${actionLabel ? `<button type="button" onclick="${action}">${esc(actionLabel)}</button>` : ''}</div>`
@@ -23733,9 +23803,11 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (!content) return
     if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
       App._renderMoreCalm(content)
+      App._headerB('page-more', { title: 'เพิ่มเติม' })
       window.MTBoot?.mark?.('app.renderMore.done', { duration: Math.round((performance.now() - moreRenderStart) * 10) / 10 })
       return
     }
+    document.querySelector('#page-more > .cm-collapsed-bar')?.remove()
 
     const activeTab = S.moreTab || 'card'
     const budgetCount = (S.budgets || []).length + (S.incomeBudgets || []).length
