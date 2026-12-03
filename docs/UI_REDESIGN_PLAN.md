@@ -130,7 +130,7 @@
 - [ ] เป้าหมายการออม (S) · `openGoalsScreen`
 - [ ] ฟอร์มเป้าหมาย (F) · `openGoalForm`
 - [ ] ปรับสมดุลเป้าหมาย (S) · `openGoalRebalanceCompare`
-- [ ] ตั้งงบประมาณ (S) · `openBudgetScreen`, `saveBudgets`
+- [x] ตั้งงบประมาณ (S) · `openBudgetScreen`, `saveBudgets` — **Calm Minimal (r190, เฟส F2a):** ใต้ flag segmented รายจ่าย/รายรับ · สรุป งบรวม/เดือน (อัปเดตทันทีที่พิมพ์) + ใช้แล้ว/รับแล้ว เดือนนี้ · แถวเดียวกันทุกหมวด: tile · ชื่อ · ใช้แล้ว ฿x (เกินงบ แสดง "เกินงบ ฿x" สีแดงหม่น) · ช่องงบชิดขวา (id เดิม `saveBudgets` ไม่เปลี่ยน) · ค่าที่พิมพ์ไว้ไม่หายเมื่อสลับแท็บ และ บันทึก ครั้งเดียวได้ทั้งสองแท็บ · empty state → จัดการหมวดหมู่ · ไม่มีอีโมจิ · บั๊ก 4,500 → 4 แก้ที่ต้นเหตุแล้วใน r189
 
 ### C8. Categories / Channels / Merchants — เฟส 5
 - [ ] จัดการหมวดหมู่ (S) · `openCategoryScreen`
