@@ -76,12 +76,12 @@
 ### C2. Transaction Flow — เฟส 2
 > **สถานะเฟส 2 (r90):** core flows เดิม **ใกล้ v2 อยู่แล้ว** (type-tabs สี semantic, amount เลขใหญ่, gradient cards, rounded tiles). ใส่ CSS polish แบบ gated (radius, reward-tile→purple bento, sub-screen card). **CSS-only → flag-off ปลอดภัย, ไม่มี error.** ⚠️ QA: sheets/sub-screens render ผ่าน positioned container — transplant ดูภาพไม่ได้ จึง verify ด้วย computed-style (reward-tile bg=#F5F3FF ✓) แทน. **ยืนยันภาพจริงควรทำในแอป (หลัง login)**
 - [x] เพิ่มรายการ (Sh) · `openAddTx`, `_renderAddTxDetail`, `_setTxType` — **Calm Minimal (r175):** ใต้ flag ประเภทเป็น segmented (รายจ่าย/รายรับ/โอน) · ยอด 50px เครื่องหมาย `−` · แป้นตัวเลข + ปุ่ม ⌫ เป็นไอคอนเส้น · ปุ่มถัดไป/บันทึกเป็น ink (ว่าง = เทา) · หมวดเป็นแถบเลื่อน tile 52px (`.cat-label` ให้ hook จัด "อื่น" ไว้ท้าย) · ไม่มี emoji ในรายการบัญชี/ตัวเลือก/สรุปยอด · logic เครื่องคิดเลข, reward preview และ hook ทั้งหมดไม่แตะ
-- [ ] แก้ไขรายการ (Sh) · `openEditTx`
-- [ ] ทำซ้ำรายการ (Sh) · `openDuplicateTx`
+- [x] แก้ไขรายการ (Sh) · `openEditTx` — ใช้ชีต Calm เดียวกับเพิ่มรายการ (r175) เปิดที่ขั้นรายละเอียด
+- [x] ทำซ้ำรายการ (Sh) · `openDuplicateTx` — ใช้ชีต Calm เดียวกับเพิ่มรายการ (r175) เปิดที่ขั้นจำนวนเงิน
 - [x] รายละเอียดรายการ (S) · `openTxDetailSub`, `openTxDetail`, `openTxDetailFromRuleTransactions` — **Calm Minimal (r174):** ใต้ flag hero เป็น tile 2.5D + ชื่อ + ยอด `−฿`/`+฿` ตามสี + badge (ตามแผน/ประจำ/ผ่อน/หาร) · 3 การ์ดข้อมูลเดิมไม่มี emoji · ปุ่ม: แก้ไข (ink) แล้วแถว ทำซ้ำ / ลบ (danger-soft) · ยืนยันลบเป็นการ์ด `--expense-soft` · sub-screen ใช้ลุคเดียวกัน handler เดิมทั้งหมด
-- [ ] รายการของวัน (Sh) · `openDaySheet`
-- [ ] บันทึกเร็ว / Quick Capture (Sh) · `openQuickCapture`
-- [ ] ชำระบัตรเครดิต (Sh) · `openCCPay`, `saveCCPay`, `toggleCCPayDiscount`
+- [x] รายการของวัน (Sh) · `openDaySheet` — **Calm Minimal (r176):** ใต้ flag แถบ stat รายจ่าย `−฿`/รายรับ `+฿` + list card ใช้แถว Calm (C1) · swipe/แตะแถวเหมือนเดิม
+- [x] บันทึกเร็ว / Quick Capture (Sh) · `openQuickCapture` — ไม่มีแล้ว: ถอด UI ออกก่อนหน้านี้ (test กันไว้) เหลือแค่ parser `quick_capture.js` ที่ Shortcut ใช้
+- [x] ชำระบัตรเครดิต (Sh) · `openCCPay`, `saveCCPay`, `toggleCCPayDiscount` — **Calm Minimal (r176):** ใต้ flag hero ชื่อบัตร + ยอดค้าง (ไม่มี emoji) · รายการกระเป๋าไม่มี emoji · ปุ่มล้างเป็นไอคอนเส้น · ส่วนลดใช้ tile `tag` · สรุปการชำระเป็นการ์ด `--elevated` · id/handler เดิมทั้งหมด
 
 ### C3. Wallets — เฟส 1–2
 - [x] รายละเอียดกระเป๋า (S) · `openWalletDetail`, range chips — **Calm Minimal (r168, เฟส B2):** ใต้ flag หัว ← ชื่อ (ไม่มีอีโมจิ) แก้ไข · tile + จุดสี, ยอดคงเหลือ/มูลค่าตามราคารับซื้อ, จำนวน + ราคา/หน่วย (ลงทุน), กันไว้จ่าย/ใช้ได้จริง · ประวัติ + chips ช่วงเวลาในการ์ด · แถวรายการยังเป็นของเดิม รอเฟส C · ปุ่มซื้อ/ขายทองอยู่ใน B3

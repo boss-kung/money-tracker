@@ -1906,3 +1906,17 @@ html.ui-v2.dark {
 .ui-v2 #add-tx-content .flag-pill.active { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
 .ui-v2 #add-tx-content .add-detail-actions-calm { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 .ui-v2 #add-tx-content .add-detail-actions-calm .tx-save-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — CC payment sheet + day sheet
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 #cc-pay-content .cc-pay-hero { display: grid; justify-items: center; gap: 4px; margin: 4px 0 20px; text-align: center; }
+.ui-v2 #cc-pay-content .cc-pay-owed { color: var(--expense); font-weight: 700; overflow-wrap: anywhere; }
+.ui-v2 #cc-pay-content .cc-pay-clear-btn { display: inline-grid; place-items: center; color: var(--muted); }
+.ui-v2 #cc-pay-content .settings-row { gap: 12px; }
+.ui-v2 #cc-pay-content .amount-summary-card { display: block; padding: 14px 16px !important; margin-bottom: 16px !important; border: 0 !important; border-radius: 16px; background: var(--elevated) !important; box-shadow: none !important; color: var(--text); }
+.ui-v2 #cc-pay-content .amount-summary-card small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); }
+.ui-v2 #cc-pay-content .amount-summary-card strong { display: inline; margin: 0; font-size: 15px !important; font-weight: 700; color: var(--text); }
+.ui-v2 #cc-pay-content .chip { min-height: 36px; }
+.ui-v2 .day-sheet-calm .day-sheet-stats { margin: 0 0 12px; padding: 10px 0; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-xs); }
+.ui-v2 .day-sheet-calm .day-sheet-stats b { font-size: 17px; font-weight: 700; }

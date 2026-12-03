@@ -1593,12 +1593,19 @@ const App = {
     const cashAmount = editingTx ? Number(editingTx.cashAmount ?? editingTx.amount ?? 0) : owed
     const discountAmount = editingTx ? Number(editingTx.discountAmount || 0) : 0
     const title = editingTx ? 'แก้ไขการชำระบัตร' : 'ชำระบัตรเครดิต'
+    // Calm Minimal (spec §3): same ids and handlers; no emoji, glyph icons, Calm hero.
+    const calm = !!document.documentElement?.classList.contains('ui-v2') && !!window.MTIcons
+    const I = calm ? window.MTIcons : null
+    const srcIcon = w => calm || !w.icon ? '' : `${esc(w.icon)} `
 
     document.getElementById('cc-pay-content').innerHTML = `
-      <div style="text-align:center;margin-bottom:20px">
+      ${calm ? `<div class="cc-pay-hero">
+        <div class="cm-caption">${esc(card.name)} · ยอดค้างชำระ</div>
+        <div class="cm-hero md cc-pay-owed">${Calc.fmt(owed)}</div>
+      </div>` : `<div style="text-align:center;margin-bottom:20px">
         <div style="font-size:14px;color:var(--muted)">${esc(card.icon)} ${esc(card.name)} · ยอดค้างชำระ</div>
         <div style="font-size:40px;font-weight:800;color:var(--expense);margin-top:4px">${Calc.fmt(owed)}</div>
-      </div>
+      </div>`}
       <div class="form-group"><label class="form-label">รอบที่ต้องการชำระ</label><select class="form-input" id="cc-pay-statement" onchange="App.selectCCPayStatement(this.value)">
         ${(billing?.statements || []).filter(st=>st.balanceDue>0 || st.id===selected?.id).map(st=>`<option value="${esc(st.id)}"${st.id===selected?.id?' selected':''}>${esc(st.start)} – ${esc(st.end)} · ${Calc.fmt(st.balanceDue)}</option>`).join('')}
       </select></div>
@@ -1606,18 +1613,18 @@ const App = {
           <label class="form-label">จ่ายจากกระเป๋า</label>
           <select class="form-input" id="cc-pay-wallet">
             <option value="">เลือกกระเป๋า</option>
-          ${sources.map(w => `<option value="${esc(w.id)}"${editingTx?.walletId === w.id ? ' selected' : ''}>${esc(w.icon)} ${esc(w.name)} (${Calc.fmt(w.balance)})</option>`).join('')}
+          ${sources.map(w => `<option value="${esc(w.id)}"${editingTx?.walletId === w.id ? ' selected' : ''}>${srcIcon(w)}${esc(w.name)} (${Calc.fmt(w.balance)})</option>`).join('')}
           </select>
         </div>
       <div class="form-group">
         <label class="form-label">ยอดที่ต้องการตัดจากบัตร (฿)</label>
         <div class="cc-pay-clearable-input">
           <input class="form-input" type="text" inputmode="decimal" id="cc-pay-amount" placeholder="0" value="${owed}" oninput="App.updateCCPayPreview()">
-          <button type="button" class="cc-pay-clear-btn" aria-label="ล้างยอดที่ต้องการตัดจากบัตร" onclick="App.clearCCPayAmount()">×</button>
+          <button type="button" class="cc-pay-clear-btn" aria-label="ล้างยอดที่ต้องการตัดจากบัตร" onclick="App.clearCCPayAmount()">${calm ? I.glyph('x', 16) : '×'}</button>
         </div>
       </div>
       <label class="settings-row" style="margin:0 0 12px;padding:10px 0;border:0">
-        <div class="s-icon">🏷️</div>
+        ${calm ? I.tile('tag', { size: 'sm' }) : '<div class="s-icon">🏷️</div>'}
         <div class="s-label">มีส่วนลดตอนชำระ</div>
         <button type="button" id="cc-pay-has-discount" class="toggle${hasDiscount ? ' on' : ''}" onclick="App.toggleCCPayDiscount()" aria-label="เปิดส่วนลดตอนชำระ" aria-pressed="${hasDiscount ? 'true' : 'false'}"></button>
       </label>
@@ -23952,6 +23959,24 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const income  = txs.filter(t => t.type === 'income' && !(Calc.isReimbursementTx?.(t) || App.isReimbursementTx?.(t))).reduce((s, t) => s + Number(t.amount || 0), 0)
 
     const dateLabel = dateStr === todayStr ? 'วันนี้' : thaiFullDate(dateStr)
+    // Calm Minimal: stat line with the spec sign + rows in a list card (rows are already Calm).
+    const calmDay = !!document.documentElement?.classList.contains('ui-v2') && !!window.MTIcons
+    if (calmDay) {
+      const stats = [
+        expense > 0 ? `<div class="cm-stat"><span class="cm-stat-label">รายจ่าย</span><b class="cm-out">\u2212${money(expense)}</b></div>` : '',
+        income > 0 ? `<div class="cm-stat"><span class="cm-stat-label">รายรับ</span><b class="cm-in">+${money(income)}</b></div>` : '',
+      ].filter(Boolean).join('')
+      const h2c = document.querySelector('#overlay-tx-detail .sheet-header h2')
+      if (h2c) h2c.textContent = dateLabel
+      const bodyc = document.getElementById('tx-detail-content')
+      if (!bodyc) return
+      bodyc.innerHTML = `<div class="tx-detail-scroll day-sheet-calm">${stats ? `<div class="cm-stats day-sheet-stats">${stats}</div>` : ''}${txs.length
+        ? `<div class="cm-card tx-group-card">${txs.map(t => App._txRow(t)).join('')}</div>`
+        : App._emptyState('📋', 'ไม่มีรายการวันนี้', 'แตะ + เพื่อเพิ่มรายการ')}</div>`
+      App.openOverlay('overlay-tx-detail')
+      setTimeout(() => App._bindTxRows?.('tx-detail-content'), 0)
+      return
+    }
 
     const parts = [
       expense > 0 ? `<span style="color:var(--expense)">รายจ่าย ${money(expense)}</span>` : '',
