@@ -3,39 +3,105 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Money Tracker Rescue</title>
+  <title>กู้ข้อมูล — Money Tracker</title>
   <style>
-    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; background:#f8fafc; color:#0f172a; }
-    main { max-width:720px; margin:0 auto; padding:24px 16px 48px; }
-    h1 { font-size:24px; margin:0 0 8px; }
-    p { color:#475569; line-height:1.55; }
-    .card { background:white; border:1px solid #e2e8f0; border-radius:12px; padding:16px; margin:14px 0; box-shadow:0 8px 20px rgba(15,23,42,.06); }
-    button { border:0; border-radius:10px; padding:12px 14px; font-weight:800; background:#2563eb; color:white; width:100%; margin-top:10px; }
-    button.secondary { background:#e2e8f0; color:#0f172a; }
-    button.danger { background:#dc2626; }
-    code, pre { background:#f1f5f9; border-radius:8px; }
-    pre { white-space:pre-wrap; padding:12px; overflow:auto; font-size:12px; }
-    .ok { color:#059669; font-weight:800; }
-    .warn { color:#b45309; font-weight:800; }
+    /* Calm Minimal (docs/UI_DESIGN_SPEC.md §2). Standalone recovery page: it
+       loads no app CSS/JS on purpose, so the tokens are copied from ui_v2.css
+       html.ui-v2 / html.ui-v2.dark and used through var() only. */
+    @font-face { font-family: "LINE Seed Sans TH"; src: url("./assets/fonts/LINESeedSansTH_Rg.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+    @font-face { font-family: "LINE Seed Sans TH"; src: url("./assets/fonts/LINESeedSansTH_Bd.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+    :root {
+      color-scheme: light dark;
+      --bg: #F6F7FB;
+      --surface: #FFFFFF;
+      --elevated: #F1F3F7;
+      --text: #0F172A;
+      --muted: #4B5565;
+      --border: #E7EAF0;
+      --primary: #2563EB;
+      --primary-soft: #EEF3FE;
+      --on-primary: #FFFFFF;
+      --income: #15803D;
+      --income-soft: #EAF6EE;
+      --expense: #A94F46;
+      --amber: #985C06;
+      --amber-soft: #FBF3DF;
+      --shadow-xs: 0 1px 1px rgba(15, 23, 42, .05);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0B0F17;
+        --surface: #141A24;
+        --elevated: #1C2331;
+        --text: #F1F5F9;
+        --muted: #B4BECC;
+        --border: #242C3A;
+        --primary: #6B9BFF;
+        --primary-soft: rgba(107, 155, 255, .15);
+        --on-primary: #0B0F17;
+        --income: #4CC88A;
+        --income-soft: rgba(76, 200, 138, .14);
+        --expense: #DB958E;
+        --amber: #E8B44E;
+        --amber-soft: rgba(232, 180, 78, .14);
+        --shadow-xs: 0 1px 1px rgba(0, 0, 0, .35);
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; font-family: "LINE Seed Sans TH", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); overflow-wrap: break-word; }
+    main { max-width: 720px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 16px calc(48px + env(safe-area-inset-bottom)); }
+    h1 { font-size: 28px; font-weight: 700; line-height: 1.25; margin: 8px 0 6px; letter-spacing: -.01em; }
+    h2 { font-size: 13px; font-weight: 700; color: var(--muted); margin: 0 0 10px; letter-spacing: .02em; }
+    p { color: var(--muted); line-height: 1.6; margin: 0 0 12px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 16px; margin: 12px 0; box-shadow: var(--shadow-xs); }
+    .card .card { margin: 10px 0 0; box-shadow: none; background: var(--elevated); border-color: transparent; border-radius: 14px; }
+    .card .card strong { display: block; font-size: 15px; line-height: 1.4; }
+    .card .card p { margin: 4px 0 0; font-size: 13px; white-space: pre-line; }
+    button { appearance: none; border: 0; border-radius: 14px; min-height: 48px; padding: 12px 16px; font: inherit; font-size: 15px; font-weight: 700; background: var(--primary); color: var(--on-primary); width: 100%; margin-top: 10px; cursor: pointer; }
+    button:focus-visible { outline: 3px solid var(--primary-soft); outline-offset: 2px; }
+    button.secondary { background: var(--elevated); color: var(--text); }
+    .card .card button.secondary { background: var(--surface); }
+    button.danger { background: var(--expense); color: var(--on-primary); }
+    .row-btns { display: flex; gap: 8px; }
+    .row-btns button { flex: 1 1 0; }
+    .facts { list-style: none; margin: 0; padding: 0; }
+    .facts li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+    .facts li:last-child { border-bottom: 0; }
+    .facts span { color: var(--muted); }
+    .facts b { text-align: right; font-weight: 700; }
+    details { margin-top: 8px; font-size: 13px; color: var(--muted); }
+    summary { cursor: pointer; padding: 6px 0; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--elevated); border-radius: 10px; }
+    pre { white-space: pre-wrap; padding: 12px; overflow: auto; font-size: 12px; color: var(--text); margin: 8px 0 0; }
+    .ok { color: var(--income); font-weight: 700; }
+    .warn { color: var(--amber); font-weight: 700; }
+    .note { padding: 12px 14px; border-radius: 14px; background: var(--amber-soft); color: var(--amber); font-size: 14px; line-height: 1.5; margin: 0; }
+    .note.ok { background: var(--income-soft); color: var(--income); }
   </style>
 </head>
 <body>
 <main>
-  <h1>Money Tracker Rescue</h1>
-  <p>หน้านี้ช่วยตรวจ backup ใน browser storage และกู้ข้อมูลจริงกลับมา หากข้อมูล demo เผลอเขียนทับ key ของแอปจริง</p>
+  <h1>กู้ข้อมูล</h1>
+  <p>หน้านี้ตรวจข้อมูลสำรองที่เก็บไว้ในเครื่อง และกู้ข้อมูลจริงกลับมา ถ้าข้อมูลตัวอย่าง (Demo) เผลอเขียนทับข้อมูลของแอปจริง</p>
   <div class="card">
     <h2>สถานะตอนนี้</h2>
-    <pre id="status">กำลังตรวจ...</pre>
-    <button onclick="scan()">ตรวจอีกครั้ง</button>
+    <ul class="facts" id="status-facts"></ul>
+    <details>
+      <summary>รายละเอียดทางเทคนิค</summary>
+      <pre id="status">กำลังตรวจ...</pre>
+    </details>
+    <button class="secondary" type="button" onclick="scan()">ตรวจอีกครั้ง</button>
   </div>
   <div class="card">
     <h2>กู้คืน</h2>
+    <p id="restore-done" class="note ok" role="status" hidden></p>
     <div id="restore-options"></div>
   </div>
   <div class="card">
     <h2>เปิดแอป</h2>
-    <button class="secondary" onclick="location.href='index.html'">กลับแอปจริง</button>
-    <button class="secondary" onclick="location.href='demo/index.html'">เปิด Demo แบบแก้แล้ว</button>
+    <button class="secondary" type="button" onclick="location.href='index.html'">กลับแอปจริง</button>
+    <button class="secondary" type="button" onclick="location.href='demo/index.html'">เปิด Demo แบบแก้แล้ว</button>
   </div>
 </main>
 <script>
@@ -92,16 +158,16 @@ function candidates() {
   const localRows = readJSON('mt_local_backup_snapshots', [])
   if (Array.isArray(localRows)) {
     localRows.forEach((row, index) => {
-      if (row?.payload) rows.push({ id:`local-${index}`, label:`Local backup: ${row.reason || 'backup'}`, payload:row.payload, summary:summarizePayload(row.payload) })
+      if (row?.payload) rows.push({ id:`local-${index}`, label:`สำรองในเครื่อง: ${row.reason || 'backup'}`, payload:row.payload, summary:summarizePayload(row.payload) })
     })
   }
   const preImport = readJSON('mt_pre_import_backup')
-  if (preImport) rows.push({ id:'pre-import', label:'Backup ก่อน Import ล่าสุด', payload:preImport, summary:summarizePayload(preImport) })
+  if (preImport) rows.push({ id:'pre-import', label:'สำรองก่อนนำเข้าครั้งล่าสุด', payload:preImport, summary:summarizePayload(preImport) })
   const preMigration = readJSON('mt_pre_migration_backup')
   if (preMigration?.transactions || preMigration?.wallets) {
     rows.push({
       id:'pre-migration',
-      label:'Backup ก่อน migration (มีเฉพาะ transactions/wallets)',
+      label:'สำรองก่อนอัปเกรดข้อมูล (มีเฉพาะรายการและกระเป๋า)',
       payload:{ transactions:preMigration.transactions || [], wallets:preMigration.wallets || [] },
       summary:summarizePayload(preMigration),
       partial:true,
@@ -111,8 +177,7 @@ function candidates() {
 }
 function restore(candidateId) {
   const row = candidates().find(c => c.id === candidateId)
-  if (!row) return alert('ไม่พบ backup นี้')
-  if (!confirm(`กู้คืน "${row.label}" ?`)) return
+  if (!row) { scan(); return }
   localStorage.setItem(`mt_rescue_overwritten_${Date.now()}`, JSON.stringify(Object.fromEntries(APP_KEYS.map(k => [k, localStorage.getItem(k)]))))
   if (row.partial) {
     if (row.payload.transactions) localStorage.setItem('mt_transactions', JSON.stringify(row.payload.transactions))
@@ -123,8 +188,50 @@ function restore(candidateId) {
     })
   }
   localStorage.setItem('mt_rescue_restored_at', new Date().toISOString())
-  alert('กู้คืนแล้ว กำลังกลับแอปจริง')
-  location.href = 'index.html'
+  const done = document.getElementById('restore-done')
+  done.textContent = `กู้คืน "${row.label}" แล้ว กำลังกลับแอปจริง`
+  done.hidden = false
+  document.getElementById('restore-options').replaceChildren()
+  setTimeout(() => { location.href = 'index.html' }, 1200)
+}
+// In-page confirm (no native confirm): the card's button turns into
+// "ยืนยันกู้คืน" + "ยกเลิก" until the owner chooses.
+function askRestore(candidate, actions) {
+  const question = document.createElement('p')
+  question.className = 'note'
+  question.textContent = `กู้คืน "${candidate.label}" ? ข้อมูลตอนนี้จะถูกเก็บสำรองไว้ก่อนเขียนทับ`
+  const row = document.createElement('div')
+  row.className = 'row-btns'
+  const cancel = document.createElement('button')
+  cancel.type = 'button'
+  cancel.className = 'secondary'
+  cancel.textContent = 'ยกเลิก'
+  cancel.addEventListener('click', () => renderRestoreButton(candidate, actions))
+  const ok = document.createElement('button')
+  ok.type = 'button'
+  ok.className = 'danger'
+  ok.textContent = 'ยืนยันกู้คืน'
+  ok.addEventListener('click', () => restore(candidate.id))
+  row.append(cancel, ok)
+  actions.replaceChildren(question, row)
+  ok.focus()
+}
+function renderRestoreButton(candidate, actions) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = 'กู้คืนชุดนี้'
+  button.addEventListener('click', () => askRestore(candidate, actions))
+  actions.replaceChildren(button)
+}
+function fact(label, value, tone) {
+  const li = document.createElement('li')
+  const name = document.createElement('span')
+  name.textContent = label
+  const val = document.createElement('b')
+  val.textContent = value
+  if (tone) val.className = tone
+  li.append(name, val)
+  return li
 }
 function scan() {
   const wallets = readJSON('mt_wallets', [])
@@ -136,13 +243,19 @@ function scan() {
     backupCandidates: candidates().map(c => ({ id:c.id, label:c.label, ...c.summary, partial:!!c.partial })),
   }
   document.getElementById('status').textContent = JSON.stringify(info, null, 2)
+  document.getElementById('status-facts').replaceChildren(
+    fact('ข้อมูลตอนนี้', info.currentLooksLikeDemo ? 'ดูเหมือนข้อมูล Demo' : 'ดูเหมือนข้อมูลจริง', info.currentLooksLikeDemo ? 'warn' : 'ok'),
+    fact('กระเป๋าเงิน', info.currentWallets.length ? info.currentWallets.join(', ') : 'ไม่มี'),
+    fact('รายการ', `${info.currentTransactions.toLocaleString('th-TH')} รายการ`),
+    fact('ข้อมูลสำรองที่พบ', `${info.backupCandidates.length} ชุด`),
+  )
   const options = candidates()
   const container = document.getElementById('restore-options')
   container.replaceChildren()
   if (!options.length) {
     const empty = document.createElement('p')
-    empty.className = 'warn'
-    empty.textContent = 'ยังไม่พบ backup อัตโนมัติใน localStorage ถ้าคุณเคย export JSON ไว้ ให้กลับไปใช้เมนูนำเข้าไฟล์ backup ในแอปจริง'
+    empty.className = 'note'
+    empty.textContent = 'ยังไม่พบข้อมูลสำรองอัตโนมัติในเครื่องนี้ ถ้าเคยส่งออกไฟล์ JSON ไว้ ให้กลับไปใช้เมนูนำเข้าข้อมูลในแอปจริง'
     container.appendChild(empty)
     return
   }
@@ -152,12 +265,10 @@ function scan() {
     const title = document.createElement('strong')
     title.textContent = candidate.label
     const summary = document.createElement('p')
-    summary.textContent = `${candidate.summary.transactions} transactions · ${candidate.summary.wallets} wallets${candidate.summary.firstWallets ? `\n${candidate.summary.firstWallets}` : ''}`
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.textContent = 'กู้คืนชุดนี้'
-    button.addEventListener('click', () => restore(candidate.id))
-    card.append(title, summary, button)
+    summary.textContent = `${candidate.summary.transactions.toLocaleString('th-TH')} รายการ · ${candidate.summary.wallets} กระเป๋า${candidate.summary.firstWallets ? `\n${candidate.summary.firstWallets}` : ''}`
+    const actions = document.createElement('div')
+    renderRestoreButton(candidate, actions)
+    card.append(title, summary, actions)
     container.appendChild(card)
   })
 }
