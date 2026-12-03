@@ -2685,3 +2685,45 @@ html.ui-v2.dark {
 .ui-v2 .priv-form-calm .priv-code-add { margin: 6px 0 2px; padding-left: 2px; }
 .ui-v2 .priv-form-calm .priv-codes-field > .cm-hint { display: block; }
 .ui-v2 .priv-form-calm .priv-form-delete { margin-top: 4px; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Installments (atlas "ศูนย์ผ่อนชำระ" / "แก้แผนผ่อน")
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 #sub-screen .inst-calm { padding: 4px 16px calc(32px + var(--safe-b)); }
+.ui-v2 .cm-subhead .inst-filter { flex: none; display: inline-flex; align-items: center; gap: 4px; max-width: 46%; }
+.ui-v2 .cm-subhead .inst-filter > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-v2 .cm-subhead .inst-filter-gap { flex: none; width: 40px; }
+.ui-v2 .inst-calm .inst-stats { margin: 0 -14px 12px; }
+.ui-v2 .inst-calm .inst-stats .cm-num { overflow-wrap: anywhere; }
+.ui-v2 .inst-calm .inst-list { margin-bottom: 12px; }
+.ui-v2 .inst-list .inst-row { flex-wrap: nowrap; align-items: center; cursor: pointer; }
+.ui-v2 .inst-list .inst-row:active { background: var(--elevated); }
+.ui-v2 .inst-list .inst-row .cm-row-main { flex: 1 1 auto; min-width: 0; }
+.ui-v2 .inst-list .inst-row .cm-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-v2 .inst-list .inst-row .cm-row-sub { overflow-wrap: anywhere; }
+.ui-v2 .inst-list .inst-row .cm-meter { margin-top: 6px; }
+.ui-v2 .inst-list .inst-row .cm-meter:not(.ok) > i { background: var(--primary); }
+.ui-v2 .inst-list .inst-row .inst-value { flex: none; display: grid; justify-items: end; gap: 1px; }
+.ui-v2 .inst-list .inst-row > svg { flex: none; color: var(--muted-2); }
+.ui-v2 .inst-list .inst-row.is-done .cm-row-title { color: var(--muted); }
+.ui-v2 .inst-list .inst-row.is-done > .cm-tile { opacity: .6; }
+.ui-v2 .inst-calm .inst-hint { margin: 4px 2px 0; }
+.ui-v2 .cc-detail-calm .cc-inst-row[role="button"] { cursor: pointer; }
+.ui-v2 .inst-edit-calm { padding-bottom: 12px; }
+.ui-v2 .inst-edit-calm .inst-edit-sub { margin: -4px 0 14px; overflow-wrap: anywhere; }
+.ui-v2 .inst-edit-calm .form-group { margin-bottom: 14px; }
+.ui-v2 .inst-edit-calm .form-label { display: block; margin-bottom: 6px; }
+.ui-v2 .inst-edit-calm .inst-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0 12px; }
+.ui-v2 .inst-edit-calm .inst-readonly { display: flex; align-items: baseline; gap: 6px; min-height: 48px; padding: 12px 14px; border-radius: 14px; background: var(--elevated); color: var(--text); }
+.ui-v2 .inst-edit-calm .inst-readonly > span { color: var(--muted); font-size: 14px; }
+.ui-v2 .inst-edit-calm .inst-suffix { position: relative; }
+.ui-v2 .inst-edit-calm .inst-suffix > .form-input { padding-right: 52px; }
+.ui-v2 .inst-edit-calm .inst-suffix > span { position: absolute; top: 50%; right: 14px; transform: translateY(-50%); font-size: 14px; color: var(--muted); pointer-events: none; }
+.ui-v2 .inst-edit-calm .inst-scope { margin-bottom: 6px; }
+.ui-v2 .inst-edit-calm .inst-scope-hint { display: block; margin: 0 2px 12px; }
+.ui-v2 .inst-edit-calm .inst-preview { display: grid; margin-bottom: 8px; }
+.ui-v2 .inst-edit-calm .inst-fact { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 2px; border-bottom: 1px solid var(--border); font-size: 14.5px; }
+.ui-v2 .inst-edit-calm .inst-fact > span { flex: none; color: var(--muted); }
+.ui-v2 .inst-edit-calm .inst-fact > b { min-width: 0; text-align: right; overflow-wrap: anywhere; color: var(--text); }
+.ui-v2 .inst-edit-calm .inst-more-label { margin-top: 14px; }
+.ui-v2 .inst-edit-calm .inst-edit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }

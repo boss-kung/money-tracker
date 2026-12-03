@@ -55,7 +55,7 @@ test('profile UI keeps notification samples local and accepts only encrypted com
 })
 
 test('release is pinned to the shortcut inbox contract version', () => {
-  assert.equal(manifest.version, '2026.12.03-calm-privileges-r195')
+  assert.equal(manifest.version, '2026.12.03-calm-installments-r196')
 })
 
 test('shortcut inbox state RPCs avoid the PostgreSQL CURRENT_TIME name collision', () => {
