@@ -6993,6 +6993,256 @@ Calc.getUsableMoney = function(wallets, state = null) {
     return html
   }
 
+  // ── Calm Minimal reports (spec §4.7) ─────────────────────
+  // Rendered only under the ui-v2 flag: large title + month seg + view seg,
+  // then chart → summary (md) → breakdown in every built-in view. The
+  // ความมั่งคั่ง view folds into สินทรัพย์ (same snapshots, same range).
+  // Extension views (trend, calendar) keep their body under the Calm head.
+  const isCalmReports = () => !!document.documentElement?.classList.contains('ui-v2') && !!window.MTIcons
+  const RPT_CURRENT_STATE = new Set(['assets', 'credit'])
+  const rptShade = i => [1, 0.7, 0.5, 0.34, 0.22, 0.14][Math.min(i, 5)]
+  const rptPrevMonth = m => { const [y, mo] = String(m).split('-').map(Number); const d = new Date(y, mo - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }
+  const rptShortMonth = m => String(Calc.monthLabel(m) || '').split(' ')[0]
+  const rptShortDate = s => (Calc.shortDate ? Calc.shortDate(s) : s)
+  const rptPct = pct => `${Math.abs(Number(pct || 0)) >= 10 ? Math.abs(Number(pct || 0)).toFixed(0) : Math.abs(Number(pct || 0)).toFixed(1)}%`
+
+  function rptCalmHead(views) {
+    const view = S.rptView
+    const monthSeg = RPT_CURRENT_STATE.has(view) ? '' : `<div class="cm-seg scroll rpt-month-seg" role="group" aria-label="เลือกเดือน">${Calc.getMonths(36).map(m => `<button type="button" aria-pressed="${m === S.rptMonth}" onclick="App.setRptMonth(${MTSafeRender.jsArg(m)})">${esc(Calc.monthLabel(m))}</button>`).join('')}</div>`
+    return `<header class="rpt-head">
+      <h1 class="cm-title">รายงาน</h1>
+      ${monthSeg}
+      <div class="cm-seg scroll rpt-view-seg" role="group" aria-label="มุมมองรายงาน">${views.map(([v, l]) => `<button type="button" data-view="${esc(v)}" aria-pressed="${v === view}" onclick="App.setRptView(${MTSafeRender.jsArg(v)})">${esc(String(l).replace(/\p{Extended_Pictographic}️?\s*/gu, ''))}</button>`).join('')}</div>
+    </header>`
+  }
+  function rptCalmSettle(figure) {
+    document.querySelectorAll('#reports-content .rpt-head .cm-seg').forEach(seg => {
+      const on = seg.querySelector('[aria-pressed="true"]')
+      if (on) seg.scrollLeft = Math.max(0, on.offsetLeft - (seg.clientWidth - on.offsetWidth) / 2)
+    })
+    App._headerB?.('page-reports', { title: 'รายงาน', figure })
+  }
+  // Extension views render their own body; the Calm head goes on top.
+  function rptCalmMountHead(views) {
+    const content = document.getElementById('reports-content')
+    if (!content) return
+    content.querySelector(':scope > .rpt-head')?.remove()
+    content.insertAdjacentHTML('afterbegin', rptCalmHead(views))
+    rptCalmSettle('')
+  }
+
+  // Charts (spec §3.8): neutral bars/lines, one highlighted period,
+  // comparison as a dashed --muted-2 line, no grid except the baseline.
+  function rptBars(cols, label) {
+    const pair = cols.some(c => c.b != null)
+    const max = Math.max(1, ...cols.flatMap(c => [Number(c.a) || 0, Number(c.b) || 0]))
+    const h = v => `${Number(v) > 0 ? Math.max(3, Math.round(Number(v) / max * 100)) : 0}%`
+    return `<div class="rpt-bars${pair ? ' is-pair' : ''}" role="img" aria-label="${esc(label)}">${cols.map(c => `<div class="rpt-bar-col${c.active ? ' is-active' : ''}"><div class="rpt-bar-stack"><i class="rpt-bar-a" style="--h:${h(c.a)}"></i>${pair ? `<i class="rpt-bar-b" style="--h:${h(c.b)}"></i>` : ''}</div><span>${esc(c.label)}</span></div>`).join('')}</div>`
+  }
+  function rptLine({ points, ref = null, xMax, zero = false, label = '', axis = null }) {
+    const ys = [...points, ...(ref || [])].map(p => Number(p.y) || 0)
+    let lo = Math.min(...ys)
+    let hi = Math.max(...ys)
+    if (zero) lo = Math.min(0, lo)
+    if (hi === lo) { hi += 1; if (!zero) lo -= 1 }
+    const pad = (hi - lo) * 0.1
+    if (!zero) lo -= pad
+    hi += pad
+    const X = x => (xMax > 0 ? Number(x) / xMax : 0) * 300
+    const Y = y => 100 - ((Number(y) || 0) - lo) / (hi - lo) * 100
+    const path = pts => pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)} ${Y(p.y).toFixed(1)}`).join(' ')
+    const last = points[points.length - 1]
+    return `<div class="rpt-line" role="img" aria-label="${esc(label)}"><svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><line class="rpt-line-base" x1="0" y1="100" x2="300" y2="100"/>${ref ? `<path class="rpt-line-ref" d="${path(ref)}"/>` : ''}<path class="rpt-line-main" d="${path(points)}"/></svg><i class="rpt-line-dot" style="left:${(X(last.x) / 3).toFixed(2)}%;top:${Y(last.y).toFixed(2)}%"></i></div>${axis ? `<div class="rpt-axis"><span>${esc(axis[0])}</span><span>${esc(axis[1])}</span></div>` : ''}`
+  }
+  function rptDonut(rows, total, label, center) {
+    const gap = rows.length > 1 ? 1 : 0
+    let start = 0
+    const segs = rows.map((r, i) => {
+      const v = total > 0 ? Number(r.amount || 0) / total * 100 : 0
+      const len = Math.max(0, v - gap)
+      const seg = `<circle class="rpt-donut-seg" cx="21" cy="21" r="15.9155" style="--o:${rptShade(i)}" stroke-dasharray="${len.toFixed(2)} ${(100 - len).toFixed(2)}" stroke-dashoffset="${(25 - start).toFixed(2)}"/>`
+      start += v
+      return seg
+    }).join('')
+    return `<div class="rpt-donut" role="img" aria-label="${esc(label)}"><svg viewBox="0 0 42 42" aria-hidden="true"><circle class="rpt-donut-track" cx="21" cy="21" r="15.9155"/>${segs}</svg><div class="rpt-donut-center">${center}</div></div>`
+  }
+  const rptChart = (title, chart, right = '', foot = '') => `<section class="cm-card rpt-chart"><div class="rpt-chart-head"><span class="cm-caption">${esc(title)}</span>${right}</div>${chart}${foot}</section>`
+  const rptLegend = items => `<div class="rpt-legend">${items.map(([cls, text]) => `<span><i class="rpt-key ${cls}"></i>${esc(text)}</span>`).join('')}</div>`
+  const rptSummary = ({ label, hero, caption = '', stats = [] }) => `<section class="rpt-summary"><span class="cm-stat-label">${esc(label)}</span><div class="cm-hero md rpt-hero">${hero}</div>${caption ? `<p class="cm-caption rpt-summary-caption">${caption}</p>` : ''}${stats.length ? `<div class="cm-card cm-stats rpt-stats">${stats.map(([l, v, cls = '']) => `<div class="cm-stat"><span class="cm-stat-label">${esc(l)}</span><b class="cm-num${cls ? ` ${cls}` : ''}">${v}</b></div>`).join('')}</div>` : ''}</section>`
+  const rptSection = (title, body, action = '') => `<section class="rpt-sec"><div class="rpt-sec-head"><h3>${esc(title)}</h3>${action}</div>${body}</section>`
+  const rptEmpty = (key, title, desc, action = '') => `<div class="cm-card rpt-empty">${App._emptyState(key, title, desc)}${action}</div>`
+  function rptCatRows(rows, total) {
+    const I = window.MTIcons
+    return `<div class="cm-card rpt-list">${rows.map(row => {
+      const pct = total > 0 ? Number(row.amount || 0) / total * 100 : 0
+      return `<div class="cm-row rpt-cat-row">${I.tile(I.iconFor(row, 'other'), { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(row.label)}</div><div class="cm-row-sub">${Number(row.count || 0)} รายการ · ${rptPct(pct)}</div><div class="cm-meter rpt-cat-meter" aria-hidden="true"><i style="--v:${Math.min(100, Math.max(0, pct)).toFixed(1)}%"></i></div></div><div class="cm-row-value">${money(row.amount)}</div></div>`
+    }).join('')}</div>`
+  }
+
+  function renderReportsCalm(d) {
+    const I = window.MTIcons
+    const hide = !!S.settings?.hideMoney
+    const neg = n => (Number(n) < 0 && !hide ? '−' : '')
+    const signed = (n, plus = true) => `${Number(n) < 0 && !hide ? '−' : plus && Number(n) > 0 && !hide ? '+' : ''}${money(Math.abs(Number(n) || 0))}`
+    const out = n => `${Number(n) > 0 && !hide ? '−' : ''}${money(Math.abs(Number(n) || 0))}`
+    const cmp = (pct, positiveIsGood) => {
+      if (!d.hasPrevData || pct === null || pct === undefined || !Number.isFinite(Number(pct))) return 'ไม่มีข้อมูลเดือนก่อน'
+      if (Math.abs(Number(pct)) < 0.05) return 'ใกล้เคียงเดือนก่อน'
+      const up = Number(pct) > 0
+      return `<span class="${up === positiveIsGood ? 'cm-in' : 'cm-out'}">${up ? 'เพิ่มขึ้น' : 'ลดลง'} ${rptPct(pct)}</span> จากเดือนก่อน`
+    }
+    const { month, monthly } = d
+    const coach = typeof InsightEngine !== 'undefined' ? '<div class="cm-card ai-advisor-card rpt-coach"></div>' : ''
+    const series = (() => {
+      const months = [month]
+      while (months.length < 6) months.unshift(rptPrevMonth(months[0]))
+      return months.map(m => ({ m, s: m === month ? monthly : Calc.getMonthlyIncomeExpense(S.transactions, m, S.loans, S.wallets) }))
+    })()
+    const snapshots = (S.netWorthSnapshots || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    const snapshotsSince = monthsBack => {
+      if (monthsBack == null) return snapshots
+      const t = new Date(`${today()}T00:00:00`)
+      const c = new Date(t.getFullYear(), t.getMonth() - monthsBack, t.getDate())
+      const cutoff = `${c.getFullYear()}-${String(c.getMonth() + 1).padStart(2, '0')}-${String(c.getDate()).padStart(2, '0')}`
+      return snapshots.filter(s => String(s.date) >= cutoff)
+    }
+    const snapLine = (rows, key, label, sign = 1) => rows.length >= 2
+      ? rptLine({ points: rows.map((s, i) => ({ x: i, y: sign * Number(s[key] || 0) })), xMax: rows.length - 1, label, axis: [rptShortDate(rows[0].date), rptShortDate(rows[rows.length - 1].date)] })
+      : `<p class="cm-caption rpt-chart-note">${rows.length ? 'มีข้อมูลเพียง 1 จุดในช่วงนี้ · ใช้แอปต่อไปเพื่อเห็นแนวโน้ม' : 'ยังไม่มีข้อมูลในช่วงนี้'}</p>`
+
+    let html = ''
+    let heroFigure = ''
+    const view = S.rptView
+
+    if (view === 'assets') {
+      const ab = d.assetBreakdown
+      const range = S.nwRange || '3M'
+      const rangeMonths = { '1M': 1, '3M': 3, '6M': 6, '1Y': 12, all: null }
+      const rows = snapshotsSince(Object.prototype.hasOwnProperty.call(rangeMonths, range) ? rangeMonths[range] : 3)
+      const rangeSeg = `<div class="cm-seg scroll rpt-range-seg" role="group" aria-label="ช่วงเวลา">${[['1M', '1 เดือน'], ['3M', '3 เดือน'], ['6M', '6 เดือน'], ['1Y', '1 ปี'], ['all', 'ทั้งหมด']].map(([v, l]) => `<button type="button" aria-pressed="${range === v}" onclick="App._setNWRange('${v}')">${l}</button>`).join('')}</div>`
+      html += rptChart('มูลค่าสุทธิ', snapshots.length ? snapLine(rows, 'net', 'กราฟมูลค่าสุทธิ') : '<p class="cm-caption rpt-chart-note">ยังไม่มีข้อมูลความมั่งคั่ง · เพิ่มกระเป๋าเงินและรายการเพื่อเริ่มติดตาม</p>', '', rangeSeg)
+      const delta = rows.length >= 2 ? Number(rows[rows.length - 1].net || 0) - Number(rows[0].net || 0) : null
+      heroFigure = `${neg(ab.netWorth)}${money(Math.abs(ab.netWorth))}`
+      html += rptSummary({
+        label: 'มูลค่าสุทธิ',
+        hero: heroFigure,
+        caption: delta === null ? '' : `<span class="${delta >= 0 ? 'cm-in' : 'cm-out'}">${delta >= 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${money(Math.abs(delta))}</span> จากต้นช่วง`,
+        stats: [['สินทรัพย์', money(ab.assets)], ['หนี้สิน', money(ab.liabilities)]],
+      })
+      html += coach
+      const assetRows = [
+        ['cash', 'เงินสด / ธนาคาร / E-Wallet', ab.cash],
+        ['invest', 'การลงทุน', ab.investment],
+        ['gold', 'ทองคำ', ab.gold],
+        ['fcd', 'FCD / เงินตราต่างประเทศ', ab.fcd],
+        ['crypto', 'Crypto', ab.crypto],
+        ['loan', 'เงินให้ยืมที่ยังไม่ได้คืน', ab.receivables, 'ไม่นับรวมในมูลค่าสุทธิ'],
+        ['card', 'หนี้สินและยอดผูกพัน', ab.liabilities],
+      ]
+      // Only what the user holds; cash and debt always show so the total adds up
+      const shownAssetRows = assetRows.filter(([key, , value]) => key === 'cash' || key === 'card' || Math.abs(Number(value) || 0) > 0)
+      html += rptSection('แยกตามประเภท', ab.assets || ab.liabilities
+        ? `<div class="cm-card rpt-list">${shownAssetRows.map(([key, label, value, sub]) => `<div class="cm-row rpt-asset-row">${I.tile(key, { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(label)}</div>${sub ? `<div class="cm-row-sub">${esc(sub)}</div>` : ''}</div><div class="cm-row-value">${money(value)}</div></div>`).join('')}</div>`
+        : rptEmpty('🏦', 'ยังไม่มีข้อมูลสินทรัพย์', 'เพิ่มกระเป๋าเงินหรือพอร์ตลงทุนเพื่อดูภาพรวมสินทรัพย์'))
+    } else if (view === 'expense') {
+      html += rptChart('รายจ่าย 6 เดือน', rptBars(series.map(({ m, s }) => ({ label: rptShortMonth(m), a: s.expense, active: m === month })), 'รายจ่าย 6 เดือนล่าสุด'))
+      const count = d.expenseBreakdown.reduce((sum, r) => sum + Number(r.count || 0), 0)
+      heroFigure = out(monthly.expense)
+      html += rptSummary({
+        label: `รายจ่าย ${Calc.monthLabel(month)}`,
+        hero: heroFigure,
+        caption: cmp(d.comparison.expensePctChange, false),
+        stats: [['เฉลี่ยต่อวัน', money(d.elapsedDays > 0 ? monthly.expense / d.elapsedDays : 0)], ['จำนวนรายการ', `${count}`]],
+      })
+      html += coach
+      html += rptSection('ตามหมวดหมู่', d.expenseBreakdown.length ? rptCatRows(d.expenseBreakdown, monthly.expense) : rptEmpty('📊', 'ไม่มีข้อมูลหมวดหมู่', 'เพิ่มรายการพร้อมหมวดหมู่เพื่อดูการกระจาย'))
+      if (d.merchantBreakdown.length) {
+        const total = Math.max(0, Number(monthly.expense || 0))
+        html += rptSection('ร้านค้าที่ใช้เงินมากที่สุด', `<div class="cm-card rpt-list">${d.merchantBreakdown.slice(0, 6).map(row => `<div class="cm-row rpt-merchant-row">${I.tile('store', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(row.merchant)}</div><div class="cm-row-sub">${Number(row.count || 0)} รายการ · ${rptPct(total > 0 ? row.amount / total * 100 : 0)}</div></div><div class="cm-row-value">${money(row.amount)}</div></div>`).join('')}</div>`)
+      }
+      const forecast = typeof FinanceIntelligence !== 'undefined' ? FinanceIntelligence.forecasts(FinanceIntelligence.buildContext(S)) : { categories: [] }
+      // `.mt-category-forecast-card` tells the forecast hook this view already has it
+      html += rptSection('คาดการณ์รายจ่ายตามหมวด', `<div class="cm-card rpt-list mt-category-forecast-card">${forecast.categories.slice(0, 5).map(c => `<div class="cm-row rpt-forecast-row"><div class="cm-row-main"><div class="cm-row-title">${esc(c.label)}</div>${c.accuracy?.mape !== null && c.accuracy?.mape !== undefined ? `<div class="cm-row-sub">คลาดเคลื่อน ${(c.accuracy.mape * 100).toFixed(0)}%</div>` : ''}</div><div class="cm-row-value">${money(c.projected)}</div></div>`).join('') || '<p class="cm-caption rpt-chart-note">ยังไม่มีข้อมูลคาดการณ์</p>'}</div>`)
+    } else if (view === 'income') {
+      const top = d.incomeBreakdown.slice(0, 5)
+      const rest = d.incomeBreakdown.slice(5).reduce((sum, r) => sum + Number(r.amount || 0), 0)
+      const slices = rest > 0 ? [...top, { label: 'อื่นๆ', amount: rest }] : top
+      html += rptChart('แหล่งรายได้', d.incomeBreakdown.length
+        ? `<div class="rpt-donut-wrap">${rptDonut(slices, monthly.income, 'สัดส่วนรายรับตามหมวด', `<b class="cm-num">${money(monthly.income)}</b><span class="cm-caption">รวม</span>`)}<div class="rpt-donut-legend">${slices.map((r, i) => `<span><i class="rpt-key rpt-key-shade" style="--o:${rptShade(i)}"></i><span class="rpt-legend-label">${esc(r.label)}</span><b class="cm-num">${rptPct(monthly.income > 0 ? r.amount / monthly.income * 100 : 0)}</b></span>`).join('')}</div></div>`
+        : '<p class="cm-caption rpt-chart-note">ยังไม่มีรายรับในเดือนนี้</p>')
+      heroFigure = `${Number(monthly.income) > 0 && !hide ? '+' : ''}${money(monthly.income)}`
+      html += rptSummary({
+        label: `รายรับ ${Calc.monthLabel(month)}`,
+        hero: heroFigure,
+        caption: `${cmp(d.comparison.incomePctChange, true)}${monthly.reimbursementInflow ? ` · เงินคืนจากเพื่อน ${money(monthly.reimbursementInflow)} แสดงแยก ไม่รวมในรายรับ` : ''}`,
+        stats: [['จำนวนรายการ', `${d.incomeTxCount}`], ['แหล่งรายได้', `${d.incomeBreakdown.length}`]],
+      })
+      html += coach
+      html += rptSection('ตามหมวดหมู่', d.incomeBreakdown.length ? rptCatRows(d.incomeBreakdown, monthly.income) : rptEmpty('💰', 'ยังไม่มีข้อมูลรายรับ', 'เพิ่มรายการรายรับเพื่อดูการกระจาย'))
+    } else if (view === 'cashflow') {
+      html += rptChart('เงินเข้า / ออก 6 เดือน', rptBars(series.map(({ m, s }) => ({ label: rptShortMonth(m), a: s.income, b: s.expense, active: m === month })), 'รายรับและรายจ่าย 6 เดือนล่าสุด'), '', rptLegend([['rpt-key-in', 'รายรับ'], ['rpt-key-out', 'รายจ่าย']]))
+      heroFigure = signed(monthly.netCashflow)
+      const cashNet = monthly.cashNetCashflow ?? monthly.netCashflow
+      html += rptSummary({
+        label: 'กระแสเงินสดสุทธิ',
+        hero: heroFigure,
+        caption: `${d.previous && d.comparison.netCashflowDelta !== null ? `ต่างจากเดือนก่อน ${signed(d.comparison.netCashflowDelta || 0)} · ` : ''}ไม่รวมเงินคืนจากเพื่อน · เงินสดจริง ${signed(cashNet)}`,
+        stats: [['รายรับ', money(monthly.income), 'cm-in'], ['เงินคืน', money(monthly.reimbursementInflow || 0)], ['รายจ่าย', out(monthly.expense), 'cm-out']],
+      })
+      html += coach
+      html += rptSection('รายจ่ายสูงสุด', d.expenseBreakdown.length ? rptCatRows(d.expenseBreakdown.slice(0, 5), monthly.expense) : rptEmpty('📊', 'ไม่มีข้อมูลหมวดหมู่', 'เพิ่มรายการพร้อมหมวดหมู่เพื่อดูการกระจาย'))
+      html += rptSection('รายรับ', d.incomeBreakdown.length ? rptCatRows(d.incomeBreakdown.slice(0, 5), monthly.income) : rptEmpty('💰', 'ยังไม่มีข้อมูลรายรับ', 'เพิ่มรายการรายรับเพื่อดูภาพรวม'))
+    } else if (view === 'credit') {
+      const cs = d.creditSummary
+      html += rptChart('หนี้รวม 6 เดือน', snapshots.length ? snapLine(snapshotsSince(6), 'debt', 'กราฟหนี้รวม 6 เดือน') : '<p class="cm-caption rpt-chart-note">ยังไม่มีข้อมูลย้อนหลัง</p>')
+      heroFigure = money(cs.totals.statementDue)
+      html += rptSummary({
+        label: 'ยอดถึงกำหนดชำระ',
+        hero: heroFigure,
+        stats: [['ใช้ในรอบ', money(cs.totals.currentCycleSpending)], ['ผ่อนอนาคต', money(cs.totals.committedInstallments)]],
+      })
+      html += coach
+      html += rptSection('แยกตามบัตร', cs.cards.length
+        ? `<div class="cm-card rpt-list">${cs.cards.map(row => `<div class="cm-row rpt-card-row" role="button" tabindex="0" onclick="App.openCCDetail(${MTSafeRender.jsArg(row.card.id)})">${I.tile('card', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(row.card.name)}</div><div class="cm-row-sub">${row.nextDueLabel ? `ครบกำหนด ${esc(row.nextDueLabel)}` : 'ยังไม่มีวันครบกำหนด'}</div><div class="cm-row-sub">ใช้ในรอบ ${money(row.currentCycleSpending)} · วงเงินเหลือ ${money(row.availableLimit)}${Number(row.committedInstallments) ? ` · ผ่อน ${money(row.committedInstallments)}` : ''}</div></div><div class="cm-row-value">${money(row.statementDue)}</div></div>`).join('')}</div>`
+        : rptEmpty('💳', 'ยังไม่มีบัตรเครดิต', 'เพิ่มกระเป๋าประเภทบัตรเครดิตเพื่อดูรายงานหนี้'))
+    } else if (view === 'budget') {
+      if (d.budget.length) {
+        const points = [{ x: 0, y: 0 }]
+        for (let day = 1; day <= d.elapsedDays; day++) {
+          const ds = `${month}-${String(day).padStart(2, '0')}`
+          const txs = (S.transactions || []).filter(t => String(t.date || '').slice(0, 10) <= ds)
+          points.push({ x: day, y: Calc.getBudgetProgress(txs, S.budgets, S.categories, month).reduce((sum, r) => sum + Number(r.spent || 0), 0) })
+        }
+        html += rptChart('ใช้จ่ายสะสม เทียบงบ', rptLine({ points, ref: [{ x: 0, y: 0 }, { x: d.totalDays, y: d.totalBudget }], xMax: d.totalDays, zero: true, label: 'รายจ่ายสะสมเทียบเส้นงบตามวัน', axis: ['วันที่ 1', `วันที่ ${d.totalDays}`] }), '', rptLegend([['rpt-key-main', 'ใช้จริง'], ['rpt-key-ref', 'งบตามวัน']]))
+      }
+      const over = d.budgetRemaining < 0
+      heroFigure = d.budget.length ? `${over ? 'เกิน ' : ''}${money(Math.abs(d.budgetRemaining))}` : ''
+      if (d.budget.length) html += rptSummary({
+        label: over ? 'เกินงบรวม' : 'เหลือใช้ได้',
+        hero: over ? `<span class="cm-out">${money(Math.abs(d.budgetRemaining))}</span>` : money(d.budgetRemaining),
+        caption: d.remainingDays > 0 ? `แนะนำใช้ได้อีกเฉลี่ยวันละ ${money(Math.max(0, d.suggestedDailyBudget || 0))} ใน ${d.remainingDays} วันที่เหลือ` : d.isCurrentMonth ? 'วันนี้เป็นวันสุดท้ายของเดือนแล้ว' : 'เดือนที่เลือกสิ้นสุดแล้ว',
+        stats: [['ใช้ไปแล้ว', money(d.totalBudgetSpent)], ['เฉลี่ยต่อวัน', money(d.avgDailySpend)], ['งบรวม', money(d.totalBudget)]],
+      })
+      html += coach
+      html += rptSection('รายหมวด', d.budget.length
+        ? `<div class="cm-card rpt-budget-card">${d.budget.map(b => {
+          const pct = Math.min(100, Math.max(0, Number(b.pct) || 0))
+          const tone = b.over ? 'over' : pct > 80 ? 'warn' : 'ok'
+          return `<div class="rpt-budget-row"><div class="rpt-budget-head">${I.tile(I.iconFor(b, 'budget'), { size: 'sm' })}<span class="rpt-budget-name">${esc(b.label)}</span><span class="cm-num rpt-budget-amt">${money(b.spent)} / ${money(b.monthlyLimit)}</span></div><div class="cm-meter ${tone}" role="progressbar" aria-label="${esc(b.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="--v:${pct}%"></i></div><div class="rpt-budget-foot ${b.over ? 'cm-out' : ''}">${b.over ? `เกิน ${money(b.spent - b.monthlyLimit)} (${Math.round(b.rawPct ?? b.pct)}%)` : `เหลือ ${money(b.monthlyLimit - b.spent)}`}</div></div>`
+        }).join('')}</div>`
+        : rptEmpty('💰', 'ยังไม่ได้ตั้งงบประมาณ', 'ตั้งงบรายเดือนเพื่อดูการใช้จ่ายเทียบงบ', '<button type="button" class="cm-btn sm" onclick="App.openBudgetScreen()">ตั้งงบประมาณ</button>'))
+    }
+
+    const content = document.getElementById('reports-content')
+    if (content) {
+      const saved = content.scrollTop
+      content.innerHTML = rptCalmHead(d.views) + `<div class="rpt-body rpt-view-${esc(view)}">${html}</div>`
+      if (saved > 0) content.scrollTop = saved
+    }
+    const figText = String(heroFigure).replace(/<[^>]*>/g, '')
+    rptCalmSettle(figText)
+  }
+
   App._reportViewExtensions ||= {}
   App.renderReports = function() {
     const defaultReportViews = [
@@ -7008,10 +7258,15 @@ Calc.getUsableMoney = function(wallets, state = null) {
       .filter(([, extension]) => extension && typeof extension.render === 'function')
       .map(([value, extension]) => [value, extension.label || value])
     const reportViews = [...defaultReportViews, ...extensionReportViews]
+    const calm = isCalmReports()
+    const calmViews = reportViews.filter(([value]) => value !== 'networth')
+    if (calm && S.rptView === 'networth') S.rptView = 'assets'
     if (!reportViews.some(([value]) => value === S.rptView)) S.rptView = 'assets'
+    if (!calm) document.querySelector('#page-reports > .cm-collapsed-bar')?.remove()
     const selectedExtension = App._reportViewExtensions?.[S.rptView]
     if (selectedExtension && typeof selectedExtension.render === 'function') {
       selectedExtension.render()
+      if (calm) rptCalmMountHead(calmViews)
       return
     }
     const currentYear = new Date().getFullYear()
@@ -7163,6 +7418,17 @@ Calc.getUsableMoney = function(wallets, state = null) {
         ? `ถ้าต้องการคุมงบที่เหลือ ควรใช้ได้เฉลี่ยวันละ ${money(suggestedDailyBudget)}`
         : `งบรวมเดือนนี้เกินแล้ว ${money(Math.abs(budgetRemaining))} ควรลดการใช้จ่ายที่เหลือของเดือน`
     })
+
+    if (calm) {
+      renderReportsCalm({
+        views: calmViews, month, monthly, previous, comparison, hasPrevData,
+        expenseBreakdown, incomeBreakdown, merchantBreakdown, incomeTxCount,
+        budget, creditSummary, assetBreakdown,
+        isCurrentMonth, totalDays, elapsedDays, remainingDays,
+        totalBudget, totalBudgetSpent, budgetRemaining, avgDailySpend, suggestedDailyBudget,
+      })
+      return
+    }
 
     html += `<div class="list-item-sub" style="margin:2px 0 12px">${reportModeHint}</div>`
     html += `<div class="report-summary-grid">
@@ -20023,6 +20289,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   const esc = MTSafeRender.escapeHtml
   const SEV_ICON = { critical:'🔴', warning:'🟡', info:'💡', positive:'🟢' }
+  const SEV_TILE = { critical: 'danger', warning: 'warn', info: 'sparkle', positive: 'success' }
 
   // ── Insight action handlers (global) ─────────────────────
   App.insightDismiss = function(id) {
@@ -20169,7 +20436,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const calmTop = v2 && window.MTIcons ? content.querySelector('.home-calm-top') : null
     if (calmTop) {
       const I = window.MTIcons
-      const SEV_TILE = { critical: 'danger', warning: 'warn', info: 'sparkle', positive: 'success' }
       const section = document.createElement('section')
       section.className = 'ins-dashboard-section home-insights'
       section.innerHTML = `<div class="home-sec-head"><h3>วันนี้ต้องรู้</h3></div>` + insights.slice(0, 2).map(ins => `<div class="cm-card ins-card ins-card-calm severity-${esc(ins.severity)}" id="ins-${esc(ins.id)}">
@@ -20260,6 +20526,18 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const primary = insights[0]
     const icon = SEV_ICON[primary.severity] || '💡'
     const countText = insights.length > 1 ? `+${insights.length - 1}` : ''
+
+    const CI = document.documentElement.classList.contains('ui-v2') && window.MTIcons
+    if (CI) {
+      advisorCard.className = 'cm-card ai-advisor-card ai-coach-card rpt-coach'
+      advisorCard.innerHTML = `<button type="button" class="rpt-coach-strip" data-reports-coach-trigger aria-haspopup="dialog">
+        ${CI.tile(SEV_TILE[primary.severity] || 'sparkle', { size: 'sm' })}
+        <span class="rpt-coach-copy"><span class="cm-label">AI Coach</span><strong>${esc(primary.title)}</strong><span class="cm-caption">${esc(primary.body)}</span></span>
+        ${countText ? `<span class="cm-badge">${countText}</span>` : ''}
+        ${CI.glyph('chevR', 18)}
+      </button>`
+      return
+    }
 
     advisorCard.className = 'card ai-advisor-card ai-coach-card'
     advisorCard.innerHTML = `
@@ -22775,7 +23053,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   // W10: SVG bar draw on trend chart rects
   // ─────────────────────────────────────────────────────────────
   function _animTrendBars() {
-    document.querySelectorAll('#reports-content svg rect:not(.mt-bar-draw)').forEach((rect, i) => {
+    // Chart bars only: the 2.5D icon tiles (svg.cm-ico) are drawn with rects too
+    document.querySelectorAll('#reports-content svg:not(.cm-ico) rect:not(.mt-bar-draw)').forEach((rect, i) => {
       rect.classList.add('mt-bar-draw')
       rect.style.animationDelay = `${i * 60}ms`
     })
