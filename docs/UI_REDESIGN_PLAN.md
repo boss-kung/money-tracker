@@ -112,13 +112,13 @@
 
 ### C5. Insight / Coaching / AI — เฟส 4
 - [x] AI Coach รายงาน (S/Sh) · `openReportsCoach` — Calm sheet ใต้ flag (r180, เฟส D3)
-- [ ] ศูนย์โค้ชชิ่ง (S) · `openCoachingHub`
-- [ ] รีวิวรายเดือน (S) · `openMonthlyReview`
-- [ ] สรุปการเงิน (S) · `openFinanceSummary`
-- [ ] ความจำการเงิน (S) · `openFinancialMemory`
-- [ ] เหตุผล feedback (D) · `openRecommendationFeedbackReason`
-- [ ] พรีวิว action การเงิน (Sh) · `openFinanceActionPreview`, `renderFinanceAssumptionPreview`
-- [ ] ถามเรื่องเงิน / Ask My Money (Sh) · `openAskMyMoney`
+- [x] ศูนย์โค้ชชิ่ง (S) · `openCoachingHub` — **Calm Minimal (r202, เฟส F7a):** โปรไฟล์ (เป้าหลักเป็น select · สไตล์คำแนะนำเป็น segmented) + บันทึก · เครื่องมือ (ภาพรวม / รีวิวรายเดือน / ความจำ / บันทึกการกระทำ) · การกระทำล่าสุด แถวละปุ่มเดียว "ย้อนกลับ" ผ่าน dialog ยืนยัน แล้วกลับมาที่หน้าเดิม
+- [x] รีวิวรายเดือน (S) · `openMonthlyReview` — Calm (r202): cm-month-step (ปุ่มถัดไปปิดที่เดือนปัจจุบัน) · hero อัตราออม + เกรด (ไม่มี emoji) · ไฮไลต์ · "ลองทำเดือนนี้" → งบประมาณ · หมวดรายจ่ายสูงสุด · งบประมาณพร้อม meter · เป้าหมายการออม · empty state
+- [x] สรุปการเงิน (S) · `openFinanceSummary` — Calm (r202): hero เงินสิ้นเดือน (คาดการณ์) + ป้ายระดับ · สุขภาพการเงิน / งบคงเหลือ · สิ่งที่ควรดูวันนี้ (แถวละปุ่มเดียวไปหน้าที่เกี่ยว) · แนะนำวันนี้ (แตะ → เมนู feedback) · รีวิว 7 วัน · เช็กก่อนปิดเดือน · "ทำไมถึงแนะนำ" เป็น details
+- [x] ความจำการเงิน (S) · `openFinancialMemory` — Calm (r202): แถวละ toggle เดียว (ไม่นับเป็นค่าปกติ) แตะแถว → เมนู แก้ไข / ลบ (ยืนยัน) · ฟอร์มเป็น sheet ใช้ ids เดิม + รองรับแก้ไข (คงเดือนเดิม) · ล้างความจำทั้งหมด · แก้บั๊กเดิม: จำนวนเงินที่มี comma อ่านผิด, บันทึก/ลบไม่ persist (`App.saveAll` ไม่มีอยู่จริง), toast ไม่แสดง (`App.toast` ไม่มีอยู่จริง), ลบแล้ว rebuild ผิดเดือน
+- [x] เหตุผล feedback (D) · `openRecommendationFeedbackReason` — Calm (r202): dialog chip เหตุผล + โน้ตเพิ่มเติม · "ข้าม" ยังบันทึกคะแนน (ไม่มีเหตุผล) · "ส่ง" บันทึกเหตุผล + โน้ต
+- [x] พรีวิว action การเงิน (Sh) · `openFinanceActionPreview`, `renderFinanceAssumptionPreview` — Calm (r202): sheet "พรีวิวก่อนทำ" ผลกระทบ + เหตุผล + ยกเลิก/ยืนยัน · แก้บั๊กเดิม: สร้างรายการประจำจากร้านค้าได้แถวไม่ครบ (ไม่มีกระเป๋า/หมวด/รอบ) → ตอนนี้ใช้กระเป๋า+หมวดจากรายการล่าสุด รอบรายเดือนวันเดิม · ไม่มีรายการเดิมจะเปิดฟอร์มรายการประจำให้กรอก · การกระทำ persist แล้ว
+- [x] ถามเรื่องเงิน / Ask My Money (Sh) · `openAskMyMoney` — Calm (r202): หน้าแชต คำถามแนะนำเป็น chip · คำตอบเป็น thread (เก็บ 20 ข้อความล่าสุด) ไอคอน 2.5D แทน emoji · ไฟจราจร 🔴🟡🟢 เป็นจุดสี · ช่องพิมพ์ด้านล่าง ส่งด้วย Enter
 
 ### C6. Planning / Scenario / Life — เฟส 5
 - [ ] วางแผนชีวิต (S) · `openLifePlanning`
@@ -178,8 +178,8 @@
 
 ### C15. Data / System / Meta — เฟส 6
 - [ ] พรีวิวนำเข้าข้อมูล (S/Sh) · `openImportPreview`, `_validateImportPayload`
-- [ ] บันทึกการกระทำ (S) · `openActionAuditLog`
-- [ ] ประวัติฟีเจอร์ (S) · `openFeatureHistory`
+- [x] บันทึกการกระทำ (S) · `openActionAuditLog` — Calm (r202): แถวละปุ่มเดียว "ย้อนกลับ" (ยืนยันก่อน) · ป้ายสถานะย้อนกลับแล้ว · empty state
+- [x] ประวัติฟีเจอร์ (S) · `openFeatureHistory` — Calm (r202): hero ค่าเฉลี่ยรายจ่าย + ป้ายแนวโน้ม · กราฟแท่งรายเดือน (เดือนที่มีเหตุการณ์พิเศษมีจุดใต้ชื่อเดือน) · แถวรายเดือนพร้อมป้ายเหตุการณ์ · ตัดเดือนว่างที่เก่ากว่าข้อมูลแรก
 - [x] dialog ยืนยันกลาง (D) · `showConfirm` — **Calm Minimal dialog (r165):** ใต้ flag ใส่ `.cm-dialog` (การ์ด 26, ไอคอน tile ได้, ปุ่ม ghost + ink/danger) · เพิ่ม `icon`, `cancelLabel`, `input` (ช่องกรอก ค่าส่งให้ `onConfirm`) · `App.askConfirm` → Promise<boolean>, `App.askText` → Promise<string|null> · แทน `confirm()`/`prompt()` ทั้งหมดตาม spec §3.9 แล้ว (ปิด App Lock, ออกจากระบบ + เตือนเมื่อยังไม่ขึ้น cloud, ข้อมูลชนกับ cloud, รหัสกู้ข้อมูล, อีโมจิเอง, split bill) — ตารางไอคอนในฟอร์มหมวดหมู่เสร็จใน r192 (เฟส F3, ไม่มีช่องพิมพ์อีโมจิเองแล้วใต้ flag) และจอรหัส 6 กลุ่มเสร็จในเฟส E
 - [x] sheet/overlay primitive (Sh) · `openDynamicSheet`, `openOverlay`, `openSubScreen` — **Calm Minimal shell (r164):** CSS ใต้ flag ปรับของเดิมใน `#sub-screen` และ `.overlay` (หัว ← / ✕, การ์ด, หัวข้อกลุ่ม, settings-row, ปุ่ม ink, ช่องกรอก, toggle, segmented, chip) · `App._applyCalmChrome` เปลี่ยนปุ่ม ← / ✕ เป็นไอคอนเส้น · `App._emptyState` ใช้ tile 2.5D · เนื้อหาเฉพาะจอยังเป็นของเดิม รอ PR ของจอนั้น
 - [x] toast (—) · `toast()` / `App._withUndo` — **Calm Minimal toast (r165):** ใต้ flag เป็น pill `--ink` เหนือ nav มีวงไอคอน สำเร็จ/ผิดพลาด/ข้อมูล · แถบ undo ใช้ลุคเดียวกัน ปุ่ม "เลิกทำ" + แถบนับถอยหลัง 5s · รองรับ reduced motion

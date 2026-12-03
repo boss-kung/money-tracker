@@ -23234,6 +23234,14 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const totBdg   = budProg.reduce((s,b) => s+(b.monthlyLimit||0), 0)
     const totSpent = budProg.reduce((s,b) => s+(b.spent||0), 0)
 
+    if (isCalmFin()) {
+      return openMonthlyReviewCalm({
+        month, prev, next, isCurrent, isNextFuture, income, expense, net, sr, grade, overruns,
+        expDelta, incDelta, prevMon, expCats, gls, totBdg, totSpent,
+        budRows: budProg.filter(b => (b.monthlyLimit || 0) > 0),
+      }, animate)
+    }
+
     // ── Grade card ──────────────────────────────────────────────
     const gradeHtml = grade ? `
       <div style="background:${grade.color}18;border:1.5px solid ${grade.color}40;border-radius:16px;padding:18px 20px;margin-bottom:12px;display:flex;align-items:center;gap:16px">
@@ -24210,7 +24218,565 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     </div>`
   }
 
+  // ── Calm Minimal assistant (atlas "ภาพรวมการเงิน" / "ผู้ช่วยส่วนตัว" /
+  // "รีวิวรายเดือน" / "ความจำการเงิน" / "ถามได้เลย" / "บอกเหตุผล" / "พรีวิวก่อนทำ").
+  // Same FinanceIntelligence data and save paths as the legacy screens; only
+  // the markup changes, behind the .ui-v2 flag.
+  const isCalmFin = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+  const jsArgF = MTSafeRender.jsArg
+  const moneyC = n => moneyFmt(Math.round(Math.abs(Number(n) || 0)))
+  const signedC = n => `${Number(n) < 0 ? '−' : ''}${moneyC(n)}`
+  const EMOJI_RE = /\p{Extended_Pictographic}️?/gu
+  const plainC = s => String(s || '').replace(EMOJI_RE, '').replace(/\s{2,}/g, ' ').trim()
+  const TH_MONTHS_C = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
+  const monthC = (m, withYear = true) => {
+    const [y, mo] = String(m || '').split('-').map(Number)
+    if (!y || !mo) return esc(m || '')
+    return `${TH_MONTHS_C[mo - 1]}${withYear ? ` ${y + 543}` : ''}`
+  }
+
+  function finHeadCalm(title, right = '') {
+    return `<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${window.MTIcons.glyph('chevL', 22)}</button>
+        <h2>${esc(title)}</h2>${right}
+      </div>`
+  }
+  const finSectionC = title => `<h3 class="fin-section">${esc(title)}</h3>`
+  function finLinksCalm(items) {
+    const I = window.MTIcons
+    return `<div class="fin-links">${items.map(([label, onclick, glyph]) => `<button type="button" class="cm-btn ghost" onclick="${onclick}">${I.glyph(glyph, 18)}${esc(label)}</button>`).join('')}</div>`
+  }
+  function finCheckRowC(text, done, glyph) {
+    const I = window.MTIcons
+    return `<div class="cm-row fin-check${done ? ' is-done' : ''}"><span class="fin-check-ic" aria-hidden="true">${I.glyph(glyph || (done ? 'check' : 'warn'), 16)}</span><div class="cm-row-main"><div class="cm-row-title">${esc(text)}</div></div></div>`
+  }
+
+  // ── Overview ──────────────────────────────────────────────────────────
+  const ALERT_LEVEL_CALM = { high: ['ด่วน', 'expense'], medium: ['ควรดู', 'amber'], low: ['ข้อมูลเพิ่ม', 'primary'], info: ['แจ้งไว้', ''] }
+  const ALERT_GO_CALM = {
+    forecast: ['calendar', 'App.openUpcomingBillsScreen()'],
+    budget: ['budget', 'App.openBudgetScreen()'],
+    upcoming: ['clipboard', 'App.openUpcomingBillsScreen()'],
+    shared: ['people', 'App.openSharedFinanceDashboard()'],
+    goal: ['target', 'App.openGoalsScreen()'],
+    explainability: ['summary', 'App.openFeatureHistory()'],
+    health: ['sparkle', 'App.openCoachingHub()'],
+  }
+
+  function finAlertRowCalm(a) {
+    const I = window.MTIcons
+    const [label, tone] = ALERT_LEVEL_CALM[a.level] || ALERT_LEVEL_CALM.info
+    const [tile, go] = ALERT_GO_CALM[a.source] || ['sparkle', '']
+    const inner = `${I.tile(tile)}<div class="cm-row-main"><div class="cm-row-title">${esc(a.title)}</div>${a.body ? `<div class="cm-row-sub">${esc(a.body)}</div>` : ''}<div class="cm-row-badges"><span class="cm-badge${tone ? ` ${tone}` : ''}">${label}</span></div></div>`
+    return go
+      ? `<button type="button" class="cm-row fin-alert-row" onclick="${go}" aria-label="${esc(a.title)} · ${esc(a.actionLabel || 'ดูรายละเอียด')}">${inner}<span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
+      : `<div class="cm-row fin-alert-row">${inner}</div>`
+  }
+
+  function finExplainCalm(trace) {
+    if (!trace) return ''
+    const conf = trace.confidence || {}
+    const tone = { good: 'income', info: 'primary', warn: 'amber', danger: 'expense' }[conf.tone] || ''
+    const lines = [
+      trace.formula ? ['สูตรย่อ', [trace.formula]] : null,
+      trace.assumptions?.length ? ['สมมติฐาน', trace.assumptions] : null,
+      trace.signals?.length ? ['สัญญาณที่ใช้', trace.signals] : null,
+    ].filter(Boolean)
+    return `<details class="fin-explain">
+        <summary><span>ทำไมแนะนำแบบนี้</span>${conf.label ? `<span class="cm-badge${tone ? ` ${tone}` : ''}">${esc(conf.label)}</span>` : ''}${window.MTIcons.glyph('chevD', 16)}</summary>
+        ${conf.reason ? `<p class="cm-caption">${esc(conf.reason)}</p>` : ''}
+        ${lines.map(([label, rows]) => `<div class="fin-explain-line"><b>${esc(label)}</b>${rows.map(r => `<span>${esc(r)}</span>`).join('')}</div>`).join('')}
+        ${trace.sources?.length ? `<div class="cm-chips fin-explain-src">${trace.sources.map(s => `<span class="cm-badge">${esc(s)}</span>`).join('')}</div>` : ''}
+      </details>`
+  }
+
+  // One action per recommendation: tapping it opens the feedback menu.
+  App._finRecActionsCalm = function(id) {
+    const rec = FinanceIntelligence.adaptiveRecommendations(FinanceIntelligence.buildContext(S)).find(r => r.id === id)
+    if (!rec) return
+    App.openActionSheet({
+      title: rec.title,
+      sub: rec.body,
+      actions: [
+        { label: 'ทำแล้ว', icon: 'check', run: () => App.recordRecommendationFeedback(id, 'acted') },
+        { label: 'มีประโยชน์', icon: 'sparkle', run: () => App.recordRecommendationFeedback(id, 'helpful') },
+        { label: 'รู้อยู่แล้ว', icon: 'info', run: () => App.recordRecommendationFeedback(id, 'already_knew') },
+        { label: 'ยังไม่ตรงกับฉัน', icon: 'x', run: () => App.recordRecommendationFeedback(id, 'not_relevant') },
+      ].filter(Boolean),
+    })
+  }
+
+  function openFinanceSummaryCalm(animate) {
+    const I = window.MTIcons
+    const ctx = FinanceIntelligence.buildContext(S)
+    const brief = FinanceIntelligence.proactiveBrief(ctx)
+    const today = brief.today || {}
+    const cash = Number(today.projectedMonthEndCash || 0)
+    const cashMax = Math.max(1, Math.abs(cash), Number(ctx.usable?.liquid || 0), Number(ctx.monthly?.income || 0))
+    const [statusLabel, statusTone] = cash < 0 ? ['ต้องแก้ทันที', 'expense'] : cash < cashMax * 0.2 ? ['ควรระวัง', 'amber'] : ['ปลอดภัย', 'income']
+    const alerts = (brief.alerts || []).slice(0, 3)
+    const next = brief.nextBestAction
+    const weekly = brief.weeklyReview || {}
+    const close = brief.monthlyClose || {}
+    App.openSubScreen(`${finHeadCalm('ภาพรวมการเงิน')}
+      <div class="sub-scroll fin-calm">
+        <section class="fin-hero">
+          <span class="cm-caption">เงินสิ้นเดือน (คาดการณ์)</span>
+          <div class="cm-hero">${signedC(cash)}</div>
+          <div class="fin-hero-badges"><span class="cm-badge ${statusTone}">${statusLabel}</span>${today.confidence ? `<span class="cm-caption">ความมั่นใจ${{ high: 'สูง', medium: 'กลาง', low: 'ต่ำ' }[today.confidence] || esc(today.confidence)}</span>` : ''}</div>
+        </section>
+        <div class="cm-stats fin-stats">
+          <div class="cm-stat"><span class="cm-stat-label">สุขภาพการเงิน</span><b class="cm-stat-value">${Math.round(Number(today.health?.total || 0))}/100</b></div>
+          <div class="cm-stat"><span class="cm-stat-label">งบคงเหลือ</span><b class="cm-stat-value">${signedC(today.remainingBudget)}</b></div>
+        </div>
+        ${finSectionC('สิ่งที่ควรดูวันนี้')}
+        ${alerts.length ? `<div class="cm-card fin-list">${alerts.map(finAlertRowCalm).join('')}</div>` : `<p class="cm-caption fin-empty-line">ยังไม่มีเรื่องที่ต้องดูวันนี้</p>`}
+        ${next ? `${finSectionC('แนะนำวันนี้')}
+        <div class="cm-card fin-list">
+          <button type="button" class="cm-row fin-rec-row" onclick="App._finRecActionsCalm(${jsArgF(next.id)})" aria-label="${esc(next.title)} ตัวเลือกเพิ่มเติม">
+            ${I.tile('sparkle')}<div class="cm-row-main"><div class="cm-row-title">${esc(next.title)}</div>${next.body ? `<div class="cm-row-sub">${esc(next.body)}</div>` : ''}</div><span class="cm-chev">${I.glyph('dots', 18)}</span>
+          </button>
+        </div>
+        ${finExplainCalm(next.explanation)}` : ''}
+        ${finSectionC('รีวิว 7 วัน')}
+        <div class="cm-card pad fin-weekly">
+          <b>${esc(weekly.title || 'ยังไม่มีรีวิวสัปดาห์')}</b>
+          ${weekly.body ? `<p class="cm-caption">${esc(weekly.body)}</p>` : ''}
+          ${(weekly.highlights || []).length ? `<div class="cm-chips">${weekly.highlights.slice(0, 3).map(h => `<span class="cm-chip">${esc(h)}</span>`).join('')}</div>` : ''}
+        </div>
+        ${(close.checklist || []).length ? `${finSectionC('เช็กก่อนปิดเดือน')}
+        <p class="cm-caption fin-section-note">${esc(close.title || '')}${close.healthGrade ? ` · เกรด ${esc(close.healthGrade)}` : ''}</p>
+        <div class="cm-card fin-list">${close.checklist.map(r => finCheckRowC(r.label, r.done)).join('')}</div>` : ''}
+        ${finLinksCalm([['ถามได้เลย', 'App.openAskMyMoney()', 'sparkle'], ['ลองและเทียบแผน', 'App.openPlanningLab()', 'chart']])}
+      </div>`, { animate })
+  }
+
+  // ── Coaching hub + action log ─────────────────────────────────────────
+  const ACTION_TYPE_CALM = { create_goal: ['target', 'สร้างเป้าหมาย'], create_recurring: ['recurring', 'เพิ่มรายการประจำ'] }
+
+  function finActionRowCalm(r, from) {
+    const I = window.MTIcons
+    const [tile, label] = ACTION_TYPE_CALM[r.type] || ['sparkle', 'รายการ']
+    const when = r.at ? new Date(r.at).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : ''
+    return `<div class="cm-row fin-action-row${r.undoneAt ? ' is-undone' : ''}">
+        ${I.tile(tile)}
+        <div class="cm-row-main"><div class="cm-row-title">${esc(r.title || label)}</div><div class="cm-row-sub">${esc([label, when].filter(Boolean).join(' · '))}</div></div>
+        ${r.undoneAt ? '<span class="cm-badge">ย้อนกลับแล้ว</span>' : `<button type="button" class="cm-btn sm ghost" onclick="App._undoFinanceActionCalm(${jsArgF(r.id)},${jsArgF(from)})">ย้อนกลับ</button>`}
+      </div>`
+  }
+
+  App._undoFinanceActionCalm = function(logId, from = 'log') {
+    const row = FinanceIntelligence.loadActionLog().find(r => r.id === logId)
+    if (!row || row.undoneAt) return
+    App.showConfirm({
+      title: 'ย้อนกลับรายการนี้?',
+      body: row.type === 'create_goal' ? 'เป้าหมายที่ผู้ช่วยสร้างไว้จะถูกลบ' : 'รายการประจำที่ผู้ช่วยสร้างไว้จะถูกลบ',
+      confirmLabel: 'ย้อนกลับ',
+      danger: true,
+      onConfirm: () => App.undoFinanceAction(logId, from),
+    })
+  }
+
+  App._coachStyleCalm = function(btn, value) {
+    const input = document.getElementById('coach-style')
+    if (input) input.value = value
+    btn?.parentElement?.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'))
+  }
+
+  function openCoachingHubCalm(animate) {
+    const I = window.MTIcons
+    const p = FinanceIntelligence.loadProfile()
+    const ctx = FinanceIntelligence.buildContext(S)
+    const guide = FinanceIntelligence.personalizedGuidance(ctx)
+    const learning = FinanceIntelligence.learningEngine(ctx)
+    const health = FinanceIntelligence.healthScore(ctx)
+    const actions = FinanceIntelligence.loadActionLog()
+    const memoryCount = FinanceIntelligence.loadMemory().length
+    const score = Math.round(Number(learning.learningScore || 0))
+    const focus = [['resilience', 'เงินสำรอง / ความมั่นคง'], ['goals', 'เป้าหมาย'], ['debt', 'ลดหนี้'], ['growth', 'เติบโตสินทรัพย์']]
+    const style = [['gentle', 'นุ่มนวล'], ['balanced', 'สมดุล'], ['direct', 'ตรงไปตรงมา']]
+    const current = style.some(([v]) => v === p.coachingStyle) ? p.coachingStyle : 'balanced'
+    const tool = (tile, title, sub, onclick) => `<button type="button" class="cm-row" onclick="${onclick}">${I.tile(tile)}<div class="cm-row-main"><div class="cm-row-title">${esc(title)}</div>${sub ? `<div class="cm-row-sub">${esc(sub)}</div>` : ''}</div><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
+    App.openSubScreen(`${finHeadCalm('ผู้ช่วยส่วนตัว')}
+      <div class="sub-scroll fin-calm">
+        <div class="cm-card pad fin-identity">
+          ${I.tile('compass', { size: 'lg' })}
+          <div><span class="cm-caption">ผู้ช่วยที่รู้จักคุณ</span><b>ตอนนี้คุณเป็น${esc(guide.archetype?.label || 'สายสมดุล')}</b><span class="cm-caption">สุขภาพการเงิน ${Math.round(Number(health.total || 0))}/100 · เกรด ${esc(health.grade || '-')}</span></div>
+        </div>
+        <div class="cm-stats fin-stats">
+          <div class="cm-stat"><span class="cm-stat-label">เงินสำรอง</span><b class="cm-stat-value">${Math.round(Number(guide.scorecard?.resilience || 0))}</b></div>
+          <div class="cm-stat"><span class="cm-stat-label">วินัยใช้จ่าย</span><b class="cm-stat-value">${Math.round(Number(guide.scorecard?.discipline || 0))}</b></div>
+          <div class="cm-stat"><span class="cm-stat-label">เป้าหมาย</span><b class="cm-stat-value">${Math.round(Number(guide.scorecard?.goalReadiness || 0))}</b></div>
+        </div>
+        <div class="cm-card pad fin-learn">
+          <div class="fin-learn-head"><span>ผู้ช่วยเรียนรู้จากคุณ</span><b class="cm-num">${score}/100</b></div>
+          <div class="cm-meter ink" role="progressbar" aria-label="ผู้ช่วยเรียนรู้จากคุณ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${score}"><i style="--v:${score}%"></i></div>
+          <p class="cm-caption">${esc(learning.confidence?.reason || 'บอกว่าคำแนะนำไหนช่วยได้ ผู้ช่วยจะแม่นขึ้น')}</p>
+        </div>
+        ${finSectionC('สไตล์ผู้ช่วย')}
+        <div class="cm-card pad fin-style">
+          <div class="form-group"><label class="form-label" for="coach-focus">โฟกัสหลัก</label><select id="coach-focus" class="form-input">${focus.map(([v, l]) => `<option value="${v}"${p.primaryFocus === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+          <div class="form-group"><span class="form-label" id="coach-style-label">สไตล์คำแนะนำ</span>
+            <input type="hidden" id="coach-style" value="${current}">
+            <div class="cm-seg" role="group" aria-labelledby="coach-style-label">${style.map(([v, l]) => `<button type="button" aria-pressed="${v === current}" onclick="App._coachStyleCalm(this, '${v}')">${l}</button>`).join('')}</div>
+          </div>
+          <button type="button" class="cm-btn fin-save" onclick="App.saveFinanceCoachProfile()">บันทึก</button>
+        </div>
+        ${finSectionC('เครื่องมือผู้ช่วย')}
+        <div class="cm-card fin-list">
+          ${tool('summary', 'ภาพรวมการเงิน', 'เงินสิ้นเดือน · สิ่งที่ควรดูวันนี้', 'App.openFinanceSummary()')}
+          ${tool('review', 'รีวิวรายเดือน', monthC(now()), 'App.openMonthlyReview()')}
+          ${tool('memory', 'ความจำการเงิน', memoryCount ? `${memoryCount} เหตุการณ์` : 'บันทึกเดือนที่ไม่ปกติ', 'App.openFinancialMemory()')}
+        </div>
+        ${finSectionC('สิ่งที่เคยให้ระบบทำ')}
+        ${actions.length ? `<div class="cm-card fin-list">${actions.slice(0, 3).map(r => finActionRowCalm(r, 'hub')).join('')}</div>
+        ${actions.length > 3 ? `<button type="button" class="cm-btn text fin-more" onclick="App.openActionAuditLog()">ดูทั้งหมด ${actions.length} รายการ</button>` : ''}` : '<p class="cm-caption fin-empty-line">ยังไม่มีรายการ เมื่อให้ผู้ช่วยสร้างเป้าหมายหรือรายการประจำ จะย้อนกลับได้ที่นี่</p>'}
+      </div>`, { animate })
+  }
+
+  function openActionAuditLogCalm(animate) {
+    const I = window.MTIcons
+    const rows = FinanceIntelligence.loadActionLog()
+    App.openSubScreen(`${finHeadCalm('สิ่งที่ระบบเคยช่วยทำ')}
+      <div class="sub-scroll fin-calm">
+        ${rows.length
+          ? `<p class="cm-caption fin-section-note">ย้อนกลับได้ทุกรายการที่ยังไม่ได้ย้อน</p><div class="cm-card fin-list">${rows.map(r => finActionRowCalm(r, 'log')).join('')}</div>`
+          : `<div class="cm-empty">${I.tile('clipboard', { size: 'xl' })}<b>ยังไม่มีรายการ</b><p>เมื่อให้ผู้ช่วยสร้างเป้าหมายหรือรายการประจำ จะเห็นและย้อนกลับได้ที่นี่</p></div>`}
+      </div>`, { animate })
+  }
+
+  // ── Monthly review ────────────────────────────────────────────────────
+  function openMonthlyReviewCalm(d, animate) {
+    const I = window.MTIcons
+    const has = d.income > 0 || d.expense > 0
+    const gradeTone = !d.grade ? '' : /^A/.test(d.grade.grade) || /^B/.test(d.grade.grade) ? 'income' : /^C/.test(d.grade.grade) ? 'amber' : 'expense'
+    const highlights = []
+    const top = d.expCats[0]
+    if (top && d.expense > 0) highlights.push({ tile: I.iconFor(top, 'other'), title: `${top.label} มากสุด ${moneyC(top.amount)}`, sub: `${Math.round(Number(top.amount || 0) / d.expense * 100)}% ของรายจ่าย` })
+    if (d.expDelta !== null && Math.abs(d.expDelta) >= 5) highlights.push({ tile: 'review', title: `รายจ่าย${d.expDelta > 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${Math.abs(d.expDelta).toFixed(0)}%`, sub: `เทียบ ${monthC(d.prev)} ที่ ${moneyC(d.prevMon.expense)}`, tone: d.expDelta > 0 ? 'cm-out' : 'cm-in' })
+    if (d.incDelta !== null && Math.abs(d.incDelta) >= 5) highlights.push({ tile: 'salary', title: `รายรับ${d.incDelta > 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${Math.abs(d.incDelta).toFixed(0)}%`, sub: `เทียบ ${monthC(d.prev)} ที่ ${moneyC(d.prevMon.income)}`, tone: d.incDelta > 0 ? 'cm-in' : 'cm-out' })
+    const hlRow = h => `<div class="cm-row">${I.tile(h.tile)}<div class="cm-row-main"><div class="cm-row-title${h.tone ? ` ${h.tone}` : ''}">${esc(h.title)}</div><div class="cm-row-sub">${esc(h.sub)}</div></div></div>`
+    const catRow = c => {
+      const p = d.expense > 0 ? Number(c.amount || 0) / d.expense * 100 : 0
+      return `<div class="cm-row">${I.tile(I.iconFor(c, 'other'))}<div class="cm-row-main"><div class="cm-row-title">${esc(c.label)}</div><div class="cm-row-sub">${p.toFixed(0)}% ของรายจ่าย</div></div><div class="cm-row-value">${moneyC(c.amount)}</div></div>`
+    }
+    const budRow = b => {
+      const p = Number(b.spent || 0) / Math.max(1, Number(b.monthlyLimit || 0)) * 100
+      const tone = p >= 100 ? 'over' : p >= 85 ? 'warn' : 'ok'
+      return `<div class="cm-row fin-meter-row"><div class="cm-row-main"><div class="fin-meter-head"><span class="cm-row-title">${esc(b.label)}</span><span class="cm-row-value${p >= 100 ? ' cm-out' : ''}">${moneyC(b.spent)}<small>จาก ${moneyC(b.monthlyLimit)}</small></span></div>
+        <div class="cm-meter ${tone}" role="progressbar" aria-label="${esc(b.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.round(p))}"><i style="--v:${Math.min(100, p)}%"></i></div></div></div>`
+    }
+    const goalRow = g => {
+      let pr = null
+      try { pr = App.getGoalProgress(g) } catch (_) {}
+      if (!pr) return ''
+      const saved = Number(pr.saved || pr.current || pr.currentAmount || 0)
+      const target = Number(g.targetAmount || g.target || 0)
+      const p = target > 0 ? Math.min(100, saved / target * 100) : Math.min(100, Number(pr.pct || pr.percent || 0))
+      return `<div class="cm-row fin-meter-row"><div class="cm-row-main"><div class="fin-meter-head"><span class="cm-row-title">${esc(g.name)}</span><span class="cm-row-value">${p.toFixed(0)}%<small>${moneyC(saved)} / ${moneyC(target)}</small></span></div>
+        <div class="cm-meter ${p >= 100 ? 'ok' : 'ink'}" role="progressbar" aria-label="${esc(g.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p)}"><i style="--v:${p}%"></i></div></div></div>`
+    }
+    const goals = d.gls.map(goalRow).filter(Boolean)
+    // One suggestion for the month: fix the worst overrun, or set a first budget.
+    const worst = d.overruns.slice().sort((a, b) => (b.spent - b.monthlyLimit) - (a.spent - a.monthlyLimit))[0]
+    const tryRow = worst
+      ? { title: `ปรับงบ ${worst.label}`, sub: `ใช้ ${moneyC(worst.spent)} เกินงบ ${moneyC(worst.monthlyLimit)} ไป ${moneyC(worst.spent - worst.monthlyLimit)}`, tile: I.iconFor(worst, 'budget') }
+      : !d.budRows.length && top && d.expense > 0 ? { title: `ตั้งงบให้หมวด ${top.label}`, sub: 'หมวดที่ใช้มากสุดของเดือนนี้ ตั้งงบไว้จะเห็นก่อนเกิน', tile: 'budget' } : null
+    const body = has ? `
+        <section class="fin-hero">
+          <span class="cm-caption">ออมได้</span>
+          <div class="cm-hero">${d.sr === null ? '—' : `${Math.round(d.sr)}%`}</div>
+          <span class="cm-caption">รายรับ ${moneyC(d.income)} · รายจ่าย ${moneyC(d.expense)} · ${d.net < 0 ? 'ใช้เกินรายรับ' : 'เหลือ'} ${moneyC(d.net)}</span>
+        </section>
+        ${d.grade ? `<div class="fin-grade ${gradeTone}"><b>เกรด ${esc(d.grade.grade)}</b><span>${esc(plainC(d.grade.label))}${d.overruns.length ? ` · เกินงบ ${d.overruns.length} หมวด` : d.budRows.length ? ' · งบอยู่ในเกณฑ์' : ''}</span></div>` : ''}
+        ${highlights.length ? `${finSectionC('ไฮไลต์')}<div class="cm-card fin-list">${highlights.map(hlRow).join('')}</div>` : ''}
+        ${tryRow ? `${finSectionC('ลองทำเดือนนี้')}<div class="cm-card fin-list"><div class="cm-row has-btn">${I.tile(tryRow.tile)}<div class="cm-row-main"><div class="cm-row-title">${esc(tryRow.title)}</div><div class="cm-row-sub">${esc(tryRow.sub)}</div></div><button type="button" class="cm-btn sm" onclick="App.openBudgetScreen()">ตั้งเลย</button></div></div>` : ''}
+        ${d.expCats.length && d.expense > 0 ? `${finSectionC('หมวดรายจ่ายสูงสุด')}<div class="cm-card fin-list">${d.expCats.slice(0, 5).map(catRow).join('')}</div>` : ''}
+        ${d.budRows.length ? `${finSectionC('งบประมาณ')}<p class="cm-caption fin-section-note">ใช้ ${moneyC(d.totSpent)} จากงบรวม ${moneyC(d.totBdg)}</p><div class="cm-card fin-list">${d.budRows.slice(0, 8).map(budRow).join('')}</div>` : ''}
+        ${goals.length ? `${finSectionC('เป้าหมายการออม')}<div class="cm-card fin-list">${goals.join('')}</div>` : ''}`
+      : `<div class="cm-empty">${I.tile('review', { size: 'xl' })}<b>ยังไม่มีรายการในเดือนนี้</b><p>บันทึกรายรับรายจ่ายแล้ว รีวิวจะสรุปให้ว่าเดือนนี้ออมได้เท่าไรและใช้ไปกับอะไร</p></div>`
+    App.openSubScreen(`${finHeadCalm('รีวิวรายเดือน')}
+      <div class="sub-scroll fin-calm">
+        <div class="cm-month-step">
+          <button type="button" class="cm-month-nav" aria-label="เดือนก่อน ${esc(monthC(d.prev))}" onclick="App.openMonthlyReview(${jsArgF(d.prev)}, false)">${I.glyph('chevL', 20)}</button>
+          <b>${esc(monthC(d.month))}${d.isCurrent ? ' <span class="cm-badge primary">เดือนนี้</span>' : ''}</b>
+          <button type="button" class="cm-month-nav" aria-label="เดือนถัดไป ${esc(monthC(d.next))}"${d.isNextFuture ? ' disabled' : ` onclick="App.openMonthlyReview(${jsArgF(d.next)}, false)"`}>${I.glyph('chevR', 20)}</button>
+        </div>
+        ${body}
+        ${finLinksCalm([['เพิ่มเหตุการณ์พิเศษ', 'App.openFinancialMemory()', 'plus'], ['ถามเรื่องเดือนนี้', 'App.openAskMyMoney()', 'sparkle']])}
+      </div>`, { animate })
+  }
+
+  // ── Financial memory (special events) ─────────────────────────────────
+  const MEMORY_TYPES_CALM = [['general', 'ทั่วไป', 'memory'], ['trip', 'ทริป', 'travel'], ['bonus', 'โบนัส', 'salary'], ['medical', 'ค่ารักษา', 'health'], ['repair', 'ซ่อมแซม', 'wrench'], ['large_purchase', 'ซื้อของชิ้นใหญ่', 'shopping']]
+
+  function memoryRowCalm(m) {
+    const I = window.MTIcons
+    const type = MEMORY_TYPES_CALM.find(t => t[0] === m.type) || MEMORY_TYPES_CALM[0]
+    const sub = [monthC(m.month), Number(m.amount) > 0 ? `${m.direction === 'income' ? 'รายรับ' : 'รายจ่าย'} ${moneyC(m.amount)}` : type[1], m.note].filter(Boolean).join(' · ')
+    return `<div class="cm-row fin-mem-row" role="button" tabindex="0" data-memory-id="${esc(m.id)}" aria-label="${esc(m.title)} ตัวเลือกเพิ่มเติม" onclick="App._finMemoryActionsCalm(${jsArgF(m.id)})">
+        ${I.tile(type[2])}
+        <div class="cm-row-main"><div class="cm-row-title">${esc(m.title)}</div><div class="cm-row-sub">${esc(sub)}</div></div>
+        <button type="button" class="cm-toggle" role="switch" aria-checked="${!!m.excludeFromBaseline}" aria-label="ไม่นับ ${esc(m.title)} เป็นการใช้จ่ายปกติ" onclick="event.stopPropagation();App._finMemoryToggleCalm(${jsArgF(m.id)})"></button>
+      </div>`
+  }
+
+  function openFinancialMemoryCalm(animate) {
+    const I = window.MTIcons
+    const rows = FinanceIntelligence.loadMemory().slice().sort((a, b) => String(b.month).localeCompare(String(a.month)) || String(b.at).localeCompare(String(a.at)))
+    App.openSubScreen(`${finHeadCalm('ความจำการเงิน', `<button type="button" class="btn-icon" aria-label="เพิ่มเหตุการณ์" onclick="App._finMemoryFormCalm()">${I.glyph('plus', 22)}</button>`)}
+      <div class="sub-scroll fin-calm">
+        ${rows.length ? `<p class="cm-caption fin-section-note">เหตุการณ์ที่ไม่ปกติของแต่ละเดือน เปิดสวิตช์ไว้ ผู้ช่วยจะไม่นับยอดนั้นเป็นการใช้จ่ายปกติ</p>
+        <div class="cm-card fin-list">${rows.map(memoryRowCalm).join('')}</div>
+        <button type="button" class="cm-btn danger-soft fin-clear" onclick="App._finMemoryClearCalm()">ล้างความจำทั้งหมด</button>`
+        : `<div class="cm-empty">${I.tile('memory', { size: 'xl' })}<b>ยังไม่มีเหตุการณ์ที่บันทึกไว้</b><p>เพิ่มเฉพาะเดือนที่มีเรื่องไม่ปกติ เช่น ทริป โบนัส หรือค่ารักษา ผู้ช่วยจะได้ไม่นับเป็นการใช้จ่ายปกติ</p><button type="button" class="cm-btn sm" onclick="App._finMemoryFormCalm()">${I.glyph('plus', 18)}เพิ่มเหตุการณ์</button></div>`}
+      </div>`, { animate })
+  }
+
+  App._finMemoryToggleCalm = function(id) {
+    const m = FinanceIntelligence.memoryById(id)
+    if (!m) return
+    FinanceIntelligence.updateMemory(id, { excludeFromBaseline: !(m.excludeFromBaseline !== false) })
+    App.scheduleFinanceFeatureRebuild({ reason: 'memory-save', force: true, months: [m.month || now()] })
+    App.openFinancialMemory(false)
+  }
+
+  App._finMemoryActionsCalm = function(id) {
+    const m = FinanceIntelligence.loadMemory().find(x => x.id === id)
+    if (!m) return
+    App.openActionSheet({
+      title: m.title,
+      sub: monthC(m.month),
+      actions: [
+        { label: 'แก้ไข', icon: 'edit', run: () => App._finMemoryFormCalm(id) },
+        { label: 'ลบ', icon: 'trash', tone: 'text danger', run: () => App.showConfirm({ title: `ลบ "${m.title}"?`, body: 'ผู้ช่วยจะกลับไปนับยอดของเดือนนั้นตามปกติ', confirmLabel: 'ลบ', danger: true, onConfirm: () => App.deleteFinancialMemory(id) }) },
+      ].filter(Boolean),
+    })
+  }
+
+  App._finMemoryClearCalm = function() {
+    const rows = FinanceIntelligence.loadMemory()
+    if (!rows.length) return
+    App.showConfirm({
+      title: 'ล้างความจำทั้งหมด?',
+      body: `ลบ ${rows.length} เหตุการณ์ ผู้ช่วยจะกลับไปนับทุกยอดเป็นการใช้จ่ายปกติ`,
+      confirmLabel: 'ล้างทั้งหมด',
+      danger: true,
+      onConfirm: () => {
+        rows.forEach(m => FinanceIntelligence.deleteMemory(m.id))
+        App.scheduleFinanceFeatureRebuild({ reason: 'memory-delete', force: true, months: [...new Set(rows.map(m => m.month).filter(Boolean))] })
+        App.openFinancialMemory(false)
+        toast('ล้างความจำแล้ว')
+      },
+    })
+  }
+
+  App._finMemoryDirCalm = function(btn, value) {
+    const input = document.getElementById('financial-memory-direction')
+    if (input) input.value = value
+    btn?.parentElement?.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'))
+  }
+
+  App._finMemoryPresetCalm = function(title, type, direction) {
+    App.prefillFinancialMemory(title, type, direction)
+    document.querySelectorAll('#fin-memory-dir > button').forEach(b => b.setAttribute('aria-pressed', b.dataset.dir === direction ? 'true' : 'false'))
+  }
+
+  App._finMemoryExcludeCalm = function(btn) {
+    const box = document.getElementById('financial-memory-exclude')
+    if (!box) return
+    box.checked = !box.checked
+    btn.setAttribute('aria-checked', String(box.checked))
+  }
+
+  App._finMemoryFormCalm = function(id = '') {
+    const m = id ? FinanceIntelligence.loadMemory().find(x => x.id === id) : null
+    const v = m || { type: 'general', direction: 'expense', excludeFromBaseline: true, categoryIds: [] }
+    const cats = S.categories?.expense || []
+    const dir = v.direction === 'income' ? 'income' : 'expense'
+    const presets = [['ทริป', 'trip', 'expense'], ['โบนัส', 'bonus', 'income'], ['ค่ารักษา', 'medical', 'expense'], ['ซื้อของชิ้นใหญ่', 'large_purchase', 'expense']]
+    const exclude = v.excludeFromBaseline !== false
+    App.openDynamicSheet('fin-memory-sheet', m ? 'แก้ไขเหตุการณ์' : 'เพิ่มเหตุการณ์', `<div class="fin-mem-form">
+        <input type="hidden" id="financial-memory-id" value="${esc(m?.id || '')}">
+        ${m ? '' : `<div class="cm-chips fin-mem-presets">${presets.map(([t, ty, d]) => `<button type="button" class="cm-chip" onclick="App._finMemoryPresetCalm(${jsArgF(t)},'${ty}','${d}')">${esc(t)}</button>`).join('')}</div>`}
+        <div class="form-group"><label class="form-label" for="financial-memory-title">เหตุการณ์</label><input id="financial-memory-title" class="form-input" maxlength="80" value="${esc(m?.title || '')}" placeholder="เช่น ทริปญี่ปุ่น โบนัส ซ่อมรถ" autocomplete="off"></div>
+        <div class="form-group"><label class="form-label" for="financial-memory-type">ประเภท</label><select id="financial-memory-type" class="form-input">${MEMORY_TYPES_CALM.map(([val, label]) => `<option value="${val}"${v.type === val ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
+        <div class="form-group"><span class="form-label" id="fin-memory-dir-label">ผลต่อการเงิน</span>
+          <input type="hidden" id="financial-memory-direction" value="${dir}">
+          <div class="cm-seg" id="fin-memory-dir" role="group" aria-labelledby="fin-memory-dir-label">${[['expense', 'รายจ่าย'], ['income', 'รายรับ']].map(([val, label]) => `<button type="button" data-dir="${val}" aria-pressed="${dir === val}" onclick="App._finMemoryDirCalm(this,'${val}')">${label}</button>`).join('')}</div>
+        </div>
+        <div class="form-group"><label class="form-label" for="financial-memory-amount">จำนวนเงินโดยประมาณ (฿)</label><input id="financial-memory-amount" class="form-input" type="number" inputmode="decimal" min="0" value="${Number(m?.amount) > 0 ? Number(m.amount) : ''}" placeholder="0"></div>
+        <div class="form-group"><label class="form-label" for="financial-memory-category">หมวดที่เกี่ยวข้อง</label><select id="financial-memory-category" class="form-input"><option value="">ไม่ระบุ</option>${cats.map(c => `<option value="${esc(c.id)}"${(v.categoryIds || [])[0] === c.id ? ' selected' : ''}>${esc(c.label)}</option>`).join('')}</select></div>
+        <div class="fin-toggle-line">
+          <span><b>ไม่นับเป็นการใช้จ่ายปกติ</b><small class="cm-caption">ผู้ช่วยจะไม่เอายอดนี้ไปคิดค่าเฉลี่ยรายเดือน</small></span>
+          <button type="button" class="cm-toggle" role="switch" aria-checked="${exclude}" aria-label="ไม่นับเป็นการใช้จ่ายปกติ" onclick="App._finMemoryExcludeCalm(this)"></button>
+          <input type="checkbox" id="financial-memory-exclude" hidden${exclude ? ' checked' : ''}>
+        </div>
+        <div class="form-group"><label class="form-label" for="financial-memory-note">หมายเหตุ</label><textarea id="financial-memory-note" class="form-input" rows="3" maxlength="200" placeholder="ช่วยให้ผู้ช่วยเข้าใจบริบทของเดือนนั้น">${esc(m?.note || '')}</textarea></div>
+      </div>`,
+      '<button type="button" class="btn btn-primary btn-sm" onclick="App.saveFinancialMemory()">บันทึก</button>')
+  }
+
+  // ── Ask My Money ──────────────────────────────────────────────────────
+  const ASK_PRESETS_CALM = ['เงินพอสิ้นเดือนไหม?', 'หมวดไหนที่ใช้เกิน?', 'ต้องระวังอะไรบ้าง?', 'เป้าหมายไหนตามไม่ทัน?', 'พฤติกรรมใช้เงินของฉัน', 'ช่วยฉันได้อะไรบ้าง?']
+  const ASK_THREAD_CALM = []
+  const ASK_TILE_CALM = { '🧭': 'compass', '📝': 'memory', '🍽️': 'split', '🧪': 'flask', '⚙️': 'sparkle', '🩺': 'health', '🧠': 'sparkle', '🧮': 'budget', '🔭': 'calendar', '🗓️': 'calendar', '🛟': 'shield', '🔁': 'recurring', '🎯': 'target', '⚖️': 'review', '📈': 'invest', '🕵️': 'warn', '📏': 'budget', '🚦': 'warn', '💸': 'cash', '💰': 'salary', '🏦': 'bank', '🐖': 'wallet', '📊': 'budget', '💳': 'card', '🏪': 'store', '📦': 'other', '📋': 'clipboard', '🤔': 'chat' }
+
+  // Answers are built as HTML for the legacy bubble: swap the traffic-light
+  // emoji for status dots, drop the rest and restyle the inline chips.
+  function askBodyCalm(html) {
+    return String(html || '')
+      .replace(/🔴/g, '<i class="ask-dot over" aria-hidden="true"></i>')
+      .replace(/🟡/g, '<i class="ask-dot warn" aria-hidden="true"></i>')
+      .replace(/🟢/g, '<i class="ask-dot ok" aria-hidden="true"></i>')
+      .replace(EMOJI_RE, '')
+      .replace(/class="chip"/g, 'class="cm-chip ask-chip"')
+      .replace(/(^|>)[ \t]+/g, '$1')
+  }
+
+  function askThreadCalm() {
+    const I = window.MTIcons
+    return ASK_THREAD_CALM.map(m => m.role === 'q'
+      ? `<div class="ask-msg is-q"><p>${esc(m.text)}</p></div>`
+      : `<div class="ask-msg is-a"><div class="ask-a-head">${I.tile(ASK_TILE_CALM[m.icon] || 'chat', { size: 'sm' })}<b>${esc(plainC(m.title))}</b></div><div class="ask-a-body">${askBodyCalm(m.body).split(/<br\s*\/?>/i).filter(part => part.trim()).map(part => `<p>${part}</p>`).join('')}</div></div>`).join('')
+  }
+
+  function openAskMyMoneyCalm() {
+    const I = window.MTIcons
+    const started = ASK_THREAD_CALM.length > 0
+    App.openSubScreen(`${finHeadCalm('ถามได้เลย')}
+      <div class="sub-scroll fin-calm ask-calm" id="ask-scroll">
+        <div class="ask-intro"${started ? ' hidden' : ''}>
+          <div class="cm-empty ask-hello">${I.tile('chat', { size: 'xl' })}<b>ถามเรื่องเงินของคุณ</b><p>คำตอบคำนวณจากข้อมูลในเครื่องนี้ ไม่ส่งข้อมูลออกไปข้างนอก</p></div>
+          ${finSectionC('ลองถาม')}
+          <div class="cm-card fin-list">${ASK_PRESETS_CALM.map(p => `<button type="button" class="cm-row ask-preset" onclick="App._askPreset(${jsArgF(p)})"><span class="ask-preset-ic" aria-hidden="true">${I.glyph('sparkle', 16)}</span><div class="cm-row-main"><div class="cm-row-title">${esc(p)}</div></div><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`).join('')}</div>
+        </div>
+        <div class="ask-quick"${started ? '' : ' hidden'}><div class="cm-chips ask-quick-chips">${ASK_PRESETS_CALM.map(p => `<button type="button" class="cm-chip" onclick="App._askPreset(${jsArgF(p)})">${esc(p)}</button>`).join('')}</div></div>
+        <div id="ask-answer-box" class="ask-thread" aria-live="polite">${askThreadCalm()}</div>
+      </div>
+      <form class="ask-composer" onsubmit="event.preventDefault();App.submitAskQuery()">
+        <input id="ask-q-input" class="form-input" placeholder="พิมพ์คำถามของคุณ…" maxlength="160" autocomplete="off" aria-label="คำถาม" enterkeyhint="send">
+        <button id="ask-submit-btn" type="submit" class="ask-send" aria-label="ถาม">${I.glyph('send', 20)}</button>
+      </form>`)
+    const scroll = document.getElementById('ask-scroll')
+    if (scroll && started) scroll.scrollTop = scroll.scrollHeight
+  }
+
+  function submitAskCalm(q) {
+    const input = document.getElementById('ask-q-input')
+    q = String(q || input?.value || '').trim()
+    if (!q) return
+    let r
+    try { r = buildAskAnswer(q) } catch (_) { r = { icon: '', title: 'ยังตอบไม่ได้', body: 'ประมวลผลคำถามนี้ไม่สำเร็จ ลองถามใหม่อีกครั้ง' } }
+    ASK_THREAD_CALM.push({ role: 'q', text: q }, { role: 'a', icon: r.icon, title: r.title, body: r.body })
+    while (ASK_THREAD_CALM.length > 20) ASK_THREAD_CALM.shift()
+    if (input) input.value = ''
+    const box = document.getElementById('ask-answer-box')
+    if (box) box.innerHTML = askThreadCalm()
+    document.querySelector('.ask-calm .ask-intro')?.setAttribute('hidden', '')
+    document.querySelector('.ask-calm .ask-quick')?.removeAttribute('hidden')
+    const scroll = document.getElementById('ask-scroll')
+    const last = box?.lastElementChild
+    if (scroll && last) scroll.scrollTop = Math.max(0, last.offsetTop - 12)
+  }
+
+  // ── Feedback reason dialog ────────────────────────────────────────────
+  const FEEDBACK_REASONS_CALM = [['not_my_priority', 'ไม่ใช่เรื่องที่โฟกัสตอนนี้'], ['already_handled', 'จัดการแล้ว'], ['missing_context', 'ข้อมูลไม่ครบ'], ['too_generic', 'กว้างเกินไป']]
+
+  function openFeedbackReasonCalm(id, rating) {
+    const picked = { reason: '', note: '' }
+    App._fbReasonPickCalm = function(btn, value) {
+      picked.reason = value
+      btn?.parentElement?.querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', b === btn ? 'true' : 'false'))
+    }
+    App._fbReasonNoteCalm = function(el) { picked.note = String(el?.value || '').slice(0, 200) }
+    const send = withReason => FinanceIntelligence.recommendationFeedback(id, rating, {
+      source: 'ask_my_money',
+      reason: withReason ? picked.reason : '',
+      context: withReason && picked.note.trim() ? { note: picked.note.trim() } : null,
+    })
+    App.showConfirm({
+      title: 'คำแนะนำนี้ไม่ช่วยเพราะอะไร',
+      bodyHtml: true,
+      body: `<div class="cm-chips fin-reason-chips" role="radiogroup" aria-label="เหตุผล">${FEEDBACK_REASONS_CALM.map(([v, l]) => `<button type="button" class="cm-chip" role="radio" aria-checked="false" onclick="App._fbReasonPickCalm(this,'${v}')">${l}</button>`).join('')}</div>
+        <textarea class="form-input fin-reason-note" rows="3" maxlength="200" placeholder="บอกเพิ่มได้ (ไม่บังคับ)" aria-label="บอกเพิ่มได้" oninput="App._fbReasonNoteCalm(this)"></textarea>`,
+      cancelLabel: 'ข้าม',
+      confirmLabel: 'ส่ง',
+      onCancel: () => { send(false); toast('รับทราบแล้ว') },
+      onConfirm: () => { send(true); toast('บันทึกเหตุผลแล้ว') },
+    })
+  }
+
+  // ── Action preview ────────────────────────────────────────────────────
+  function openFinanceActionPreviewCalm(action) {
+    const I = window.MTIcons
+    const p = action.payload || {}
+    const goal = action.type === 'create_goal'
+    const impact = goal
+      ? { tile: 'target', title: 'เป้าหมาย: เงินสำรองฉุกเฉิน', sub: 'เริ่มจาก ฿0 ตั้งยอดออมต่อเดือนได้ภายหลัง', value: moneyC(p.targetAmount) }
+      : { tile: 'recurring', title: `รายการประจำ: ${p.merchant || ''}`, sub: 'ทุกเดือน · แอปจะเตือนเมื่อถึงกำหนด', value: `${moneyC(p.amount)}<small>ต่อเดือน</small>` }
+    App.openDynamicSheet('fin-action-sheet', 'พรีวิวก่อนทำ', `<div class="fin-preview">
+        <h3 class="fin-preview-title">${esc(action.title)}</h3>
+        <div class="cm-card fin-list"><div class="cm-row">${I.tile(impact.tile)}<div class="cm-row-main"><div class="cm-row-title">${esc(impact.title)}</div><div class="cm-row-sub">${esc(impact.sub)}</div></div><div class="cm-row-value">${impact.value}</div></div></div>
+        ${finSectionC('ทำไมแนะนำ')}
+        <div class="cm-card fin-list">
+          ${finCheckRowC(action.rationale, true)}
+          ${finCheckRowC(action.preview, true)}
+          ${finCheckRowC('ย้อนกลับได้ที่ ผู้ช่วยส่วนตัว › สิ่งที่เคยให้ระบบทำ', true, 'refresh')}
+        </div>
+        <div class="fin-preview-actions">
+          <button type="button" class="cm-btn ghost" onclick="App.closeDynamicSheet('fin-action-sheet')">ยกเลิก</button>
+          <button type="button" class="cm-btn" onclick="App.applyFinanceAction(${jsArgF(action.id)})">${goal ? 'สร้างเป้าหมาย' : 'เพิ่มรายการประจำ'}</button>
+        </div>
+      </div>`)
+  }
+
+  // ── Spending history ──────────────────────────────────────────────────
+  function renderFeatureHistoryCalm(store, loading) {
+    const I = window.MTIcons
+    // Months before the first entry carry no data; leave them out of the trend.
+    const all = store.rows || []
+    const hasData = r => Number(r.metrics?.income || 0) > 0 || Number(r.metrics?.expense || 0) > 0
+    const lastIdx = all.map(hasData).lastIndexOf(true)
+    const rows = lastIdx >= 0 ? all.slice(0, lastIdx + 1) : []
+    const avgOf = list => list.length ? list.reduce((s, r) => s + Number(r.metrics?.expense || 0), 0) / list.length : 0
+    const recentAvg = avgOf(rows.slice(0, 3))
+    const olderAvg = avgOf(rows.slice(3, 6))
+    const trendPct = rows.slice(3, 6).length && olderAvg > 0 ? Math.round((recentAvg - olderAvg) / olderAvg * 100) : null
+    const [trendLabel, trendTone] = trendPct === null ? ['ข้อมูลยังไม่พอดูเทรนด์', '']
+      : trendPct < -5 ? [`ลดลง ${Math.abs(trendPct)}% จาก 3 เดือนก่อนหน้า`, 'income']
+      : trendPct > 5 ? [`เพิ่มขึ้น ${Math.abs(trendPct)}% จาก 3 เดือนก่อนหน้า`, 'expense']
+      : ['ค่อนข้างคงที่', '']
+    const chart = rows.slice(0, 12).reverse()
+    const max = Math.max(1, ...chart.map(r => Number(r.metrics?.expense || 0)))
+    const monthRow = r => {
+      const m = r.metrics || {}
+      const sr = m.savingsRate === null || m.savingsRate === undefined ? '' : ` · ออม ${Math.round(Number(m.savingsRate))}%`
+      return `<div class="cm-row"><div class="cm-row-main"><div class="cm-row-title">${esc(monthC(r.month))}</div><div class="cm-row-sub">รายรับ ${moneyC(m.income)}${sr}</div>${(r.events || []).length ? `<div class="cm-row-badges"><span class="cm-badge amber">เหตุการณ์พิเศษ ${r.events.length}</span></div>` : ''}</div><div class="cm-row-value">${moneyC(m.expense)}</div></div>`
+    }
+    const body = loading
+      ? `<div class="fin-hero" role="status"><span class="cm-caption">กำลังเตรียมข้อมูลย้อนหลัง…</span><div class="cm-skel fin-skel-hero"></div><div class="cm-skel fin-skel-chart"></div></div>`
+      : rows.length ? `
+        <section class="fin-hero">
+          <span class="cm-caption">รายจ่ายเฉลี่ย ${Math.min(3, rows.length)} เดือนล่าสุด</span>
+          <div class="cm-hero">${moneyC(recentAvg)}</div>
+          <div class="fin-hero-badges"><span class="cm-badge${trendTone ? ` ${trendTone}` : ''}">${trendLabel}</span></div>
+        </section>
+        <div class="cm-card pad fin-bars" role="img" aria-label="รายจ่ายรายเดือน ${chart.length} เดือนล่าสุด">${chart.map((r, i) => `<div class="fin-bar${i === chart.length - 1 ? ' is-now' : ''}${(r.events || []).length ? ' has-event' : ''}"><i style="--h:${Math.max(4, Number(r.metrics?.expense || 0) / max * 100)}%"></i><span>${monthC(r.month, false)}</span></div>`).join('')}</div>
+        ${rows.some(r => (r.events || []).length) ? '<p class="cm-caption fin-section-note">จุดใต้เดือนคือเดือนที่มีเหตุการณ์พิเศษ</p>' : ''}
+        ${finSectionC('รายเดือน')}
+        <div class="cm-card fin-list">${rows.slice(0, 12).map(monthRow).join('')}</div>`
+      : `<div class="cm-empty">${I.tile('summary', { size: 'xl' })}<b>ยังไม่มีข้อมูลย้อนหลัง</b><p>ใช้งานต่ออีกสักระยะ แล้วแอปจะสรุปเทรนด์รายจ่ายรายเดือนให้</p></div>`
+    const reopen = !!document.getElementById('finance-feature-history')
+    App.openSubScreen(`${finHeadCalm('ประวัติย้อนหลัง')}
+      <div id="finance-feature-history" class="sub-scroll fin-calm" aria-busy="${loading}">
+        ${body}
+        ${loading ? '' : finLinksCalm([['ถามได้เลย', 'App.openAskMyMoney()', 'sparkle'], ['เหตุการณ์พิเศษ', 'App.openFinancialMemory()', 'cal']])}
+      </div>`, { animate: !reopen })
+  }
+
   App.openAskMyMoney = function() {
+    if (isCalmFin()) return openAskMyMoneyCalm()
     const presets = [
       'เงินพอสิ้นเดือนไหม?',
       'หมวดไหนที่ใช้เกิน?',
@@ -24241,12 +24807,14 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App._askPreset = function(q) {
+    if (isCalmFin() && document.querySelector('.ask-calm')) return submitAskCalm(q)
     const inp = document.getElementById('ask-q-input')
     if (inp) inp.value = q
     App.submitAskQuery(q)
   }
 
   App.submitAskQuery = function(q) {
+    if (isCalmFin() && document.querySelector('.ask-calm')) return submitAskCalm(q)
     q = q || document.getElementById('ask-q-input')?.value || ''
     if (!q.trim()) return
     const box = document.getElementById('ask-answer-box')
@@ -24268,6 +24836,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App.openFinanceSummary = function(animate = true) {
+    if (isCalmFin()) return openFinanceSummaryCalm(animate)
     const ctx = FinanceIntelligence.buildContext(S)
     const brief = FinanceIntelligence.proactiveBrief(ctx)
     const forecast = FinanceIntelligence.forecasts(ctx)
@@ -24302,6 +24871,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App._renderFeatureHistory = function(store, loading = false) {
+    // Inline flag check: tests run this function without the Calm helpers.
+    if (document.documentElement?.classList.contains('ui-v2') && window.MTIcons) return renderFeatureHistoryCalm(store, loading)
     const trendRows = store.rows.slice(0, 6)
     const recent3 = trendRows.slice(0, 3)
     const older3 = trendRows.slice(3)
@@ -24445,7 +25016,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (mode === 'try') App.renderScenarioPreview()
   }
 
-  App.openCoachingHub = function() {
+  App.openCoachingHub = function(animate = true) {
+    if (isCalmFin()) return openCoachingHubCalm(animate)
     const p = FinanceIntelligence.loadProfile()
     const ctx = FinanceIntelligence.buildContext(S)
     const guide = FinanceIntelligence.personalizedGuidance(ctx)
@@ -24633,7 +25205,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (typeEl) typeEl.value = type
   }
 
-  App.openActionAuditLog = function() {
+  App.openActionAuditLog = function(animate = true) {
+    if (isCalmFin()) return openActionAuditLogCalm(animate)
     const rows = FinanceIntelligence.loadActionLog()
     App.openSubScreen(`
       <div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>สิ่งที่ระบบเคยช่วยทำ</h2></div>
@@ -24718,6 +25291,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const ctx = FinanceIntelligence.buildContext(S)
     const action = FinanceIntelligence.actionProposals(ctx).find(a => a.id === actionId)
     if (!action) return
+    if (isCalmFin()) return openFinanceActionPreviewCalm(action)
     App.openSubScreen(`
       <div class="sub-header">
         <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
@@ -24733,10 +25307,38 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       </div>`)
   }
 
+  // A recurring row needs a wallet, category and due date like one made in the
+  // form; take them from the latest expense at the same merchant.
+  function financeRecurringFromMerchant(payload = {}) {
+    const name = String(payload.merchant || '').trim()
+    const key = name.toLowerCase()
+    const last = (S.transactions || [])
+      .filter(t => t.type === 'expense' && t.walletId && t.categoryId && String(t.merchant || '').trim().toLowerCase() === key)
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))[0]
+    if (!name || !last) return null
+    const cat = (S.categories?.expense || []).find(c => c.id === last.categoryId)
+    const day = Math.max(1, Math.min(31, Number(String(last.date || '').slice(8, 10)) || 1))
+    const t = new Date()
+    let y = t.getFullYear()
+    let m = t.getMonth() + (day <= t.getDate() ? 1 : 0)
+    if (m > 11) { m = 0; y += 1 }
+    const dd = Math.min(day, new Date(y, m + 1, 0).getDate())
+    return {
+      id: `rec-${Date.now().toString(36)}`,
+      name, merchant: name, type: 'expense',
+      amount: Number(payload.amount || 0), everyDays: 30,
+      categoryId: last.categoryId, categoryName: cat?.label, icon: cat?.icon, color: cat?.color,
+      walletId: last.walletId,
+      nextDueDate: `${y}-${String(m + 1).padStart(2, '0')}-${String(dd).padStart(2, '0')}`,
+      paused: false, recurrenceType: 'monthly', recurringDayOfMonth: day,
+    }
+  }
+
   App.applyFinanceAction = function(actionId) {
     const ctx = FinanceIntelligence.buildContext(S)
     const action = FinanceIntelligence.actionProposals(ctx).find(a => a.id === actionId)
     if (!action) return
+    App.closeDynamicSheet?.('fin-action-sheet')
     if (action.type === 'create_goal') {
       S.goals ||= []
       S.goals.unshift({
@@ -24747,27 +25349,31 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         monthlyContribution: 0,
         status: 'active',
       })
-      App.saveAll?.()
+      persist('finance-action')
       FinanceIntelligence.recordRecommendationOutcome(action.id, 'goal_created', { goalId:S.goals[0].id })
       FinanceIntelligence.recordActionLog({ type:'create_goal', title:action.title, payload:{ goalId:S.goals[0].id } })
-      App.toast?.('สร้างเป้าหมายเงินสำรองแล้ว')
+      toast('สร้างเป้าหมายเงินสำรองแล้ว', 'success')
       App.openGoalsScreen?.()
       return
     }
     if (action.type === 'create_recurring') {
+      const rec = financeRecurringFromMerchant(action.payload)
+      if (!rec) {
+        // No earlier expense to copy the wallet and category from: finish it in the form.
+        App.openRecurringForm?.()
+        const nameEl = document.getElementById('rec-name')
+        const amountEl = document.getElementById('rec-amount')
+        if (nameEl) nameEl.value = action.payload.merchant || ''
+        if (amountEl) amountEl.value = Math.round(Number(action.payload.amount || 0)) || ''
+        toast('เลือกกระเป๋าและหมวดหมู่ แล้วกดบันทึก')
+        return
+      }
       S.recurring ||= []
-      S.recurring.unshift({
-        id: `rec-${Date.now().toString(36)}`,
-        name: action.payload.merchant,
-        merchant: action.payload.merchant,
-        amount: Number(action.payload.amount || 0),
-        frequency: 'monthly',
-        status: 'active',
-      })
-      App.saveAll?.()
-      FinanceIntelligence.recordRecommendationOutcome(action.id, 'recurring_created', { recurringId:S.recurring[0].id })
-      FinanceIntelligence.recordActionLog({ type:'create_recurring', title:action.title, payload:{ recurringId:S.recurring[0].id } })
-      App.toast?.('เพิ่มรายการประจำแล้ว')
+      S.recurring.unshift(rec)
+      persist('finance-action')
+      FinanceIntelligence.recordRecommendationOutcome(action.id, 'recurring_created', { recurringId:rec.id })
+      FinanceIntelligence.recordActionLog({ type:'create_recurring', title:action.title, payload:{ recurringId:rec.id } })
+      toast('เพิ่มรายการประจำแล้ว', 'success')
       App.openRecurringScreen?.()
     }
   }
@@ -24779,11 +25385,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       preferredSavingsRate: existing.preferredSavingsRate ?? 20,
       coachingStyle: document.getElementById('coach-style')?.value || 'balanced',
     })
-    App.toast?.('บันทึกสไตล์ผู้ช่วยแล้ว')
+    toast('บันทึกสไตล์ผู้ช่วยแล้ว', 'success')
     App.closeSubScreen()
   }
 
   App.openFinancialMemory = function(animate = true) {
+    if (isCalmFin()) return openFinancialMemoryCalm(animate)
     const memories = FinanceIntelligence.loadMemory()
     const expenseCats = S.categories?.expense || []
     App.openSubScreen(`
@@ -25033,35 +25640,47 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   App.saveFinancialMemory = function() {
     const title = document.getElementById('financial-memory-title')?.value?.trim()
     const note = document.getElementById('financial-memory-note')?.value?.trim()
-    if (!title) return
+    if (!title) {
+      App._showFieldError?.('financial-memory-title', 'กรุณาบอกชื่อเหตุการณ์')
+      return
+    }
     const categoryId = document.getElementById('financial-memory-category')?.value || ''
-    FinanceIntelligence.remember({
+    const id = document.getElementById('financial-memory-id')?.value || ''
+    const existing = id ? FinanceIntelligence.memoryById(id) : null
+    const entry = {
       title,
       note,
       type: document.getElementById('financial-memory-type')?.value || 'general',
-      amount: Number(document.getElementById('financial-memory-amount')?.value || 0),
+      // The blur formatter adds thousands commas, so read through readNumberInput.
+      amount: readNumberInput('financial-memory-amount', 0),
       direction: document.getElementById('financial-memory-direction')?.value || 'expense',
       categoryIds: categoryId ? [categoryId] : [],
       excludeFromBaseline: !!document.getElementById('financial-memory-exclude')?.checked,
-      month: now(),
-    })
-    App.scheduleFinanceFeatureRebuild({ reason: 'memory-save', force: true, months: [currentFinanceMonth()] })
+    }
+    const month = existing?.month || now()
+    if (existing) FinanceIntelligence.updateMemory(id, entry)
+    else FinanceIntelligence.remember({ ...entry, month })
+    App.scheduleFinanceFeatureRebuild({ reason: 'memory-save', force: true, months: [month] })
+    App.closeDynamicSheet?.('fin-memory-sheet')
     App.openFinancialMemory(false)
+    if (isCalmFin()) toast(existing ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มเหตุการณ์แล้ว', 'success')
   }
 
   App.deleteFinancialMemory = function(id) {
+    const month = FinanceIntelligence.memoryById(id)?.month || currentFinanceMonth()
     FinanceIntelligence.deleteMemory(id)
-    App.scheduleFinanceFeatureRebuild({ reason: 'memory-delete', force: true, months: [currentFinanceMonth()] })
+    App.scheduleFinanceFeatureRebuild({ reason: 'memory-delete', force: true, months: [month] })
     App.openFinancialMemory(false)
   }
 
   App.recordRecommendationFeedback = function(id, rating) {
     if (rating === 'not_relevant' || rating === 'already_knew') return App.openRecommendationFeedbackReason(id, rating)
     FinanceIntelligence.recommendationFeedback(id, rating, { source:'ask_my_money' })
-    App.toast?.(rating === 'acted' ? 'บันทึกว่าทำแล้ว' : rating === 'helpful' ? 'ขอบคุณที่บอกนะ' : 'รับทราบแล้ว')
+    toast(rating === 'acted' ? 'บันทึกว่าทำแล้ว' : rating === 'helpful' ? 'ขอบคุณที่บอกนะ' : 'รับทราบแล้ว', 'success')
   }
 
   App.openRecommendationFeedbackReason = function(id, rating) {
+    if (isCalmFin()) return openFeedbackReasonCalm(id, rating)
     App.openSubScreen(`
       <div class="sub-header">
         <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
@@ -25084,19 +25703,20 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   App.saveRecommendationFeedbackReason = function(id, rating) {
     FinanceIntelligence.recommendationFeedback(id, rating, { source:'ask_my_money', reason:document.getElementById('feedback-reason')?.value || '' })
-    App.toast?.('บันทึกเหตุผลแล้ว')
+    toast('บันทึกเหตุผลแล้ว', 'success')
     App.closeSubScreen()
   }
 
-  App.undoFinanceAction = function(logId) {
+  App.undoFinanceAction = function(logId, reopen = 'log') {
     const row = FinanceIntelligence.loadActionLog().find(r => r.id === logId)
     if (!row || row.undoneAt) return
     if (row.type === 'create_goal') S.goals = (S.goals || []).filter(g => g.id !== row.payload.goalId)
     if (row.type === 'create_recurring') S.recurring = (S.recurring || []).filter(r => r.id !== row.payload.recurringId)
     FinanceIntelligence.markActionUndone(logId)
-    App.saveAll?.()
-    App.toast?.('ย้อนกลับรายการแล้ว')
-    App.openActionAuditLog()
+    persist('finance-action-undo')
+    toast('ย้อนกลับรายการแล้ว', 'success')
+    if (reopen === 'hub') return App.openCoachingHub(false)
+    App.openActionAuditLog(false)
   }
 
   MTScreenHooks.register('reports', 'finance.category-forecast', function () {
