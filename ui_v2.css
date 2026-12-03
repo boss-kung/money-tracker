@@ -1662,3 +1662,46 @@ html.ui-v2.dark {
   .ui-v2 #sub-screen.mt-sub-closing { animation: cm-fade-out var(--dur-fast) linear both !important; }
   .ui-v2 #app:has(> #sub-screen.open:not(.mt-sub-closing)) > .page.active { translate: none; opacity: 1; }
 }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Wallets list (spec §4.4) · App._renderWalletsCalm
+   The legacy page header (gradient summary, emoji tab bar) is hidden; the
+   user's wallet colour appears only as the tile dot and in the split bar.
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 #page-wallets > .page-header { display: none !important; }
+.ui-v2 #page-wallets > #wallets-content { padding-top: max(8px, var(--safe-t)) !important; }
+.ui-v2 .wallets-calm { padding: 0 16px 32px; }
+.ui-v2 .wallets-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0 10px; }
+.ui-v2 .wallets-head-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.ui-v2 .wallet-head-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--text); }
+.ui-v2 .wallet-head-btn:active { background: var(--elevated); }
+.ui-v2 .wallet-head-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ui-v2 .wallets-net { display: grid; gap: 6px; padding: 4px 0 18px; }
+.ui-v2 .wallet-split-bar { display: flex; gap: 2px; height: 8px; margin-top: 8px; border-radius: 999px; overflow: hidden; background: var(--elevated); }
+.ui-v2 .wallet-split-bar > i { flex: 1 1 0; min-width: 3px; background: var(--wallet-color, var(--muted)); }
+.ui-v2 .wallet-split-bar > i.liab { background: var(--expense); opacity: .45; }
+.ui-v2 .wallets-net-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ui-v2 .wallets-net-legend .cm-dot { margin-right: 6px; }
+.ui-v2 .wallets-net-legend .cm-dot.assets { background: var(--income); }
+.ui-v2 .wallets-net-legend .cm-dot.liab { background: var(--expense); opacity: .45; }
+.ui-v2 .wallets-seg { margin-bottom: 4px; }
+.ui-v2 .wallet-list-card { overflow: hidden; container: wallet-card / inline-size; }
+.ui-v2 .wallet-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "tile main value end"; align-items: center; }
+.ui-v2 .wallet-row > .cm-tile { grid-area: tile; }
+.ui-v2 .wallet-row > .cm-row-main { grid-area: main; }
+.ui-v2 .wallet-row > .cm-row-value { grid-area: value; }
+.ui-v2 .wallet-row > .cm-chev,
+.ui-v2 .wallet-row > .cm-drag { grid-area: end; }
+@container wallet-card (max-width: 20em) {
+  .ui-v2 .wallet-row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "tile main end" "tile value end"; }
+  .ui-v2 .wallet-row > .cm-row-value { margin-left: 0; text-align: left; }
+}
+.ui-v2 .wallet-list-card:empty { display: none; }
+.ui-v2 .wallet-row .cm-row-value small { white-space: nowrap; }
+.ui-v2 .wallet-empty-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ui-v2 .wallet-market-note,
+.ui-v2 .wallet-invest-hint { margin: 8px 4px 0; }
+.ui-v2 .wallets-reorder-hint { margin: 0 4px 4px; }
+.ui-v2 .wallets-calm .cm-drag { position: static; top: auto; left: auto; z-index: auto; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-right: -10px; color: var(--muted); font-size: inherit; touch-action: none; cursor: grab; }
+.ui-v2 .wallet-row.wallet-drag-over { background: var(--primary-soft); }
+.ui-v2 .wallet-drag-ghost { border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-float) !important; }

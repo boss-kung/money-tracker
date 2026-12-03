@@ -14221,6 +14221,129 @@ App._pickMerchant = function(name, opts = {}) {
       </div>`)
   }
 
+  // ── Calm Minimal wallets list (spec §4.4) ──────────────────────────────
+  // Large title → net worth → asset/liability bar coloured by wallet dots →
+  // segmented filter → grouped wallet rows. Only behind the ui-v2 flag.
+  const WALLET_SEGMENTS = [['all', 'ทั้งหมด'], ['account', 'บัญชี'], ['card', 'บัตร'], ['invest', 'ลงทุน']]
+  const WALLET_DEFAULT_COLOR = { credit: '#DC2626', bnpl: '#DC2626', gold: '#D97706', fcd: '#D97706', crypto: '#D97706' }
+  const safeColor = c => /^#[0-9a-fA-F]{3,8}$/.test(String(c || '')) ? c : ''
+  App._walletDotColor = w => safeColor(w?.color) || WALLET_DEFAULT_COLOR[w?.type] || '#2563EB'
+
+  App._calmWalletRow = function (w) {
+    const I = window.MTIcons
+    const reorder = Boolean(S._walletReorderMode)
+    const hide = Boolean(S.settings?.hideMoney)
+    const color = App._walletDotColor(w)
+    const id = jsArg ? jsArg(w.id) : JSON.stringify(String(w.id))
+    let sub = App._walletTypeLabel ? App._walletTypeLabel(w.type) : w.type
+    let value = money(Number(w.balance || 0))
+    let valueCls = Number(w.balance || 0) < 0 ? ' cm-out' : ''
+    let small = ''
+    let open = `App.openWalletDetail(${id})`
+    if (w.type === 'credit') {
+      const owed = creditDebtBalance(w) + Number(App._getUnpostedInstallmentDebt?.(w.id) || 0)
+      const limit = App.getCreditLimitForCard ? App.getCreditLimitForCard(w) : Number(w.limit || 0)
+      const due = App.getCreditCardDueInfo?.(w)
+      const avail = App.getAvailableCreditForCard ? App.getAvailableCreditForCard(w) : Math.max(0, limit - owed)
+      const days = Number(due?.daysLeft)
+      sub = due ? `ครบกำหนด ${due.dueStr} · ${days === 0 ? 'วันนี้' : days < 0 ? `เลยมา ${-days} วัน` : `อีก ${days} วัน`}` : (limit ? 'บัตรเครดิต' : 'ยังไม่ได้ตั้งวงเงิน')
+      value = owed > 0 ? `-${money(owed)}` : money(0)
+      valueCls = owed > 0 ? ' cm-out' : ''
+      if (limit) small = `เหลือ ${money(avail)}`
+      open = `App.openCCDetail(${id})`
+    } else if (w.type === 'bnpl') {
+      const used = typeof BNPL !== 'undefined' ? Number(BNPL.calc?.getUsedCredit?.(w) || 0) : 0
+      value = used > 0 ? `-${money(used)}` : money(0)
+      valueCls = used > 0 ? ' cm-out' : ''
+    } else if (['gold', 'fcd', 'crypto'].includes(w.type)) {
+      const units = Number(w.units || 0)
+      const price = App._investmentUnitPriceTHB ? App._investmentUnitPriceTHB(w) : 0
+      const unit = w.type === 'gold' ? 'บาททอง' : (w.symbol || 'หน่วย')
+      value = money(App._investmentValueTHB ? App._investmentValueTHB(w) : price * units)
+      valueCls = ''
+      sub = hide ? sub : `${Number(units).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${unit}`
+      small = price ? `${money(price)}/หน่วย` : 'ยังไม่ Sync'
+    } else if (!hide && typeof Calc.getUpcomingReservedByWallet === 'function') {
+      const reserved = Number(Calc.getUpcomingReservedByWallet(S, w.id) || 0)
+      if (reserved > 0) small = `ใช้ได้ ${money(Calc.getWalletAvailableBalance ? Calc.getWalletAvailableBalance(S, w) : Number(w.balance || 0) - reserved)}`
+    }
+    const attrs = `data-wallet-id="${esc(w.id)}" data-wallet-type="${esc(w.type)}" style="--wallet-color:${esc(color)}"`
+    const main = `${I.tile(I.iconFor(w, 'wallet'), { size: 'sm', dot: color })}
+      <span class="cm-row-main"><span class="cm-row-title">${esc(w.name || '')}</span><span class="cm-row-sub">${esc(sub)}</span></span>
+      <span class="cm-row-value${valueCls}">${value}${small ? `<small>${esc(small)}</small>` : ''}</span>`
+    if (reorder) {
+      return `<div class="cm-row wallet-row wallet-drag-item" ${attrs}>${main}<span class="wallet-drag-handle cm-drag" role="button" aria-label="ลากเพื่อจัดเรียง ${esc(w.name || '')}" ontouchstart="App._walletDragStart(event,${id})" onmousedown="App._walletDragStart(event,${id})">${I.glyph('drag', 20)}</span></div>`
+    }
+    return `<button type="button" class="cm-row wallet-row" ${attrs} onclick="${open}">${main}<span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
+  }
+
+  App._setWalletSegment = function (seg) {
+    S.walletSegment = WALLET_SEGMENTS.some(([k]) => k === seg) ? seg : 'all'
+    App.renderWallets()
+  }
+
+  App._renderWalletsCalm = function (content, { assets, credits, bnpls, invests, position, crypto }) {
+    const I = window.MTIcons
+    const hide = Boolean(S.settings?.hideMoney)
+    const reorder = Boolean(S._walletReorderMode)
+    const seg = WALLET_SEGMENTS.some(([k]) => k === S.walletSegment) ? S.walletSegment : 'all'
+    const showBnpl = BNPL_FEATURE_ENABLED || bnpls.length
+    const sum = list => list.reduce((t, w) => t + Number(w.balance || 0), 0)
+    const label = (text, total) => `<div class="cm-label"><span>${esc(text)}</span>${total == null ? '' : `<span class="cm-num">${total}</span>`}</div>`
+    const card = list => `<div class="cm-card wallet-list-card">${list.map(App._calmWalletRow).join('')}</div>`
+    const empty = (text, action, onclick) => `<div class="cm-card pad wallet-empty-row"><span class="cm-row-sub">${esc(text)}</span>${action ? `<button type="button" class="cm-btn ghost sm" onclick="${onclick}">${esc(action)}</button>` : ''}</div>`
+    const gold = (S.marketPrices || {}).thaiGold || (S.marketPrices || {}).auroraGold
+    const goldUpdated = gold?.fetchedAt ? new Date(gold.fetchedAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : ''
+    const goldNote = invests.some(w => w.type === 'gold') || gold
+      ? `<p class="cm-caption wallet-market-note">ราคาทองรูปพรรณรับซื้อ ${gold?.jewelryBuy ? `${esc(plainMoney(gold.jewelryBuy))}/บาททอง` : 'ยังไม่ Sync'}${goldUpdated ? ` · อัปเดต ${esc(goldUpdated)}` : ''}</p>` : ''
+    const cryptoRow = `<button type="button" class="cm-row wallet-row" onclick="App.openCryptoPortfolioDetail()">${I.tile('crypto', { size: 'sm', dot: '#D97706' })}
+      <span class="cm-row-main"><span class="cm-row-title">Crypto Portfolio</span><span class="cm-row-sub">${crypto.holdings.length ? `${crypto.holdings.length} เหรียญ` : 'ยังไม่มีเหรียญ'}</span></span>
+      <span class="cm-row-value">${money(crypto.totalValueTHB)}</span><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
+
+    const groups = []
+    if (seg === 'all' || seg === 'account') {
+      groups.push(label('บัญชีและเงินสด', assets.length ? money(sum(assets)) : null)
+        + (assets.length ? card(assets) : empty('ยังไม่มีบัญชี', 'เพิ่มกระเป๋า', 'App.openWalletForm(null)')))
+    }
+    if (seg === 'all' || seg === 'card') {
+      groups.push(label('บัตรเครดิต') + (credits.length ? card(credits) : empty('ยังไม่มีบัตรเครดิต')))
+      if (showBnpl) groups.push(label('BNPL') + (bnpls.length ? card(bnpls) : empty(BNPL_FEATURE_ENABLED ? 'ยังไม่มีกระเป๋า BNPL' : 'พบข้อมูล BNPL เดิม')))
+    }
+    if (seg === 'all' || seg === 'invest') {
+      groups.push(label('การลงทุน') + `<div class="cm-card wallet-list-card">${invests.map(App._calmWalletRow).join('')}${reorder ? '' : cryptoRow}</div>`
+        + (invests.length ? '' : '<p class="cm-caption wallet-invest-hint">เพิ่มทองหรือเงินฝากต่างประเทศเพื่อดูราคาอ้างอิง</p>') + goldNote)
+    }
+
+    // Asset/liability bar: one segment per positive wallet in its dot colour,
+    // then liabilities. Values are hidden with the rest of the money.
+    const valued = [...assets, ...invests].map(w => ({ w, v: Math.max(0, Number(App._walletValueTHB ? App._walletValueTHB(w) : w.balance) || 0) })).filter(x => x.v > 0)
+    if (crypto.totalValueTHB > 0) valued.push({ w: { color: '#D97706' }, v: Number(crypto.totalValueTHB) })
+    const liab = Math.max(0, Number(position.liabilities || 0))
+    const net = Number(position.netWorth ?? position.net ?? 0)
+    const total = valued.reduce((t, x) => t + x.v, 0) + liab
+    const bar = total > 0 ? `<div class="wallet-split-bar" aria-hidden="true">${valued.map(x => `<i style="flex-grow:${x.v};--wallet-color:${esc(App._walletDotColor(x.w))}"></i>`).join('')}${liab ? `<i class="liab" style="flex-grow:${liab}"></i>` : ''}</div>` : ''
+
+    const actions = reorder
+      ? `<button type="button" class="cm-btn sm" onclick="App._toggleWalletReorder()">เสร็จ</button>`
+      : `<button type="button" class="wallet-head-btn" aria-label="อัปเดตราคา" onclick="App.refreshMarketPrices()">${I.glyph('refresh', 20)}</button>
+         <button type="button" class="wallet-head-btn" aria-label="จัดเรียงกระเป๋า" onclick="App._toggleWalletReorder()">${I.glyph('sort', 20)}</button>
+         <button type="button" class="wallet-head-btn" aria-label="เพิ่มกระเป๋า" onclick="App.openWalletForm(null)">${I.glyph('plus', 20)}</button>`
+
+    content.innerHTML = `<div class="wallets-calm${reorder ? ' is-reordering' : ''}">
+      <div class="wallets-calm-head">
+        <div class="wallets-title-row"><h1 class="cm-title">กระเป๋าเงิน</h1><div class="wallets-head-actions">${actions}</div></div>
+        <div class="wallets-net">
+          <span class="cm-caption">มูลค่าสุทธิ</span>
+          <div class="cm-hero md">${hide ? '฿*****' : `${net < 0 ? '-' : ''}<span class="cm-baht">฿</span>${esc(plainMoney(Math.abs(net)).replace(/^-?฿/, ''))}`}</div>
+          ${bar}
+          <div class="wallets-net-legend"><span><i class="cm-dot assets"></i>สินทรัพย์ ${money(position.assets)}</span><span><i class="cm-dot liab"></i>หนี้สิน ${money(position.liabilities)}</span></div>
+        </div>
+      </div>
+      ${reorder ? '<p class="cm-caption wallets-reorder-hint">ลากที่จับด้านขวาเพื่อจัดเรียงในกลุ่มเดียวกัน</p>' : `<div class="cm-seg wallets-seg" role="group" aria-label="กรองกระเป๋า">${WALLET_SEGMENTS.map(([k, l]) => `<button type="button" aria-pressed="${seg === k}" onclick="App._setWalletSegment('${k}')">${l}</button>`).join('')}</div>`}
+      ${groups.join('')}
+    </div>`
+  }
+
   App.renderWallets = function() {
     ensureCryptoState()
     const wallets = visibleWallets()
@@ -14231,6 +14354,15 @@ App._pickMerchant = function(name, opts = {}) {
     const cryptoSummary = App.getCryptoPortfolioSummary()
     const walletPosition = App.getFinancialPosition()
     const summaryEl = document.getElementById('wallets-summary')
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+      const content = document.getElementById('wallets-content')
+      if (!content) return
+      if (summaryEl) summaryEl.innerHTML = ''
+      App._renderWalletsCalm(content, { assets, credits, bnpls, invests, position: walletPosition, crypto: cryptoSummary })
+      App._headerB('page-wallets', { title: 'กระเป๋าเงิน', figure: () => money(App.getFinancialPosition().netWorth) })
+      return
+    }
+    document.querySelector('#page-wallets > .cm-collapsed-bar')?.remove()
     if (summaryEl) summaryEl.innerHTML = `<div class="wallet-summary-grid wallet-summary-grid-fixed">
       <div class="wallet-summary-card"><span>สินทรัพย์รวม</span><strong class="c-income">${S.settings?.hideMoney ? '฿*****' : plainMoney(walletPosition.assets)}</strong></div>
       <div class="wallet-summary-card"><span>หนี้สินรวม</span><strong class="c-expense">${S.settings?.hideMoney ? '฿*****' : plainMoney(walletPosition.liabilities)}</strong></div>
