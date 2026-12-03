@@ -916,8 +916,7 @@
       if (!SbStore.archiveBill(billId)) return notify('เก็บบิลไม่สำเร็จ กรุณาลองใหม่', 'error')
       notify('เก็บบิลแล้ว', 'success'); App.openSplitBillScreen()
     }
-    if (App.showConfirm) App.showConfirm({ title:'เก็บบิล', danger:true, confirmLabel:'เก็บ', body:`เก็บ "${bill.title||'บิล'}" ออกจากรายการ?`, onConfirm: go })
-    else if (confirm(`เก็บ "${bill.title||'บิล'}" ออกจากรายการ?`)) go()
+    App.showConfirm({ title:'เก็บบิล', danger:true, confirmLabel:'เก็บ', body:`เก็บ "${bill.title||'บิล'}" ออกจากรายการ?`, onConfirm: go })
   }
 
   App._sbRestoreBill = function (billId) {
@@ -1779,8 +1778,7 @@
       if (!SbStore.archivePerson(personId)) return notify('เก็บสมาชิกไม่สำเร็จ กรุณาลองใหม่', 'error')
       notify('เก็บสมาชิกแล้ว', 'success'); App.openSplitPeopleScreen()
     }
-    if (App.showConfirm) App.showConfirm({ title:'เก็บสมาชิก', danger:true, confirmLabel:'เก็บ', body:`เก็บ "${p.name}" ไว้เพื่อรักษาประวัติ?`, onConfirm: go })
-    else if (confirm(`เก็บ "${p.name}" ไว้เพื่อรักษาประวัติ?`)) go()
+    App.showConfirm({ title:'เก็บสมาชิก', danger:true, confirmLabel:'เก็บ', body:`เก็บ "${p.name}" ไว้เพื่อรักษาประวัติ?`, onConfirm: go })
   }
 
   App._sbRestorePerson = function (personId) {

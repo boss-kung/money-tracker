@@ -179,9 +179,10 @@
 - [ ] พรีวิวนำเข้าข้อมูล (S/Sh) · `openImportPreview`, `_validateImportPayload`
 - [ ] บันทึกการกระทำ (S) · `openActionAuditLog`
 - [ ] ประวัติฟีเจอร์ (S) · `openFeatureHistory`
-- [ ] dialog ยืนยันกลาง (D) · `showConfirm` — **เปลือกร่วม เฟส 0**
+- [x] dialog ยืนยันกลาง (D) · `showConfirm` — **Calm Minimal dialog (r165):** ใต้ flag ใส่ `.cm-dialog` (การ์ด 26, ไอคอน tile ได้, ปุ่ม ghost + ink/danger) · เพิ่ม `icon`, `cancelLabel`, `input` (ช่องกรอก ค่าส่งให้ `onConfirm`) · `App.askConfirm` → Promise<boolean>, `App.askText` → Promise<string|null> · แทน `confirm()`/`prompt()` ทั้งหมดตาม spec §3.9 แล้ว (ปิด App Lock, ออกจากระบบ + เตือนเมื่อยังไม่ขึ้น cloud, ข้อมูลชนกับ cloud, รหัสกู้ข้อมูล, อีโมจิเอง, split bill) — ตารางไอคอนในฟอร์มหมวดหมู่ (เฟส C) และจอรหัส 6 กลุ่ม (เฟส E) ยังรอ PR ของจอนั้น
 - [x] sheet/overlay primitive (Sh) · `openDynamicSheet`, `openOverlay`, `openSubScreen` — **Calm Minimal shell (r164):** CSS ใต้ flag ปรับของเดิมใน `#sub-screen` และ `.overlay` (หัว ← / ✕, การ์ด, หัวข้อกลุ่ม, settings-row, ปุ่ม ink, ช่องกรอก, toggle, segmented, chip) · `App._applyCalmChrome` เปลี่ยนปุ่ม ← / ✕ เป็นไอคอนเส้น · `App._emptyState` ใช้ tile 2.5D · เนื้อหาเฉพาะจอยังเป็นของเดิม รอ PR ของจอนั้น
-- [ ] toast (—) · `showToast` — ปรับสไตล์เฟส 0
+- [x] toast (—) · `toast()` / `App._withUndo` — **Calm Minimal toast (r165):** ใต้ flag เป็น pill `--ink` เหนือ nav มีวงไอคอน สำเร็จ/ผิดพลาด/ข้อมูล · แถบ undo ใช้ลุคเดียวกัน ปุ่ม "เลิกทำ" + แถบนับถอยหลัง 5s · รองรับ reduced motion
+- [x] Header B + motion (—) · `App._headerB`, `App._syncSubHeader` — **(r166):** ใต้ flag ชื่อใหญ่ (`.cm-title`) ของหน้าหลักทั้ง 5 เลื่อนแล้วยุบเป็นแถบ `--surface` + เส้นล่าง แสดงชื่อ + ตัวเลขสำคัญ (ส่ง `figure` ได้) แตะแถบแล้วกลับขึ้นบน · ใช้กับหน้าเพิ่มเติมแล้ว หน้าอื่นเรียกใน PR ของหน้านั้น · หัว sub-screen เปลี่ยนเป็น `--surface` + เส้นเมื่อเลื่อน · sub-screen เข้า 400ms จากขวา หน้าเดิมเลื่อน −25% + จาง ออก 240ms · reduced motion เหลือแค่จาง
 
 ### C16. Standalone / Full-screen — เฟส 7
 - [ ] Onboarding flow (X) · `onboarding.js` (welcome + step rows)

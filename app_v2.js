@@ -1193,8 +1193,18 @@ function toast(msg, type = 'info') {
   if (duplicateVisible || (lastToastMeta.msg === text && lastToastMeta.type === type && (now - Number(lastToastMeta.at || 0)) < 1200)) return
   lastToastMeta = { msg: text, type, at: now }
   const el = document.createElement('div')
-  el.className = `toast ${type}`
-  el.textContent = text
+  if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+    // Calm Minimal toast (spec §3): ink pill with a tone circle, above the nav.
+    const tone = type === 'success' ? ' ok' : type === 'error' ? ' error' : ''
+    const glyph = type === 'success' ? 'check' : type === 'error' ? 'x' : (type === 'warn' || type === 'warning') ? 'warn' : 'info'
+    el.className = `toast ${type} cm-toast${tone}`
+    el.setAttribute('role', type === 'error' ? 'alert' : 'status')
+    el.innerHTML = `<span class="cm-toast-ic">${MTIcons.glyph(glyph, 16)}</span><div class="cm-toast-body"></div>`
+    el.querySelector('.cm-toast-body').textContent = text
+  } else {
+    el.className = `toast ${type}`
+    el.textContent = text
+  }
   el.onclick = () => el.remove()
   c.appendChild(el)
   setTimeout(() => el.remove(), 3000)
@@ -2366,7 +2376,9 @@ setTimeout(() => {
     bar.id = 'mt-undo-bar'
     bar.className = 'mt-undo-bar'
     const escLabel = MTSafeRender.escapeHtml(label)
-    bar.innerHTML = `<span class="mt-undo-bar-label">${escLabel}</span><button class="mt-undo-bar-btn" onclick="App._doUndo()">ยกเลิก</button>`
+    const undoLabel = document.documentElement.classList.contains('ui-v2') ? 'เลิกทำ' : 'ยกเลิก'
+    bar.setAttribute('role', 'status')
+    bar.innerHTML = `<span class="mt-undo-bar-label">${escLabel}</span><button class="mt-undo-bar-btn" onclick="App._doUndo()">${undoLabel}</button>`
     document.body.appendChild(bar)
     App._undoState = {
       _undo: undoFn,
@@ -2692,6 +2704,7 @@ App.pickEmoji=(p,e)=>{
       _calmChromeQueued = false
       App._applyCalmChrome(document.getElementById('sub-screen') || document)
       document.querySelectorAll('.overlay.open').forEach(el => App._applyCalmChrome(el))
+      App._syncSubHeader()
     })
   }
   try {
@@ -2703,6 +2716,75 @@ App.pickEmoji=(p,e)=>{
       }
     }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] })
   } catch (_) {}
+
+  // Sub-screen header (spec §2.2): --bg while at the top, --surface + 1px
+  // line once its .sub-scroll has scrolled. Scroll events don't bubble, so
+  // one capture listener on #sub-screen covers every sub-screen.
+  App._syncSubHeader = function () {
+    const ss = document.getElementById('sub-screen')
+    const header = ss?.querySelector('.sub-header')
+    if (!header) return
+    const sc = ss.querySelector('.sub-scroll')
+    header.classList.toggle('is-scrolled', Boolean(sc && sc.scrollTop > 2))
+  }
+  document.getElementById('sub-screen')?.addEventListener('scroll', e => {
+    if (e.target?.classList?.contains('sub-scroll')) App._syncSubHeader()
+  }, { capture: true, passive: true })
+
+  // Header B (spec §2.2): a route page's large title (.cm-title) scrolls with
+  // the content; once it slides under the top, a compact bar fades in with
+  // the title and the screen's key figure. Call from the page's renderer;
+  // `figure` may be a function so the bar always shows the current value.
+  App._headerB = function (pageId, { title = '', figure = '' } = {}) {
+    const page = document.getElementById(pageId)
+    const scroller = page?.querySelector(':scope > .page-scroll')
+    if (!scroller) return
+    let bar = page.querySelector(':scope > .cm-collapsed-bar')
+    if (!document.documentElement.classList.contains('ui-v2')) { bar?.remove(); return }
+    if (!bar) {
+      bar = document.createElement('div')
+      bar.className = 'cm-collapsed-bar'
+      bar.setAttribute('aria-hidden', 'true')
+      bar.innerHTML = '<div class="cm-collapsed-inner"><b class="cm-collapsed-title"></b><span class="cm-collapsed-figure cm-num"></span></div>'
+      bar.firstElementChild.addEventListener('click', () => {
+        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+        scroller.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+      })
+      page.insertBefore(bar, page.firstChild)
+    }
+    bar._cmHeaderB = { title, figure }
+    if (!scroller._cmHeaderB) {
+      scroller._cmHeaderB = true
+      let queued = false
+      scroller.addEventListener('scroll', () => {
+        if (queued) return
+        queued = true
+        requestAnimationFrame(() => { queued = false; App._syncHeaderB(pageId) })
+      }, { passive: true })
+    }
+    App._syncHeaderB(pageId)
+  }
+  App._syncHeaderB = function (pageId) {
+    const page = document.getElementById(pageId)
+    const bar = page?.querySelector(':scope > .cm-collapsed-bar')
+    const scroller = page?.querySelector(':scope > .page-scroll')
+    if (!bar || !scroller || !bar._cmHeaderB) return
+    const { title, figure } = bar._cmHeaderB
+    const inner = bar.firstElementChild
+    const big = scroller.querySelector('.cm-title')
+    const collapsed = big
+      ? big.getBoundingClientRect().bottom < inner.getBoundingClientRect().bottom
+      : scroller.scrollTop > 48
+    if (collapsed) {
+      let value = ''
+      try { value = typeof figure === 'function' ? figure() : figure } catch (_) {}
+      inner.querySelector('.cm-collapsed-title').textContent = title
+      const fig = inner.querySelector('.cm-collapsed-figure')
+      fig.textContent = value || ''
+      fig.hidden = !value
+    }
+    bar.classList.toggle('is-collapsed', collapsed)
+  }
 
   App._sectionHeader = function(title, actionLabel, action) {
     return `<div class="section-header"><h3>${esc(title)}</h3>${actionLabel ? `<button type="button" onclick="${action}">${esc(actionLabel)}</button>` : ''}</div>`
@@ -3390,8 +3472,9 @@ App.pickEmoji=(p,e)=>{
   }
 
   App.customEmoji = function(prefix) {
-    const v = prompt('ใส่อีโมจิที่ต้องการ')
-    if (v && v.trim()) App.pickEmoji(prefix, v.trim().slice(0, 4))
+    App.askText({ title: 'ใส่อีโมจิที่ต้องการ', label: 'อีโมจิ', maxLength: 8, confirmLabel: 'ใช้' }).then(v => {
+      if (v) App.pickEmoji(prefix, v.slice(0, 4))
+    })
   }
   App.pickColor = function(prefix, color) {
     const hiddenId = prefix === 'cat' ? 'cat-color' : prefix === 'mer' ? 'mer-color' : prefix === 'wf' ? 'wf-color' : `${prefix}-color`
@@ -4023,33 +4106,54 @@ App.pickEmoji=(p,e)=>{
   }
 
   // ── 1. Inline confirm dialog — replaces all 6 browser confirm() calls ──
-  App.showConfirm = function({ title = 'ยืนยัน', body = '', bodyHtml = false, confirmLabel = 'ยืนยัน', danger = false, requireText = '', onConfirm, onCancel } = {}) {
+  // The app's one dialog (spec §2.1 / §3.9). `input` turns it into a text
+  // prompt: onConfirm receives the trimmed value. `icon` (MTIcons key) and
+  // `cancelLabel` are optional. Never use window.alert/confirm/prompt.
+  App.showConfirm = function({ title = 'ยืนยัน', body = '', bodyHtml = false, confirmLabel = 'ยืนยัน', cancelLabel = 'ยกเลิก', danger = false, requireText = '', input = null, icon = '', onConfirm, onCancel } = {}) {
     document.getElementById('v23-confirm-overlay')?.remove()
+    const calm = document.documentElement.classList.contains('ui-v2') && Boolean(window.MTIcons)
     const el = document.createElement('div')
     el.id = 'v23-confirm-overlay'
-    el.className = 'v23-confirm-overlay'
+    el.className = `v23-confirm-overlay${calm ? ' cm-dialog' : ''}`
+    const inputAttrs = input ? `type="text" placeholder="${ESC(input.placeholder || '')}" value="${ESC(input.value || '')}"${input.maxLength ? ` maxlength="${Number(input.maxLength)}"` : ''} autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="${ESC(input.label || title)}"` : ''
     el.innerHTML = `
-      <div class="v23-confirm-sheet" role="alertdialog" aria-modal="true">
-        <div class="v23-confirm-title">${ESC(title)}</div>
+      <div class="v23-confirm-sheet" role="alertdialog" aria-modal="true" aria-labelledby="v23-confirm-title">
+        ${calm && icon && MTIcons.has(icon) ? `<div class="cm-dialog-icon">${MTIcons.tile(icon, { size: 'lg' })}</div>` : ''}
+        <div class="v23-confirm-title" id="v23-confirm-title">${ESC(title)}</div>
         ${body ? `<div class="v23-confirm-body">${bodyHtml ? body : ESC(body)}</div>` : ''}
         ${requireText ? `<div class="v23-confirm-body" style="margin-top:8px">พิมพ์ <strong>${ESC(requireText)}</strong> เพื่อยืนยัน</div><input id="v23-confirm-text-input" class="v23-confirm-text-input" type="text" placeholder="${ESC(requireText)}" autocomplete="off" autocorrect="off" spellcheck="false">` : ''}
+        ${input ? `<input id="v23-confirm-text-input" class="v23-confirm-text-input v23-confirm-value-input" ${inputAttrs}>` : ''}
         <div class="v23-confirm-actions">
-          <button class="btn btn-secondary v23-cancel-btn">ยกเลิก</button>
-          <button class="btn ${danger ? 'v23-btn-danger' : 'btn-primary'} v23-ok-btn" ${requireText ? 'disabled' : ''}>${ESC(confirmLabel)}</button>
+          <button type="button" class="btn btn-secondary v23-cancel-btn">${ESC(cancelLabel)}</button>
+          <button type="button" class="btn ${danger ? 'v23-btn-danger' : 'btn-primary'} v23-ok-btn" ${requireText || (input && !input.value) ? 'disabled' : ''}>${ESC(confirmLabel)}</button>
         </div>
       </div>`
     document.body.appendChild(el)
-    if (requireText) {
-      const input = el.querySelector('#v23-confirm-text-input')
-      const okBtn = el.querySelector('.v23-ok-btn')
-      input.addEventListener('input', () => {
-        okBtn.disabled = input.value !== requireText
+    const okBtn = el.querySelector('.v23-ok-btn')
+    const field = el.querySelector('#v23-confirm-text-input')
+    if (field) {
+      field.addEventListener('input', () => {
+        okBtn.disabled = requireText ? field.value !== requireText : !field.value.trim()
       })
-      setTimeout(() => input.focus(), 50)
+      field.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); okBtn.click() } })
+      setTimeout(() => field.focus(), 50)
     }
     el.querySelector('.v23-cancel-btn').onclick = () => { el.remove(); onCancel?.() }
-    el.querySelector('.v23-ok-btn').onclick    = () => { if (!el.querySelector('.v23-ok-btn').disabled) { el.remove(); onConfirm?.() } }
+    okBtn.onclick = () => {
+      if (okBtn.disabled) return
+      const value = input ? field.value.trim() : undefined
+      el.remove(); onConfirm?.(value)
+    }
     el.addEventListener('click', e => { if (e.target === el) { el.remove(); onCancel?.() } })
+  }
+
+  // Promise forms for code that used window.confirm / window.prompt.
+  App.askConfirm = function (opts = {}) {
+    return new Promise(resolve => App.showConfirm({ ...opts, onConfirm: () => resolve(true), onCancel: () => resolve(false) }))
+  }
+  App.askText = function (opts = {}) {
+    const { label, placeholder, value, maxLength, ...rest } = opts
+    return new Promise(resolve => App.showConfirm({ ...rest, input: { label, placeholder, value, maxLength }, onConfirm: v => resolve(v || null), onCancel: () => resolve(null) }))
   }
 
   App.resetData = function() {
@@ -23699,9 +23803,11 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (!content) return
     if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
       App._renderMoreCalm(content)
+      App._headerB('page-more', { title: 'เพิ่มเติม' })
       window.MTBoot?.mark?.('app.renderMore.done', { duration: Math.round((performance.now() - moreRenderStart) * 10) / 10 })
       return
     }
+    document.querySelector('#page-more > .cm-collapsed-bar')?.remove()
 
     const activeTab = S.moreTab || 'card'
     const budgetCount = (S.budgets || []).length + (S.incomeBudgets || []).length

@@ -523,12 +523,16 @@
     disable() {
       const config = readConfig()
       if (!config?.enabled) return renderSettings()
-      if (!confirm('ปิด App Lock ใช่ไหม? ข้อมูลจะไม่ถูกล็อกตอนเข้าแอป')) return
-      writeConfig({ ...config, enabled: false, failureCount: 0, lockedUntil: 0 })
-      unlocked = true
-      notify('ปิด App Lock แล้ว', 'success')
-      renderSettings()
-      try { if (typeof App !== 'undefined') App.renderMore?.() } catch (_) {}
+      const ask = window.App?.askConfirm
+      if (typeof ask !== 'function') return
+      ask({ title: 'ปิด App Lock?', body: 'เปิดแอปได้ทันทีโดยไม่ต้องใส่รหัส', confirmLabel: 'ปิด', danger: true, icon: 'lock' }).then(ok => {
+        if (!ok || !readConfig()?.enabled) return
+        writeConfig({ ...readConfig(), enabled: false, failureCount: 0, lockedUntil: 0 })
+        unlocked = true
+        notify('ปิด App Lock แล้ว', 'success')
+        renderSettings()
+        try { if (typeof App !== 'undefined') App.renderMore?.() } catch (_) {}
+      })
     },
     toggleBackgroundLock() {
       const config = readConfig() || {}
