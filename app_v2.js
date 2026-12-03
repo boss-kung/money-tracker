@@ -6165,8 +6165,82 @@ Calc.getUsableMoney = function(wallets, state = null) {
       </div>`)
   }
 
+  // ── Calm Minimal storage (atlas "พื้นที่จัดเก็บ"): usage hero against the
+  // ~5 MB browser storage, the biggest items with a bar each, same free-up action.
+  const STORAGE_LABELS_CALM = {
+    mt_transactions: ['รายการ', 'clipboard'],
+    mt_local_backup_snapshots: ['สำรองอัตโนมัติในเครื่อง', 'cloudok'],
+    mt_pre_import_backup: ['สำรองก่อนนำเข้า (ค้างจากเวอร์ชันเก่า)', 'import'],
+    mt_wallets: ['กระเป๋าเงิน', 'wallet'],
+    mt_categories: ['หมวดหมู่', 'tag'],
+    mt_settings: ['การตั้งค่า', 'sliders'],
+    mt_reward_ledger: ['ประวัติคะแนนและเงินคืน', 'cashback'],
+    mt_cc_benefit_rules: ['กฎสิทธิประโยชน์บัตร', 'card'],
+    mt_cc_benefits: ['สิทธิประโยชน์บัตร', 'card'],
+    mt_market_prices: ['ราคาตลาด', 'invest'],
+    mt_net_worth_snapshots: ['สแนปช็อตมูลค่า', 'summary'],
+    mt_investment_snapshots: ['สแนปช็อตการลงทุน', 'invest'],
+    mt_ai_insight_store: ['ข้อมูลผู้ช่วย', 'sparkle'],
+    mt_monthly_financial_features: ['ข้อมูลย้อนหลังของผู้ช่วย', 'summary'],
+    mt_recurring: ['รายการประจำ', 'recurring'],
+    mt_upcoming_bills: ['รายการรอจ่าย', 'calendar'],
+    mt_merchants: ['ร้านค้า', 'store'],
+    mt_budgets: ['งบประมาณ', 'budget'],
+    mt_goals: ['เป้าหมาย', 'target'],
+    mt_privileges: ['สิทธิพิเศษ', 'privilege'],
+    mt_crypto_transactions: ['รายการคริปโต', 'crypto'],
+    mt_crypto_holdings: ['เหรียญที่ถือ', 'crypto'],
+    mt_split_bills: ['หารบิล', 'split'],
+    mt_loans: ['เงินให้ยืม', 'loan'],
+    mt_boot_last_log: ['บันทึกการเปิดแอป', 'clock'],
+    mt_financial_memory: ['ความจำการเงิน', 'memory'],
+    mt_financial_life_plans: ['แผนชีวิต', 'compass'],
+    mt_financial_action_log: ['บันทึกการกระทำของผู้ช่วย', 'review'],
+    mt_financial_profile: ['โปรไฟล์ผู้ช่วย', 'user'],
+    mt_financial_recommendation_feedback: ['ความเห็นต่อคำแนะนำ', 'chat'],
+    mt_finance_feature_store_meta: ['สถานะข้อมูลย้อนหลัง', 'summary'],
+    mt_income_budgets: ['งบรายรับ', 'budget'],
+    mt_split_people: ['คนหารบิล', 'people'],
+    mt_credit_limit_groups: ['กลุ่มวงเงินบัตร', 'card'],
+    mt_reward_accounts: ['บัญชีคะแนน', 'cashback'],
+    mt_crypto_assets: ['รายชื่อเหรียญ', 'crypto'],
+    mt_bnpl_plans: ['แผน BNPL', 'installment'],
+    mt_migrations: ['สถานะการอัปเกรดข้อมูล', 'wrench'],
+  }
+  const STORAGE_QUOTA_CALM = 5 * 1024 * 1024
+
+  function openStorageCalm(report) {
+    const I = window.MTIcons
+    const e = MTSafeRender.escapeHtml
+    const size = n => n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(0.1, n / 1024).toFixed(1)} KB`
+    const rows = report.rows.slice(0, 12)
+    const top = Math.max(1, ...rows.map(r => r.bytes))
+    const used = Math.min(100, report.totalBytes / STORAGE_QUOTA_CALM * 100)
+    const tone = used >= 90 ? 'over' : used >= 70 ? 'warn' : 'ink'
+    const row = r => {
+      const [label, tile] = STORAGE_LABELS_CALM[r.key] || [r.key, 'database']
+      const pct = r.bytes / top * 100
+      return `<div class="cm-row st-row">${I.tile(tile, { size: 'sm' })}<div class="cm-row-main"><div class="st-head"><span class="cm-row-title">${e(label)}</span><b class="cm-num">${size(r.bytes)}</b></div><div class="cm-meter ink" role="progressbar" aria-label="${e(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="--v:${pct.toFixed(1)}%"></i></div></div></div>`
+    }
+    App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>พื้นที่จัดเก็บ</h2></div>
+      <div class="sub-scroll st-calm">
+        <section class="st-hero">
+          <span class="cm-caption">ใช้ไป</span>
+          <div class="cm-hero">${size(report.totalBytes)}</div>
+          <p class="cm-caption">จากประมาณ 5 MB ที่เบราว์เซอร์ให้แอปเก็บในเครื่อง</p>
+          <div class="cm-meter ${tone}" role="progressbar" aria-label="พื้นที่ที่ใช้" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(used)}"><i style="--v:${used.toFixed(1)}%"></i></div>
+        </section>
+        ${used >= 90 ? `<div class="cm-banner error st-banner">${I.glyph('warn', 18)}<span>พื้นที่ใกล้เต็ม บันทึกข้อมูลใหม่อาจไม่สำเร็จ ลองล้างสำรองในเครื่อง</span></div>` : ''}
+        <div class="cm-label"><span>ใช้พื้นที่มากที่สุด</span></div>
+        <div class="cm-card st-list">${rows.map(row).join('')}</div>
+        <button type="button" class="cm-btn ghost st-free" onclick="App._freeUpStorageNow()">ล้างสำรองในเครื่องเพื่อคืนพื้นที่</button>
+        <p class="cm-caption st-note">ไม่ลบข้อมูลการเงินของคุณ · แนะนำให้ส่งออกข้อมูล (JSON) เก็บไว้ก่อน</p>
+      </div>`)
+  }
+
   App.openStorageDiagnostics = function() {
     const report = Storage.getUsageReport()
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) return openStorageCalm(report)
     const fmtKB = n => `${(n / 1024).toFixed(1)} KB`
     const KEY_LABELS = {
       mt_transactions: 'ประวัติธุรกรรม',
@@ -13629,6 +13703,56 @@ App._pickMerchant = function(name, opts = {}) {
   // Detects common integrity issues. Does NOT modify data.
   // Call App.runDataHealthCheck() from console or More page.
   // ══════════════════════════════════════════════════════════
+  // ── Calm Minimal data check (atlas "ความถูกต้องของข้อมูล"). The legacy
+  // check only toasted and logged to the console, which a phone cannot show;
+  // this groups the same findings into named checks on a screen.
+  const HEALTH_CHECKS_CALM = [
+    ['ids', 'รายการไม่ซ้ำและยอดถูกต้อง', /duplicate transaction ID|missing id|invalid amount/],
+    ['wallets', 'ทุกรายการมีกระเป๋าที่ยังอยู่', /^tx\[.*(walletId|WalletId|cardId).*not found/],
+    ['categories', 'หมวดหมู่ของรายการยังอยู่', /categoryId .* not found in categories/],
+    ['future', 'รายการล่วงหน้าตั้งเป็นรายการตามแผน', /future-dated/],
+    ['installments', 'แผนผ่อนครบงวดถูกต้อง', /installment/i],
+    ['recurring', 'รายการประจำผูกกับกระเป๋าที่มีอยู่', /isRecurring|^recurring\[/],
+    ['rewards', 'ประวัติคะแนนและเงินคืนไม่ซ้ำ', /rewardLedger/],
+  ]
+
+  App._openDataHealthCalm = function(result, stats = {}) {
+    const I = window.MTIcons
+    const e = MTSafeRender.escapeHtml
+    const findings = [...result.errors.map(text => ({ text, level: 'error' })), ...result.warnings.map(text => ({ text, level: 'warn' }))]
+    const groups = HEALTH_CHECKS_CALM.map(([key, label]) => ({ key, label, rows: [] }))
+    const other = { key: 'other', label: 'เรื่องอื่น ๆ', rows: [] }
+    findings.forEach(f => {
+      const idx = HEALTH_CHECKS_CALM.findIndex(([, , re]) => re.test(f.text))
+      ;(idx >= 0 ? groups[idx] : other).rows.push(f)
+    })
+    if (other.rows.length) groups.push(other)
+    const passed = groups.filter(g => !g.rows.length).length
+    const meta = S.settings?.storageMeta || {}
+    const lastExport = meta.lastExportedAt ? new Date(meta.lastExportedAt) : null
+    const exportDays = lastExport ? Math.floor((Date.now() - lastExport.getTime()) / 86400000) : null
+    const exportOk = exportDays !== null && exportDays <= 7
+    const row = g => {
+      const bad = g.rows.length
+      const isError = g.rows.some(r => r.level === 'error')
+      const badge = bad ? `<span class="cm-badge ${isError ? 'expense' : 'amber'}">${isError ? 'ต้องแก้' : 'ควรดู'} ${bad} จุด</span>` : ''
+      const detail = bad ? `<details class="hc-detail"><summary>ดูรายละเอียด${I.glyph('chevD', 14)}</summary><ul>${g.rows.slice(0, 20).map(r => `<li>${e(r.text)}</li>`).join('')}${bad > 20 ? `<li>และอีก ${bad - 20} จุด</li>` : ''}</ul></details>` : ''
+      return `<div class="cm-row hc-row${bad ? ` is-${isError ? 'error' : 'warn'}` : ''}" data-check="${g.key}"><span class="hc-ic" aria-hidden="true">${I.glyph(bad ? 'warn' : 'check', 16)}</span><div class="cm-row-main"><div class="cm-row-title">${e(g.label)}</div>${badge ? `<div class="cm-row-badges">${badge}</div>` : ''}${detail}</div></div>`
+    }
+    const when = new Date()
+    App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>ความถูกต้องของข้อมูล</h2><button type="button" class="btn-icon" aria-label="ตรวจอีกครั้ง" onclick="App.runDataHealthCheck()">${I.glyph('refresh', 20)}</button></div>
+      <div class="sub-scroll hc-calm">
+        <section class="hc-hero">
+          <div class="cm-hero">ผ่าน ${passed} จาก ${groups.length} ข้อ</div>
+          <p class="cm-caption">ตรวจเมื่อ ${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')} · ${Number(stats.transactions || 0).toLocaleString('en-US')} รายการ · ${Number(stats.wallets || 0).toLocaleString('en-US')} กระเป๋า · ไม่แก้ข้อมูลให้อัตโนมัติ</p>
+        </section>
+        <div class="cm-card hc-list">${groups.map(row).join('')}
+          <div class="cm-row hc-row${exportOk ? '' : ' is-warn'}" data-check="backup"><span class="hc-ic" aria-hidden="true">${I.glyph(exportOk ? 'check' : 'warn', 16)}</span><div class="cm-row-main"><div class="cm-row-title">สำรองข้อมูลภายใน 7 วัน</div><div class="cm-row-sub">${exportDays === null ? 'ยังไม่เคยส่งออกข้อมูล' : exportDays === 0 ? 'ส่งออกล่าสุดวันนี้' : `ส่งออกล่าสุด ${exportDays} วันก่อน`}</div></div>${exportOk ? '' : '<button type="button" class="cm-btn ghost sm" onclick="App.exportData()">สำรอง</button>'}</div>
+        </div>
+        <button type="button" class="cm-row cm-card hc-link" onclick="App.openBalanceRepairScreen()">${I.tile('wallet', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title">ตรวจยอดคงเหลือของกระเป๋า</span><span class="cm-row-sub">เทียบยอดที่เก็บไว้กับยอดที่คำนวณจากรายการ</span></span><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>
+      </div>`, { animate: !document.querySelector('#sub-screen .hc-calm') })
+  }
+
   App.runDataHealthCheck = function() {
     const warnings = [], errors = []
     const todayStr = getTODAY()
@@ -13745,6 +13869,10 @@ App._pickMerchant = function(name, opts = {}) {
       ...(errors.length === 0 && warnings.length === 0 ? ['✓ ไม่พบปัญหา'] : []),
     ]
     console.log(lines.join('\n'))
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+      App._openDataHealthCalm(result, { transactions: txns.length, wallets: wallets.length })
+      return result
+    }
 
     // Show a brief toast with the summary; full detail is always in the console.
     const summary = errors.length
@@ -20519,7 +20647,60 @@ App._pickMerchant = function(name, opts = {}) {
     return stats
   }
 
+  // ── Calm Minimal import preview (atlas "ตรวจไฟล์ก่อนนำเข้า"): a sheet with
+  // the file's counts, what will be skipped and why, merge/replace as a
+  // segmented choice, then the same confirmImportPayload flow.
+  const IMPORT_ROWS_CALM = [
+    ['wallets', 'กระเป๋าเงิน', 'wallet'], ['transactions', 'รายการ', 'clipboard'], ['categories', 'หมวดหมู่', 'tag'],
+    ['upcomingBills', 'รายการรอจ่าย', 'calendar'], ['recurring', 'รายการประจำ', 'recurring'], ['installments', 'ผ่อนชำระ', 'installment'],
+    ['budgets', 'งบประมาณ', 'budget'], ['goals', 'เป้าหมาย', 'target'], ['merchants', 'ร้านค้า', 'store'],
+    ['privileges', 'สิทธิพิเศษ', 'privilege'], ['ccBenefitRules', 'กฎสิทธิประโยชน์', 'card'], ['rewardAccounts', 'บัญชีคะแนน', 'cashback'],
+    ['cryptoHoldings', 'เหรียญคริปโต', 'crypto'], ['splitBills', 'หารบิล', 'split'], ['splitPeople', 'คนหารบิล', 'people'],
+    ['loans', 'เงินให้ยืม', 'loan'], ['bnplPlans', 'BNPL', 'installment'],
+  ]
+
+  App._importModeCalm = function(btn, mode) {
+    App._pendingImportMode = mode === 'replace' ? 'replace' : 'merge'
+    btn?.parentElement?.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)))
+    const note = document.getElementById('import-mode-note')
+    if (note) note.textContent = App._pendingImportMode === 'replace'
+      ? 'แทนที่ข้อมูลปัจจุบันทั้งหมดด้วยไฟล์นี้ แอปจะสำรองข้อมูลเดิมไว้ในเครื่องก่อน'
+      : 'เพิ่มเฉพาะข้อมูลใหม่ รายการที่มีอยู่แล้ว (id ซ้ำ) จะไม่ถูกเขียนทับ'
+    const go = document.getElementById('import-go')
+    if (go) go.classList.toggle('danger', App._pendingImportMode === 'replace')
+  }
+
+  function openImportPreviewCalm(payload, checked, fileName) {
+    const I = window.MTIcons
+    const e = MTSafeRender.escapeHtml
+    const warnings = checked.warnings || []
+    const groups = new Map()
+    warnings.forEach(w => groups.set(w, (groups.get(w) || 0) + 1))
+    const rows = IMPORT_ROWS_CALM.map(([key, label, tile]) => [key, label, tile, previewCount(payload, key)]).filter(r => r[3] > 0 || ['wallets', 'transactions', 'categories'].includes(r[0]))
+    const row = ([key, label, tile, n]) => `<div class="cm-row imp-row" data-key="${key}">${I.tile(tile, { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${e(label)}</div>${key === 'transactions' && warnings.length ? `<div class="cm-row-badges"><span class="cm-badge amber">ข้าม ${warnings.length.toLocaleString('en-US')} รายการที่นำเข้าไม่ได้</span></div>` : ''}</div><b class="cm-row-value cm-num">${n.toLocaleString('en-US')}</b></div>`
+    App._pendingImportMode = 'merge'
+    App.openDynamicSheet('import-preview-sheet', 'ตรวจไฟล์ก่อนนำเข้า', `<div class="imp-calm">
+        ${fileName ? `<p class="cm-caption imp-file">${e(fileName)}</p>` : ''}
+        <div class="cm-card imp-list">${rows.map(row).join('')}</div>
+        ${warnings.length ? `<details class="imp-why"><summary>เหตุผลที่ข้าม${checked.originalTransactionCount ? ` · จาก ${Number(checked.originalTransactionCount).toLocaleString('en-US')} รายการในไฟล์` : ''}${I.glyph('chevD', 14)}</summary><ul>${[...groups].map(([msg, n]) => `<li>${e(msg)}${n > 1 ? ` <b>×${n}</b>` : ''}</li>`).join('')}</ul></details>` : ''}
+        <div class="cm-seg imp-mode" role="group" aria-label="วิธีนำเข้า"><button type="button" aria-pressed="true" onclick="App._importModeCalm(this,'merge')">รวมกับข้อมูลเดิม</button><button type="button" aria-pressed="false" onclick="App._importModeCalm(this,'replace')">แทนที่ทั้งหมด</button></div>
+        <p class="cm-caption imp-note" id="import-mode-note">เพิ่มเฉพาะข้อมูลใหม่ รายการที่มีอยู่แล้ว (id ซ้ำ) จะไม่ถูกเขียนทับ</p>
+        <div class="imp-actions"><button type="button" class="cm-btn ghost" onclick="App._cancelImportCalm()">ยกเลิก</button><button type="button" class="cm-btn" id="import-go" onclick="App.confirmImportPayload(App._pendingImportMode)">นำเข้า</button></div>
+      </div>`, '')
+  }
+
+  App._cancelImportCalm = function() {
+    App._pendingImportPayload = null
+    App.closeDynamicSheet?.('import-preview-sheet')
+  }
+
   App.openImportPreview = function(payload, checked = { warnings: [] }, input = null) {
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+      openImportPreviewCalm(payload, checked, input?.files?.[0]?.name || '')
+      App._pendingImportPayload = payload
+      if (input) input.value = ''
+      return
+    }
     const rows = [
       ['กระเป๋า', 'wallets'], ['รายการ', 'transactions'], ['รายการรอจ่าย', 'upcomingBills'], ['สิทธิพิเศษ', 'privileges'], ['หมวดหมู่', 'categories'],
       ['ร้านค้า', 'merchants'], ['รายการประจำ', 'recurring'], ['เป้าหมาย', 'goals'],
@@ -20579,7 +20760,8 @@ App._pickMerchant = function(name, opts = {}) {
           return
         }
         App._pendingImportPayload = null
-        App.closeSubScreen?.()
+        if (document.getElementById('import-preview-sheet')) App.closeDynamicSheet?.('import-preview-sheet')
+        else App.closeSubScreen?.()
         if (replace) notify('นำเข้าแบบ Replace สำเร็จ', 'success')
         else {
           const added = Object.values(stats || {}).reduce((s, r) => s + Number(r.added || 0), 0)
