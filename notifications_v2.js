@@ -687,8 +687,8 @@
     if (rule.triggerType === 'weekly_time') return `ทุกสัปดาห์ ${((cfg.weekdays || []).map(d => days[d] || d).join(', ') || 'ไม่ระบุ')} ${cfg.time || '09:00'}`
     if (rule.triggerType === 'one_time') return `${cfg.date || todayStr()} ${cfg.time || '09:00'}`
     if (rule.triggerType === 'no_transaction_today') return `ถ้าวันนี้ยังไม่มีรายการ เวลา ${cfg.time || '20:30'}`
-    if (rule.triggerType === 'upcoming_bill_due') return `บิลครบใน ${Number(cfg.daysBefore ?? 1)} วัน เวลา ${cfg.time || '09:00'}`
     if (['credit_card_due','upcoming_bill_due'].includes(rule.triggerType) && cfg.mode === 'overdue') return `เตือนรายการเลยกำหนด เวลา ${cfg.time || '09:00'}`
+    if (rule.triggerType === 'upcoming_bill_due') return `บิลครบใน ${Number(cfg.daysBefore ?? 1)} วัน เวลา ${cfg.time || '09:00'}`
     if (rule.triggerType === 'credit_card_due') return `บัตรครบใน ${Number(cfg.daysBefore ?? 1)} วัน เวลา ${cfg.time || '09:00'}`
     if (rule.triggerType === 'backup_stale') return `ไม่ได้ backup ${Number(cfg.staleDays ?? 30)} วัน เวลา ${cfg.time || '09:00'}`
     if (rule.triggerType === 'monthly_time') return `ทุกเดือน วันที่ ${Number(cfg.dayOfMonth ?? 1)} เวลา ${cfg.time || '09:00'}`
@@ -883,9 +883,88 @@
       .catch(err => notify(err.message || 'บันทึกการตั้งค่าไม่สำเร็จ', 'error'))
   }
 
+  // ── Calm Minimal (atlas "กฎแจ้งเตือน" / "เพิ่มกฎแจ้งเตือน"): same rules,
+  // ids and save handlers as the legacy screens, behind the .ui-v2 flag.
+  const isCalmNotif = () => !!(document.documentElement?.classList?.contains('ui-v2') && window.MTIcons)
+  const RULE_TILE_CALM = {
+    daily_time: 'bell', weekday_only_time: 'bell', weekly_time: 'calendar', monthly_time: 'calendar', one_time: 'clock',
+    no_transaction_today: 'clipboard', no_tx_streak: 'clipboard', budget_over: 'budget', recurring_due_today: 'recurring',
+    upcoming_bill_due: 'calendar', credit_card_due: 'card', privilege_expiry: 'privilege', backup_stale: 'cloud',
+  }
+  const RULE_TRIGGERS_CALM = [
+    ['ตามเวลา', [['daily_time', 'ทุกวัน'], ['weekday_only_time', 'จันทร์–ศุกร์ เท่านั้น'], ['weekly_time', 'ทุกสัปดาห์ (เลือกวัน)'], ['monthly_time', 'ทุกเดือน (วันที่ X)'], ['one_time', 'ครั้งเดียว']]],
+    ['ตามเงื่อนไข', [['no_transaction_today', 'วันนี้ยังไม่มีรายการ'], ['no_tx_streak', 'ไม่มีรายการติดต่อกัน X วัน'], ['budget_over', 'งบรวมถึง X%'], ['recurring_due_today', 'รายการประจำถึงกำหนดวันนี้'], ['upcoming_bill_due', 'บิลใกล้ครบกำหนด'], ['credit_card_due', 'บัตรเครดิตใกล้ครบกำหนด'], ['privilege_expiry', 'สิทธิพิเศษใกล้หมดอายุ'], ['backup_stale', 'ไม่ได้สำรองข้อมูลนานเกินกำหนด']]],
+  ]
+  const RULE_ROUTES_CALM = [
+    ['บันทึก', [['addTx', 'เพิ่มรายการ'], ['transactions', 'รายการทั้งหมด']]],
+    ['การเงิน', [['wallets', 'กระเป๋าเงิน'], ['creditCards', 'บัตรเครดิต'], ['budgets', 'งบประมาณ'], ['goals', 'เป้าหมาย']]],
+    ['รายการ', [['upcomingBills', 'รายการรอจ่าย'], ['recurring', 'รายการประจำ'], ['privileges', 'สิทธิพิเศษ']]],
+    ['อื่น ๆ', [['reports', 'รายงาน'], ['dashboard', 'หน้าหลัก'], ['more', 'เมนูเพิ่มเติม']]],
+  ]
+  const ruleOptionsCalm = (groups, current) => groups.map(([label, opts]) => `<optgroup label="${esc(label)}">${opts.map(([v, l]) => `<option value="${v}"${String(v) === String(current) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</optgroup>`).join('')
+
+  function openRulesScreenCalm(rules, animate) {
+    const I = window.MTIcons
+    const row = rule => `<div class="cm-row nr-row${rule.enabled ? '' : ' is-off'}" role="button" tabindex="0" data-rule-id="${esc(rule.id)}" aria-label="แก้ไข ${esc(rule.title || 'กฎแจ้งเตือน')}" onclick="App.openNotificationRuleForm(${jsArg(rule.id)})">
+        ${I.tile(RULE_TILE_CALM[rule.triggerType] || 'bell')}
+        <div class="cm-row-main"><div class="cm-row-title">${esc(rule.title || 'ยังไม่ตั้งชื่อ')}</div><div class="cm-row-sub">${esc(triggerLabel(rule))} · เปิด${esc(routeLabel(rule.route))}</div></div>
+        <button type="button" class="cm-toggle" role="switch" aria-checked="${rule.enabled ? 'true' : 'false'}" aria-label="เปิดกฎ ${esc(rule.title || '')}" onclick="event.stopPropagation();App.toggleNotificationRule(${jsArg(rule.id)})"></button>
+      </div>`
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>กฎแจ้งเตือน</h2>
+        <button type="button" class="btn-icon" aria-label="เพิ่มกฎ" onclick="App.openNotificationRuleForm()">${I.glyph('plus', 22)}</button>
+      </div>
+      <div class="sub-scroll nr-calm">
+        <div class="nr-tools">
+          <button type="button" class="cm-btn ghost sm" onclick="App.syncAllNotificationData()">${I.glyph('refresh', 18)}ซิงก์การแจ้งเตือน</button>
+          <button type="button" class="cm-btn ghost sm" onclick="App.testLocalNotification()">${I.glyph('bell', 18)}ทดสอบในเครื่อง</button>
+        </div>
+        ${rules.length ? `<div class="cm-card nr-list">${rules.map(row).join('')}</div><p class="cm-caption nr-note">แตะกฎเพื่อแก้ไขหรือทดสอบ · ปิดสวิตช์เพื่อหยุดชั่วคราว</p>`
+          : `<div class="cm-empty">${I.tile('bell', { size: 'xl' })}<b>ยังไม่มีกฎแจ้งเตือน</b><p>สร้างกฎเพื่อกำหนดข้อความ เวลา เงื่อนไข และหน้าที่จะเปิดเอง</p><button type="button" class="cm-btn sm" onclick="App.openNotificationRuleForm()">${I.glyph('plus', 18)}เพิ่มกฎ</button></div>`}
+      </div>`, { animate })
+  }
+
+  function openRuleFormCalm({ rule, existing, cfg, hint, show }, animate) {
+    const I = window.MTIcons
+    const days = [['mon', 'จ'], ['tue', 'อ'], ['wed', 'พ'], ['thu', 'พฤ'], ['fri', 'ศ'], ['sat', 'ส'], ['sun', 'อา']]
+    const field = (id, label, input, note = '') => `<div class="form-group"><label class="form-label" for="${id}">${label}</label>${input}${note ? `<p class="cm-hint">${note}</p>` : ''}</div>`
+    const num = (id, min, max, value) => `<input class="form-input" type="number" inputmode="numeric" min="${min}" max="${max}" id="${id}" value="${esc(value)}">`
+    const conditional = [
+      show.date ? field('nr-date', 'วันที่', `<input class="form-input" type="date" id="nr-date" value="${esc(cfg.date || '')}">`) : '',
+      show.dayOfMonth ? field('nr-day-of-month', 'วันที่ของเดือน (1–28)', num('nr-day-of-month', 1, 28, cfg.dayOfMonth ?? 1), 'บางเดือนไม่มีวันที่ 29–31 จึงให้เลือก 1–28') : '',
+      show.weekdays ? `<div class="form-group"><span class="form-label" id="nr-weekdays-label">วันในสัปดาห์</span><div class="cm-chips nr-days" role="group" aria-labelledby="nr-weekdays-label">${days.map(([v, l]) => `<label class="cm-chip"><input type="checkbox" name="nr-weekday" value="${v}"${(cfg.weekdays || []).includes(v) ? ' checked' : ''}>${l}</label>`).join('')}</div></div>` : '',
+      show.dueMode ? field('nr-due-mode', 'ช่วงที่ต้องการเตือน', `<select class="form-input" id="nr-due-mode"><option value="due"${cfg.mode !== 'overdue' ? ' selected' : ''}>ก่อนหรือในวันครบกำหนด</option><option value="overdue"${cfg.mode === 'overdue' ? ' selected' : ''}>เมื่อเลยกำหนด</option></select>`) : '',
+      show.daysBefore ? field('nr-days-before', 'เตือนก่อนครบกำหนด (วัน)', num('nr-days-before', 0, 30, cfg.daysBefore ?? 1), '0 = วันครบกำหนด · 1 = วันก่อนหน้า') : '',
+      show.staleDays ? field('nr-stale-days', 'ไม่ได้สำรองข้อมูลกี่วันแล้วให้เตือน', num('nr-stale-days', 1, 365, cfg.staleDays ?? 30)) : '',
+      show.streakDays ? field('nr-streak-days', 'ไม่มีรายการติดกันกี่วัน', num('nr-streak-days', 1, 90, cfg.streakDays ?? 3), 'แนะนำ 3–7 วัน นับจากรายการล่าสุดในแอป') : '',
+      show.threshold ? field('nr-threshold', 'เมื่อใช้งบรวมถึง', `<select class="form-input" id="nr-threshold">${[[50, '50% ขึ้นไป'], [75, '75% ขึ้นไป'], [90, '90% ขึ้นไป'], [100, '100% (เกินงบ)']].map(([v, l]) => `<option value="${v}"${Number(cfg.threshold || 90) === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`, 'ส่งได้เดือนละครั้งต่อระดับ เมื่อยอดรวมทุกหมวดถึงระดับนี้') : '',
+    ].join('')
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.openCustomNotificationRulesScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>${existing ? 'แก้ไขกฎแจ้งเตือน' : 'เพิ่มกฎแจ้งเตือน'}</h2>
+        <button type="button" class="btn btn-primary btn-sm" onclick="App.saveNotificationRule(${jsArg(rule.id)})">บันทึก</button>
+      </div>
+      <div class="sub-scroll nr-calm nr-form">
+        ${field('nr-trigger', 'แจ้งเตือนเมื่อ', `<select class="form-input" id="nr-trigger" onchange="App.changeNotificationRuleTrigger(${jsArg(rule.id)}, this.value)">${ruleOptionsCalm(RULE_TRIGGERS_CALM, rule.triggerType)}</select>`, esc(hint || ''))}
+        ${field('nr-time', 'เวลา', `<input class="form-input" type="time" id="nr-time" value="${esc(cfg.time || '09:00')}">`)}
+        ${conditional}
+        ${field('nr-title', 'หัวข้อ', `<input class="form-input" id="nr-title" maxlength="80" value="${esc(rule.title)}" placeholder="เช่น อย่าลืมจดค่าอาหาร" autocomplete="off">`)}
+        ${field('nr-body', 'ข้อความ', `<textarea class="form-input" id="nr-body" rows="3" maxlength="200" placeholder="ข้อความรองในการแจ้งเตือน">${esc(rule.body)}</textarea>`)}
+        <div class="nr-pair">
+          ${field('nr-route', 'เปิดหน้า', `<select class="form-input" id="nr-route">${ruleOptionsCalm(RULE_ROUTES_CALM, rule.route)}</select>`)}
+          ${field('nr-action-label', 'ป้ายปุ่ม', `<input class="form-input" id="nr-action-label" maxlength="24" value="${esc(rule.actionLabel || 'เปิดดู')}" placeholder="เปิดดู">`)}
+        </div>
+        <p class="cm-hint nr-route-note">ค่าเริ่มต้นของเงื่อนไขนี้คือเปิด "${esc(routeLabel(defaultRouteForTrigger(rule.triggerType)))}"</p>
+        <button type="button" class="cm-btn ghost nr-test" onclick="App.testNotificationRuleFromForm(${jsArg(rule.id)})">${I.glyph('bell', 18)}ทดสอบกฎนี้ในเครื่อง</button>
+        ${existing ? `<button type="button" class="cm-btn text danger nr-delete" onclick="App.deleteNotificationRule(${jsArg(rule.id)})">ลบกฎนี้</button>` : ''}
+      </div>`, { animate })
+  }
+
   App.openCustomNotificationRulesScreen = function(animate = true) {
     S.notificationRuleDraft = null
     const rules = sortNotificationRulesForSummary(getCustomRules())
+    if (isCalmNotif()) return openRulesScreenCalm(rules, animate)
     const rows = rules.map(rule => `
       <div class="list-item" onclick="App.openNotificationRuleForm(${jsArg(rule.id)})">
         <div class="list-item-icon" style="background:${rule.enabled ? 'rgba(37,99,235,.12)' : 'rgba(148,163,184,.18)'}">${rule.enabled ? '🔔' : '🔕'}</div>
@@ -958,6 +1037,15 @@
       credit_card_due:      'ส่งเมื่อบัตรเครดิตเหลือเวลาชำระตามจำนวนวันที่กำหนด',
       backup_stale:         'ส่งเมื่อไม่ได้ export/backup ข้อมูลนานเกินกำหนด',
       privilege_expiry:     'ส่งเมื่อสิทธิพิเศษ/voucher ที่ active เหลืออายุตามจำนวนวันที่กำหนด',
+    }
+
+    if (isCalmNotif()) {
+      openRuleFormCalm({
+        rule, existing, cfg, hint: triggerHints[rule.triggerType],
+        show: { date: showDate, dayOfMonth: showDayOfMonth, weekdays: showWeekdays, dueMode: ['credit_card_due','upcoming_bill_due'].includes(rule.triggerType), daysBefore: showDaysBefore, staleDays: showStaleDays, streakDays: showStreakDays, threshold: showBudgetThreshold },
+      }, animate)
+      setNotificationRuleFormState(rule)
+      return
     }
 
     App.openSubScreen(`
@@ -1060,7 +1148,11 @@
         ...(S.notificationRuleDraft?.triggerConfig || {}),
         time: formFieldValue(root, 'nr-time', S.notificationRuleDraft?.triggerConfig?.time || '09:00'),
         date: formFieldValue(root, 'nr-date', S.notificationRuleDraft?.triggerConfig?.date || todayStr()),
-        weekdays: selectedRuleWeekdays(root),
+        // The day checkboxes exist only for weekly rules: switching to weekly
+        // from another trigger keeps the draft's days instead of clearing them.
+        weekdays: root?.querySelector?.('input[name="nr-weekday"]')
+          ? selectedRuleWeekdays(root)
+          : (S.notificationRuleDraft?.triggerConfig?.weekdays || ['mon','tue','wed','thu','fri']),
         mode: formFieldValue(root,'nr-due-mode','due'),
         daysBefore: Number(formFieldValue(root, 'nr-days-before', S.notificationRuleDraft?.triggerConfig?.daysBefore ?? 1)),
         staleDays: Number(formFieldValue(root, 'nr-stale-days', S.notificationRuleDraft?.triggerConfig?.staleDays || 30)),
