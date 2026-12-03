@@ -3689,6 +3689,102 @@ App.pickEmoji=(p,e)=>{
   const esc = MTSafeRender.escapeHtml
   const fmt = n => moneyFmt(Number(n) || 0)
 
+  // ── Calm Minimal budget (atlas "ตั้งงบประมาณ") ────────────────────
+  // Totals (budget per month, used this month), then one row per category:
+  // tile · name · used (or over budget), and the limit field on the right.
+  // Same field ids, so App.saveBudgets is unchanged. Values typed on one tab
+  // are kept when switching tabs and saved together.
+  const isCalmBudget = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
+  const BUDGET_TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
+
+  function budgetFieldValues(kind) {
+    const values = {}
+    ;(S.categories[kind] || []).forEach(cat => {
+      const el = document.getElementById(`budget-${kind}-${cat.id}`)
+      if (el) values[cat.id] = stripNumberCommas(el.value)
+    })
+    return values
+  }
+
+  // Applies one tab's values the way App.saveBudgets does (0 or empty removes).
+  function applyBudgetValues(kind, values) {
+    const key = kind === 'income' ? 'incomeBudgets' : 'budgets'
+    S[key] ||= []
+    Object.entries(values || {}).forEach(([categoryId, raw]) => {
+      const val = parseFloat(stripNumberCommas(raw)) || 0
+      const idx = S[key].findIndex(b => b.categoryId === categoryId)
+      if (val > 0) {
+        if (idx >= 0) S[key][idx].monthlyLimit = val
+        else S[key].push({ categoryId, monthlyLimit: val })
+      } else if (idx >= 0) {
+        S[key].splice(idx, 1)
+      }
+    })
+  }
+
+  App._budgetCalmSwitch = function(kind) {
+    const active = S.budgetTab === 'income' ? 'income' : 'expense'
+    S._budgetDraft ||= {}
+    S._budgetDraft[active] = budgetFieldValues(active)
+    App.openBudgetScreen(kind, false)
+  }
+
+  App._budgetCalmTotal = function() {
+    const active = S.budgetTab === 'income' ? 'income' : 'expense'
+    const total = Object.values(budgetFieldValues(active)).reduce((sum, v) => sum + (parseFloat(v) || 0), 0)
+    const el = document.getElementById('budget-calm-total')
+    if (el) el.textContent = fmt(total)
+  }
+
+  App._saveBudgetsCalm = function(kind) {
+    const active = kind === 'income' ? 'income' : 'expense'
+    const other = active === 'income' ? 'expense' : 'income'
+    if (S._budgetDraft?.[other]) applyBudgetValues(other, S._budgetDraft[other])
+    S._budgetDraft = null
+    App.saveBudgets(active)
+  }
+
+  function openBudgetScreenCalm(active, rows, animate) {
+    const I = window.MTIcons
+    if (animate) S._budgetDraft = null
+    const draft = S._budgetDraft?.[active] || null
+    const income = active === 'income'
+    const month = BUDGET_TH_MONTH[Number(getTHISMONTH().slice(5, 7)) - 1] || ''
+    const valueOf = r => draft && r.cat.id in draft ? draft[r.cat.id] : (r.limit || '')
+    const total = rows.reduce((sum, r) => sum + (parseFloat(stripNumberCommas(valueOf(r))) || 0), 0)
+    const used = rows.reduce((sum, r) => sum + r.spent, 0)
+    const row = r => {
+      const limit = parseFloat(stripNumberCommas(valueOf(r))) || 0
+      const over = !income && limit > 0 && r.spent > limit
+      const sub = over ? `<span class="cm-out">เกินงบ ${fmt(r.spent - limit)}</span>` : `${income ? 'รับแล้ว' : 'ใช้แล้ว'} ${fmt(r.spent)}`
+      return `<div class="cm-row budget-calm-row">
+        ${I.tile(I.iconFor(r.cat, 'other'))}
+        <div class="cm-row-main"><div class="cm-row-title" id="budget-label-${esc(r.cat.id)}">${esc(r.cat.label || '')}</div><div class="cm-row-sub">${sub}</div></div>
+        <input class="form-input budget-calm-input" type="number" inputmode="decimal" id="budget-${active}-${esc(r.cat.id)}" value="${esc(valueOf(r))}" placeholder="0" aria-labelledby="budget-label-${esc(r.cat.id)}" oninput="App._budgetCalmTotal()">
+      </div>`
+    }
+    const body = rows.length
+      ? `<section class="budget-calm-stats" aria-label="สรุปงบ">
+          <div><span class="cm-caption">${income ? 'เป้ารายรับ/เดือน' : 'งบรวม/เดือน'}</span><b class="cm-num" id="budget-calm-total">${fmt(total)}</b></div>
+          <div><span class="cm-caption">${income ? 'รับแล้ว' : 'ใช้แล้ว'} ${esc(month)}</span><b class="cm-num">${fmt(used)}</b></div>
+        </section>
+        <p class="cm-caption budget-calm-hint">ใส่ 0 = ไม่กำหนด${income ? 'เป้า' : 'งบ'}</p>
+        <div class="cm-card budget-calm-list">${rows.map(row).join('')}</div>`
+      : `<div class="cm-empty">${I.tile('budget', { size: 'xl' })}<b>ยังไม่มีหมวด${income ? 'รายรับ' : 'รายจ่าย'}</b><p>เพิ่มหมวดก่อน แล้วกลับมาตั้ง${income ? 'เป้า' : 'งบ'}รายเดือน</p><button type="button" class="cm-btn sm" onclick="App.openCategoryScreen('${active}')">จัดการหมวดหมู่</button></div>`
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
+        <h2>ตั้งงบประมาณ</h2>
+        ${rows.length ? `<button type="button" class="btn btn-primary btn-sm" onclick="App._saveBudgetsCalm('${active}')">บันทึก</button>` : ''}
+      </div>
+      <div class="sub-scroll budget-calm">
+        <div class="cm-seg budget-calm-seg" role="group" aria-label="ประเภทงบ">
+          <button type="button" aria-pressed="${!income}" onclick="App._budgetCalmSwitch('expense')">รายจ่าย</button>
+          <button type="button" aria-pressed="${income}" onclick="App._budgetCalmSwitch('income')">รายรับ</button>
+        </div>
+        ${body}
+      </div>`, { animate })
+  }
+
   // Budget screen with separate income/expense tabs.
   App.openBudgetScreen = function(kind = S.budgetTab || 'expense', animate = true) {
     S.budgetTab = kind === 'income' ? 'income' : 'expense'
@@ -3708,6 +3804,7 @@ App.pickEmoji=(p,e)=>{
         .reduce((sum, t) => sum + (active === 'expense' ? Number(Calc.getExpenseLedgerAmount?.(t) ?? t.ledgerAmount ?? t.amount ?? 0) : Number(t.amount || 0)), 0)
       return { cat, limit: b?.monthlyLimit || 0, spent }
     })
+    if (isCalmBudget()) return openBudgetScreenCalm(active, rows, animate)
     const rowsHtml = rows.length ? rows.map(r => `<div class="budget-row">
       <div class="budget-row-top"><div class="budget-row-title">${esc(r.cat.icon)} ${esc(r.cat.label)}</div><div class="budget-row-used">${verb} ${fmt(r.spent)}</div></div>
       <input class="form-input" type="number" inputmode="decimal" id="budget-${active}-${esc(r.cat.id)}" value="${r.limit || ''}" placeholder="0 = ไม่กำหนด">

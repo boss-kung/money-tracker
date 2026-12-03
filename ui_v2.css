@@ -2416,3 +2416,19 @@ html.ui-v2.dark {
 .ui-v2 .rec-form-calm .rec-form-seg > button { flex: 1 1 0; }
 .ui-v2 .rec-form-calm .cm-hint { display: block; margin-top: 6px; }
 .ui-v2 .rec-form-calm [hidden] { display: none !important; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Budget (atlas "ตั้งงบประมาณ")
+   openBudgetScreen under the flag: totals, then tile · category · used, with
+   the monthly limit field on the right of each row.
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 #sub-screen .budget-calm { padding: 4px 16px calc(32px + var(--safe-b)); }
+.ui-v2 .budget-calm-seg { margin-bottom: 14px; }
+.ui-v2 .budget-calm-seg > button { flex: 1 1 0; }
+.ui-v2 .budget-calm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px 16px; margin: 4px 4px 8px; }
+.ui-v2 .budget-calm-stats > div { display: grid; gap: 2px; min-width: 0; }
+.ui-v2 .budget-calm-stats b { font-size: 22px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.ui-v2 .budget-calm-hint { margin: 0 4px 10px; }
+.ui-v2 .budget-calm-list .budget-calm-row { flex-wrap: nowrap; align-items: center; }
+.ui-v2 .budget-calm-list .budget-calm-row .cm-row-main { min-width: 0; }
+.ui-v2 .budget-calm-list .budget-calm-input { flex: 0 0 auto; width: 32%; max-width: 132px; min-width: 96px; min-height: 44px; margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
