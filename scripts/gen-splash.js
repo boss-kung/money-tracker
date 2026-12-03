@@ -4,10 +4,10 @@
  *
  * iOS paints a native launch screen on cold start, BEFORE the WebView runs any
  * HTML/CSS/JS. Without startup images it falls back to the manifest
- * background_color (near-white) -> the "white flash" before the in-app skeleton.
- * These solid PNGs match the skeleton background (#EEF6FF light / #09111F dark)
- * so there is no perceptible white, then the in-app #mt-boot-screen skeleton
- * takes over seamlessly.
+ * background_color -> a "white flash" before the app paints.
+ * These solid PNGs match the Calm Minimal --bg (#F6F7FB light / #0B0F17 dark),
+ * the same colour index.html pre-paints on html/body, so the launch screen,
+ * the WebView and the first app frame (or sign-in gate) are one colour.
  *
  * Run: node scripts/gen-splash.js
  * Outputs: assets/splash/splash-<w>x<h>-<theme>.png
@@ -21,10 +21,10 @@ const path = require('path')
 
 const OUT_DIR = path.join(__dirname, '..', 'assets', 'splash')
 
-// Skeleton background colours — keep in sync with index.html html/body background.
+// Calm Minimal --bg (ui_v2.css) — keep in sync with index.html html/body background.
 const THEMES = {
-  light: [0xee, 0xf6, 0xff], // #EEF6FF
-  dark: [0x09, 0x11, 0x1f], // #09111F
+  light: [0xf6, 0xf7, 0xfb], // #F6F7FB
+  dark: [0x0b, 0x0f, 0x17], // #0B0F17
 }
 
 // Portrait iPhone launch sizes: [cssWidth, cssHeight, dpr]. Covers SE..iPhone 16 Pro Max.

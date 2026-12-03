@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="th" class="ui-v2">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -11,10 +11,10 @@
     html, body {
       min-height: 100%;
       margin: 0;
-      background: #EEF6FF;
+      background: #F6F7FB;
     }
     @media (prefers-color-scheme: dark) {
-      html, body { background: #09111F; }
+      html, body { background: #0B0F17; }
     }
   </style>
   <meta http-equiv="Content-Security-Policy" content="
@@ -39,7 +39,7 @@
       https://fcm.googleapis.com;
     worker-src 'self';
   ">
-  <meta name="theme-color" content="#1E293B" id="meta-theme">
+  <meta name="theme-color" content="#F6F7FB" id="meta-theme">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -140,26 +140,26 @@
     html, body {
       min-height: 100%;
       margin: 0;
-      background: #EEF6FF;
+      background: #F6F7FB;
     }
     @media (prefers-color-scheme: dark) {
-      html, body { background: #09111F; }
+      html, body { background: #0B0F17; }
     }
   </style>
   <link rel="preload" href="./assets/fonts/LINESeedSansTH_Rg.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="./assets/fonts/LINESeedSansTH_Bd.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="./assets/icon-180.png" as="image">
-  <link rel="preload" href="style_v2.css?v=2026.12.03-calm-readiness-r208" as="style">
+  <link rel="preload" href="style_v2.css?v=2026.12.03-calm-default-r209" as="style">
   <link
     id="mt-main-css"
     rel="stylesheet"
-    href="style_v2.css?v=2026.12.03-calm-readiness-r208"
+    href="style_v2.css?v=2026.12.03-calm-default-r209"
     media="print"
     onload="this.media='all';window.MTBootCssReady=true;window.MTBoot?.mark?.('css.main.loaded')"
     onerror="window.MTBootCssReady=true;window.MTBoot?.mark?.('css.main.error')"
   >
-  <noscript><link rel="stylesheet" href="style_v2.css?v=2026.12.03-calm-readiness-r208"></noscript>
-  <link rel="stylesheet" href="ui_v2.css?v=2026.12.03-calm-readiness-r208">
+  <noscript><link rel="stylesheet" href="style_v2.css?v=2026.12.03-calm-default-r209"></noscript>
+  <link rel="stylesheet" href="ui_v2.css?v=2026.12.03-calm-default-r209">
   <style>
     /* Active tab dot indicator */
     .nav-btn.active::after {
@@ -205,7 +205,7 @@
           <div class="chips" id="tx-type-chips" style="padding:0;flex:1"></div>
         </div>
         <div style="padding:10px 0 0">
-          <input class="form-input" id="tx-search" placeholder="🔍  ค้นหา..." style="padding:10px 14px;font-size:14px">
+          <input class="form-input" id="tx-search" placeholder="ค้นหา..." style="padding:10px 14px;font-size:14px">
         </div>
         <div id="tx-summary" style="display:flex;gap:16px;padding:10px 0 2px;font-size:13px"></div>
       </div>
@@ -345,21 +345,21 @@
 
 </div><!-- #app -->
 
-<script defer src="release_manifest.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="sample-data_v2.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="thai_bank_holidays.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="storage_v2.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="safe_render.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="state_commit.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="ledger.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="screen_hooks.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="derived_runtime.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="calculations.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="icons_v2.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="ai_insights.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="finance_intelligence.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="ask_my_money_core.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="notification_config.js?v=2026.12.03-calm-readiness-r208"></script>
+<script defer src="release_manifest.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="sample-data_v2.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="thai_bank_holidays.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="storage_v2.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="safe_render.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="state_commit.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="ledger.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="screen_hooks.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="derived_runtime.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="calculations.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="icons_v2.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="ai_insights.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="finance_intelligence.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="ask_my_money_core.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="notification_config.js?v=2026.12.03-calm-default-r209"></script>
 <script>
   // Optional but recommended for reliable Thai gold-price sync.
   // Paste your Google Apps Script Web App URL here after deploying the Gold Traders proxy.
@@ -384,14 +384,14 @@
     document.head.appendChild(manifestLink)
   }
 </script>
-<script defer src="app_lock.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="feature_loader.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="credit_card_cycles.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="bnpl.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="crypto_vault.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="auth_sync.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="gold_market.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="upcoming_obligations.js?v=2026.12.03-calm-readiness-r208"></script>
-<script defer src="app_v2.js?v=2026.12.03-calm-readiness-r208"></script>
+<script defer src="app_lock.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="feature_loader.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="credit_card_cycles.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="bnpl.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="crypto_vault.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="auth_sync.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="gold_market.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="upcoming_obligations.js?v=2026.12.03-calm-default-r209"></script>
+<script defer src="app_v2.js?v=2026.12.03-calm-default-r209"></script>
 </body>
 </html>

@@ -88,14 +88,25 @@ async function cacheFirstImmutable(request) {
   return (await revalidate) || Response.error()
 }
 
+// Only the app itself (scope root or index.html) may be answered straight
+// from the cached shell. rescue.html, privacy.html and demo/index.html are
+// their own documents: answering them with index.html showed the app instead
+// (and, for the demo, broke its relative CSS) until a second visit. They get
+// the network and fall back to the shell only when offline and never cached.
+function isAppShellNavigation(request) {
+  const scope = new URL('./', self.location.href).pathname
+  const path = new URL(request.url).pathname
+  return path === scope || path === `${scope}index.html`
+}
+
 async function cacheFirstNavigation(request) {
   const cache = await caches.open(CACHE_NAME)
-  const cached = await matchCached(request, './index.html')
+  const cached = await matchCached(request, isAppShellNavigation(request) ? './index.html' : '')
   const fresh = fetch(request, { cache: 'reload' })
     .then(response => putIfUsable(cache, request, response))
     .catch(() => null)
   if (cached) return cached
-  return (await fresh) || Response.error()
+  return (await fresh) || (await caches.match('./index.html', { ignoreSearch: true })) || Response.error()
 }
 
 async function staleWhileRevalidate(request) {

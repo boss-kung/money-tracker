@@ -29,8 +29,9 @@ test('html/body paint the skeleton background colour so the WebView never flashe
   // before any boot script runs, and must NOT reintroduce a hardcoded pre-body
   // fake skeleton.
   const headStyle = index.slice(0, index.indexOf('</head>'))
-  assert.ok(/html,\s*body\s*\{[^}]*background:\s*#EEF6FF/i.test(headStyle), 'missing light skeleton background on html/body')
-  assert.ok(index.includes('background: #09111F'), 'missing dark skeleton background')
+  // Calm Minimal --bg (ui_v2.css html.ui-v2 / html.ui-v2.dark), the default look.
+  assert.ok(/html,\s*body\s*\{[^}]*background:\s*#F6F7FB/i.test(headStyle), 'missing light skeleton background on html/body')
+  assert.ok(index.includes('html, body { background: #0B0F17; }'), 'missing dark skeleton background')
   assert.equal(index.includes('mt-boot-dom-ready'), false, 'removed pre-body skeleton class should not return')
   assert.equal(index.includes('mtBootPreBodyShimmer'), false, 'removed pre-body shimmer should not return')
 })
