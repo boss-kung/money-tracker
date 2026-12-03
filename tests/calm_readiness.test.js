@@ -65,3 +65,106 @@ test('rows whose action is a chevron keep it beside the amount (recurring, bill 
   assert.match(css, /\.ui-v2 \.bill-row-end\.is-chev \{ grid-auto-flow: column; align-items: center; gap: 2px; \}/)
   assert.match(css, /\.ui-v2 \.bill-row-end\.is-chev \.cm-row-value \{ white-space: nowrap; \}/)
 })
+
+// G3b: Calm Minimal is the default look for everyone.
+test('Calm is on by default; only an explicit uiV2 false or ?uiv2=0 keeps the old look', () => {
+  assert.match(app, /document\.documentElement\.classList\.toggle\('ui-v2', _uiV2Force !== null \? _uiV2Force : S\.settings\?\.uiV2 !== false\)/)
+  assert.doesNotMatch(app, /Boolean\(S\.settings\?\.uiV2\)/)
+  assert.match(app, /if \(_p\.has\('uiv2'\)\) \{ const v = _p\.get\('uiv2'\); _uiV2Force = !\(v === '0' \|\| v === 'false'\) \}/)
+  assert.match(app, /App\.setUIV2 = function\(on\) \{\n\s*S\.settings = S\.settings \|\| \{\}\n\s*S\.settings\.uiV2 = !!on/)
+  for (const file of ['index.html', 'demo/index.html']) assert.match(read(file), /^<!DOCTYPE html>\n<html lang="th" class="ui-v2">/, `${file} paints Calm from the first frame`)
+})
+
+test('launch colours match the Calm --bg: pre-paint, theme-color, manifest and splash images', () => {
+  const bg = selector => {
+    const start = css.indexOf(`${selector} {`)
+    return css.slice(start, css.indexOf('\n}', start)).match(/\n {2}--bg: (#[0-9A-F]{6});/)[1]
+  }
+  const light = bg('html.ui-v2')
+  const dark = bg('html.ui-v2.dark')
+  assert.equal(light, '#F6F7FB')
+  assert.equal(dark, '#0B0F17')
+  const index = read('index.html')
+  const head = index.slice(0, index.indexOf('</head>'))
+  assert.equal((head.match(new RegExp(`background: ${light};`, 'g')) || []).length, 2)
+  assert.equal((head.match(new RegExp(`html, body \\{ background: ${dark}; \\}`, 'g')) || []).length, 2)
+  assert.doesNotMatch(head, /#EEF6FF|#09111F/i)
+  for (const file of ['index.html', 'demo/index.html']) assert.ok(read(file).includes(`<meta name="theme-color" content="${light}" id="meta-theme">`), file)
+  const manifest = JSON.parse(read('manifest.json'))
+  assert.equal(manifest.background_color, light)
+  assert.equal(manifest.theme_color, light)
+  const hex = rgb => '#' + rgb.map(n => n.toString(16).padStart(2, '0')).join('').toUpperCase()
+  const splash = read('scripts/gen-splash.js')
+  const themes = splash.match(/light: \[(0x[0-9a-f]{2}), (0x[0-9a-f]{2}), (0x[0-9a-f]{2})\][\s\S]*?dark: \[(0x[0-9a-f]{2}), (0x[0-9a-f]{2}), (0x[0-9a-f]{2})\]/).slice(1).map(Number)
+  assert.equal(hex(themes.slice(0, 3)), light)
+  assert.equal(hex(themes.slice(3)), dark)
+  // The committed PNGs were regenerated: a solid PNG stores one colour, so
+  // inflate the IDAT and read the first pixel.
+  const zlib = require('node:zlib')
+  for (const [theme, want] of [['light', light], ['dark', dark]]) {
+    const png = fs.readFileSync(path.join(root, `assets/splash/splash-1320x2868-${theme}.png`))
+    const idat = png.indexOf('IDAT')
+    const len = png.readUInt32BE(idat - 4)
+    const raw = zlib.inflateSync(png.subarray(idat + 4, idat + 4 + len))
+    assert.equal(hex([...raw.subarray(1, 4)]), want, `${theme} splash`)
+  }
+})
+
+test('service worker answers only the app with the cached shell; rescue/privacy/demo get their own page', async () => {
+  const src = read('service-worker_v2.js')
+  const handlers = {}
+  const store = new Map() // url (no search) -> body
+  const key = url => { const u = new URL(url, 'https://mt.example/app/'); return u.origin + u.pathname }
+  let online = true
+  let hang = false
+  const fetched = []
+  class Resp { constructor (body, ok = true) { this.body = body; this.ok = ok; this.type = 'basic' } clone () { return this } }
+  const cacheApi = {
+    put: async (req, res) => { store.set(key(req.url || req), res.body) },
+  }
+  const caches = {
+    open: async () => cacheApi,
+    match: async req => { const body = store.get(key(typeof req === 'string' ? req : req.url)); return body ? new Resp(body) : undefined },
+    keys: async () => [],
+  }
+  const self = {
+    location: { href: 'https://mt.example/app/service-worker_v2.js', origin: 'https://mt.example' },
+    addEventListener: (type, fn) => { handlers[type] = fn },
+    registration: {},
+    clients: {},
+  }
+  const ctx = {
+    self,
+    caches,
+    URL,
+    Request: class { constructor (url) { this.url = new URL(url, self.location.href).href } },
+    Response: { error: () => new Resp('ERROR', false) },
+    fetch: async req => {
+      fetched.push(req.url)
+      if (hang) return new Promise(() => {})
+      if (!online) throw new Error('offline')
+      return new Resp(`net:${new URL(req.url).pathname}`)
+    },
+    setTimeout,
+    Promise,
+    importScripts: () => { self.MT_RELEASE = { version: 't', coreAssets: [], networkFirstFiles: [], immutableFiles: [] } },
+  }
+  vm.runInNewContext(src, ctx)
+  store.set(key('index.html'), 'shell')
+  const nav = async url => {
+    let out
+    handlers.fetch({ request: { method: 'GET', url: new URL(url, 'https://mt.example/app/').href, mode: 'navigate', headers: { get: () => 'text/html' } }, respondWith: p => { out = p } })
+    return (await out).body
+  }
+  // A network that never answers proves the shell comes straight from cache.
+  hang = true
+  assert.equal(await nav('index.html?x=1'), 'shell', 'app: cached shell first')
+  assert.equal(await nav('./'), 'shell', 'scope root: cached shell first')
+  hang = false
+  assert.equal(await nav('rescue.html'), 'net:/app/rescue.html', 'rescue: its own page on first visit')
+  assert.equal(await nav('privacy.html'), 'net:/app/privacy.html')
+  assert.equal(await nav('demo/index.html'), 'net:/app/demo/index.html', 'demo is not the app shell')
+  online = false
+  assert.equal(await nav('rescue.html'), 'net:/app/rescue.html', 'visited page is served from cache offline')
+  assert.equal(await nav('never-visited.html'), 'shell', 'offline and uncached falls back to the shell')
+})

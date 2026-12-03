@@ -1442,7 +1442,9 @@ function bindSystemThemeListener() {
 function applyTheme() {
   bindSystemThemeListener()
   document.documentElement.classList.toggle('dark', effectiveDarkMode())
-  document.documentElement.classList.toggle('ui-v2', _uiV2Force !== null ? _uiV2Force : Boolean(S.settings?.uiV2))
+  // Calm Minimal is the default look (plan G3). Only an explicit
+  // S.settings.uiV2 === false (App.setUIV2(false)) or ?uiv2=0 keeps the old look.
+  document.documentElement.classList.toggle('ui-v2', _uiV2Force !== null ? _uiV2Force : S.settings?.uiV2 !== false)
   // Calm Minimal has one --primary token; the legacy accent picker only applies outside the flag.
   if (document.documentElement.classList.contains('ui-v2')) document.documentElement.style.removeProperty('--primary')
   else document.documentElement.style.setProperty('--primary', S.settings?.accentColor || '#2563EB')
@@ -2693,8 +2695,9 @@ setTimeout(() => {
   }
 })()
 
-// v2 redesign feature flag (gate-then-flip): OFF in production until the whole
-// redesign lands, then flipped on for everyone. Dev/QA: App.setUIV2(true) or ?uiv2=1
+// v2 redesign feature flag (gate-then-flip): flipped ON for everyone in r209
+// once every screen had its Calm Minimal version. Dev/QA escape hatch back to
+// the old look: App.setUIV2(false) (saved) or ?uiv2=0 (this load only).
 App.setUIV2 = function(on) {
   S.settings = S.settings || {}
   S.settings.uiV2 = !!on

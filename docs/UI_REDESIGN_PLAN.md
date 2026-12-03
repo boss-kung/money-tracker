@@ -36,6 +36,7 @@
 
 > **สถานะ Phase 0 — ✅ landed (2026-06-10), gate OFF ใน production**
 > - Feature flag `.ui-v2` (gate-then-flip): `applyTheme()` toggle จาก `S.settings.uiV2` · dev `App.setUIV2(true)` หรือ `?uiv2=1`
+> - **✅ Flip แล้ว (r209, 2026-12-03):** เปิด Calm Minimal ให้ทุกคน — `S.settings?.uiV2 !== false` · ทางกลับหน้าตาเดิม (QA/ฉุกเฉิน): `App.setUIV2(false)` (บันทึก) หรือ `?uiv2=0` (ครั้งเดียว) · งานถัดไป: ย้าย token เข้า `:root` ของ `style_v2.css` (spec §1) แล้วลบ branch flag-off / คลาส `v2-*` ทีละจอ
 > - Icon font: Tabler subset 95 glyphs, self-host `assets/fonts/tabler-icons-subset.woff2` (17.7KB), cache ใน SW
 > - Component library `ui_v2.css` (ทุก rule scope ใต้ `.ui-v2`, ใช้ prefix `v2-`): header/bento/ai-bar/list-card/seg-pill/quick-action/group/badge/progress/btn-dark + dot สีผู้ใช้ + hideMoney blur + income-header contrast fix (#15803D)
 > - QA harness: `ui_v2_preview.html` (gallery, toggle dark/ui-v2/hide-money) — verify แล้ว light+dark, 81 tests เขียว, flag OFF = production ไม่เปลี่ยน, ไม่มี console error
@@ -207,7 +208,8 @@
 - [x] `rescue.html` (X) — กู้ข้อมูล (r207: Calm tokens, สรุปสถานะอ่านง่าย + JSON ใน details, ยืนยันกู้คืนในหน้าแทน native confirm/alert)
 - [x] `demo/index.html` (X) — เดโม (sync สคริปต์เวอร์ชันให้ตรง; ตรวจ r207: เวอร์ชันตรง, เปิด flag ไม่มีอีโมจิ 5 หน้า, ไม่มี error)
 - [x] Readiness crawl ก่อนเปิดทุกคน (G3a, r208) — เปิดทุก `App.open*` (98 จอ) ใน demo ใต้ flag: ไม่มีอีโมจิที่มองเห็น ไม่มี page error ไม่มี scroll แนวนอน · แก้: chevron ของแถวรายการประจำ/ปฏิทินบิลอยู่ข้างยอด (ไม่ตกบรรทัด) · toast ใต้ flag ตัดอีโมจิในข้อความ (รวมไอคอนหมวดจากข้อมูล) โดยวงไอคอนบอกความหมายแทน
-- [ ] App shell skeleton / boot (X) · `index.html` boot screen (commit a72b6bf/aea255f — ระวัง white-flash) — ทำพร้อมการเปิด Calm เป็นค่าเริ่มต้น (G3) เพราะสี pre-paint/splash ต้องตรงกับหน้าตาที่ผู้ใช้เห็นจริง
+- [x] **เปิด Calm Minimal เป็นค่าเริ่มต้น (G3b, r209)** — ผู้ใช้เดิมที่ไม่เคยตั้ง `uiV2` (ทุกคน) ได้ Calm ทันที · มี test กันอีโมจิเพิ่ม (`tests/emoji_ratchet.test.js` นับต่อไฟล์ ลดได้อย่างเดียว) · แก้ Service Worker: หน้า rescue / privacy / demo ครั้งแรกเคยได้ `index.html` (เปิดแอปแทน และเดโมไม่มี CSS) ตอนนี้ตอบด้วย shell เฉพาะตัวแอป หน้าอื่นใช้เครือข่าย และ fallback เป็น shell เมื่อออฟไลน์เท่านั้น
+- [x] App shell skeleton / boot (X) · `index.html` boot screen (commit a72b6bf/aea255f — ระวัง white-flash) — **r209 (G3b):** `<html class="ui-v2">` ตั้งแต่เฟรมแรก · pre-paint html/body = Calm `--bg` (#F6F7FB / มืด #0B0F17) · `theme-color` + manifest `background_color`/`theme_color` = #F6F7FB · splash 24 ภาพสร้างใหม่จาก `scripts/gen-splash.js` สีเดียวกัน (test อ่านพิกเซลจริง)
 
 ---
 
@@ -341,7 +343,7 @@
 | # | เรื่อง | Decision | งานที่ตามมา |
 |---|---|---|---|
 | 1 | **ระบบไอคอน** | ✅ **Icon font** (self-host) | เลือก/subset webfont (แนะนำ Tabler `.woff2`), วางใน `assets/`, เพิ่มเข้า SW cache + bump. CSP `font-src 'self'` รองรับแล้ว. emoji คงไว้สำหรับข้อมูลผู้ใช้ (ดู spec §5) |
-| 2 | **Rollout** | ✅ **Gate หลัง flag แล้ว flip พร้อมกัน** | สร้าง flag (เช่น `S.settings.uiV2` หรือ build flag) ครอบทุก PR; production เห็นของเก่าจน redesign ครบ แล้วเปิดทีเดียว (ดู spec §0) |
+| 2 | **Rollout** | ✅ **Gate หลัง flag แล้ว flip พร้อมกัน** (flip แล้ว r209) | สร้าง flag (เช่น `S.settings.uiV2` หรือ build flag) ครอบทุก PR; production เห็นของเก่าจน redesign ครบ แล้วเปิดทีเดียว (ดู spec §0) |
 | 3 | **สีผู้ใช้ตั้งเอง** | ✅ **ใช้ได้แค่ dot เล็ก ห้ามพื้นใหญ่** | แก้จุด `style="background:${color}"`/box-shadow (app_v2.js ~1669,1691,2694) → dot (ดู spec §3.8) |
 
 ### H2. ต้องทำ/นิยามในเฟส 0 (ก่อนหรือระหว่างสร้าง shared shell)
