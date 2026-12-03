@@ -60,8 +60,9 @@
     // Remove old checklist before re-injecting (prevent duplication on re-render)
     document.querySelector('.ob-checklist')?.remove()
 
-    const netCard = document.querySelector('#dashboard-content .mt-net-card')
+    const netCard = document.querySelector('#dashboard-content .home-calm-top') || document.querySelector('#dashboard-content .mt-net-card')
     if (!netCard) return
+    const calmIcons = document.documentElement.classList.contains('ui-v2') && window.MTIcons ? window.MTIcons : null
 
     const doneCount = [hasWallet, hasTx, reportVisited].filter(Boolean).length
     const pct       = Math.round(doneCount / 3 * 100)
@@ -78,7 +79,7 @@
         : 'width:auto;flex-shrink:0'
       const btnAttr  = disabled ? 'disabled' : `data-ob-action="${esc(actionKey)}"`
       return `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--border)">
-        <span style="font-size:16px;width:22px;text-align:center">${esc(emoji)}</span>
+        ${calmIcons ? calmIcons.tile(calmIcons.iconFor({ icon: emoji }, ({ '📝': 'review', '📊': 'summary' })[emoji] || 'other'), { size: 'sm' }) : `<span style="font-size:16px;width:22px;text-align:center">${esc(emoji)}</span>`}
         <span style="flex:1;font-size:13px;color:var(--text)">${esc(label)}</span>
         <button class="btn btn-primary btn-sm" style="${btnStyle}" ${btnAttr}>ทำเลย</button>
       </div>`

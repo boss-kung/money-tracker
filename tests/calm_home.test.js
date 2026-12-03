@@ -1,0 +1,104 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+
+const root = path.join(__dirname, '..')
+const read = file => fs.readFileSync(path.join(root, file), 'utf8')
+const icons = require('../icons_v2.js')
+const app = read('app_v2.js')
+const onboarding = read('onboarding.js')
+
+function slice (src, startMarker, endMarker) {
+  const start = src.indexOf(startMarker)
+  assert.ok(start >= 0, `${startMarker} exists`)
+  const end = src.indexOf(endMarker, start + startMarker.length)
+  assert.ok(end > start, `${endMarker} follows ${startMarker}`)
+  return src.slice(start, end)
+}
+
+const noEmoji = (part, label) => assert.doesNotMatch(part, /\p{Extended_Pictographic}/u, label)
+const calm = slice(app, 'function renderDashboardCalm(d) {', '  App.renderDashboard = function() {')
+const dash = slice(app, '  App.renderDashboard = function() {', '// Sync offline indicator without full re-render')
+const branch = slice(dash, 'if (isCalmHome()) {', 'document.querySelector(\'#page-dashboard > .cm-collapsed-bar\')?.remove()')
+const upcoming = slice(app, "const calmNeeds = document.documentElement.classList.contains('ui-v2') && window.MTIcons ? container.querySelector('#home-needs') : null", "calmNeeds.hidden = !(list && list.querySelector('.home-need-row'))")
+const privileges = slice(app, "block.className = 'dashboard-privilege-alerts home-privileges'", "(container.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', block)")
+const insights = slice(app, "section.className = 'ins-dashboard-section home-insights'", "(content.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', section)")
+
+test('the Calm home sits behind the flag; the legacy dashboard is kept', () => {
+  assert.match(app, /const isCalmHome = \(\) => !!document\.documentElement\?\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
+  assert.match(branch, /const calmTarget = document\.getElementById\('dashboard-content'\)\n\s*if \(calmTarget\) calmTarget\.innerHTML = calmHtml/)
+  assert.match(branch, /App\._bindTxRows\?\.\('dashboard-content'\)/)
+  assert.match(branch, /recurringDue: isCurrentMonth \? getOverdueRecurring\(\) : \[\]/)
+  assert.match(branch, /\n\s*return\n\s*\}\s*$/, 'the calm branch returns before the legacy markup')
+  assert.ok(dash.includes('<div class="mt-net-card" aria-label="สรุปการเงิน">'), 'flag-off net card unchanged')
+})
+
+test('section order follows spec §4.1 and the hooks find their anchors', () => {
+  const order = ['<section class="home-calm-top"', 'class="home-needs" id="home-needs"', '<section class="home-overview">', 'id="mt-summary-banner"', '<section class="home-budgets">', '<section class="home-recent">']
+  let last = -1
+  for (const mark of order) {
+    const at = calm.indexOf(mark)
+    assert.ok(at > last, `${mark} in order`)
+    last = at
+  }
+  // insights (priority 30) and privileges (20) both land right after ภาพรวม
+  assert.match(app, /\(container\.querySelector\('\.home-overview'\) \|\| calmTop\)\.insertAdjacentElement\('afterend', block\)/)
+  assert.match(app, /\(content\.querySelector\('\.home-overview'\) \|\| calmTop\)\.insertAdjacentElement\('afterend', section\)/)
+  assert.equal((app.match(/document\.querySelector\('#dashboard-content \.home-calm-top'\) \|\| document\.querySelector\('#dashboard-content \.mt-net-card'\)/g) || []).length, 1, 'phase-2 banner anchor')
+  assert.match(onboarding, /\.home-calm-top/, 'checklist anchor')
+})
+
+test('hero, month switch, hide money and stats keep their handlers and hooks', () => {
+  assert.match(calm, /class="cm-seg scroll home-month-seg"/)
+  assert.match(calm, /aria-pressed="\$\{m === d\.dm\}" onclick="App\.setDashMonth\(/)
+  assert.match(calm, /onclick="App\.toggleHideMoney\(\)"/)
+  assert.match(calm, /class="cm-hero home-net-value mt-net-value" data-val-key="dashboard-net-worth"/, 'digit roll + diff hooks')
+  assert.match(calm, /data-val-key="dashboard-usable-cash"/)
+  assert.match(calm, /id="mt-offline-dot"/)
+  assert.match(calm, /n < 0 && !hide \? '−'/, 'spec minus sign')
+  assert.match(calm, /<b class="cm-out">\$\{out\(d\.stats\.expense\)\}<\/b>/)
+})
+
+test('ต้องจัดการ rows keep pay, record and skip, and the dedup hook classes', () => {
+  assert.match(calm, /onclick="event\.stopPropagation\(\);App\.openCCPay\(\$\{MTSafeRender\.jsArg\(card\.id\)\}\)">ชำระ<\/button>/)
+  assert.match(calm, /class="cm-row home-need-row mt-recurring-alert"/)
+  assert.match(calm, /class="cm-row-title mt-recurring-alert-name"/)
+  assert.match(calm, /App\.postRecurringNow\(\$\{MTSafeRender\.jsArg\(r\.id\)\}\)">บันทึก/)
+  assert.match(calm, /App\.skipRecurringNow\(\$\{MTSafeRender\.jsArg\(r\.id\)\}\)">ข้าม/)
+  assert.match(upcoming, /group\.className = 'dashboard-upcoming-alerts home-needs-group'/)
+  assert.match(upcoming, /class="cm-row-title mt-alert-row-name"/, 'dedup reads bill names')
+  assert.match(upcoming, /App\.openUpcomingBillPayment\(\$\{MTSafeRender\.jsArg\(bill\.id\)\}\)">จ่ายแล้ว/)
+  assert.doesNotMatch(upcoming, /mt-alert-row[" ]/, 'no legacy tinted row class under the flag')
+})
+
+test('budgets keep the daily chip hook; insights keep dismiss, act and snooze', () => {
+  assert.match(calm, /\$\{d\.dailyChip\(b\)\}/)
+  assert.match(dash, /daily-budget-chip/, 'fixDailyChips hook class')
+  assert.match(calm, /class="cm-meter \$\{tone\}" role="progressbar"/)
+  assert.match(calm, /App\._dismissMonthlySummary\(/)
+  assert.match(calm, /App\._showMonthlySummaryDetail\(/)
+  for (const call of ['App.insightDismiss(', 'App.insightAct(', 'App.insightSnooze(']) assert.ok(insights.includes(call), call)
+  assert.match(insights, /class="cm-card ins-card ins-card-calm severity-/)
+  assert.match(privileges, /App\.openPrivilegesScreen\('expiring'\)/)
+})
+
+test('no emoji in the Calm home markup and the icons it uses exist', () => {
+  noEmoji(calm.replace("App._emptyState('📋'", ''), 'renderer (the empty state maps its key to a tile)')
+  noEmoji(upcoming, 'upcoming bills')
+  noEmoji(privileges, 'privileges')
+  noEmoji(insights, 'insights')
+  for (const name of ['sparkle', 'bell', 'eye', 'eyeOff', 'chevR', 'bolt', 'wallet', 'cal', 'x']) assert.ok(icons.names.glyphs.includes(name), name)
+  for (const key of ['card', 'recurring', 'warn', 'summary', 'budget', 'cash', 'invest', 'crypto', 'privilege', 'danger', 'sparkle', 'success', 'review']) assert.ok(icons.has(key), key)
+})
+
+test('Calm home CSS uses tokens only and right-aligns wrapped pay buttons', () => {
+  const css = read('ui_v2.css')
+  const start = css.indexOf('Calm Minimal — Home')
+  assert.ok(start > 0)
+  const next = css.indexOf('Calm Minimal —', start + 10)
+  const block = css.slice(start, next > 0 ? next : undefined)
+  assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}(?![\w-])/)
+  for (const line of block.split('\n').filter(l => /^\S.*\{/.test(l))) assert.match(line, /^\.ui-v2 /, line)
+  assert.match(block, /\.ui-v2 \.home-need-row \.home-need-pay \{ flex: none; margin-left: auto; \}/)
+})
