@@ -2514,3 +2514,35 @@ html.ui-v2.dark {
 .ui-v2 .cm-icon-form .cat-form-action { width: 100%; }
 .ui-v2 .cm-icon-form .cat-form-action + .cat-form-action { margin-top: 6px; }
 .ui-v2 .cm-icon-form .cat-form-note { margin: 6px 0 0; text-align: center; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Card benefits (atlas "สิทธิประโยชน์บัตร" / "เมนูกฎ" /
+   "คัดลอกกฎ" / "เปิดรายการไม่สำเร็จ")
+   openCCBenefitScreen under the flag: card row (opens the billing-cycle sheet),
+   one row per rule with the switch as its one action; the rule menu, copy
+   sheet and wizard tiles reuse the shared components.
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 #sub-screen .benefit-calm { padding: 4px 16px calc(32px + var(--safe-b)); }
+.ui-v2 .cm-subhead .benefit-calm-import { margin-left: auto; }
+.ui-v2 .benefit-calm-card { margin-bottom: 18px; }
+.ui-v2 .benefit-calm-card .cm-row { flex-wrap: nowrap; align-items: center; cursor: pointer; }
+.ui-v2 .benefit-calm-card .cm-row .cm-row-main { min-width: 0; }
+.ui-v2 .benefit-calm-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 8px; }
+.ui-v2 .benefit-calm-list .benefit-rule-row { flex-wrap: nowrap; align-items: flex-start; cursor: pointer; }
+.ui-v2 .benefit-calm-list .benefit-rule-row > .cm-tile { margin-top: 2px; }
+.ui-v2 .benefit-calm-list .benefit-rule-row > .cm-toggle { margin-top: 6px; }
+.ui-v2 .benefit-calm-list .benefit-rule-row .cm-row-main { min-width: 0; }
+.ui-v2 .benefit-calm-list .benefit-rule-row .cm-meter { margin: 8px 0 2px; }
+.ui-v2 .benefit-calm-list .benefit-rule-row:active { background: var(--elevated); }
+.ui-v2 .benefit-calm-list .benefit-rule-row.is-off .cm-row-title { color: var(--muted); }
+.ui-v2 .benefit-calm-list .benefit-rule-row.is-off > .cm-tile { opacity: .55; }
+.ui-v2 .benefit-calm-hint { margin: 10px 4px 0; text-align: center; }
+.ui-v2 .cc-cycle-calm .benefit-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0 12px; }
+.ui-v2 .cc-cycle-calm .form-group { margin-bottom: 14px; }
+.ui-v2 .ccbr-copy-calm .cm-hint { display: block; margin: 0 0 14px; line-height: 1.5; }
+.ui-v2 .ccbr-copy-calm .form-label { display: block; margin-bottom: 8px; }
+.ui-v2 .ccbr-copy-calm .ccbr-copy-row { flex-wrap: nowrap; align-items: center; cursor: pointer; }
+.ui-v2 .ccbr-copy-calm .ccbr-copy-row input { flex: none; width: 22px; height: 22px; margin-left: auto; accent-color: var(--primary); }
+.ui-v2 .ccbr-type-card .ccbr-type-icon { display: inline-flex; justify-content: center; }
+.ui-v2 .ccbr-type-card.active { border-color: var(--text) !important; background: var(--surface) !important; color: var(--text) !important; }
+.ui-v2 .rule-tx-error .rule-tx-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
