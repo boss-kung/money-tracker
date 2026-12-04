@@ -28,7 +28,7 @@ test('trend and calendar share the Calm report helpers', () => {
   for (const key of ['chart: rptChart', 'summary: rptSummary', 'section: rptSection', 'empty: rptEmpty', 'prevMonth: rptPrevMonth']) assert.ok(shared.includes(key), key)
   assert.match(trendRender, /render\(\) \{ renderTrendCalm\(App\._rptCalm\) \}/, 'trend renders straight to Calm')
   assert.ok(!/_rptCalm\??\.on|isCalmReports|spcal-/.test(app), 'no Calm/legacy fork or legacy calendar left')
-  assert.match(app, /selectedExtension\.render\(\)\n\s*rptCalmMountHead\(calmViews\)/, 'extension views get the Calm head')
+  assert.match(app, /selectedExtension\.render\(\)\n\s*rptCalmMountHead\(reportViews\)/, 'extension views get the Calm head')
   assert.match(app, /rptCalmSettle\(content\.querySelector\('\.rpt-hero'\)\?\.textContent \|\| ''\)/, 'Header B figure follows the extension hero')
 })
 

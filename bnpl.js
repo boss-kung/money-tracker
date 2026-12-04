@@ -327,7 +327,6 @@
               merchant: plan.merchant,
               walletId: plan.walletId,
               walletName: wallet?.name || 'BNPL',
-              walletIcon: wallet?.icon || '🛍️',
               isOverdue: item.dueDate < t,
             })
           }
@@ -340,59 +339,12 @@
   // ── BNPLui ─────────────────────────────────────────────────────────────────
   const BNPLui = {
 
-    // ── Wallet card HTML (structure mirrors CC card in app_v2.js _walletCard) ──
-    walletCard(w, ctx = {}) {
-      const used = BNPLCalc.getUsedCredit(w)
-      const avail = BNPLCalc.getAvailableCredit(w)
-      const pct = BNPLCalc.getUsagePct(w)
-      const activePlans = BNPLStore.getByWallet(w.id).filter(p => p.status === 'active')
-
-      const nextDueItem = activePlans
-        .flatMap(p => p.schedule.filter(s => !s.paidTxId).map(s => ({ ...s, planId: p.id, installments: p.installments, merchant: p.merchant })))
-        .sort((a, b) => a.dueDate.localeCompare(b.dueDate))[0] || null
-
-      const t = todayStr()
-      const daysLeft = nextDueItem ? daysBetween(nextDueItem.dueDate, t) : null
-      const isOverdue = daysLeft !== null && daysLeft < 0
-      const isDueSoon = daysLeft !== null && daysLeft >= 0 && daysLeft <= 7
-
-      const bgColor = w.color || '#6c48c5'
-      const colorStyle = `--wallet-color:${bgColor};--wallet-color-2:${bgColor}BB`
-
-      const name = `${w.icon || '🛍️'} ${w.name || ''}`.trim()
-      const planBadge = activePlans.length > 0 ? ` · ${activePlans.length} แผน` : ''
-      const typeLabel = `BNPL${w.provider ? ` · ${esc(w.provider)}` : ''}${planBadge}`
-
-      const payBtn = nextDueItem && !ctx.reorderMode
-        ? `<button type="button" class="wallet-chip-btn wc-card-pay-btn" onclick="event.stopPropagation();BNPL.ui.openPayModal(${jsArg(nextDueItem.planId)},${nextDueItem.no})">จ่ายงวด</button>`
-        : ''
-
-      const limitSection = w.creditLimit
-        ? `<div class="wc-limit"><div class="wc-prog-bar"><div class="wc-prog-fill" style="width:${pct}%;background:${pct > 80 ? 'rgba(252,165,165,.95)' : 'rgba(255,255,255,.9)'}"></div></div><div class="wc-prog-info"><span>ค้าง ${money(used)}</span><span>คงเหลือ ${money(avail)}</span></div></div>`
-        : ''
-
-      const dueStrip = nextDueItem
-        ? `<div class="cc-due-strip${isOverdue ? ' urgent' : isDueSoon ? ' soon' : ''}"><span>${money(nextDueItem.amount)}</span><span>งวด ${nextDueItem.no}/${nextDueItem.installments} ${fmtDate(nextDueItem.dueDate)}</span><span class="wc-days-left${isOverdue ? ' overdue' : isDueSoon ? ' soon' : ''}">${isOverdue ? 'เกินกำหนด' : daysLeft === 0 ? 'วันนี้' : daysLeft + ' วัน'}</span></div>`
-        : ''
-
-      return `<div ${ctx.dataAttrs || ''} class="wallet-card wallet-card-colored wallet-card-bnpl${ctx.dragCls || ''}" style="${colorStyle}"${ctx.reorderMode ? '' : ` onclick="BNPL.ui.openPlanList(${jsArg(w.id)})"`}>
-        ${ctx.dragHandle || ''}
-        <div class="wc-header">
-          <div><div class="wc-name">${esc(name)}</div><div class="wc-type">${typeLabel}</div></div>
-          <div class="wc-card-actions">${payBtn}${ctx.editBtn || ''}</div>
-        </div>
-        <div class="wc-balance">-${money(used)}</div>
-        ${limitSection}
-        ${dueStrip}
-      </div>`
-    },
-
     // ── Plan list sub-screen ──
     openPlanList(walletId) {
       if (typeof App === 'undefined' || typeof S === 'undefined') return
       S._bnplPlanListWalletId = walletId
       const wallet = S.wallets?.find(w => w.id === walletId) || {}
-      App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${window.MTIcons.glyph('chevL', 22)}</button><h2>${esc(wallet.name || 'BNPL')}</h2><button type="button" class="cm-btn text sm bnpl-head-edit" onclick="App.openWalletForm(${jsArg(walletId)})">แก้ไข</button></div><div class="sub-scroll bnpl-calm"><div id="bnpl-plan-hero">${BNPLui._heroHtml(wallet)}</div><div id="bnpl-plans-content">${BNPLui._planListHtml(walletId)}${BNPLui._paymentHistoryHtml(walletId)}</div></div>`)
+      App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${window.MTIcons.glyph('chevL', 22)}</button><h2>${esc(wallet.name || 'BNPL')}</h2><button type="button" class="cm-btn text sm bnpl-head-edit" onclick="App.openWalletForm(${jsArg(walletId)})">แก้ไข</button></div><div class="sub-scroll bnpl-calm"><div id="bnpl-plan-hero">${BNPLui._calmHeroHtml(wallet)}</div><div id="bnpl-plans-content">${BNPLui._calmPlanListHtml(walletId)}</div></div>`)
     },
 
     // Re-render plan list (+ history) and hero in-place without closing the sub-screen.
@@ -400,23 +352,10 @@
       const walletId = typeof S !== 'undefined' ? S._bnplPlanListWalletId : null
       if (!walletId) return
       const plansEl = document.getElementById('bnpl-plans-content')
-      if (plansEl) plansEl.innerHTML = BNPLui._planListHtml(walletId) + BNPLui._paymentHistoryHtml(walletId)
+      if (plansEl) plansEl.innerHTML = BNPLui._calmPlanListHtml(walletId)
       const heroEl = document.getElementById('bnpl-plan-hero')
       const w = typeof S !== 'undefined' ? S.wallets?.find(x => x.id === walletId) : null
-      if (heroEl && w) heroEl.innerHTML = BNPLui._heroHtml(w)
-    },
-
-    // ── M6: payment history for this BNPL wallet ──
-    _paymentHistoryHtml(walletId) {
-      return ''
-    },
-
-    _heroHtml(wallet) {
-      return BNPLui._calmHeroHtml(wallet)
-    },
-
-    _planListHtml(walletId) {
-      return BNPLui._calmPlanListHtml(walletId)
+      if (heroEl && w) heroEl.innerHTML = BNPLui._calmHeroHtml(w)
     },
 
     closePlanList() {
@@ -430,61 +369,7 @@
       if (!plan) return
       const item = plan.schedule.find(s => s.no === no)
       if (!item || item.paidTxId) return
-      if ((typeof App !== 'undefined') && App.openDynamicSheet) {
-        App.openDynamicSheet('bnpl-pay-sheet', 'จ่ายงวด', BNPLui._calmPayHtml(plan, item))
-        return
-      }
-
-      const overlay = document.getElementById('overlay-bnpl-pay')
-      if (!overlay) return
-      const content = document.getElementById('bnpl-pay-content')
-      if (content) content.innerHTML = BNPLui._payModalHtml(plan, item)
-      overlay.classList.add('open')
-    },
-
-    _payModalHtml(plan, item) {
-      const wallets = (typeof S !== 'undefined' ? S.wallets : []) || []
-      const sourceWallets = wallets.filter(w => ['bank', 'cash', 'ewallet', 'saving'].includes(w.type) && !w.hiddenFromWalletList)
-      const walletOpts = sourceWallets.map(w =>
-        `<option value="${esc(w.id)}">${esc(w.icon || '')} ${esc(w.name)}</option>`
-      ).join('')
-      const t = todayStr()
-      const isOverdue = item.dueDate < t
-      const dueLabel = isOverdue
-        ? `<div style="margin-top:4px;font-size:12px;color:#ef4444">⚠️ เกินกำหนด ${fmtDate(item.dueDate)}</div>`
-        : `<div style="margin-top:4px;font-size:12px;opacity:.65">ครบกำหนด ${fmtDate(item.dueDate)}</div>`
-
-      // M2: offer pay-off-all when more than one installment remains
-      const remaining = plan.schedule.filter(s => !s.paidTxId)
-      const remainingTotal = remaining.reduce((s, i) => s + Number(i.amount || 0), 0)
-      const payoffOption = remaining.length > 1
-        ? `<label style="display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--surface-soft,#F8FAFC);border-radius:10px;margin-bottom:12px;cursor:pointer;font-size:13px">
-            <input type="checkbox" id="bnpl-payoff-all" onchange="BNPL.ui._togglePayoff(${MTSafeRender.jsArg(plan.id)},${item.no})" style="width:auto">
-            <span>ปิดยอดทั้งหมด (${remaining.length} งวดที่เหลือ · ${money(remainingTotal)})</span>
-          </label>`
-        : ''
-
-      return `<div style="padding:4px 0">
-        <div style="text-align:center;padding:20px 0 16px">
-          <div style="font-size:14px;font-weight:600">${esc(plan.merchant || 'BNPL')}</div>
-          <div style="font-size:13px;opacity:.65;margin-top:2px" id="bnpl-pay-sub">งวด ${item.no} จาก ${plan.installments} งวด</div>
-          ${dueLabel}
-          <div class="big" style="margin-top:10px" id="bnpl-pay-amount">${money(item.amount)}</div>
-        </div>
-        ${payoffOption}
-        <div class="form-group">
-          <label class="form-label">จากบัญชี</label>
-          <select class="form-input" id="bnpl-pay-wallet">${walletOpts}</select>
-        </div>
-        <div class="form-group">
-          <label class="form-label">วันที่จ่าย</label>
-          <input class="form-input" type="date" id="bnpl-pay-date" min="${esc(plan.purchaseDate || '')}" max="${t}" value="${t}">
-        </div>
-        <div style="display:flex;gap:8px;margin-top:16px">
-          <button type="button" class="cm-btn ghost" style="flex:1" onclick="BNPL.ui.closePayModal()">ยกเลิก</button>
-          <button type="button" class="cm-btn" style="flex:1" onclick="BNPL.ui._confirmPay(${jsArg(plan.id)},${item.no})">ยืนยันจ่าย</button>
-        </div>
-      </div>`
+      App.openDynamicSheet('bnpl-pay-sheet', 'จ่ายงวด', BNPLui._calmPayHtml(plan, item))
     },
 
     // M2: live-update amount/subtitle when toggling pay-off-all
@@ -528,50 +413,13 @@
 
     closePayModal() {
       if (document.getElementById('bnpl-pay-sheet') && typeof App !== 'undefined') App.closeDynamicSheet?.('bnpl-pay-sheet')
-      document.getElementById('overlay-bnpl-pay')?.classList.remove('open')
     },
 
     // ── M3: edit plan modal ──
     openEditPlan(planId) {
       const plan = BNPLStore.getById(planId)
       if (!plan) return
-      if ((typeof App !== 'undefined') && App.openDynamicSheet) {
-        App.openDynamicSheet('bnpl-edit-sheet', 'แก้ไขแผนผ่อน', BNPLui._calmEditHtml(plan))
-        return
-      }
-      const overlay = document.getElementById('overlay-bnpl-edit')
-      if (!overlay) return
-      const content = document.getElementById('bnpl-edit-content')
-      if (content) content.innerHTML = BNPLui._editPlanHtml(plan)
-      overlay.classList.add('open')
-    },
-
-    _editPlanHtml(plan) {
-      const paidCount = plan.schedule.filter(s => s.paidTxId).length
-      const minInstallments = Math.max(2, paidCount)
-      const note = paidCount > 0
-        ? `<div style="font-size:12px;opacity:.6;margin-top:6px">จ่ายไปแล้ว ${paidCount} งวด — ลดจำนวนงวดต่ำกว่านี้ไม่ได้ และงวดที่จ่ายแล้วจะคงไว้</div>`
-        : ''
-      return `<div style="padding:4px 0">
-        <div class="form-group">
-          <label class="form-label">ชื่อร้าน / รายการ</label>
-          <input class="form-input" type="text" id="bnpl-edit-merchant" value="${esc(plan.merchant || '')}">
-        </div>
-        <div class="form-group">
-          <label class="form-label">ยอดรวม</label>
-          <input class="form-input" type="number" min="0" inputmode="decimal" id="bnpl-edit-total" value="${Number(plan.totalAmount)}">
-          <div style="font-size:12px;opacity:.6;margin-top:6px">เปลี่ยนยอดรวมจะอัปเดตรายจ่ายต้นทางด้วย</div>
-        </div>
-        <div class="form-group">
-          <label class="form-label">จำนวนงวด</label>
-          <input class="form-input" type="number" min="${minInstallments}" max="600" step="1" inputmode="numeric" id="bnpl-edit-installments" value="${Number(plan.installments)}">
-          ${note}
-        </div>
-        <div style="display:flex;gap:8px;margin-top:16px">
-          <button type="button" class="cm-btn ghost" style="flex:1" onclick="BNPL.ui.closeEditModal()">ยกเลิก</button>
-          <button type="button" class="cm-btn" style="flex:1" onclick="BNPL.ui._confirmEdit(${jsArg(plan.id)})">บันทึก</button>
-        </div>
-      </div>`
+      App.openDynamicSheet('bnpl-edit-sheet', 'แก้ไขแผนผ่อน', BNPLui._calmEditHtml(plan))
     },
 
     _confirmEdit(planId) {
@@ -602,7 +450,6 @@
 
     closeEditModal() {
       if (document.getElementById('bnpl-edit-sheet') && typeof App !== 'undefined') App.closeDynamicSheet?.('bnpl-edit-sheet')
-      document.getElementById('overlay-bnpl-edit')?.classList.remove('open')
     },
 
     // ── Calm Minimal (gap atlas "BNPL · หน้าแผนผ่อน, จ่ายงวด, แก้ไขแผน") ──
@@ -756,45 +603,10 @@
           <button type="button" class="cm-btn bnpl-sheet-primary" onclick="BNPL.ui._confirmEdit(${jsArg(plan.id)})">บันทึก</button>
         </div>`
     },
-
-    // ── Inject overlay HTML into DOM (pay + edit modals — plan list uses sub-screen) ──
-    injectOverlays() {
-      if (document.getElementById('overlay-bnpl-pay')) return
-      document.body.insertAdjacentHTML('beforeend', `
-        <div class="overlay" id="overlay-bnpl-pay" onclick="if(event.target===this||event.target.classList.contains('overlay-backdrop'))BNPL.ui.closePayModal()">
-          <div class="overlay-backdrop"></div>
-          <div class="sheet">
-            <div class="sheet-handle"></div>
-            <div class="sheet-header">
-              <span class="sheet-title">จ่ายงวด BNPL</span>
-              <button class="sheet-close" onclick="BNPL.ui.closePayModal()">✕</button>
-            </div>
-            <div class="sheet-body" id="bnpl-pay-content"></div>
-          </div>
-        </div>
-        <div class="overlay" id="overlay-bnpl-edit" onclick="if(event.target===this||event.target.classList.contains('overlay-backdrop'))BNPL.ui.closeEditModal()">
-          <div class="overlay-backdrop"></div>
-          <div class="sheet">
-            <div class="sheet-handle"></div>
-            <div class="sheet-header">
-              <span class="sheet-title">แก้ไขแผนผ่อน</span>
-              <button class="sheet-close" onclick="BNPL.ui.closeEditModal()">✕</button>
-            </div>
-            <div class="sheet-body" id="bnpl-edit-content"></div>
-          </div>
-        </div>
-      `)
-    },
   }
 
   // ── Global exposure ─────────────────────────────────────────────────────────
   const api = { store: BNPLStore, calc: BNPLCalc, ui: BNPLui }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   if (typeof window !== 'undefined') window.BNPL = api
-
-  if (typeof document !== 'undefined' && document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => BNPLui.injectOverlays())
-  } else if (typeof document !== 'undefined') {
-    BNPLui.injectOverlays()
-  }
 })()

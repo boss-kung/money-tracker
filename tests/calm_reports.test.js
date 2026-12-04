@@ -25,7 +25,7 @@ const view = name => slice(calmRender, `view === '${name}'`, '} else if (view ==
 test('the reports render the Calm views only', () => {
   assert.ok(!/isCalmReports = \(\) => !!document/.test(calmBlock), 'no Calm check left')
   assert.match(renderReports, /if \(S\.rptView === 'networth'\) S\.rptView = 'assets'/, 'ความมั่งคั่ง folds into สินทรัพย์')
-  assert.match(renderReports, /selectedExtension\.render\(\)\n\s*rptCalmMountHead\(calmViews\)\n\s*return/, 'extension views get the Calm head')
+  assert.match(renderReports, /selectedExtension\.render\(\)\n\s*rptCalmMountHead\(reportViews\)\n\s*return/, 'extension views get the Calm head')
   assert.match(renderReports, /\n\s*renderReportsCalm\(\{[\s\S]*?\}\)\n\s*\}\s*$/, 'the screen ends in the Calm renderer')
   assert.ok(!renderReports.includes('${buildSummaryCard(\'รายรับ\''), 'legacy summary removed')
   assert.ok(!renderReports.includes('report-month-chips'), 'legacy chips removed')

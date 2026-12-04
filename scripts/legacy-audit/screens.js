@@ -8,6 +8,9 @@ const SCREENS = [
   ['more_set', `App.showPage('more');setTimeout(()=>document.querySelectorAll('.more-tab-btn, .more-calm .cm-seg button')[2]?.click(),300)`],
   ['audit', `App.openActionAuditLog()`], ['life_form', `App.openAddLifePlanForm()`], ['addtx', `App.openAddTx()`],
   ['addtx_inc', `App.openAddTx('income')`], ['addtx_tr', `App.openAddTx('transfer')`],
+  // add-tx detail with an amount and a budgeted category: budget chip, card picker (2+ cards in the rich state), merchant dropdown
+  ['addtx_detail', `(App.openAddTx('expense'),setTimeout(()=>{S.tx.amount=1200;S.tx.categoryId='food';App._goToDetail()},300))`],
+  ['addtx_merchant', `(App.openAddTx('expense'),setTimeout(()=>{S.tx.amount=1200;S.tx.categoryId='food';App._goToDetail();setTimeout(()=>{const i=document.getElementById('tx-merchant');i?.focus();App._showMerchantDropdown?.('')},300)},300))`],
   ['appearance', `App.openAppearanceScreen()`], ['ask', `App.openAskMyMoney()`], ['balrepair', `App.openBalanceRepairScreen()`],
   ['budget', `App.openBudgetScreen()`], ['cc_import', `App.openCCBenefitImportDialog(I.cc)`], ['cc_overview', `App.openCCBenefitOverviewScreen()`],
   ['cc_rulecopy', `App.openCCBenefitRuleCopyDialog(I.cc)`], ['cc_ruleform', `App.openCCBenefitRuleForm(I.cc)`], ['cc_benefit', `App.openCCBenefitScreen(I.cc)`],

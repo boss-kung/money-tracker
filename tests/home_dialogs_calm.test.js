@@ -68,7 +68,8 @@ test('monthly summary deficit and empty categories', () => {
 
 test('wiring: Calm healthy dialog has one action; monthly summary uses the Calm body; dialog supports hideCancel', () => {
   assert.match(app, /title: 'สุขภาพการเงิน', bodyHtml: true, body: App\._healthyBreakdownCalmHtml\(b\), confirmLabel: 'เข้าใจแล้ว', hideCancel: true/)
-  assert.match(app, /body: calmBody \|\| `<div style="font-size:13px;line-height:1\.8/)
+  assert.match(app, /body: calmBody,\n/)
+  assert.doesNotMatch(app, /body: calmBody \|\|/, 'no legacy fallback body')
   assert.match(app, /\$\{hideCancel \? '' : `<button type="button" class="cm-btn ghost v23-cancel-btn">/)
   assert.match(app, /if \(cancelBtn\) cancelBtn\.onclick/)
 })

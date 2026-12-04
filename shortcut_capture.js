@@ -511,20 +511,6 @@
     updateInboxBadge()
   }
 
-  function injectTokenSettings() {
-    const doc = root.document
-    const content = doc?.querySelector?.('#more-content')
-    if (!content || doc.getElementById?.('shortcut-token-settings')) return
-    const wrapper = doc.createElement('div')
-    wrapper.id = 'shortcut-token-settings'
-    wrapper.className = 'shortcut-token-settings'
-    wrapper.innerHTML = '<div class="sec-title">เชื่อมต่อ</div><div class="card card-pad"><button type="button" class="settings-row shortcut-token-settings-row"><span class="s-icon">📱</span><span class="s-label">เชื่อมต่อ iOS Shortcut<div class="shortcut-token-settings-help">จัดการ Token สำหรับแจ้งเตือนจาก LINE</div></span><span class="s-arrow">›</span></button><button type="button" class="settings-row shortcut-profile-settings-row"><span class="s-icon">🏦</span><span class="s-label">รูปแบบแจ้งเตือนธนาคาร<div class="shortcut-token-settings-help">เพิ่ม UCHOOSE หรือแอปธนาคารอื่นจากตัวอย่าง 2 รายการ</div></span><span class="s-arrow">›</span></button></div>'
-    const settingsPane = content.querySelector('.more-tab-pane[data-pane="settings"]') || content
-    settingsPane.appendChild(wrapper)
-    wrapper.querySelector('button')?.addEventListener('click', openTokenSettings)
-    wrapper.querySelector('.shortcut-profile-settings-row')?.addEventListener('click', () => root.MTShortcutProfiles?.openList?.())
-  }
-
   function injectReviewDisclosure() {
     return injectReviewCalm()
   }
@@ -877,7 +863,6 @@
   root.MTScreenHooks?.register?.('transactionSave', 'shortcut-capture.save-before-ack', onTransactionSave, { priority: 200 })
   root.MTScreenHooks?.register?.('transactionClose', 'shortcut-capture.release-claim', onTransactionClose, { priority: 200 })
   root.MTScreenHooks?.register?.('transactions', 'shortcut-capture.inbox-button', injectShortcutLauncher, { priority: 200 })
-  root.MTScreenHooks?.register?.('more', 'shortcut-capture.token-settings', injectTokenSettings, { priority: 200 })
   root.MTScreenHooks?.register?.('dashboard', 'shortcut-capture.home-needs', injectHomeInboxRow, { priority: 300 })
   root.MTScreenHooks?.register?.('addTransactionDetail', 'shortcut-capture.date-warning', injectDateFallbackWarning, { priority: 200 })
   root.MTScreenHooks?.register?.('addTransactionDetail', 'shortcut-capture.review-disclosure', injectReviewDisclosure, { priority: 200 })

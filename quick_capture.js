@@ -195,7 +195,7 @@
         .forEach(t => { if (!map.has(t)) map.set(t, w.id) })
 
       // 2. Cross-language bridge: if this wallet matches a BANK_ALIASES entry,
-      //    register ALL its user-facing terms so Thai ↔ English aliases work.
+      //    register ALL its user-facing terms so Thai/English aliases work.
       const entry = BANK_ALIASES.find(e => e.match.some(m => lower.includes(m)))
       if (entry) entry.terms.forEach(t => { if (!map.has(t)) map.set(t, w.id) })
     }
@@ -500,7 +500,7 @@
           }
         }
 
-        // Thai phonetic skeleton (e.g. "ไว้สตอรี่" ↔ "white story").
+        // Thai phonetic skeleton (e.g. "ไว้สตอรี่" = "white story").
         if (score === 0 && isCrossScript(q.comparable, e.comparable) && qKey.length >= 2 && e.pKey.length >= 2) {
           const dist = _editDist(qKey, e.pKey)
           const similarity = 1 - dist / Math.max(qKey.length, e.pKey.length)

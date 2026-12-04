@@ -75,7 +75,8 @@ test('monthly review: savings rate hero, month stepper, highlights, try-this row
   const view = slice(calm, 'function openMonthlyReviewCalm(d, animate) {', '// ── Financial memory')
   for (const text of ['ออมได้', 'ไฮไลต์', 'ลองทำเดือนนี้', 'หมวดรายจ่ายสูงสุด', 'งบประมาณ', 'เป้าหมายการออม', 'ยังไม่มีรายการในเดือนนี้']) assert.ok(view.includes(text), text)
   assert.match(view, /class="cm-month-nav" aria-label="เดือนถัดไป \$\{esc\(monthC\(d\.next\)\)\}"\$\{d\.isNextFuture \? ' disabled'/)
-  assert.match(view, /plainC\(d\.grade\.label\)/, 'grade label without its emoji')
+  assert.match(view, /<div class="fin-grade \$\{d\.grade\.tone\}"><b>เกรด \$\{esc\(d\.grade\.grade\)\}<\/b><span>\$\{esc\(d\.grade\.label\)\}/, 'grade tone from calcGrade, label has no emoji')
+  assert.doesNotMatch(app.slice(app.indexOf('function calcGrade('), app.indexOf('function calcGrade(') + 900), /color:'#|\p{Extended_Pictographic}/u, 'grades carry a token tone, not a hex color or emoji')
   assert.match(view, /const saved = Number\(pr\.saved \|\| pr\.current \|\| pr\.currentAmount \|\| 0\)/)
   // The month-change animation wrapper needs the .sub-scroll.
   assert.match(view, /<div class="sub-scroll fin-calm">/)
@@ -96,16 +97,20 @@ test('financial memory: one toggle per row, menu edit/delete, form keeps the sav
   assert.match(menu, /\]\.filter\(Boolean\)/)
 })
 
-test('ask: answers lose their emoji, traffic lights become dots, chips restyle', () => {
+test('ask: answers carry no emoji, traffic lights are dots, chips restyle', () => {
   const fn = slice(calm, '  function askBodyCalm(html) {', '  function askThreadCalm()')
   const ctx = {}
   vm.createContext(ctx)
   vm.runInContext(`const EMOJI_RE = /\\p{Extended_Pictographic}\\uFE0F?/gu\n${fn}\nthis.askBodyCalm = askBodyCalm`, ctx)
-  const out = ctx.askBodyCalm('🔴 อาหาร: 120%<br>⚠️ เกินงบ: อาหาร<br>🍜 อาหาร ฿3,400<br><button class="chip" onclick="x()">มีประโยชน์</button>')
+  const out = ctx.askBodyCalm('อาหาร: 120%<br>⚠️ เกินงบ: อาหาร<br>🍜 อาหาร ฿3,400<br><button class="chip" onclick="x()">มีประโยชน์</button>')
   assert.doesNotMatch(out, /\p{Extended_Pictographic}/u)
-  assert.match(out, /<i class="ask-dot over" aria-hidden="true"><\/i>อาหาร: 120%/)
   assert.match(out, /<br>เกินงบ: อาหาร/)
   assert.match(out, /class="cm-chip ask-chip"/)
+  // the answers are built without emoji: tile keys for the thread, dots for the budget lights
+  const build = slice(app, 'function buildAskAnswer(', '\n  }\n')
+  assert.doesNotMatch(build, /\p{Extended_Pictographic}/u)
+  assert.match(build, /<i class="ask-dot \$\{b\.ratio >= 1 \? 'over' : b\.ratio >= \.85 \? 'warn' : 'ok'\}" aria-hidden="true"><\/i>/)
+  assert.doesNotMatch(calm, /ASK_TILE_CALM/)
   const view = slice(calm, 'function openAskMyMoneyCalm() {', 'function submitAskCalm')
   assert.match(view, /<form class="ask-composer" onsubmit="event\.preventDefault\(\);App\.submitAskQuery\(\)">/)
   assert.match(view, /id="ask-q-input"/)
