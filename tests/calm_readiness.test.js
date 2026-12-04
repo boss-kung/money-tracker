@@ -168,3 +168,28 @@ test('service worker answers only the app with the cached shell; rescue/privacy/
   assert.equal(await nav('rescue.html'), 'net:/app/rescue.html', 'visited page is served from cache offline')
   assert.equal(await nav('never-visited.html'), 'shell', 'offline and uncached falls back to the shell')
 })
+
+test('Header B stays expanded at rest, even when the bar is taller than the space above the title', () => {
+  const fn = slice(app, '  App._syncHeaderB = function (pageId) {', '\n  App._sectionHeader')
+  const run = ({ scrollTop, titleRestBottom, barBottom, titleHeight = 32 }) => {
+    const title = { bottom: titleRestBottom - scrollTop }
+    const inner = {
+      getBoundingClientRect: () => ({ bottom: barBottom }),
+      querySelector: () => ({ textContent: '', hidden: false }),
+    }
+    const bar = { _cmHeaderB: { title: 't', figure: '' }, firstElementChild: inner, classList: { toggle (c, on) { bar.collapsed = on } } }
+    const big = { offsetParent: {}, offsetHeight: titleHeight, getBoundingClientRect: () => title }
+    const scroller = { scrollTop, querySelector: () => big }
+    const page = { querySelector: sel => (sel.includes('cm-collapsed-bar') ? bar : scroller) }
+    const App = {}
+    vm.runInNewContext(`${fn}\nApp._syncHeaderB('p')`, { App, document: { getElementById: () => page } })
+    return bar.collapsed
+  }
+  // iPhone 16 Pro Max: safe area 59 → bar bottom 111, title rests at 103.
+  assert.equal(run({ scrollTop: 0, titleRestBottom: 103, barBottom: 111 }), false, 'not collapsed before scrolling')
+  assert.equal(run({ scrollTop: 10, titleRestBottom: 103, barBottom: 111 }), false, 'a nudge keeps it expanded')
+  assert.equal(run({ scrollTop: 32, titleRestBottom: 103, barBottom: 111 }), true, 'collapsed once the title has scrolled its own height')
+  // Plenty of space above the title: wait until it is fully under the bar.
+  assert.equal(run({ scrollTop: 40, titleRestBottom: 160, barBottom: 52 }), false)
+  assert.equal(run({ scrollTop: 108, titleRestBottom: 160, barBottom: 52 }), true)
+})
