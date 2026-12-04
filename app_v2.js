@@ -1574,6 +1574,8 @@ const App = {
     document.getElementById('page-' + page)?.classList.add('active')
     document.querySelectorAll('.nav-btn[data-tab]').forEach(b => {
       b.classList.toggle('active', b.dataset.tab === page)
+      if (b.dataset.tab === page) b.setAttribute('aria-current', 'page')
+      else b.removeAttribute('aria-current')
     })
     App._syncPageChrome(page)
     const renderKey = App._pageRenderKey(page)
@@ -4626,6 +4628,17 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     App.renderDashboard()
   }
 
+  // The month only drives รายรับ/รายจ่าย and the lists under it, so its picker
+  // sits on that card as a chip and opens the shared action sheet.
+  App.openDashMonthSheet = function() {
+    const current = S.dashMonth || getTHISMONTH()
+    const months = Calc.getMonths ? Calc.getMonths(6) : [current]
+    App.openActionSheet({
+      title: 'เลือกเดือน',
+      actions: months.map(m => ({ label: mlabel(m), icon: m === current ? 'check' : '', tone: m === current ? 'ghost is-current' : 'ghost', run: () => App.setDashMonth(m) })),
+    })
+  }
+
 Calc.getUsableMoney = function(wallets, state = null) {
     const usableTypes = new Set(['cash', 'bank', 'ewallet', 'saving', 'fcd'])
     let liquid = 0
@@ -4712,6 +4725,12 @@ Calc.getUsableMoney = function(wallets, state = null) {
       </div>`
     }).join('')
     const hasNeeds = !!(cardRows || recurringRows)
+    // Change since the previous month's last snapshot; hidden without one.
+    const netDelta = d.netDelta && !hide ? (() => {
+      const v = Number(d.netDelta.delta || 0)
+      const tone = v > 0 ? 'up' : v < 0 ? 'down' : 'flat'
+      return `<div class="home-net-delta ${tone}">${v ? `<b>${I.glyph(v > 0 ? 'up' : 'down', 14)}${FMT(Math.abs(v))}</b>จากสิ้นเดือนที่แล้ว` : 'เท่ากับสิ้นเดือนที่แล้ว'}</div>`
+    })() : ''
 
     let html = `${S._ledgerIssues?.length ? `<button type="button" class="cm-card home-integrity" onclick="App._showLedgerIssues()">${I.tile('warn', { size: 'sm' })}<span>พบรายการ ${S._ledgerIssues.length} รายการอ้างถึงกระเป๋าที่ไม่มีอยู่แล้ว · แตะเพื่อดูรายละเอียด</span></button>` : ''}
     <section class="home-calm-top" aria-label="สรุปการเงิน">
@@ -4722,16 +4741,22 @@ Calc.getUsableMoney = function(wallets, state = null) {
           <button type="button" class="home-head-btn" onclick="App.openUpcomingScreen()" aria-label="รายการที่จะถึง">${I.glyph('bell', 22)}</button>
         </div>
       </header>
-      <div class="cm-seg scroll home-month-seg" role="group" aria-label="เลือกเดือน">${d.months.map(m => `<button type="button" aria-pressed="${m === d.dm}" onclick="App.setDashMonth(${MTSafeRender.jsArg(m)})">${ESC(mlabel(m))}</button>`).join('')}</div>
-      <div class="home-net">
+      <div class="home-net home-hero">
         <div class="home-net-label"><span>สินทรัพย์สุทธิ</span><button type="button" class="home-eye" onclick="App.toggleHideMoney()" aria-label="${hide ? 'แสดงยอดเงิน' : 'ซ่อนยอดเงิน'}" aria-pressed="${hide}">${I.glyph(hide ? 'eyeOff' : 'eye', 18)}</button></div>
         <div class="cm-hero home-net-value mt-net-value" data-val-key="dashboard-net-worth">${signed(d.netWorth)}</div>
-        <button type="button" class="home-usable" onclick="App.showPage('wallets')" aria-label="ดูเงินพร้อมใช้"><span>เงินพร้อมใช้</span><strong data-val-key="dashboard-usable-cash">${signed(d.usableNet)}</strong>${I.glyph('chevR', 16)}</button>
+        ${netDelta}
+        <div class="home-hero-stats">
+          <button type="button" class="home-usable" onclick="App.showPage('wallets')" aria-label="ดูเงินพร้อมใช้"><span class="home-hero-stat"><span>เงินพร้อมใช้</span><strong data-val-key="dashboard-usable-cash">${signed(d.usableNet)}</strong></span>${I.glyph('chevR', 18)}</button>
+          <button type="button" class="home-hero-debt" onclick="App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-credits')))" aria-label="ดูหนี้สิน"><span class="home-hero-stat"><span>หนี้สิน</span><strong>${FMT(d.debtTotal)}</strong></span>${I.glyph('chevR', 18)}</button>
+        </div>
       </div>
-      <div class="cm-card cm-stats home-stats">
-        <div class="cm-stat"><span class="cm-stat-label">รายรับ</span><b class="cm-in">${Number(d.stats.income) > 0 && !hide ? '+' : ''}${FMT(d.stats.income)}</b><span class="cm-caption">${ESC(d.incomeSub)}</span></div>
-        <div class="cm-stat"><span class="cm-stat-label">รายจ่าย</span><b class="cm-out">${out(d.stats.expense)}</b><span class="cm-caption">${ESC(d.expenseSub)}</span></div>
-      </div>
+      <section class="home-month">
+        <div class="home-sec-head"><h3>${d.dm === getTHISMONTH() ? 'เดือนนี้' : 'รายรับ–รายจ่าย'}</h3><button type="button" class="home-month-btn" onclick="App.openDashMonthSheet()" aria-label="เลือกเดือน ตอนนี้ ${ESC(mlabel(d.dm))}"><span>${ESC(mlabel(d.dm))}${I.glyph('chevD', 16)}</span></button></div>
+        <div class="cm-card cm-stats home-stats">
+          <div class="cm-stat"><span class="cm-stat-label">รายรับ</span><b class="cm-in">${Number(d.stats.income) > 0 && !hide ? '+' : ''}${FMT(d.stats.income)}</b><span class="cm-caption">${ESC(d.incomeSub)}</span></div>
+          <div class="cm-stat"><span class="cm-stat-label">รายจ่าย</span><b class="cm-out">${out(d.stats.expense)}</b><span class="cm-caption">${ESC(d.expenseSub)}</span></div>
+        </div>
+      </section>
       <section class="home-needs" id="home-needs"${hasNeeds ? '' : ' hidden'}>
         ${sec('ต้องจัดการ')}
         <div class="cm-card home-needs-list">${cardRows}${recurringRows}</div>
@@ -4741,9 +4766,8 @@ Calc.getUsableMoney = function(wallets, state = null) {
     // ภาพรวม: health / debt / bills, then wallet buckets
     const stat = (cls, label, value, extra = '') => `<div class="cm-card home-tile ${cls}"${extra}><span class="home-tile-label">${label}</span><b>${value}</b></div>`
     html += `<section class="home-overview">${sec('ภาพรวม')}
-      <div class="home-tiles">
+      <div class="home-tiles home-tiles-2">
         ${stat('home-health', `${I.glyph('bolt', 16)}สุขภาพการเงิน`, d.healthyPct == null ? '—' : `${d.healthyPct}%`, d.healthyPct == null ? '' : ' role="button" tabindex="0" onclick="App._showHealthyBreakdown&&App._showHealthyBreakdown()"')}
-        ${stat('home-debt', `${I.glyph('wallet', 16)}หนี้สิน`, FMT(d.debtTotal))}
         ${stat('home-bills', `${I.glyph('cal', 16)}บิลค้างจ่าย`, FMT(d.unpaidBillTotal))}
       </div>
       <div class="home-tiles">${d.buckets.map(b => `<button type="button" class="cm-card home-tile home-bucket" onclick="${b.onclick}">${I.tile(b.key, { size: 'sm' })}<b>${FMT(b.value)}</b><span class="home-tile-label">${b.name}</span></button>`).join('')}</div>
@@ -4903,6 +4927,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       incomeSub: incomeCompareSub, expenseSub: expenseCompareSub,
       alertCards: nearDueCards, recurringDue: isCurrentMonth ? getOverdueRecurring() : [],
       healthyPct, debtTotal, unpaidBillTotal,
+      netDelta: Calc.getNetWorthMonthDelta?.(S.netWorthSnapshots, dashboardNetWorth, getTODAY()) || null,
       buckets: [
         { key: 'cash', name: 'เงินสด', value: assetTotal(['bank', 'cash', 'ewallet']), onclick: "App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-assets')))" },
         { key: 'invest', name: 'การลงทุน', value: assetTotal(['gold', 'fcd']), onclick: "App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-invest')))" },

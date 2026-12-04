@@ -33,8 +33,8 @@
   <meta name="apple-mobile-web-app-title" content="Money Tracker Demo">
   <meta name="description" content="Money Tracker demo app with mock financial data">
   <title>Money Tracker Demo</title>
-  <link rel="stylesheet" href="../style_v2.css?v=2026.12.04-calm-r229">
-  <link rel="stylesheet" href="../ui_v2.css?v=2026.12.04-calm-r229">
+  <link rel="stylesheet" href="../style_v2.css?v=2026.12.04-calm-r230">
+  <link rel="stylesheet" href="../ui_v2.css?v=2026.12.04-calm-r230">
   <style>
     /* Active tab dot indicator */
     .nav-btn.active::after {
@@ -125,32 +125,32 @@
   </div>
 
   <!-- ── Bottom Nav (5 tabs) ──────────────── -->
-  <nav id="bottom-nav">
+  <nav id="bottom-nav" aria-label="เมนูหลัก">
     <button class="nav-btn active" data-tab="dashboard">
-      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      <svg class="cm-gl" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><path opacity=".32" d="M4 10.4 12 4l8 6.4V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><rect x="9.6" y="13.2" width="4.8" height="7.3" rx="1.2"/></svg>
       <span>หน้าหลัก</span>
     </button>
     <button class="nav-btn" data-tab="transactions">
-      <svg viewBox="0 0 24 24"><path d="M7 16V4m0 0L3 8m4-4 4 4M17 8v12m0 0 4-4m-4 4-4-4"/></svg>
+      <svg class="cm-gl" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><rect opacity=".32" x="3.5" y="4" width="17" height="16" rx="4"/><path d="M8 9h8M8 12h8M8 15h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span>รายการ</span>
     </button>
     <button class="nav-btn" data-tab="wallets">
-      <svg viewBox="0 0 24 24"><path d="M21 12V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2"/><path d="M17 12h4v4h-4a2 2 0 0 1 0-4Z"/></svg>
+      <svg class="cm-gl" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><rect opacity=".32" x="3" y="5.5" width="18" height="14" rx="3.5"/><rect x="13.5" y="10.5" width="7.5" height="5" rx="2.5"/></svg>
       <span>กระเป๋า</span>
     </button>
     <button class="nav-btn" data-tab="reports">
-      <svg viewBox="0 0 24 24"><path d="M3 3v18h18M7 16l4-4 4 4 4-8"/></svg>
+      <svg class="cm-gl" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><rect opacity=".32" x="3.5" y="3.5" width="17" height="17" rx="4"/><rect x="7" y="12" width="2.4" height="5" rx="1.2"/><rect x="10.8" y="8" width="2.4" height="9" rx="1.2"/><rect x="14.6" y="10" width="2.4" height="7" rx="1.2"/></svg>
       <span>รายงาน</span>
     </button>
     <button class="nav-btn" data-tab="more">
-      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      <svg class="cm-gl" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><rect opacity=".32" x="3.5" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2.2"/><rect opacity=".32" x="13" y="13" width="7.5" height="7.5" rx="2.2"/></svg>
       <span>เพิ่มเติม</span>
     </button>
   </nav>
 
   <!-- ── FAB ─────────────────────────────── -->
   <button id="fab" onclick="App.openAddTx()" aria-label="เพิ่มรายการ">
-    <svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>
+    <svg class="cm-gl" viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>
 
   <!-- ── Overlay: Add / Edit Transaction ───── -->
@@ -235,23 +235,23 @@
 
 </div><!-- #app -->
 
-<script src="../release_manifest.js?v=2026.12.04-calm-r229"></script>
-<script src="demo_bootstrap.js?v=2026.12.04-calm-r229"></script>
-<script src="sample-data_demo.js?v=2026.12.04-calm-r229"></script>
-<script src="../thai_bank_holidays.js?v=2026.12.04-calm-r229"></script>
-<script src="../storage_v2.js?v=2026.12.04-calm-r229"></script>
-<script src="../safe_render.js?v=2026.12.04-calm-r229"></script>
-<script src="../state_commit.js?v=2026.12.04-calm-r229"></script>
-<script src="../ledger.js?v=2026.12.04-calm-r229"></script>
-<script src="../screen_hooks.js?v=2026.12.04-calm-r229"></script>
-<script src="../derived_runtime.js?v=2026.12.04-calm-r229"></script>
-<script src="../calculations.js?v=2026.12.04-calm-r229"></script>
-<script src="../icons_v2.js?v=2026.12.04-calm-r229"></script>
-<script src="../motion_v2.js?v=2026.12.04-calm-r229"></script>
-<script src="../ai_insights.js?v=2026.12.04-calm-r229"></script>
-<script src="../finance_intelligence.js?v=2026.12.04-calm-r229"></script>
-<script src="../ask_my_money_core.js?v=2026.12.04-calm-r229"></script>
-<script src="../notification_config.js?v=2026.12.04-calm-r229"></script>
+<script src="../release_manifest.js?v=2026.12.04-calm-r230"></script>
+<script src="demo_bootstrap.js?v=2026.12.04-calm-r230"></script>
+<script src="sample-data_demo.js?v=2026.12.04-calm-r230"></script>
+<script src="../thai_bank_holidays.js?v=2026.12.04-calm-r230"></script>
+<script src="../storage_v2.js?v=2026.12.04-calm-r230"></script>
+<script src="../safe_render.js?v=2026.12.04-calm-r230"></script>
+<script src="../state_commit.js?v=2026.12.04-calm-r230"></script>
+<script src="../ledger.js?v=2026.12.04-calm-r230"></script>
+<script src="../screen_hooks.js?v=2026.12.04-calm-r230"></script>
+<script src="../derived_runtime.js?v=2026.12.04-calm-r230"></script>
+<script src="../calculations.js?v=2026.12.04-calm-r230"></script>
+<script src="../icons_v2.js?v=2026.12.04-calm-r230"></script>
+<script src="../motion_v2.js?v=2026.12.04-calm-r230"></script>
+<script src="../ai_insights.js?v=2026.12.04-calm-r230"></script>
+<script src="../finance_intelligence.js?v=2026.12.04-calm-r230"></script>
+<script src="../ask_my_money_core.js?v=2026.12.04-calm-r230"></script>
+<script src="../notification_config.js?v=2026.12.04-calm-r230"></script>
 <script>
   // Optional but recommended for reliable Thai gold-price sync.
   // Paste your Google Apps Script Web App URL here after deploying the Gold Traders proxy.
@@ -266,13 +266,13 @@
     document.head.appendChild(manifestLink)
   }
 </script>
-<script src="../app_lock.js?v=2026.12.04-calm-r229"></script>
-<script src="../feature_loader.js?v=2026.12.04-calm-r229"></script>
-<script src="../gold_market.js?v=2026.12.04-calm-r229"></script>
-<script src="../credit_card_cycles.js?v=2026.12.04-calm-r229"></script>
-<script src="../bnpl.js?v=2026.12.04-calm-r229"></script>
-<script src="../upcoming_obligations.js?v=2026.12.04-calm-r229"></script>
-<script src="../app_v2.js?v=2026.12.04-calm-r229"></script>
-<script src="demo_overrides.js?v=2026.12.04-calm-r229"></script>
+<script src="../app_lock.js?v=2026.12.04-calm-r230"></script>
+<script src="../feature_loader.js?v=2026.12.04-calm-r230"></script>
+<script src="../gold_market.js?v=2026.12.04-calm-r230"></script>
+<script src="../credit_card_cycles.js?v=2026.12.04-calm-r230"></script>
+<script src="../bnpl.js?v=2026.12.04-calm-r230"></script>
+<script src="../upcoming_obligations.js?v=2026.12.04-calm-r230"></script>
+<script src="../app_v2.js?v=2026.12.04-calm-r230"></script>
+<script src="demo_overrides.js?v=2026.12.04-calm-r230"></script>
 </body>
 </html>
