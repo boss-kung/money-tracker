@@ -55,7 +55,7 @@ test('detail: category tiles keep their handler and a label hook; no emoji', () 
 })
 
 test('detail: save stays on App.saveTx and keeps the transfer guard', () => {
-  assert.match(detail, /class="btn btn-primary tx-save-btn"\$\{hasEnoughForTransfer \? '' : ' disabled'\} onclick="App\.saveTx\(\)"/)
+  assert.match(detail, /class="cm-btn tx-save-btn"\$\{hasEnoughForTransfer \? '' : ' disabled'\} onclick="App\.saveTx\(\)"/)
   assert.match(detail, /onclick="App\._backToAmount\(\)">แก้จำนวน<\/button>/)
   assert.doesNotMatch(detail, /<button class=\"btn btn-secondary\" onclick=\"App\._backToAmount\(\)\">← แก้จำนวน<\/button>/, 'legacy actions removed')
 })

@@ -1270,46 +1270,6 @@
     return showDeleteAccountCalm()
   }
 
-  function showDeleteAccountOtpSheet() {
-    document.getElementById('mt-delete-account-sheet')?.remove()
-    const el = document.createElement('div')
-    el.id = 'mt-delete-account-sheet'
-    el.className = 'mt-recovery-key-overlay'
-    el.innerHTML = `
-      <div class="mt-recovery-key-sheet" role="alertdialog" aria-modal="true" aria-labelledby="mt-delete-otp-title">
-        <div class="mt-recovery-key-header">
-          <h2 id="mt-delete-otp-title" style="color:var(--expense)">ยืนยันการลบบัญชี</h2>
-        </div>
-        <p>ส่งรหัส OTP ไปที่ <strong>${esc(state.user?.email || '')}</strong> แล้ว<br>กรอกรหัส 6 หลักจากอีเมลเพื่อยืนยัน</p>
-        <input
-          id="mt-delete-otp-input"
-          class="mt-recovery-key-input form-input"
-          type="text"
-          inputmode="numeric"
-          placeholder="000000"
-          maxlength="6"
-          autocomplete="one-time-code"
-          spellcheck="false"
-          style="font-family:monospace;letter-spacing:4px;text-align:center;font-size:22px;margin:12px 0"
-        />
-        <div class="mt-recovery-key-actions" style="flex-direction:column;gap:8px">
-          <button id="mt-delete-otp-confirm" class="btn" style="background:var(--expense);color:#fff;opacity:0.4;pointer-events:none" type="button" data-mt-auth-action="delete-account-confirm-otp" disabled>ลบบัญชีถาวร</button>
-          <button class="btn btn-secondary" type="button" data-mt-auth-action="delete-account-cancel">ยกเลิก</button>
-          <button class="btn btn-secondary" type="button" data-mt-auth-action="delete-account-resend-otp" style="font-size:12px;padding:6px">ส่งรหัสใหม่อีกครั้ง</button>
-        </div>
-      </div>`
-    document.body.appendChild(el)
-    const input = el.querySelector('#mt-delete-otp-input')
-    const confirmBtn = el.querySelector('#mt-delete-otp-confirm')
-    input?.addEventListener('input', () => {
-      const ready = (input.value || '').replace(/\D/g, '').length >= 6
-      confirmBtn.disabled = !ready
-      confirmBtn.style.opacity = ready ? '1' : '0.4'
-      confirmBtn.style.pointerEvents = ready ? '' : 'none'
-    })
-    setTimeout(() => input?.focus(), 50)
-  }
-
   // Shown when a vault exists on cloud but couldn't be unlocked automatically —
   // either a new device (no key saved here) or a key mismatch (stale/wrong key).
   function showVaultLockedSheet() {
@@ -1339,8 +1299,8 @@
         <p>ข้อมูลที่บันทึกไว้ใน cloud เป็นข้อมูลตัวอย่าง ไม่ใช่ข้อมูลจริงของคุณ</p>
         <p>กด <strong>"ล้างและเริ่มใหม่"</strong> เพื่อลบข้อมูลตัวอย่างออกจาก cloud จากนั้นเพิ่มข้อมูลจริงและระบบจะ sync ให้อัตโนมัติ</p>
         <div class="mt-recovery-key-actions" style="flex-direction:column;gap:8px">
-          <button class="btn btn-primary" type="button" data-mt-auth-action="reset-demo-vault" style="background:var(--expense)">ล้างและเริ่มใหม่</button>
-          <button class="btn btn-secondary" type="button" data-mt-auth-action="close-demo-vault-warning">ใช้ข้อมูลตัวอย่างต่อ</button>
+          <button class="cm-btn" type="button" data-mt-auth-action="reset-demo-vault" style="background:var(--expense)">ล้างและเริ่มใหม่</button>
+          <button class="cm-btn ghost" type="button" data-mt-auth-action="close-demo-vault-warning">ใช้ข้อมูลตัวอย่างต่อ</button>
         </div>
       </div>`
     document.body.appendChild(el)
@@ -1636,10 +1596,10 @@
       if (hasNetworkError) {
         const emailHtml = saved.email ? `<div style="font-size:13px;opacity:.6;margin-bottom:10px">${esc(saved.email)}</div>` : ''
         subtitleEl.textContent = 'เชื่อมต่อไม่ได้'
-        actionsEl.innerHTML = `${emailHtml}<p style="font-size:14px;color:#64748B;margin:0 0 16px;line-height:1.55">ไม่สามารถเชื่อมต่อได้ในขณะนี้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วลองใหม่</p><button class="btn btn-primary" type="button" data-mt-auth-action="retry-restore">ลองใหม่</button><button class="btn btn-secondary" type="button" data-mt-auth-action="login" style="margin-top:8px">เข้าสู่ระบบด้วย Google</button>`
+        actionsEl.innerHTML = `${emailHtml}<p style="font-size:14px;color:#64748B;margin:0 0 16px;line-height:1.55">ไม่สามารถเชื่อมต่อได้ในขณะนี้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วลองใหม่</p><button class="cm-btn" type="button" data-mt-auth-action="retry-restore">ลองใหม่</button><button class="cm-btn ghost" type="button" data-mt-auth-action="login" style="margin-top:8px">เข้าสู่ระบบด้วย Google</button>`
       } else {
         subtitleEl.innerHTML = 'ข้อมูลการเงินของคุณจะถูกซ่อนไว้<br>จนกว่าจะเข้าสู่ระบบด้วยบัญชี Google'
-        actionsEl.innerHTML = `<button class="btn btn-primary" type="button" data-mt-auth-action="login">Sign in with Google</button>`
+        actionsEl.innerHTML = `<button class="cm-btn" type="button" data-mt-auth-action="login">Sign in with Google</button>`
       }
       const loginBtn = actionsEl.querySelector('[data-mt-auth-action="login"]')
       if (loginBtn) {
@@ -2117,40 +2077,13 @@
         closeAccountMenu()
         showDeleteAccountSheet()
       }
-      if ((action === 'delete-account-step2')) return deleteStep2Calm()
-      if ((action === 'delete-account-resend-otp')) return deleteResendCalm()
-      if ((action === 'delete-account-confirm-otp')) return deleteConfirmCalm()
+      if (action === 'delete-account-step2') return deleteStep2Calm()
+      if (action === 'delete-account-resend-otp') return deleteResendCalm()
+      if (action === 'delete-account-confirm-otp') return deleteConfirmCalm()
       if (action === 'delete-account-back') return showDeleteAccountCalm()
-      if (action === 'delete-account-step2') {
-        document.getElementById('mt-delete-account-sheet')?.remove()
-        sendDeleteOtp()
-          .then(() => showDeleteAccountOtpSheet())
-          .catch(err => toastSafe(`ส่ง OTP ไม่สำเร็จ: ${err.message}`, 'error'))
-      }
       if (action === 'delete-account-cancel') {
         stopDeleteCountdown()
         document.getElementById('mt-delete-account-sheet')?.remove()
-      }
-      if (action === 'delete-account-resend-otp') {
-        sendDeleteOtp()
-          .then(() => toastSafe('ส่งรหัส OTP ใหม่แล้ว', 'success'))
-          .catch(err => toastSafe(`ส่ง OTP ไม่สำเร็จ: ${err.message}`, 'error'))
-      }
-      if (action === 'delete-account-confirm-otp') {
-        const input = document.getElementById('mt-delete-otp-input')
-        const token = (input?.value || '').replace(/\D/g, '').trim()
-        if (token.length < 6) { toastSafe('กรุณากรอก OTP ให้ครบ 6 หลัก', 'warn'); return }
-        document.getElementById('mt-delete-account-sheet')?.remove()
-        verifyOtpAndDelete(token)
-          .catch(err => {
-            const isWrongOtp = (err.message || '').toLowerCase().includes('token') || (err.message || '').toLowerCase().includes('otp') || (err.message || '').toLowerCase().includes('invalid') || (err.message || '').toLowerCase().includes('expired')
-            if (isWrongOtp) {
-              toastSafe('รหัส OTP ไม่ถูกต้องหรือหมดอายุ — กรุณาลองใหม่', 'error')
-              showDeleteAccountOtpSheet()
-            } else {
-              toastSafe(`ลบบัญชีไม่สำเร็จ: ${err.message}`, 'error')
-            }
-          })
       }
     })
     document.addEventListener('keydown', event => {

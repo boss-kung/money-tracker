@@ -149,7 +149,7 @@
       <button type="button" class="cm-btn sm" onclick="App.openAddTx()">บันทึกรายการ</button>`
       : `
       <span>📊 รายงานจะแสดงทันทีหลังบันทึกรายการแรก</span>
-      <button class="btn btn-primary btn-sm" style="width:auto" onclick="App.openAddTx()">+ บันทึกรายการ</button>
+      <button type="button" class="cm-btn sm" onclick="App.openAddTx()">+ บันทึกรายการ</button>
     `
     if (calmHead) calmHead.insertAdjacentElement('afterend', hint)
     else content.insertAdjacentElement('afterbegin', hint)

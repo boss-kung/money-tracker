@@ -145,7 +145,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 }
 .ui-v2 #page-wallets .page-header h1 { color: #fff; font-size: 19px; font-weight: 500; }
 /* header action buttons → translucent white; add-btn → solid white */
-.ui-v2 #page-wallets .page-header .btn { background: #ffffff26 !important; color: #fff !important; border-color: transparent !important; box-shadow: none !important; }
 
 /* Summary → bento on blue */
 
@@ -204,7 +203,7 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 #add-tx-content .cat-btn.active { font-weight: 500; }
 .ui-v2 #add-tx-content .flag-pill { border-radius: 999px; }
 .ui-v2 #add-tx-content .amount-summary-card { border-radius: 16px; }
-.ui-v2 #add-tx-content .add-detail-actions .btn { border-radius: 14px; }
+.ui-v2 #add-tx-content .add-detail-actions .cm-btn { border-radius: 14px; }
 
 /* CC detail / benefits reward tiles → purple bento */
 .ui-v2 .reward-grid { gap: 8px; }
@@ -442,13 +441,11 @@ html.ui-v2 body.is-dashboard #dashboard-content,
   border-radius: 14px;
   padding: 12px;
 }
-.ui-v2 .tx-detail-danger .btn-danger { border-radius: 12px; }
 
 /* ── Button groups & flex-rows in forms ──────────────────────────────── */
 /* Save button at bottom of any sheet */
-.ui-v2 .sheet-body .btn-primary { border-radius: 16px; }
-.ui-v2 .sheet-body .btn-secondary,
-.ui-v2 .sheet-body .btn-outline  { border-radius: 14px; }
+.ui-v2 .sheet-body .cm-btn.ghost,
+.ui-v2 .sheet-body .cm-btn.danger-soft { border-radius: 14px; }
 
 /* ── Category / merchant emoji pickers ───────────────────────────────── */
 
@@ -1091,8 +1088,8 @@ html.ui-v2.dark {
    Calm Minimal — Shared shell (docs/UI_DESIGN_SPEC.md §2.1, §3)
    Sub-screens (#sub-screen) and sheets (.overlay) keep their markup; the legacy
    primitives inside them (.sub-header, .sheet-header, .card, .sec-title,
-   .settings-row, .btn*, .form-*, .toggle, .segmented-tab, .chip, .empty-state)
-   take the cm- look here. Per-screen content moves to cm- markup in its own PR.
+   .settings-row, .form-*, .toggle, .segmented-tab, .chip, .empty-state)
+   take the cm- look here; buttons are cm-btn. Per-screen content moves to cm- markup in its own PR.
    The ← / ✕ text buttons become line glyphs in App._applyCalmChrome.
    ════════════════════════════════════════════════════════════════════════════ */
 .ui-v2 #sub-screen { background: var(--bg); }
@@ -1114,10 +1111,6 @@ html.ui-v2.dark {
 .ui-v2 #sub-screen .sheet-header .btn-icon:active,
 .ui-v2 .overlay .sub-header .btn-icon:active,
 .ui-v2 .overlay .sheet-header .btn-icon:active { background: var(--elevated) !important; }
-.ui-v2 #sub-screen .sub-header .btn,
-.ui-v2 #sub-screen .sheet-header .btn,
-.ui-v2 .overlay .sub-header .btn,
-.ui-v2 .overlay .sheet-header .btn { width: auto !important; flex: none; min-height: 36px; padding: 0 14px !important; border-radius: 12px !important; font-size: 14px !important; font-weight: 700 !important; white-space: nowrap; }
 .ui-v2 #sub-screen .card,
 .ui-v2 .overlay .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-xs); }
 .ui-v2 #sub-screen .sec-title,
@@ -1134,25 +1127,7 @@ html.ui-v2.dark {
 .ui-v2 .overlay .s-value { font-size: 14px; font-weight: 400; color: var(--muted-2); }
 .ui-v2 #sub-screen .s-arrow,
 .ui-v2 .overlay .s-arrow { color: var(--muted-2); opacity: 1; }
-.ui-v2 #sub-screen .btn,
-.ui-v2 .overlay .btn { min-height: 52px; border-radius: 16px; font-size: 16px; font-weight: 700; transition: transform 80ms var(--ease); }
-.ui-v2 #sub-screen .btn:active:not(:disabled),
-.ui-v2 .overlay .btn:active:not(:disabled) { transform: scale(.96); opacity: 1; }
-.ui-v2 #sub-screen .btn:disabled,
-.ui-v2 .overlay .btn:disabled { opacity: .4; }
-.ui-v2 #sub-screen .btn-primary,
-.ui-v2 .overlay .btn-primary { background: var(--ink) !important; color: var(--on-ink) !important; border: 0 !important; box-shadow: none !important; }
-.ui-v2 #sub-screen .btn-secondary,
-.ui-v2 .overlay .btn-secondary { background: var(--elevated) !important; color: var(--text) !important; border: 0 !important; box-shadow: none !important; }
-.ui-v2 #sub-screen .btn-outline,
-.ui-v2 .overlay .btn-outline { background: var(--expense-soft) !important; color: var(--expense) !important; border: 0 !important; }
-.ui-v2 #sub-screen .btn-danger,
-.ui-v2 .overlay .btn-danger { background: var(--expense) !important; color: var(--on-danger) !important; border: 0 !important; }
-.ui-v2 #sub-screen .btn-sm,
-.ui-v2 .overlay .btn-sm { min-height: 36px; padding: 0 14px; border-radius: 12px; font-size: 14px; }
-.ui-v2 #sub-screen .btn:focus-visible,
 .ui-v2 #sub-screen .btn-icon:focus-visible,
-.ui-v2 .overlay .btn:focus-visible,
 .ui-v2 .overlay .btn-icon:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .ui-v2 #sub-screen .form-label,
 .ui-v2 .overlay .form-label { font-size: 13.5px !important; font-weight: 400 !important; color: var(--muted) !important; letter-spacing: 0 !important; text-transform: none !important; }
@@ -1219,11 +1194,11 @@ html.ui-v2.dark {
 .ui-v2 .cm-dialog .v23-confirm-text-input { margin: 0 !important; min-height: 48px; padding: 0 14px !important; border: 1px solid var(--border-strong) !important; border-radius: 14px !important; background: var(--surface) !important; color: var(--text) !important; font-size: 16px !important; font-weight: 400 !important; letter-spacing: 0 !important; }
 .ui-v2 .cm-dialog .v23-confirm-text-input:focus { border-color: var(--primary) !important; background: var(--surface) !important; box-shadow: 0 0 0 3px var(--primary-soft) !important; }
 .ui-v2 .cm-dialog .v23-confirm-actions { display: flex !important; flex-wrap: wrap; gap: 10px !important; margin: 4px 0 0 !important; }
-.ui-v2 .cm-dialog .v23-confirm-actions .btn { flex: 1 1 8em; min-height: 48px !important; border: 0 !important; border-radius: 16px !important; font-size: 15px !important; font-weight: 700 !important; box-shadow: none !important; }
+.ui-v2 .cm-dialog .v23-confirm-actions .cm-btn { flex: 1 1 8em; min-height: 48px !important; border: 0 !important; border-radius: 16px !important; font-size: 15px !important; font-weight: 700 !important; box-shadow: none !important; }
 .ui-v2 .cm-dialog .v23-confirm-actions .v23-cancel-btn { background: var(--elevated) !important; color: var(--text) !important; }
 .ui-v2 .cm-dialog .v23-confirm-actions .v23-ok-btn:not(.v23-btn-danger) { background: var(--ink) !important; color: var(--on-ink) !important; }
 .ui-v2 .cm-dialog .v23-confirm-actions .v23-btn-danger { background: var(--expense) !important; color: var(--on-danger) !important; }
-.ui-v2 .cm-dialog .v23-confirm-actions .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ui-v2 .cm-dialog .v23-confirm-actions .cm-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @keyframes cm-toast-in { from { opacity: 0; transform: translateY(16px) scale(.97); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes cm-toast-out { to { opacity: 0; transform: translateY(8px) scale(.98); } }
 @keyframes cm-undo-in { from { opacity: 0; transform: translate(-50%, 16px) scale(.97); } to { opacity: 1; transform: translate(-50%, 0); } }
@@ -1859,7 +1834,7 @@ html.ui-v2.dark {
 .ui-v2 .acct-calm-foot { display: grid; gap: 4px; margin-top: auto; padding-top: 24px; }
 .ui-v2 .acct-calm-button { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--elevated); color: var(--text); font: inherit; font-size: 15px; font-weight: 700; box-shadow: none; }
 .ui-v2 .cm-dialog .v23-confirm-actions.is-stacked { flex-direction: column; flex-wrap: nowrap; gap: 6px !important; }
-.ui-v2 .cm-dialog .v23-confirm-actions.is-stacked .btn { flex: none; width: 100%; }
+.ui-v2 .cm-dialog .v23-confirm-actions.is-stacked .cm-btn { flex: none; width: 100%; }
 .ui-v2 .cm-dialog .v23-confirm-actions.is-stacked .v23-ok-btn { order: 1; }
 .ui-v2 .cm-dialog .v23-confirm-actions.is-stacked .v23-extra-btn { order: 2; }
 .ui-v2 .cm-dialog .v23-confirm-actions.is-stacked .v23-cancel-btn { order: 3; margin-top: 4px; }

@@ -924,7 +924,7 @@
     App.openSubScreen(`<div class="sub-header cm-subhead">
         <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.openCustomNotificationRulesScreen()">${I.glyph('chevL', 22)}</button>
         <h2>${existing ? 'แก้ไขกฎแจ้งเตือน' : 'เพิ่มกฎแจ้งเตือน'}</h2>
-        <button type="button" class="btn btn-primary btn-sm" onclick="App.saveNotificationRule(${jsArg(rule.id)})">บันทึก</button>
+        <button type="button" class="cm-btn sm" onclick="App.saveNotificationRule(${jsArg(rule.id)})">บันทึก</button>
       </div>
       <div class="sub-scroll nr-calm nr-form">
         ${field('nr-trigger', 'แจ้งเตือนเมื่อ', `<select class="form-input" id="nr-trigger" onchange="App.changeNotificationRuleTrigger(${jsArg(rule.id)}, this.value)">${ruleOptionsCalm(RULE_TRIGGERS_CALM, rule.triggerType)}</select>`, esc(hint || ''))}

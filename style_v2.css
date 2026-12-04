@@ -81,18 +81,8 @@
 
 
 /* ── Buttons ─────────────────────────────────────────────── */
-.btn {
-  display: block; width: 100%;
-  border: none; cursor: pointer;
-}
-.btn:active { opacity: .85; }
-.btn-primary   { background: var(--primary); color: #fff; }
-.btn-secondary { color: var(--text); border: 1.5px solid var(--border); }
-.btn-danger    { background: var(--expense); color: #fff; }
-.btn-outline   { background: transparent; color: var(--expense); border: 1.5px solid var(--expense); }
 
 button:focus,
-.btn:focus,
 .btn-icon:focus,
 .icon-btn:focus,
 .chip:focus,
@@ -107,7 +97,6 @@ button:focus,
 
 @media (hover: hover) and (pointer: fine) {
   button:focus-visible,
-  .btn:focus-visible,
   .btn-icon:focus-visible,
   .icon-btn:focus-visible,
   .chip:focus-visible,
@@ -124,7 +113,6 @@ button:focus,
 
 @media (hover: none), (pointer: coarse) {
   button:focus-visible,
-  .btn:focus-visible,
   .btn-icon:focus-visible,
   .icon-btn:focus-visible,
   .chip:focus-visible,
@@ -526,14 +514,6 @@ select.form-input  { appearance: none; cursor: pointer; }
 .sec-title {
   color: var(--muted);
 }
-
-.btn {
-  box-shadow: none;
-}
-.btn-primary { box-shadow: 0 10px 22px color-mix(in srgb, var(--primary) 24%, transparent); }
-.btn-secondary { background: var(--surface-soft); }
-.btn:disabled,
-.btn[disabled] { opacity: .45; cursor: not-allowed; transform: none; }
 
 .form-label {
   letter-spacing: .01em;
@@ -1560,12 +1540,6 @@ html.dark .amount-summary-card {
   border-color: rgba(43,58,82,.90) !important;
 }
 
-
-.btn {
-  letter-spacing: -.015em !important;
-}
-
-.btn:active,
 .chip:active,
 .cat-btn:active,
 .type-tab:active,
@@ -1943,12 +1917,10 @@ body.is-dashboard #dashboard-content {
 .empty-icon { font-size: 36px !important; }
 
 /* Button/form density: smaller than previous round but still finger-safe */
-.btn,
 .form-input,
 select.form-input {
   min-height: var(--touch-h) !important;
 }
-.btn,
 .form-input,
 select.form-input,
 textarea.form-input {
@@ -1956,11 +1928,6 @@ textarea.form-input {
   padding: 10px 12px !important;
 }
 textarea.form-input { min-height: 72px !important; }
-.btn {
-  font-size: 14.5px !important;
-  font-weight: 700 !important;
-}
-.btn-sm,
 .chip,
 .wallet-chip-btn,
 .installment-month-grid button,
@@ -1969,7 +1936,6 @@ textarea.form-input { min-height: 72px !important; }
   padding: 3px 11px !important;
   border-radius: 999px !important;
 }
-.btn-sm,
 .wallet-chip-btn,
 .installment-month-grid button,
 .budget-tab {
@@ -2087,7 +2053,6 @@ textarea.form-input:focus { box-shadow: 0 0 0 3px rgba(37,99,235,.12) !important
   .tx-title,
   .list-item-name,
   .wc-name { font-size: 14.5px !important; }
-  .btn,
   .form-input,
   select.form-input,
   textarea.form-input { min-height: 42px !important; }
@@ -2660,9 +2625,6 @@ label.color-swatch {
   min-height: 42px !important;
   margin-bottom: 8px !important;
 }
-#more-content [data-v23-gold-proxy] .btn {
-  min-height: 42px !important;
-}
 
 /* ── Thai mark clipping and control line-height fixes ─────── */
 body::before {
@@ -2673,8 +2635,6 @@ button,
 input,
 select,
 textarea,
-.btn,
-.btn-sm,
 .wallet-chip-btn,
 .wc-card-pay-btn,
 .type-tab,
@@ -2701,8 +2661,7 @@ textarea,
 }
 .wallet-chip-btn,
 .wc-card-pay-btn,
-.chip,
-.btn-sm {
+.chip {
   overflow: visible !important;
 }
 
@@ -3299,27 +3258,13 @@ html.dark .v23-confirm-text-input:focus {
   margin-top: 16px !important;
 }
 
-.v23-confirm-actions .btn {
-  width: 100% !important;
-  min-height: 44px !important;
-  margin: 0 !important;
-  border-radius: 16px !important;
-  padding: 10px 12px !important;
-  font-size: 14px !important;
-  font-weight: 800 !important;
-  line-height: 1.25 !important;
-  box-shadow: none !important;
-}
-
-.v23-confirm-actions .v23-cancel-btn,
-.v23-confirm-actions .btn-secondary {
+.v23-confirm-actions .v23-cancel-btn {
   background: var(--surface-soft, #F8FAFC) !important;
   color: var(--text, #0F172A) !important;
   border: 1px solid var(--border, #E2E8F0) !important;
 }
 
-.v23-confirm-actions .v23-ok-btn:not(.v23-btn-danger),
-.v23-confirm-actions .btn-primary {
+.v23-confirm-actions .v23-ok-btn:not(.v23-btn-danger) {
   background: var(--primary, #2563EB) !important;
   color: #fff !important;
   border: 1px solid var(--primary, #2563EB) !important;
@@ -3331,10 +3276,6 @@ html.dark .v23-confirm-text-input:focus {
   color: #fff !important;
   border: 1px solid var(--expense, #DC2626) !important;
   box-shadow: 0 10px 22px rgba(220, 38, 38, .22) !important;
-}
-
-.v23-confirm-actions .btn:active {
-  transform: scale(.975) !important;
 }
 
 html.dark .v23-confirm-overlay {
@@ -3364,8 +3305,7 @@ html.dark .v23-confirm-body {
   color: var(--muted, #A5B4C7) !important;
 }
 
-html.dark .v23-confirm-actions .v23-cancel-btn,
-html.dark .v23-confirm-actions .btn-secondary {
+html.dark .v23-confirm-actions .v23-cancel-btn {
   background: var(--elevated, #202C42) !important;
   color: var(--text, #F8FAFC) !important;
   border-color: var(--border, #2B3A52) !important;
@@ -3589,8 +3529,6 @@ html.dark .icon-btn {
   input,
   textarea,
   label,
-  .btn,
-  .btn-sm,
   .btn-icon,
   .icon-btn,
   .chip,
@@ -5628,7 +5566,6 @@ html.dark .mt-undo-bar { background: #0f172a; }
 
 #more-content .settings-row .s-icon,
 .chip,
-.btn,
 details > summary {
   transition: transform 150ms var(--finance-ease-out), background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
 }
@@ -5651,7 +5588,6 @@ details > summary {
 }
 
 .chip:active,
-.btn:active,
 details > summary:active {
   transform: scale(.97);
 }
@@ -5996,7 +5932,7 @@ html.mt-auth-gated #app {
   gap: 10px;
   margin-top: 18px;
 }
-.mt-recovery-key-actions .btn {
+.mt-recovery-key-actions .cm-btn {
   flex: 1;
 }
 @media (max-width: 560px) {
@@ -6078,8 +6014,7 @@ html.mt-auth-gated #app {
   border-top: 1px solid var(--border);
   background: var(--surface);
 }
-.shortcut-profile-footer .btn { flex: 1 1 0; min-height: 48px; }
-.shortcut-profile-shell .btn { min-height: 44px; border-radius: 14px; font: inherit; font-weight: 800; }
+.shortcut-profile-footer .cm-btn { flex: 1 1 0; }
 .shortcut-profile-shell input,
 .shortcut-profile-shell textarea,
 .shortcut-profile-shell select {
@@ -6241,7 +6176,7 @@ html.mt-auth-gated #app {
 .shortcut-profile-marker { display: grid; gap: 8px; margin: 18px 0; padding: 14px; border: 1px solid color-mix(in srgb, var(--primary) 26%, var(--border)); border-radius: 16px; background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
 .shortcut-profile-marker span { color: var(--muted); font-size: 12px; }
 .shortcut-profile-marker code { padding: 10px; border-radius: 10px; background: var(--surface-soft); color: var(--primary); font: 700 14px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; user-select: all; }
-.shortcut-profile-marker .btn { width: auto; justify-self: start; padding-inline: 16px; }
+.ui-v2 .shortcut-profile-marker .cm-btn { width: auto; justify-self: start; padding-inline: 16px; }
 .shortcut-profile-instructions { margin-top: 18px; padding: 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); }
 .shortcut-profile-instructions strong { display: block; margin-bottom: 8px; }
 .shortcut-profile-instructions ol { padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.65; }
@@ -6262,7 +6197,6 @@ html.mt-auth-gated #app {
 @media (max-width: 560px) {
   .shortcut-profile-scroll { padding-top: 16px !important; }
   .shortcut-profile-footer { gap: 8px; }
-  .shortcut-profile-footer .btn { min-height: 50px; }
   .shortcut-profile-segmented { grid-template-columns: 1fr; }
   .shortcut-profile-stepper { gap: 4px; }
   .shortcut-profile-step small { font-size: 9px; }
