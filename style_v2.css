@@ -2735,11 +2735,12 @@ body {
 }
 .mt-merchant-item:last-child { border-bottom: none; }
 .mt-merchant-item:active { background: var(--elevated); }
-.mt-merchant-item .mmi-emoji {
-  font-size: 20px;
+.mt-merchant-item .mmi-icon {
+  display: inline-grid;
+  place-items: center;
   flex-shrink: 0;
-  width: 28px;
-  text-align: center;
+  min-width: 32px;
+  color: var(--primary);
 }
 .mt-merchant-item .mmi-name { flex: 1; }
 

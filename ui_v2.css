@@ -1509,6 +1509,22 @@ html.ui-v2.dark {
 .ui-v2 #add-tx-content .cat-strip-calm > .cat-btn.active { color: var(--text); font-weight: 700; }
 .ui-v2 #add-tx-content .cat-strip-calm > .cat-btn.active .cm-tile { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
 .ui-v2 #add-tx-content .flag-pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+/* budget left after this amount (tone badge under the categories) */
+.ui-v2 #add-tx-content .ins-budget-chip { display: flex; width: fit-content; max-width: 100%; height: auto; min-height: 24px; margin: 0 0 8px; padding: 3px 10px; white-space: normal; font-weight: 600; }
+.ui-v2 #add-tx-content .ins-budget-chip svg { flex: none; }
+/* "ใช้บัตรไหนดีสุด?" — reward preview per card, scrolls sideways (logic untouched, spec §4.3) */
+.ui-v2 #add-tx-content .card-picker-widget { margin-bottom: 10px; padding: 12px 14px; }
+.ui-v2 #add-tx-content .cp-label { margin-bottom: 8px; color: var(--muted); font-size: 13px; }
+.ui-v2 #add-tx-content .cp-scroll { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin: 0 -2px; padding: 2px 2px 4px; }
+.ui-v2 #add-tx-content .cp-scroll::-webkit-scrollbar { display: none; }
+.ui-v2 #add-tx-content .cp-card { flex: 0 0 calc(66.67% - 5px); min-width: 160px; display: grid; gap: 2px; align-content: start; padding: 12px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); color: var(--text); font: inherit; text-align: left; scroll-snap-align: start; cursor: pointer; }
+.ui-v2 #add-tx-content .cp-card.is-selected { background: var(--primary-soft); box-shadow: inset 0 0 0 2px var(--primary); }
+.ui-v2 #add-tx-content .cp-card-top { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.ui-v2 #add-tx-content .cp-check { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: auto; border-radius: 50%; background: var(--primary); color: var(--on-primary); }
+.ui-v2 #add-tx-content .cp-name { overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ui-v2 #add-tx-content .cp-card.is-selected .cp-name { font-weight: 700; }
+.ui-v2 #add-tx-content .cp-reward { overflow: hidden; color: var(--income); font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.ui-v2 #add-tx-content .cp-none { color: var(--muted); font-size: 12px; }
 .ui-v2 #add-tx-content .flag-pill.active { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
 .ui-v2 #add-tx-content .add-detail-actions-calm { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 .ui-v2 #add-tx-content .add-detail-actions-calm .tx-save-btn:disabled { opacity: .45; cursor: not-allowed; }

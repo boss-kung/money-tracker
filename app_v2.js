@@ -7399,21 +7399,21 @@ App._showMerchantDropdown = function(q = '') {
 
   const matchRows = matches.map((m, index) => `
     <div class="mt-merchant-item" data-merchant-index="${index}">
-      <span class="mmi-emoji">${esc(m.emoji || '🏪')}</span>
+      <span class="mmi-icon">${MTIcons.tile(MTIcons.iconFor({ icon: m.emoji }, 'store'), { size: 'sm' })}</span>
       <span class="mmi-name">${esc(m.name)}</span>
     </div>
   `).join('')
 
   const ruleRows = ruleMatches.map(name => `
     <div class="mt-merchant-item" data-rule-merchant="1" data-merchant-name="${esc(name)}">
-      <span class="mmi-emoji">💳</span>
+      <span class="mmi-icon">${MTIcons.tile('card', { size: 'sm' })}</span>
       <span class="mmi-name">${esc(name)}</span>
     </div>
   `).join('')
 
   const createRow = norm && !exact && !exactInRule ? `
     <div class="mt-merchant-item create" data-create-merchant="1" data-merchant-name="${esc(raw.trim())}">
-      <span class="mmi-emoji">＋</span>
+      <span class="mmi-icon">${MTIcons.glyph('plus', 18)}</span>
       <span class="mmi-name">สร้างร้านใหม่ “${esc(raw.trim())}”</span>
     </div>
   ` : ''
@@ -20385,27 +20385,18 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         pointsShown > 0 ? (App.formatPointsWithEstimatedValue?.(item.card.id, pointsShown) || `${Number(pointsShown).toLocaleString('en-US')} คะแนน`) : '',
       ].filter(Boolean)
       const detailText = [...rewardParts, ...ruleNames].slice(0, 2).join(' · ')
-      const rewardHtml = detailText
-        ? `<div style="font-size:12px;font-weight:700;color:var(--income);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(detailText)}</div>`
-        : `<div style="font-size:11px;color:var(--muted);margin-top:2px">ไม่มีสิทธิพิเศษ</div>`
-      const bestBadge = isBest ? `<span style="font-size:9px;font-weight:700;background:var(--income);color:#fff;padding:2px 6px;border-radius:4px;white-space:nowrap">ดีสุด</span>` : ''
-      const selRing = isSel ? `<div style="position:absolute;top:8px;right:8px;width:18px;height:18px;border-radius:50%;background:var(--primary);display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;font-weight:700">✓</div>` : ''
-      return `<button type="button"
-        onclick='App.applyRecommendedCardSelection(${JSON.stringify(item.card.id)}, ${JSON.stringify(item.selectedRuleIds || [])})'
-        style="position:relative;flex:0 0 calc(66.67% - 5px);min-width:160px;display:flex;flex-direction:column;padding:12px 12px 10px;border-radius:14px;border:2px solid ${isSel?'var(--primary)':'var(--border)'};background:${isSel?'color-mix(in srgb,var(--primary) 10%,var(--card))':'var(--card)'};text-align:left;cursor:pointer;scroll-snap-align:start;box-sizing:border-box">
-        ${selRing}
-        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
-          <span style="font-size:24px;line-height:1">${esc(item.card.icon||'💳')}</span>
-          ${bestBadge}
-        </div>
-        <div style="font-size:13px;font-weight:${isSel?700:600};padding-right:${isSel?'22px':'0'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(item.card.name)}</div>
-        ${rewardHtml}
+      const I = window.MTIcons
+      return `<button type="button" class="cp-card${isSel ? ' is-selected' : ''}" aria-pressed="${isSel}"
+        onclick='App.applyRecommendedCardSelection(${JSON.stringify(item.card.id)}, ${JSON.stringify(item.selectedRuleIds || [])})'>
+        <span class="cp-card-top">${I.tile(I.iconFor(item.card, 'card'), { size: 'sm' })}${isBest ? '<span class="cm-badge income">ดีสุด</span>' : ''}${isSel ? `<span class="cp-check" aria-hidden="true">${I.glyph('check', 14)}</span>` : ''}</span>
+        <span class="cp-name">${esc(item.card.name)}</span>
+        ${detailText ? `<span class="cp-reward">${esc(detailText)}</span>` : '<span class="cp-none">ไม่มีสิทธิพิเศษ</span>'}
       </button>`
     }).join('')
 
-    const widget = `<div class="card-picker-widget" style="padding:12px 14px;background:var(--card);border-radius:14px;border:1px solid var(--border);margin-bottom:10px">
-      <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">ใช้บัตรไหนดีสุด?</div>
-      ${rows ? `<div style="display:flex;flex-direction:row;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding-bottom:4px;margin:0 -2px;padding:0 2px 6px">${rows}</div>` : `<div style="font-size:12px;color:var(--muted)">ยังไม่มีบัตรที่ผ่านคะแนนแนะนำ</div>`}
+    const widget = `<div class="card-picker-widget cm-card pad">
+      <div class="cp-label">ใช้บัตรไหนดีสุด?</div>
+      <div class="cp-scroll">${rows}</div>
     </div>`
 
     const walletGroup = box.querySelector('#tx-wallet')?.closest('.form-group')
@@ -20677,15 +20668,15 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const willExceed  = afterSpend < 0
       const nearLimit   = !willExceed && afterSpend < b.monthlyLimit * 0.15
 
-      const color = willExceed ? 'var(--expense)' : nearLimit ? 'var(--amber)' : 'var(--income)'
+      const tone = willExceed ? 'expense' : nearLimit ? 'amber' : 'income'
       const text  = willExceed
-        ? `⚠️ เกินงบ ${b.label} ฿${Math.round(Math.abs(afterSpend)).toLocaleString('en-US')}`
+        ? `เกินงบ ${b.label} ฿${Math.round(Math.abs(afterSpend)).toLocaleString('en-US')}`
         : `งบ ${b.label} คงเหลือ ฿${Math.round(afterSpend).toLocaleString('en-US')}`
 
       const chip = document.createElement('div')
-      chip.className = 'ins-budget-chip'
-      chip.style.cssText = `font-size:12px;padding:5px 10px;border-radius:8px;background:color-mix(in srgb,${color} 12%,transparent);color:${color};font-weight:600;margin:0 0 8px`
-      chip.textContent = shared?.enabled ? `${text} · จ่ายจริง ฿${Math.round(grossAmount).toLocaleString('en-US')}` : text
+      chip.className = `ins-budget-chip cm-badge ${tone}`
+      chip.innerHTML = `${willExceed ? MTIcons.glyph('warn', 14) : ''}<span></span>`
+      chip.lastElementChild.textContent = shared?.enabled ? `${text} · จ่ายจริง ฿${Math.round(grossAmount).toLocaleString('en-US')}` : text
 
       const catGroup = box.querySelector('#cat-grid')?.closest('.form-group')
         || box.querySelector('.cat-grid')?.closest('.form-group')
