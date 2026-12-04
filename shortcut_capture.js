@@ -261,10 +261,6 @@
     return String(item?.profile_name || '') || (isUnrecognized(item) ? 'แจ้งเตือนที่ยังอ่านไม่ได้' : 'ต้องตรวจเอง')
   }
 
-  function renderNeedsReviewMarkup(payload, id) {
-    return renderNeedsReviewCalm(payload, id)
-  }
-
   function manualReviewSeed(payload, currentType) {
     const hint = Number(payload?.amount_hint)
     const amount = Number.isFinite(hint) && hint > 0 ? hint.toFixed(2) : '0.00'
@@ -380,10 +376,6 @@
     return `อาจซ้ำกับรายการจาก${CHANNEL_LABELS[flag.otherMethod] || 'Shortcut'}`
   }
 
-  function renderInboxMarkup(state = snapshot(), view = inboxView, error = inboxError) {
-    return renderInboxCalm(state, view, error)
-  }
-
   function rerenderInbox(error = null) {
     inboxError = error || ''
     if (!root.document?.querySelector?.('.shortcut-inbox-screen')) return
@@ -449,10 +441,6 @@
     server_error: 'ระบบขัดข้องชั่วคราว',
   })
 
-  function renderTokenMarkup(result = {}, issue = null) {
-    return renderTokenCalm(result, issue)
-  }
-
   function bindTokenActions() {
     const doc = root.document
     const screen = doc?.querySelector?.('.shortcut-token-screen')
@@ -509,10 +497,6 @@
     // Calm: the entry is the row in ต้องจัดการ, not a floating button above +.
     doc.getElementById('fab-shortcut')?.remove()
     updateInboxBadge()
-  }
-
-  function injectReviewDisclosure() {
-    return injectReviewCalm()
   }
 
   function injectDateFallbackWarning() {
@@ -600,7 +584,7 @@
     return ERROR_TEXT_CALM[error?.code] || (/[\u0E00-\u0E7F]/.test(message) ? message : 'ลองใหม่อีกครั้ง')
   }
 
-  function renderInboxCalm(state, view, error) {
+  function renderInboxMarkup(state = snapshot(), view = inboxView, error = inboxError) {
     const I = root.MTIcons
     const items = Array.isArray(state.summaries) ? state.summaries : []
     const dismissed = view === 'dismissed'
@@ -633,7 +617,7 @@
     </section>`
   }
 
-  function renderNeedsReviewCalm(payload, id) {
+  function renderNeedsReviewMarkup(payload, id) {
     const I = root.MTIcons
     const unrecognized = isUnrecognized(payload)
     const raw = escapeHtml(payload.raw_text || payload.relevant_text || '')
@@ -676,7 +660,7 @@
     return `<button type="button" class="cm-row sc-nav-row" onclick="${onclick}">${I.tile(tile, { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title">${title}</span>${sub ? `<span class="cm-row-sub">${sub}</span>` : ''}</span>${I.glyph('chevR', 18)}</button>`
   }
 
-  function renderTokenCalm(result = {}, issue = null) {
+  function renderTokenMarkup(result = {}, issue = null) {
     const I = root.MTIcons
     const tokens = Array.isArray(result?.tokens) ? result.tokens : []
     const active = tokens.filter(item => !item.revoked_at)
@@ -824,7 +808,7 @@
     return html
   }
 
-  function injectReviewCalm() {
+  function injectReviewDisclosure() {
     const doc = root.document
     const capture = claims.get(activeCaptureId)
     const payload = capture?.capture || null
@@ -858,7 +842,7 @@
   }
 
   const publicApi = { refresh, claim, release, dismiss, restore, openDraft, openNeedsReview, openInbox, openTokenSettings, openShortcutProfileSettings, listTokens, createToken, revokeToken, listProfiles, getProfile, createProfile, updateProfile, archiveProfile, retryAcknowledgements, snapshot }
-  if (typeof module !== 'undefined' && module.exports) publicApi.__test = Object.freeze({ renderTokenMarkup, renderInboxMarkup, renderNeedsReviewMarkup, manualReviewSeed, duplicateHint, renderInboxCalm, renderNeedsReviewCalm, renderTokenCalm, renderGuideCalm, highlightRawCalm, shortWhenCalm, sourceLineCalm, GUIDES_CALM })
+  if (typeof module !== 'undefined' && module.exports) publicApi.__test = Object.freeze({ renderTokenMarkup, renderInboxMarkup, renderNeedsReviewMarkup, manualReviewSeed, duplicateHint, renderInboxMarkup, renderNeedsReviewMarkup, renderTokenMarkup, renderGuideCalm, highlightRawCalm, shortWhenCalm, sourceLineCalm, GUIDES_CALM })
   const api = Object.freeze(publicApi)
   root.MTScreenHooks?.register?.('transactionSave', 'shortcut-capture.save-before-ack', onTransactionSave, { priority: 200 })
   root.MTScreenHooks?.register?.('transactionClose', 'shortcut-capture.release-claim', onTransactionClose, { priority: 200 })
@@ -875,4 +859,3 @@
   if (root.window === root && root.document) setTimeout(() => { refresh().catch(() => {}); retryAcknowledgements().catch(() => {}) }, 0)
   return api
 })
-
