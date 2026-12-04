@@ -173,20 +173,6 @@
   let _repDraft = null
   let _editLoanId = null
 
-  function _walletOptions(selectedId) {
-    const wallets = (typeof S !== 'undefined' ? S.wallets : []) || []
-    const spendable = new Set(['bank', 'cash', 'ewallet', 'saving'])
-    return wallets
-      .filter(w => w && !w.hiddenFromWalletList && spendable.has(String(w.type || '').toLowerCase()))
-      .map(w => `<option value="${esc(w.id)}"${w.id === selectedId ? ' selected' : ''}>${esc(w.icon || '👛')} ${esc(w.name)}</option>`)
-      .join('')
-  }
-
-  function _walletName(id) {
-    const w = ((typeof S !== 'undefined' ? S.wallets : null) || []).find(x => x.id === id)
-    return w ? `${w.icon || '👛'} ${w.name}` : '—'
-  }
-
   // ── Calm Minimal loans (atlas "ให้ยืมเงิน" / "รายละเอียดการให้ยืม" /
   // "บันทึกการให้ยืม" / "รับคืน") ───────────────────────────────────
   // Rows are initial · name · ยืม/นัดคืน · meter · ค้าง; the row opens the

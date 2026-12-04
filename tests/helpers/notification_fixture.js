@@ -32,6 +32,7 @@ function notificationFixture({ enabled = true, permission = 'granted', authentic
     addEventListener: (name, fn) => { if (!listeners.has(name)) listeners.set(name, []); listeners.get(name).push(fn) },
   }
   context.window = context
+  context.MTIcons = require('../../icons_v2.js')
   context.fetch = async (url, options) => {
     const name = url.split('/').at(-1), payload = JSON.parse(options.body)
     const call = { name, payload, headers: options.headers }; calls.push(call)

@@ -14,11 +14,9 @@ test('saving a Split Bill checks durable storage before clearing the draft', () 
 })
 
 test('Split Bill inline handlers use JavaScript-context-safe arguments for imported ids', () => {
-  assert.doesNotMatch(source, /_sbSaveEditPerson\('\$\{esc\(p\.id\)\}'\)/)
-  assert.match(source, /_sbSaveEditPerson\(\$\{jsArg\(p\.id\)\}\)/)
-  const paymentHandler = source.match(/oninput="App\._fmtNum\(this\);\(function\(v,id\).*?App\._sbUpdatePayRemaining\(\)"/)?.[0] || ''
   assert.match(source, /const jsId\s*=\s*jsArg\(id\)/)
-  assert.match(paymentHandler, /this\.value,\$\{jsId\}/)
+  assert.match(source, /onclick="App\._sbPayAll\(\$\{jsId\}\)"/)
+  assert.match(source, /onclick="App\._sbPayClear\(\$\{jsId\}\)"/)
 })
 
 test('Split Bill item editing keeps an original snapshot for cancel', () => {
@@ -34,8 +32,9 @@ test('deleting a Split Bill archives it instead of removing history', () => {
 })
 
 test('Split Bill history uses the calculated pipeline total consistently', () => {
-  const start = source.indexOf('App.openSplitBillScreen = function')
-  const body = source.slice(start, source.indexOf('\n  // ══════════════════════════════════════════════════════════════\n  //  BILL DETAIL', start))
+  const start = source.indexOf('function billStateCalm(b) {')
+  const body = source.slice(start, source.indexOf('function billRowCalm', start))
+  assert.ok(start > 0)
   assert.doesNotMatch(body, /b\.manualTotal\s*>\s*0\s*\?/)
-  assert.match(body, /runPipeline\(sub, b\.pipeline, b\.rounding\)\.finalTotal/)
+  assert.match(body, /runPipeline\(itemSubtotal\(b\), b\.pipeline, b\.rounding\)\.finalTotal/)
 })

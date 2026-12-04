@@ -15,8 +15,6 @@ const BUDGET = {
   'app_lock.js': { contains: 1, helper: 13, uiV2: 0 },
   'app_v2.js': { contains: 75, helper: 63, uiV2: 0 },
   'auth_sync.js': { contains: 0, helper: 17, uiV2: 0 },
-  'notifications_v2.js': { contains: 2, helper: 2, uiV2: 0 },
-  'split_bill.js': { contains: 1, helper: 14, uiV2: 0 },
 }
 
 const PATTERNS = {

@@ -51,7 +51,7 @@ test('former native dialogs now use the in-app dialog', () => {
   assert.match(auth, /const useRemote = await askConfirm\(\{[^}]*confirmLabel: 'ใช้ข้อมูลบน cloud',\s*cancelLabel: 'สำรองในเครื่องก่อน'/)
   assert.match(auth, /const recoveryKey = savedKey \|\| await askText\(/)
   const split = read('split_bill.js')
-  assert.equal((split.match(/App\.showConfirm\(\{ title:'เก็บ/g) || []).length, 2)
+  assert.equal((split.match(/App\.showConfirm\(\{ title:`เก็บ/g) || []).length, 2)
 })
 
 test('toast and undo bar render the Calm Minimal toast behind the flag', () => {
