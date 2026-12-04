@@ -4894,7 +4894,7 @@ App.pickEmoji=(p,e)=>{
   // `choices` ([{ value, label, sub }]) adds a radio group; onConfirm then gets the
   // picked value (`choice` is the default). `extraLabel` + `onExtra` add a third
   // action; the buttons then stack: confirm, extra, cancel.
-  App.showConfirm = function({ title = 'ยืนยัน', body = '', bodyHtml = false, confirmLabel = 'ยืนยัน', cancelLabel = 'ยกเลิก', danger = false, requireText = '', input = null, icon = '', choices = null, choice = '', note = '', extraLabel = '', extraDanger = false, onExtra, onConfirm, onCancel } = {}) {
+  App.showConfirm = function({ title = 'ยืนยัน', body = '', bodyHtml = false, confirmLabel = 'ยืนยัน', cancelLabel = 'ยกเลิก', danger = false, requireText = '', input = null, icon = '', choices = null, choice = '', note = '', extraLabel = '', extraDanger = false, hideCancel = false, onExtra, onConfirm, onCancel } = {}) {
     document.getElementById('v23-confirm-overlay')?.remove()
     const calm = document.documentElement.classList.contains('ui-v2') && Boolean(window.MTIcons)
     const el = document.createElement('div')
@@ -4911,7 +4911,7 @@ App.pickEmoji=(p,e)=>{
         ${Array.isArray(choices) && choices.length ? `<div class="v23-confirm-choices" role="radiogroup" aria-labelledby="v23-confirm-title">${choices.map((c, i) => `<label class="v23-confirm-choice"><input type="radio" name="v23-confirm-choice" value="${ESC(c.value)}"${(choice ? c.value === choice : i === 0) ? ' checked' : ''}><span><b>${ESC(c.label)}</b>${c.sub ? `<small>${ESC(c.sub)}</small>` : ''}</span></label>`).join('')}</div>` : ''}
         ${note ? `<div class="v23-confirm-note">${ESC(note)}</div>` : ''}
         <div class="v23-confirm-actions${extraLabel ? ' is-stacked' : ''}">
-          <button type="button" class="btn btn-secondary v23-cancel-btn">${ESC(cancelLabel)}</button>
+          ${hideCancel ? '' : `<button type="button" class="btn btn-secondary v23-cancel-btn">${ESC(cancelLabel)}</button>`}
           ${extraLabel ? `<button type="button" class="btn btn-secondary v23-extra-btn${extraDanger ? ' is-danger' : ''}">${ESC(extraLabel)}</button>` : ''}
           <button type="button" class="btn ${danger ? 'v23-btn-danger' : 'btn-primary'} v23-ok-btn" ${requireText || (input && !input.value) ? 'disabled' : ''}>${ESC(confirmLabel)}</button>
         </div>
@@ -4926,7 +4926,8 @@ App.pickEmoji=(p,e)=>{
       field.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); okBtn.click() } })
       setTimeout(() => field.focus(), 50)
     }
-    el.querySelector('.v23-cancel-btn').onclick = () => { el.remove(); onCancel?.() }
+    const cancelBtn = el.querySelector('.v23-cancel-btn')
+    if (cancelBtn) cancelBtn.onclick = () => { el.remove(); onCancel?.() }
     const extraBtn = el.querySelector('.v23-extra-btn')
     if (extraBtn) extraBtn.onclick = () => { el.remove(); onExtra?.() }
     okBtn.onclick = () => {
@@ -5644,9 +5645,57 @@ Calc.getUsableMoney = function(wallets, state = null) {
   }
 
   // Show Healthy% score breakdown popup
+  // Calm Minimal (spec §3.9 dialog): score + three metric rows, one button.
+  const homeDialogCalm = () => document.documentElement.classList.contains('ui-v2') && Boolean(window.MTIcons)
+  App._healthyBreakdownCalmHtml = function (b) {
+    const E = MTSafeRender.escapeHtml
+    const clamp = n => Math.round(Math.max(0, Math.min(100, Number(n) || 0)))
+    const total = clamp(b.raw)
+    const level = total >= 70 ? ['ดี', 'income'] : total >= 40 ? ['ควรปรับ', 'amber'] : ['ต้องระวัง', 'expense']
+    const savingsText = b.savingsRate > 0 ? `ออม ${clamp(b.savingsRate * 100)}% ของรายรับ` : 'รายจ่ายมากกว่ารายรับ'
+    const rows = [
+      ['target', 'อัตราออม', `${savingsText} · เกณฑ์ดี ≥ 20% · น้ำหนัก 50%`, b.savingsScore, b.savingsScore >= 50 ? 'income' : 'expense'],
+      ['card', 'ภาระหนี้', 'หนี้น้อยเทียบกับเงินสด = คะแนนสูง · น้ำหนัก 30%', b.debtScore, b.debtScore >= 70 ? 'income' : 'amber'],
+      ['shield', 'เงินสำรองฉุกเฉิน', 'เกณฑ์ดี = สำรอง 3 เดือนของรายจ่าย · น้ำหนัก 20%', b.bufferScore, b.bufferScore >= 70 ? 'income' : 'amber'],
+    ]
+    return `<div class="hb-calm">
+      <p class="hb-caption">คะแนนสุขภาพการเงิน · เกณฑ์ 50/30/20</p>
+      <div class="hb-score"><b class="cm-num">${total}</b><span>จาก 100</span><span class="cm-badge ${level[1]}">${level[0]}</span></div>
+      <div class="cm-meter hb-meter ${{ income: 'ok', amber: 'warn', expense: 'over' }[level[1]]}" role="img" aria-label="${total} จาก 100" style="--v:${total}%"><i></i></div>
+      <div class="hb-rows">${rows.map(([icon, title, sub, val, tone]) => `<div class="hb-row">${MTIcons.tile(icon, { size: 'sm' })}<span class="hb-main"><span class="hb-title">${E(title)}</span><span class="hb-sub">${E(sub)}</span></span><b class="hb-value is-${tone}">${clamp(val)}%</b></div>`).join('')}</div>
+    </div>`
+  }
+
+  App._monthlySummaryCalmHtml = function ({ stats, catBreakdown, overBudget, vsExpense }) {
+    const E = MTSafeRender.escapeHtml
+    const F = n => moneyFmt(Number(n) || 0)
+    const net = Number(stats.net) || 0
+    const deficit = net < 0
+    const line = (label, value, cls = '') => `<div class="ms-line"><span>${E(label)}</span><b class="${cls}">${value}</b></div>`
+    return `<div class="ms-calm">
+      <div class="cm-stats ms-stats">
+        <div class="cm-stat"><span class="cm-stat-label">รายรับ</span><b class="cm-num is-income">${F(stats.income)}</b></div>
+        <div class="cm-stat"><span class="cm-stat-label">รายจ่าย</span><b class="cm-num">${F(stats.expense)}</b>${vsExpense ? `<span class="ms-vs is-${vsExpense.up ? 'expense' : 'income'}">${vsExpense.up ? 'เพิ่ม' : 'ลด'} ${vsExpense.pct}% จากเดือนก่อน</span>` : ''}</div>
+      </div>
+      <div class="ms-group">
+        ${line(deficit ? 'ขาดดุล' : 'คงเหลือ', F(Math.abs(net)), deficit ? 'is-expense' : '')}
+        ${line('อัตราออม', deficit ? 'ขาดดุล' : `${Math.round(stats.savingsRate || 0)}%`)}
+      </div>
+      <div class="ms-group">
+        <p class="ms-cap">หมวดจ่ายสูงสุด</p>
+        ${catBreakdown.length ? catBreakdown.map(c => line(c.label, F(c.amount))).join('') : '<p class="ms-empty">ไม่มีรายจ่าย</p>'}
+      </div>
+      ${overBudget ? `<span class="cm-badge expense ms-over">เกินงบ ${overBudget} หมวด</span>` : ''}
+    </div>`
+  }
+
   App._showHealthyBreakdown = function() {
     const b = S._lastHealthyBreakdown
     if (!b) return
+    if (homeDialogCalm()) {
+      App.showConfirm({ title: 'สุขภาพการเงิน', bodyHtml: true, body: App._healthyBreakdownCalmHtml(b), confirmLabel: 'เข้าใจแล้ว', hideCancel: true, onConfirm() {} })
+      return
+    }
     const ESC2 = MTSafeRender.escapeHtml
     const pct = n => `${Math.round(Math.max(0, Math.min(100, n)))}%`
     const savingsPctText = b.savingsRate > 0 ? `ออม ${pct(b.savingsRate * 100)} ของรายรับ` : 'รายจ่ายมากกว่ารายรับ'
@@ -5774,10 +5823,16 @@ Calc.getUsableMoney = function(wallets, state = null) {
         ).join('')
       : '<div style="color:var(--muted);font-size:12px">ไม่มีรายจ่าย</div>'
 
+    const calmBody = homeDialogCalm() ? App._monthlySummaryCalmHtml({
+      stats, catBreakdown, overBudget: overBudget.length,
+      vsExpense: prevStats.expense > 0 && stats.expense > 0
+        ? { up: stats.expense > prevStats.expense, pct: Math.round(Math.abs(stats.expense - prevStats.expense) / prevStats.expense * 100) }
+        : null,
+    }) : ''
     App.showConfirm?.({
       title: `สรุปเดือน ${mLabel}`,
       bodyHtml: true,
-      body: `<div style="font-size:13px;line-height:1.8;color:var(--text)">
+      body: calmBody || `<div style="font-size:13px;line-height:1.8;color:var(--text)">
         <div style="display:flex;flex-direction:column;gap:2px;margin-bottom:12px;background:var(--surface-2,#f8fafc);border-radius:8px;padding:10px 12px">
           <div style="display:flex;justify-content:space-between"><span>💰 รายรับ</span><span style="color:var(--income);font-weight:700">${FMT2(stats.income)}</span></div>
           <div style="display:flex;justify-content:space-between"><span>💸 รายจ่าย</span><span style="color:var(--expense);font-weight:700">${FMT2(stats.expense)}${vsExpenseHtml}</span></div>
@@ -24277,8 +24332,14 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           : 'ยังไม่มีข้อมูลในเดือนนี้')
     }
 
+    const chatIcon = '🤔'
+    if (intent === 'help') {
+      return ans(chatIcon, 'ถามได้เรื่องเหล่านี้',
+        '• เงินพอถึงสิ้นเดือนไหม<br>• หมวดไหนเสี่ยงเกินงบ<br>• ตอนนี้ควรกังวลอะไร<br>• เงินสำรองฉุกเฉินพอไหม<br>• เป้าหมายไหนตามไม่ทัน<br>• เดือนนี้ใช้จ่ายเท่าไร<br>• พฤติกรรมใช้เงินของฉัน')
+    }
+
     // ── Fallback ─────────────────────────────────────────────────
-    return ans('🤔', 'ไม่เข้าใจคำถาม',
+    return ans(chatIcon, 'ไม่เข้าใจคำถาม',
       'ลองถามเช่น:<br>• ตอนนี้ควรกังวลอะไร<br>• เงินพอถึงสิ้นเดือนไหม<br>• หมวดไหนเสี่ยงเกินงบ<br>• เงินสำรองฉุกเฉินพอไหม<br>• เป้าหมายไหนตามไม่ทัน<br>• เดือนนี้ใช้จ่ายเท่าไร')
   }
 
