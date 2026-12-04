@@ -9848,6 +9848,7 @@ App._pickMerchant = function(name, opts = {}) {
     const body = document.getElementById('ccbr-trigger-body')
     if (!btn || !body) return
     btn.classList.toggle('on')
+    btn.setAttribute('aria-checked', String(btn.classList.contains('on')))
     body.style.display = btn.classList.contains('on') ? '' : 'none'
   }
   App._ccbrReadStep = function(step) {
@@ -9919,6 +9920,7 @@ App._pickMerchant = function(name, opts = {}) {
       : value => JSON.stringify(String(value ?? ''))
     const v = n => n ?? ''
     const dt = d.type === 'cashback' && d._cashbackMode === 'fixed' ? 'cashback_fixed' : d.type === 'cashback' ? 'cashback' : d.type
+    if (App._ccbrIsCalm?.()) return App._ccbrStep1Calm(d, dt)
     const types = [
       { id: 'cashback',       icon: '💰', tile: 'cashback', label: 'เงินคืน %' },
       { id: 'cashback_fixed', icon: '💵', tile: 'cash',     label: 'เงินคืนคงที่' },
@@ -9947,6 +9949,7 @@ App._pickMerchant = function(name, opts = {}) {
     return `${tplRow}<div class="card card-pad" style="margin-bottom:12px"><div class="form-group"><label class="form-label">ชื่อกฎ</label><input class="form-input" id="ccbr-name" value="${esc(d.name)}" placeholder="เช่น TrueMoney 3%, คะแนนพื้นฐาน"></div><div class="form-group"><label class="form-label">ประเภทรางวัล</label><div class="ccbr-type-grid">${typeGrid}</div></div>${rewardInput}<div class="tx-reward-toggle-row" style="margin-top:4px"><span class="form-label" style="margin:0">ใช้งานกฎนี้</span><button type="button" id="ccbr-active" class="toggle${d.active!==false?' on':''}" onclick="this.classList.toggle('on')"></button></div></div>`
   }
   App._ccbrStep2Html = function(d) {
+    if (App._ccbrIsCalm?.()) return App._ccbrStep2Calm(d)
     const jsArg = typeof MTSafeRender !== 'undefined' && MTSafeRender.jsArg
       ? MTSafeRender.jsArg
       : value => JSON.stringify(String(value ?? ''))
@@ -9963,6 +9966,7 @@ App._pickMerchant = function(name, opts = {}) {
     return `<div class="card card-pad" style="margin-bottom:12px"><div class="ccbr-section-label">ช่วงเวลา <span class="ccbr-section-hint">ว่าง = ไม่จำกัด</span></div><div class="ccbr-date-row"><div><label class="form-label" style="font-size:12px;margin-bottom:4px">วันเริ่ม</label><input class="form-input" type="date" id="ccbr-validity-start" value="${esc(validity.startDate||'')}"></div><div><label class="form-label" style="font-size:12px;margin-bottom:4px">วันสิ้นสุด</label><input class="form-input" type="date" id="ccbr-validity-end" value="${esc(validity.endDate||'')}"></div></div><div style="margin-top:10px"><label class="form-label" style="font-size:12px;margin-bottom:6px">นับรอบแบบ</label><div style="display:flex;gap:8px"><button type="button" class="chip mini${!isCal?' active':''}" id="ccbr-cycle-stmt" onclick="this.classList.add('active');document.getElementById('ccbr-cycle-cal').classList.remove('active')">รอบบิลบัตร</button><button type="button" class="chip mini${isCal?' active':''}" id="ccbr-cycle-cal" onclick="this.classList.add('active');document.getElementById('ccbr-cycle-stmt').classList.remove('active')">เดือนปฏิทิน</button></div></div></div><div class="card card-pad" style="margin-bottom:12px"><div class="ccbr-section-label">ช่องทาง <span class="ccbr-section-hint">ไม่เลือก = ทุกช่องทาง</span></div><div class="ccbr-chip-scroll">${chChips}</div></div><div class="card card-pad" style="margin-bottom:12px"><div class="ccbr-section-label">ความสัมพันธ์ร้าน/ช่องทาง <span class="ccbr-section-hint">ใช้เมื่อเลือกทั้งร้านและช่องทาง</span></div><div style="display:flex;gap:8px"><button type="button" class="chip mini${merchantChannelMatchMode==='all'?' active':''}" id="ccbr-merchant-channel-all" onclick="this.classList.add('active');document.getElementById('ccbr-merchant-channel-any').classList.remove('active')">ต้องตรงทั้งคู่</button><button type="button" class="chip mini${merchantChannelMatchMode==='any'?' active':''}" id="ccbr-merchant-channel-any" onclick="this.classList.add('active');document.getElementById('ccbr-merchant-channel-all').classList.remove('active')">ตรงร้านหรือช่องทาง</button></div><div class="form-hint">ถ้าตรงทั้งร้านและช่องทางพร้อมกัน จะใช้โควตาช่องทาง</div></div><div class="card card-pad" style="margin-bottom:12px"><div class="ccbr-section-label">หมวดหมู่ <span class="ccbr-section-hint">ไม่เลือก = ทุกหมวด</span></div><div class="ccbr-chip-wrap">${catChips}</div></div><div class="card card-pad" style="margin-bottom:12px"><div class="form-group" style="margin-bottom:10px"><div class="ccbr-section-label">ร้านค้า <span class="ccbr-section-hint">คั่นด้วย comma, ว่าง = ทุกร้าน</span></div><input class="form-input" id="ccbr-merchants" value="${esc((d.suggestedConditions?.merchants||[]).join(', '))}" placeholder="เช่น Shopee, Grab, Netflix"></div><div class="form-group" style="margin-bottom:10px"><div class="ccbr-section-label">ร้านค้าที่ไม่ร่วม <span class="ccbr-section-hint">ยกเว้น · คั่นด้วย comma</span></div><input class="form-input" id="ccbr-excluded-merchants" value="${esc((d.suggestedConditions?.excludedMerchants||[]).join(', '))}" placeholder="เช่น Tops, Big C"></div><div class="form-group" style="margin-bottom:0"><div class="ccbr-section-label">ยอดขั้นต่ำต่อรายการ <span class="ccbr-section-hint">ว่าง = ไม่กำหนด</span></div><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-minSpend" value="${esc(v(d.suggestedConditions?.minSpend))}" placeholder="บาท"><span class="ccbr-input-unit">บาท</span></div></div></div>`
   }
   App._ccbrStep3Html = function(d) {
+    if (App._ccbrIsCalm?.()) return App._ccbrStep3Calm(d)
     const jsArg = typeof MTSafeRender !== 'undefined' && MTSafeRender.jsArg
       ? MTSafeRender.jsArg
       : value => JSON.stringify(String(value ?? ''))
@@ -9990,6 +9994,236 @@ App._pickMerchant = function(name, opts = {}) {
     }
     return html
   }
+  // ── Calm Minimal rule wizard (gap atlas "ตัวช่วยเพิ่มกฎสิทธิประโยชน์ 3 ขั้น") ──
+  // Same draft, ids and .on/.active state that _ccbrReadStep and
+  // saveCCBenefitRule read; only the markup changes. Types are a radio
+  // list, channels/categories/merchants are summary rows that open a
+  // picker sheet, and the rarely used caps sit in <details> rows so every
+  // limit input stays in the DOM for the save.
+  App._ccbrIsCalm = function() {
+    return typeof document !== 'undefined' && !!document.documentElement?.classList.contains('ui-v2') && typeof window !== 'undefined' && !!window.MTIcons
+  }
+  App._ccbrCalmJs = function(value) {
+    return typeof MTSafeRender !== 'undefined' && MTSafeRender.jsArg ? MTSafeRender.jsArg(value) : JSON.stringify(String(value ?? ''))
+  }
+  App._ccbrCalmField = function(id, label, value, unit, opts = {}) {
+    const input = `<input class="form-input" type="number" inputmode="decimal" step="${opts.step || 1}" id="${id}" value="${esc(value ?? '')}" placeholder="${esc(opts.ph || '')}">`
+    return `<div class="form-group"><label class="form-label" for="${id}">${esc(label)}</label>${unit ? `<div class="ccbr-suffix">${input}<span class="ccbr-input-unit">${esc(unit)}</span></div>` : input}${opts.hint ? `<span class="cm-hint">${esc(opts.hint)}</span>` : ''}</div>`
+  }
+  App._ccbrCalmSeg = function(label, options) {
+    const js = App._ccbrCalmJs
+    return `<div class="form-group"><span class="form-label">${esc(label)}</span><div class="cm-seg ccbr-seg" role="group" aria-label="${esc(label)}">${options.map(o => `<button type="button" id="${o.id}" class="${o.on ? 'active' : ''}" aria-pressed="${!!o.on}" onclick="App._ccbrSeg(this${o.show ? `,${js(o.show)},${js(o.hide)}` : ''})">${esc(o.label)}</button>`).join('')}</div></div>`
+  }
+  App._ccbrSeg = function(btn, showId = '', hideId = '') {
+    btn?.parentElement?.querySelectorAll('button').forEach(b => {
+      const on = b === btn
+      b.classList.toggle('active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+    if (showId) { const el = document.getElementById(showId); if (el) el.style.display = '' }
+    if (hideId) { const el = document.getElementById(hideId); if (el) el.style.display = 'none' }
+  }
+  App._ccbrSwitch = function(btn) {
+    if (!btn) return
+    btn.classList.toggle('on')
+    btn.setAttribute('aria-checked', String(btn.classList.contains('on')))
+  }
+  App._ccbrCalmSwitchRow = function(id, title, sub, on, onclick) {
+    return `<div class="cm-row ccbr-switch-row"><span class="cm-row-main"><span class="cm-row-title" id="${id}-label">${esc(title)}</span>${sub ? `<span class="cm-row-sub">${esc(sub)}</span>` : ''}</span><button type="button" id="${id}" class="cm-toggle${on ? ' on' : ''}" role="switch" aria-checked="${!!on}" aria-labelledby="${id}-label" onclick="${onclick || 'App._ccbrSwitch(this)'}"></button></div>`
+  }
+  App._ccbrPickOptions = function(field) {
+    if (field === '_categories') return (S.categories?.expense || []).map(c => ({ value: c.id, label: c.label, tile: window.MTIcons?.iconFor?.(c, 'other') || 'other' }))
+    return (App.getBenefitChannelOptions?.() || []).filter(([val]) => val !== '').map(([value, label]) => ({ value, label, tile: '' }))
+  }
+  App._ccbrPickSummary = function(field, values) {
+    const list = Array.isArray(values) ? values : []
+    if (!list.length) return field === '_categories' ? 'ทุกหมวด' : field === '_trackChannels' ? 'ทุกรายการบนบัตร' : 'ทุกช่องทาง'
+    const labels = new Map(App._ccbrPickOptions(field).map(o => [o.value, o.label]))
+    return list.map(v => labels.get(v) || v).join(', ')
+  }
+  App._ccbrListSummary = function(kind, values) {
+    const list = Array.isArray(values) ? values.filter(Boolean) : []
+    return list.length ? list.join(', ') : (kind === 'excluded' ? 'ไม่มี' : 'ทุกร้าน')
+  }
+  const CCBR_PICK_TEXT = {
+    _channels: ['ช่องทางที่ใช้ได้', 'ไม่เลือก = ทุกช่องทาง'],
+    _categories: ['หมวดหมู่ที่ใช้ได้', 'ไม่เลือก = ทุกหมวด'],
+    _trackChannels: ['ช่องทางที่นับสะสม', 'ไม่เลือก = นับทุกรายการบนบัตร'],
+  }
+  App._ccbrPickApplyLabel = function(n) {
+    return n ? `เลือก ${n} รายการ` : 'ใช้ทั้งหมด'
+  }
+  App._ccbrPick = function(field) {
+    const d = App._ccbrDraft; if (!d || !CCBR_PICK_TEXT[field]) return
+    const I = window.MTIcons
+    const js = App._ccbrCalmJs
+    const selected = new Set(d[field] || [])
+    App._ccbrPickState = { field, selected }
+    const opts = App._ccbrPickOptions(field)
+    const rows = opts.length ? opts.map(o => {
+      const on = selected.has(o.value)
+      return `<button type="button" class="cm-row ccbr-pick-row" role="checkbox" aria-checked="${on}" onclick="App._ccbrPickToggle(this,${js(o.value)})">${o.tile ? I.tile(o.tile, { size: 'sm' }) : ''}<span class="cm-row-main"><span class="cm-row-title">${esc(o.label)}</span></span><span class="ccbr-pick-box">${I.glyph(on ? 'boxOn' : 'boxOff', 22)}</span></button>`
+    }).join('') : `<p class="cm-caption ccbr-pick-empty">${field === '_categories' ? 'ยังไม่มีหมวดหมู่รายจ่าย' : 'ยังไม่มีช่องทาง'}</p>`
+    const [title, hint] = CCBR_PICK_TEXT[field]
+    App.openDynamicSheet('ccbr-pick-sheet', title, `<div class="ccbr-pick-calm"><p class="cm-caption">${esc(hint)}</p><div class="cm-card ccbr-pick-list">${rows}</div><button type="button" class="cm-btn ccbr-pick-apply" id="ccbr-pick-apply" onclick="App._ccbrPickApply()">${esc(App._ccbrPickApplyLabel(selected.size))}</button></div>`)
+  }
+  App._ccbrPickToggle = function(btn, value) {
+    const st = App._ccbrPickState; if (!st || !btn) return
+    if (st.selected.has(value)) st.selected.delete(value)
+    else st.selected.add(value)
+    const on = st.selected.has(value)
+    btn.setAttribute('aria-checked', String(on))
+    const box = btn.querySelector('.ccbr-pick-box')
+    if (box) box.innerHTML = window.MTIcons.glyph(on ? 'boxOn' : 'boxOff', 22)
+    const apply = document.getElementById('ccbr-pick-apply')
+    if (apply) apply.textContent = App._ccbrPickApplyLabel(st.selected.size)
+  }
+  App._ccbrPickApply = function() {
+    const d = App._ccbrDraft, st = App._ccbrPickState
+    if (!d || !st) return
+    // Keep the option order so the summary reads the same as the list.
+    const order = App._ccbrPickOptions(st.field).map(o => o.value)
+    const extra = [...st.selected].filter(v => !order.includes(v))
+    d[st.field] = [...order.filter(v => st.selected.has(v)), ...extra]
+    const sum = document.getElementById(`ccbr-sum${st.field.replace(/_/g, '-')}`)
+    if (sum) sum.textContent = App._ccbrPickSummary(st.field, d[st.field])
+    App._ccbrPickState = null
+    App.closeDynamicSheet('ccbr-pick-sheet')
+  }
+  App._ccbrEditList = function(kind) {
+    const inputId = kind === 'excluded' ? 'ccbr-excluded-merchants' : 'ccbr-merchants'
+    const hidden = document.getElementById(inputId); if (!hidden) return
+    const title = kind === 'excluded' ? 'ร้านที่ไม่ร่วม' : 'ร้านค้าที่ร่วม'
+    const hint = kind === 'excluded' ? 'คั่นด้วยจุลภาค · ว่าง = ไม่มีร้านที่ยกเว้น' : 'คั่นด้วยจุลภาค · ว่าง = ทุกร้าน'
+    const ph = kind === 'excluded' ? 'เช่น Tops, Big C' : 'เช่น Shopee, Grab, Netflix'
+    App.openDynamicSheet('ccbr-list-sheet', title, `<div class="ccbr-pick-calm"><div class="form-group"><label class="form-label" for="ccbr-list-input">ชื่อร้าน</label><textarea class="form-input ccbr-list-input" id="ccbr-list-input" rows="3" placeholder="${esc(ph)}">${esc(hidden.value)}</textarea><span class="cm-hint">${esc(hint)}</span></div><button type="button" class="cm-btn ccbr-pick-apply" onclick="App._ccbrListApply(${App._ccbrCalmJs(kind)})">เสร็จ</button></div>`)
+  }
+  App._ccbrListApply = function(kind) {
+    const inputId = kind === 'excluded' ? 'ccbr-excluded-merchants' : 'ccbr-merchants'
+    const hidden = document.getElementById(inputId)
+    const raw = document.getElementById('ccbr-list-input')?.value || ''
+    const items = App.splitRuleListInput?.(raw) || raw.split(',').map(s => s.trim()).filter(Boolean)
+    if (hidden) hidden.value = items.join(', ')
+    const sum = document.getElementById(kind === 'excluded' ? 'ccbr-sum-excluded' : 'ccbr-sum-merchants')
+    if (sum) sum.textContent = App._ccbrListSummary(kind, items)
+    App.closeDynamicSheet('ccbr-list-sheet')
+  }
+  App._ccbrStep1Calm = function(d, dt) {
+    const I = window.MTIcons
+    const js = App._ccbrCalmJs
+    const F = App._ccbrCalmField
+    const types = [
+      { id: 'cashback',       tile: 'cashback', label: 'เงินคืน %',       sub: 'คืนเป็นเปอร์เซ็นต์ของยอด' },
+      { id: 'cashback_fixed', tile: 'cash',     label: 'เงินคืนคงที่',     sub: 'คืนจำนวนเท่ากันทุกครั้ง' },
+      { id: 'points',         tile: 'star',     label: 'คะแนน',          sub: 'ได้คะแนนตามยอดใช้จ่าย' },
+      { id: 'both',           tile: 'gift',     label: 'เงินคืน + คะแนน', sub: 'ได้ทั้งสองอย่าง' },
+      { id: 'discount',       tile: 'tag',      label: 'ส่วนลดทันที',      sub: 'ลดตอนจ่าย ไม่รอรอบบิล' },
+    ]
+    const typeRows = types.map(t => {
+      const on = dt === t.id
+      return `<button type="button" class="cm-row ccbr-type-row${on ? ' active' : ''}" role="radio" aria-checked="${on}" onclick="App._ccbrSetType(${js(t.id)})">${I.tile(t.tile, { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title">${esc(t.label)}</span><span class="cm-row-sub">${esc(t.sub)}</span></span><span class="ccbr-radio">${I.glyph(on ? 'radioOn' : 'radioOff', 22)}</span></button>`
+    }).join('')
+    const rate = F('ccbr-val-rate', 'อัตราเงินคืน', d.cashback?.rate, '%', { step: '0.01', ph: 'เช่น 5' })
+    const every = F('ccbr-val-every', 'คืนทุก ๆ', d.cashback?.everyBaht, 'บาท', { ph: 'ไม่กำหนด', hint: 'ว่าง = คิดจากยอดเต็ม' })
+    const pts = `<div class="ccbr-pair">${F('ccbr-val-baht', 'ใช้จ่ายทุก ๆ', d.points?.bahtPerPoint, 'บาท/คะแนน', { ph: '25' })}${F('ccbr-val-multi', 'ตัวคูณ', d.points?.multiplier || 1, '×', { step: '0.5', ph: '1' })}</div>`
+    let reward = ''
+    if (dt === 'cashback') reward = `<div class="ccbr-pair">${rate}${every}</div>`
+    else if (dt === 'cashback_fixed') reward = F('ccbr-val-fixed', 'เงินคืนคงที่', d.cashback?.fixedAmount, 'บาท', { ph: 'เช่น 100', hint: 'คืนเมื่อครบเงื่อนไข' })
+    else if (dt === 'points') reward = pts
+    else if (dt === 'both') reward = `<div class="ccbr-pair">${rate}${every}</div>${pts}`
+    else if (dt === 'discount') {
+      const isFixed = d.discount?.mode === 'fixed'
+      reward = `${App._ccbrCalmSeg('ส่วนลดแบบ', [
+        { id: 'ccbr-disc-pct', label: 'เปอร์เซ็นต์', on: !isFixed, show: 'ccbr-disc-pct-row', hide: 'ccbr-disc-fix-row' },
+        { id: 'ccbr-disc-fix', label: 'จำนวนคงที่', on: isFixed, show: 'ccbr-disc-fix-row', hide: 'ccbr-disc-pct-row' },
+      ])}<div id="ccbr-disc-pct-row"${isFixed ? ' style="display:none"' : ''}>${F('ccbr-val-disc-rate', 'ส่วนลด', d.discount?.rate, '%', { step: '0.01', ph: 'เช่น 5' })}</div><div id="ccbr-disc-fix-row"${!isFixed ? ' style="display:none"' : ''}>${F('ccbr-val-disc-fixed', 'ส่วนลด', d.discount?.fixedAmount, 'บาท', { ph: 'เช่น 50' })}</div>`
+    }
+    const tpls = [['base_cashback','เงินคืนพื้นฐาน'],['base_points','คะแนนพื้นฐาน'],['cashback_targeted','เงินคืนตามเงื่อนไข'],['cashback_per_merchant','เงินคืนต่อร้าน'],['cycle_cashback','เงินคืนยอดสะสม'],['instant_discount','ส่วนลดทันที']]
+    return `<div class="cm-label">เริ่มจากแบบสำเร็จ</div><div class="cm-chips ccbr-tpl-chips">${tpls.map(([id, lbl]) => `<button type="button" class="cm-chip" onclick="App._ccbrLoadTemplate(${js(id)})">${esc(lbl)}</button>`).join('')}</div>
+      <div class="cm-label">ประเภทรางวัล</div><div class="cm-card ccbr-type-list" role="radiogroup" aria-label="ประเภทรางวัล">${typeRows}</div>
+      <div class="cm-label">รายละเอียด</div><div class="cm-card pad ccbr-form-card"><div class="form-group"><label class="form-label" for="ccbr-name">ชื่อกฎ</label><input class="form-input" id="ccbr-name" value="${esc(d.name)}" placeholder="เช่น TrueMoney 3%, คะแนนพื้นฐาน"></div>${reward}</div>
+      <div class="cm-card ccbr-switch-card">${App._ccbrCalmSwitchRow('ccbr-active', 'ใช้งานกฎนี้', 'ปิดไว้ได้โดยไม่ต้องลบ', d.active !== false)}</div>`
+  }
+  App._ccbrStep2Calm = function(d) {
+    const I = window.MTIcons
+    const js = App._ccbrCalmJs
+    const validity = d.validity || {}
+    const isCal = (validity.statementCycleHint || '') === 'calendar_month'
+    const sc = d.suggestedConditions || {}
+    const mode = sc.merchantChannelMatchMode === 'any' ? 'any' : 'all'
+    const merchants = sc.merchants || []
+    const excluded = sc.excludedMerchants || []
+    const row = (tile, title, sumId, sum, onclick) => `<button type="button" class="cm-row ccbr-cond-row" onclick="${onclick}">${I.tile(tile, { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title">${esc(title)}</span><span class="cm-row-sub" id="${sumId}">${esc(sum)}</span></span><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
+    return `<div class="cm-label">ช่วงเวลา</div><div class="cm-card pad ccbr-form-card"><div class="ccbr-pair"><div class="form-group"><label class="form-label" for="ccbr-validity-start">วันเริ่ม</label><input class="form-input" type="date" id="ccbr-validity-start" value="${esc(validity.startDate || '')}"></div><div class="form-group"><label class="form-label" for="ccbr-validity-end">วันสิ้นสุด</label><input class="form-input" type="date" id="ccbr-validity-end" value="${esc(validity.endDate || '')}"></div></div><span class="cm-hint ccbr-hint">เว้นว่าง = ไม่จำกัด</span>${App._ccbrCalmSeg('นับรอบแบบ', [
+        { id: 'ccbr-cycle-stmt', label: 'รอบบิลบัตร', on: !isCal },
+        { id: 'ccbr-cycle-cal', label: 'เดือนปฏิทิน', on: isCal },
+      ])}</div>
+      <div class="cm-label">ใช้กับ</div><div class="cm-card ccbr-cond-list">
+        ${row('store', 'ช่องทาง', 'ccbr-sum-channels', App._ccbrPickSummary('_channels', d._channels), `App._ccbrPick(${js('_channels')})`)}
+        ${row('layers', 'หมวดหมู่', 'ccbr-sum-categories', App._ccbrPickSummary('_categories', d._categories), `App._ccbrPick(${js('_categories')})`)}
+        ${row('shopping', 'ร้านค้า', 'ccbr-sum-merchants', App._ccbrListSummary('merchants', merchants), `App._ccbrEditList(${js('merchants')})`)}
+        ${row('trash', 'ร้านที่ไม่ร่วม', 'ccbr-sum-excluded', App._ccbrListSummary('excluded', excluded), `App._ccbrEditList(${js('excluded')})`)}
+        <input type="hidden" id="ccbr-merchants" value="${esc(merchants.join(', '))}"><input type="hidden" id="ccbr-excluded-merchants" value="${esc(excluded.join(', '))}">
+        <div class="ccbr-cond-mode">${App._ccbrCalmSeg('ถ้าเลือกทั้งร้านและช่องทาง', [
+          { id: 'ccbr-merchant-channel-all', label: 'ต้องตรงทั้งคู่', on: mode === 'all' },
+          { id: 'ccbr-merchant-channel-any', label: 'ตรงอย่างใดอย่างหนึ่ง', on: mode === 'any' },
+        ])}<span class="cm-hint ccbr-hint">ถ้าตรงทั้งร้านและช่องทางพร้อมกัน จะใช้โควตาช่องทาง</span></div>
+      </div>
+      <div class="cm-label">ยอดขั้นต่ำ</div><div class="cm-card pad ccbr-form-card">${App._ccbrCalmField('ccbr-minSpend', 'ต่อรายการ', sc.minSpend, 'บาท', { ph: 'ไม่กำหนด' })}</div>`
+  }
+  App._ccbrStep3Calm = function(d) {
+    const I = window.MTIcons
+    const js = App._ccbrCalmJs
+    const F = App._ccbrCalmField
+    const limits = d.limits || {}
+    const trigger = d.rewardTrigger || {}
+    const hasTrigger = trigger.mode === 'cycle_spend_threshold'
+    const isEvery = trigger.grantMode === 'every_threshold'
+    const isPoints = d.type === 'points'
+    const fmt = (n, unit) => n == null || n === '' ? '' : unit === 'คะแนน' ? `${Number(n).toLocaleString('th-TH')} คะแนน` : `฿${Number(n).toLocaleString('th-TH')}`
+    const pair = (a, aLabel, b, bLabel, unitA, unitB) => {
+      const parts = [a != null && a !== '' ? `${aLabel} ${fmt(a, unitA)}` : '', b != null && b !== '' ? `${bLabel} ${fmt(b, unitB)}` : ''].filter(Boolean)
+      return parts.length ? parts.join(' · ') : 'ไม่จำกัด'
+    }
+    const rewardUnit = isPoints ? 'คะแนน' : '฿'
+    // Reward-cap inputs keep a "฿" unit span right after the input: the
+    // points wrapper above rewrites exactly that span for point rules.
+    const more = (title, sum, body) => `<details class="ccbr-more"><summary class="cm-row"><span class="cm-row-main"><span class="cm-row-title">${esc(title)}</span><span class="cm-row-sub">${esc(sum)}</span></span><span class="cm-chev ccbr-more-chev">${I.glyph('chevD', 18)}</span></summary><div class="ccbr-more-body"><div class="ccbr-pair">${body}</div></div></details>`
+    const trackSum = App._ccbrPickSummary('_trackChannels', d._trackChannels || getTriggerTrackChannels(trigger))
+    return `<div class="cm-label">เพดานรางวัล <span class="cm-caption">ว่าง = ไม่จำกัด</span></div><div class="cm-card pad ccbr-form-card"><div class="ccbr-pair">${F('ccbr-limit-reward-tx', 'ต่อรายการ', limits.maxRewardAmountPerTx, '฿', { ph: 'ไม่จำกัด' })}${F('ccbr-limit-reward-cycle', 'ต่อรอบบิล', limits.maxRewardAmountPerCycle, '฿', { ph: 'ไม่จำกัด' })}</div></div>
+      <div class="cm-label">เพดานเพิ่มเติม</div><div class="cm-card ccbr-more-list">
+        ${more('ยอดที่นับได้', pair(limits.maxEligibleSpendPerTx, 'ต่อรายการ', limits.maxEligibleSpendPerCycle, 'ต่อรอบ', '฿', '฿'), `${F('ccbr-limit-eligible-tx', 'ต่อรายการ', limits.maxEligibleSpendPerTx, '฿', { ph: 'ไม่จำกัด' })}${F('ccbr-limit-eligible-cycle', 'ต่อรอบบิล', limits.maxEligibleSpendPerCycle, '฿', { ph: 'ไม่จำกัด' })}`)}
+        ${more('เพดานต่อร้านค้า', pair(limits.maxEligibleSpendPerMerchantPerCycle, 'ยอด', limits.maxRewardAmountPerMerchantPerCycle, isPoints ? 'คะแนน' : 'คืน', '฿', rewardUnit), `${F('ccbr-limit-eligible-merchant', 'ยอดคำนวณสูงสุด/ร้าน', limits.maxEligibleSpendPerMerchantPerCycle, '฿', { ph: 'ไม่จำกัด' })}${F('ccbr-limit-reward-merchant', 'เงินคืนสูงสุด/ร้าน', limits.maxRewardAmountPerMerchantPerCycle, '฿', { ph: 'ไม่จำกัด' })}`)}
+        ${more('เพดานต่อช่องทาง', pair(limits.maxEligibleSpendPerChannelPerCycle, 'ยอด', limits.maxRewardAmountPerChannelPerCycle, isPoints ? 'คะแนน' : 'คืน', '฿', rewardUnit), `${F('ccbr-limit-eligible-channel', 'ยอดคำนวณสูงสุด/ช่องทาง', limits.maxEligibleSpendPerChannelPerCycle, '฿', { ph: 'ไม่จำกัด' })}${F('ccbr-limit-reward-channel', 'เงินคืนสูงสุด/ช่องทาง', limits.maxRewardAmountPerChannelPerCycle, '฿', { ph: 'ไม่จำกัด' })}`)}
+        ${App._ccbrCalmSwitchRow('ccbr-trigger-toggle', 'ต้องใช้ครบยอดก่อนปลดล็อก', 'ได้รางวัลเมื่อยอดสะสมในรอบถึงเป้า', hasTrigger, 'App._ccbrToggleTrigger()')}
+        <div id="ccbr-trigger-body" class="ccbr-trigger-body"${hasTrigger ? '' : ' style="display:none"'}>
+          <button type="button" class="cm-row ccbr-cond-row" onclick="App._ccbrPick(${js('_trackChannels')})"><span class="cm-row-main"><span class="cm-row-title">ช่องทางที่นับสะสม</span><span class="cm-row-sub" id="ccbr-sum-trackChannels">${esc(trackSum)}</span></span><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>
+          <div class="ccbr-more-body">${F('ccbr-trigger-threshold', 'สะสมครบต่อรอบ', trigger.thresholdAmount, 'บาท', { ph: 'เช่น 2000' })}${App._ccbrCalmSeg('ให้รางวัล', [
+            { id: 'ccbr-grant-once', label: 'ครั้งเดียวต่อรอบ', on: !isEvery },
+            { id: 'ccbr-grant-every', label: 'ทุกครั้งที่ครบยอด', on: isEvery },
+          ])}</div>
+        </div>
+      </div>
+      <div class="cm-label">ตั้งค่าเพิ่มเติม</div><div class="cm-card ccbr-switch-card">
+        ${App._ccbrCalmSwitchRow('ccbr-stacking', 'ใช้ร่วมกับสิทธิ์อื่นได้', '', d.allowStacking !== false)}
+        ${App._ccbrCalmSwitchRow('ccbr-base', 'เป็นสิทธิ์พื้นฐานของบัตร', '', !!d.isBaseRule)}
+        <div class="cm-row ccbr-priority-row"><span class="cm-row-main"><label class="cm-row-title" for="ccbr-priority">ลำดับความสำคัญ</label><span class="cm-row-sub">เลขมากถูกเลือกก่อน</span></span><input class="form-input ccbr-priority" type="number" inputmode="numeric" step="1" id="ccbr-priority" value="${esc(d.priority || 0)}"></div>
+      </div>`
+  }
+  App._ccbrRenderCalm = function(step, body, animate) {
+    const d = App._ccbrDraft; if (!d) return
+    const I = window.MTIcons
+    const js = App._ccbrCalmJs
+    const cardId = d._cardId, ruleId = d._ruleId
+    const names = ['รางวัล', 'เงื่อนไข', 'เพดาน']
+    const backFn = step > 1 ? 'App._ccbrBack()' : `App._onCCBenefitRuleFormBack(${js(cardId)})`
+    const primary = step < 3
+      ? `<button type="button" class="cm-btn" onclick="App._ccbrNext()">ถัดไป</button>`
+      : `<button type="button" class="cm-btn" onclick="App.saveCCBenefitRule(${js(cardId)},${js(ruleId)})">บันทึกกฎ</button>`
+    App.openSubScreen(`<div class="sub-header cm-subhead ccbr-head"><button type="button" class="btn-icon" aria-label="${step > 1 ? 'ย้อนกลับ' : 'ยกเลิก'}" onclick="${backFn}">${I.glyph('chevL', 22)}</button><div class="ccbr-head-text"><h2>${ruleId ? 'แก้ไขกฎ' : 'เพิ่มกฎ'}</h2><span class="cm-caption">ขั้น ${step} จาก 3 · ${names[step - 1]}</span></div></div>
+      <div class="ccbr-steps-calm" role="progressbar" aria-label="ขั้นตอน" aria-valuemin="1" aria-valuemax="3" aria-valuenow="${step}">${[1, 2, 3].map(n => `<i class="${n <= step ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="sub-scroll ccbr-calm">${body}<div class="ccbr-foot"><button type="button" class="cm-btn outline" onclick="${backFn}">${step > 1 ? 'ย้อนกลับ' : 'ยกเลิก'}</button>${primary}</div></div>`, { animate })
+  }
   App._ccbrRenderStep = function(step, animate = true) {
     const d = App._ccbrDraft; if (!d) return
     const cardId = d._cardId, ruleId = d._ruleId, isEdit = !!ruleId
@@ -10008,6 +10242,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (step === 1) body = App._ccbrStep1Html(d)
     else if (step === 2) body = App._ccbrStep2Html(d)
     else body = App._ccbrStep3Html(d)
+    if (calm) return App._ccbrRenderCalm(step, body, animate)
     App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="${backFn}">←</button><div style="flex:1;min-width:0"><div style="font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.4px;text-transform:uppercase">${isEdit?'แก้ไขกฎ':'เพิ่มกฎ'} · ขั้น ${step}/3</div><div style="font-size:16px;font-weight:800;margin-top:1px">${esc(stepTitles[step-1])}</div></div><div></div></div><div class="sub-scroll" style="padding:12px 16px 40px"><div class="ccbr-steps">${dots}</div>${body}<div class="ccbr-nav-row">${backHtml}${nextHtml}</div></div>`, { animate })
   }
 
