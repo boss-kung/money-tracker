@@ -10,6 +10,8 @@
 //   --state NAME    opens every screen in an app state from states.js (empty, fresh, rich, hidden, offline,
 //                   scrolled, reduced, landscape); default is the plain demo data
 //   --no-actions    screens only (the states run this way: actions are already covered by the default state)
+//   --probe FILE    evaluates the page expression in FILE after every screen and action and writes the results
+//                   to <OUT>/probe_<tag>.json (e.g. probe_important.js)
 // Needs Playwright and a static server on --base (python3 -m http.server 8765).
 const { chromium } = require('playwright')
 const fs = require('fs')
@@ -31,6 +33,8 @@ const dpr = text130 ? 1.3 : 1
 const base = arg('base', 'http://localhost:8765')
 const withCov = !!arg('coverage', false)
 const shots = arg('shots', '')
+const probeSrc = arg('probe', '') ? fs.readFileSync(arg('probe'), 'utf8') : ''
+const probes = []
 const tag = arg('tag', `${look}_${theme}${text130 ? '_130' : ''}${stateName === 'default' ? '' : '_' + stateName}`)
 const URL = base + '/demo/index.html'
 if (shots) fs.mkdirSync(shots, { recursive: true })
@@ -90,6 +94,7 @@ const POOL = 6
         await afterOpen(p)
         found[key] = { expr, oc: await p.evaluate(ONCLICKS) }
         if (shots) await p.screenshot({ path: `${shots}/s_${key}.png` })
+        if (probeSrc) probes.push({ at: 's_' + key, r: await p.evaluate(probeSrc) })
       } catch (_) { found[key] = { expr, oc: [], failed: true } }
     }
     if (withCov) addCov(await p.coverage.stopCSSCoverage())
@@ -119,6 +124,7 @@ const POOL = 6
         await p.evaluate(oc => { const el = [...document.querySelectorAll('[onclick]')].find(e => e.getAttribute('onclick') === oc && e.getClientRects().length); if (el) { el.scrollIntoView({ block: 'center' }); el.click() } }, a.oc)
         await p.waitForTimeout(900)
         if (shots) await p.screenshot({ path: `${shots}/a_${a.fn.replace(/\W/g, '')}_${a.n}.png` })
+        if (probeSrc) probes.push({ at: `a_${a.fn}_${a.n}`, r: await p.evaluate(probeSrc) })
         if (withCov) addCov(await p.coverage.stopCSSCoverage())
       } catch (_) {}
       await ctx.close()
@@ -127,6 +133,7 @@ const POOL = 6
   const failed = Object.entries(found).filter(([, v]) => v.failed).map(([k]) => k)
   const summary = { look, theme, state: stateName, text130, width, screens: Object.keys(found).length, failedScreens: failed, actions: total, pageErrors: errors.length, errorMessages: [...new Set(errors)].slice(0, 20) }
   if (withCov) { fs.mkdirSync(OUT + 'cov', { recursive: true }); fs.writeFileSync(OUT + `cov/${tag}.json`, JSON.stringify({ ...summary, used })) }
+  if (probeSrc) fs.writeFileSync(OUT + `probe_${tag}.json`, JSON.stringify(probes))
   fs.writeFileSync(OUT + `crawl_${tag}.json`, JSON.stringify(summary, null, 1))
   console.log(JSON.stringify(summary, null, 1))
   await b.close()

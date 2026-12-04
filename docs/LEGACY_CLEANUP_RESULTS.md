@@ -26,6 +26,8 @@
 - ปุ่ม: `btn btn-primary` / `btn-secondary` / `btn-outline` / `btn-danger` / `btn-sm` ทุกจุดย้ายไป `cm-btn` (`ghost`, `danger-soft`, `danger`, `sm`) แล้วลบ rule `.btn*` ทั้งหมด (r224) pixel diff เท่า baseline ทั้ง 4 แบบ
 - CSS ที่ฉีดจาก JS: ลบ `#sb-styles` (`split_bill.js`) และ style ที่ `app_v2.js` ฉีดเอง (ตัวบอก back gesture + แถบแท็บ More); ส่วนที่ยังใช้จริง (ปุ่มกลับ 44px, กดค้างไม่เปิด callout ของ iOS) ย้ายไป `ui_v2.css` (r225) pixel diff เท่า baseline ทั้ง 14 run (4 layout + 10 state)
 - ตัวส่งต่อ `foo() { return fooCalm() }` (r227): helper ที่ถูกเรียกจากที่เดียวกลายเป็นฟังก์ชันสาธารณะเอง (`App.openCategoryForm`, `App.openAskMyMoney`, `App.openPlanningLab`, ขั้นตอน rule wizard `_ccbrStepNHtml`, ขั้นตอน Split bill `_sbStepN` ฯลฯ) และ helper ที่เหลือใน `app_lock.js`, `auth_sync.js`, `shortcut_capture.js` ไม่มีคำว่า Calm ในชื่อ: ตัวส่งต่อบรรทัดเดียวลดจาก 37 เหลือ 3; pixel diff เท่า baseline ทั้ง 14 run
+- CSS ที่ไม่มี markup emit (r228): ลบ 184 rules (~21 KB) ที่ class ปรากฏในโค้ดแค่ในคอมเมนต์หรือใน selector ของ JS (การ์ดกระเป๋า/net-worth แบบเดิม, wallet tab, settings row, sec-title, alert สิทธิพิเศษเดิม, Ask bubble) ตรวจซ้ำกับ coverage ของ crawl 14 run (4 layout + 10 state) ว่าไม่มี rule ไหนถูกใช้; หัวข้อคอมเมนต์ที่ไม่เหลือ rule ใต้มันก็ลบด้วย. `style_v2.css` 6,212 → 5,624 บรรทัด, `ui_v2.css` 3,054 → 2,839
+- `!important` ใน section Calm (r228): `scripts/legacy-audit/probe_important.js` (`crawl.js --probe`) ปิด `!important` ทีละ declaration บนทุกหน้า/sheet/dialog ที่ crawl เปิด แล้วดูว่า computed style ของ element ที่ตรงเปลี่ยนไหม; 48 declaration ที่ไม่เปลี่ยนเลยในทุก run ถูกเปลี่ยนเป็นปกติ ส่วน 127 ที่ยังชนะ rule เดิมใน `style_v2.css` และ 46 ที่ crawl ไม่เจอ element ยังเก็บไว้ (รวมถึง guard `[hidden]` และการซ่อน `.page-header`) `!important` ใน `ui_v2.css` 389 → 312
 - ทาง fallback หน้าตาเดิมที่ Calm ไม่เคยไปถึง (r226): modal / การ์ด / overlay เดิมของ BNPL, `App._walletCard`, แบนเนอร์บันทึกแต้มซ้ำ, alert สิทธิพิเศษบนหน้าแรก, ตัวฉีดการ์ด token ของ Shortcut และ body สรุปเดือนแบบเดิม
 
 ## ที่ตั้งใจเก็บไว้
@@ -37,7 +39,8 @@
 
 ## ยังไม่ได้ทำ
 
-- CSS ที่ class ยังถูก emit แต่ crawl ไปไม่ถึง และการทบทวน `!important` ใน section Calm (ต้องเพิ่ม state เข้า crawl ก่อน)
+- JS ที่ยังหา `.wallet-card` / `.wallet-card-credit` (การ์ดกระเป๋าแบบเดิม) เช่น ตัวย้ายปุ่มชำระ, tilt, elastic scroll, entrance stagger ใน `app_v2.js`: markup ไม่มี class นี้แล้วจึงไม่ทำอะไร ลบได้ใน JS sweep รอบถัดไป
+- CSS ที่ class ยังถูก emit แต่ crawl ไปไม่ถึง (ขั้นตอน wizard, หน้าย่อย Shortcut, dialog บางแบบ) ยังเก็บไว้: coverage บอกแค่ว่า crawl ไม่ได้เปิด ไม่ได้แปลว่าไม่ใช้
 
 ## Phase 6
 
