@@ -454,7 +454,7 @@ window.__mountUpcomingBillsFeature = function() {
     App.openSubScreen(`<div class="sub-header cm-subhead">
         <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.openUpcomingBillsScreen(${jsArg(S.upcomingBillsFilter || 'pending')})">${I.glyph('chevL', 22)}</button>
         <h2>${existing ? 'แก้ไขบิล' : 'เพิ่มบิล'}</h2>
-        <button type="button" class="btn btn-primary btn-sm" onclick="App.saveUpcomingBill(${jsArg(billId)})">บันทึก</button>
+        <button type="button" class="cm-btn sm" onclick="App.saveUpcomingBill(${jsArg(billId)})">บันทึก</button>
       </div>
       <div class="sub-scroll bill-form-calm">
         <div class="form-group"><label class="form-label" for="bill-f-title">ชื่อบิล</label><input class="form-input" id="bill-f-title" value="${esc(d.title || '')}" oninput="App._updateUpcomingBillDraft('title', this.value)" placeholder="เช่น ค่าไฟ" autocomplete="off"></div>
@@ -542,7 +542,7 @@ window.__mountUpcomingBillsFeature = function() {
       `เลื่อน${bill.title || 'บิล'}`,
       `<div class="form-group"><label class="form-label" for="upcoming-reschedule-date">วันครบกำหนดใหม่</label><input class="form-input" type="date" id="upcoming-reschedule-date" value="${esc(bill.dueDate || today())}"></div>
        <div class="cm-chips bill-resched-chips">${chips}</div>`,
-      `<button type="button" class="btn v23-cancel-btn" onclick="App.closeUpcomingDialog()">ยกเลิก</button><button type="button" class="btn v23-ok-btn" onclick="App.confirmUpcomingBillReschedule(${jsArg(bill.id)})">เลื่อน</button>`,
+      `<button type="button" class="cm-btn v23-cancel-btn" onclick="App.closeUpcomingDialog()">ยกเลิก</button><button type="button" class="cm-btn v23-ok-btn" onclick="App.confirmUpcomingBillReschedule(${jsArg(bill.id)})">เลื่อน</button>`,
       { calm: true, icon: I.tile('calendar', { size: 'lg' }) }
     )
   }
@@ -1383,9 +1383,9 @@ const App = {
       return button
     }
     actions.append(
-      makeButton('ส่งออกข้อมูล', 'btn btn-primary btn-sm', () => App.exportData?.()),
-      makeButton('ไปกู้คืน backup', 'btn btn-secondary btn-sm', () => App.showPage?.('more')),
-      makeButton('รีเซ็ตชุดข้อมูล', 'btn btn-outline btn-sm', () => App.resetData?.()),
+      makeButton('ส่งออกข้อมูล', 'cm-btn sm', () => App.exportData?.()),
+      makeButton('ไปกู้คืน backup', 'cm-btn ghost sm', () => App.showPage?.('more')),
+      makeButton('รีเซ็ตชุดข้อมูล', 'cm-btn danger-soft sm', () => App.resetData?.()),
     )
     notice.append(title, detail, actions)
     document.getElementById('app')?.prepend(notice)
@@ -2940,7 +2940,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const inv = isInvest(w)
     const unitPrice = inv ? App._investmentUnitPriceTHB(w) : 0
     const chips = [['all','ทั้งหมด'],['month','เดือนนี้'],['3m','3 เดือน'],['year','ปีนี้'],['custom','กำหนดเอง']].map(([k,l]) => `<button class="chip${S.walletTxRange === k ? ' active' : ''}" onclick="App.setWalletTxRange('${k}',${MTSafeRender.jsArg(id)})">${l}</button>`).join('')
-    const custom = S.walletTxRange === 'custom' ? `<div class="wallet-filter-custom"><input class="form-input" type="date" id="wallet-filter-start" value="${esc(S.walletTxStart || '')}"><input class="form-input" type="date" id="wallet-filter-end" value="${esc(S.walletTxEnd || '')}"><button class="btn btn-primary btn-sm" onclick="App.setWalletTxCustom(${MTSafeRender.jsArg(id)})" style="width:auto;min-width:60px">ดู</button></div>` : ''
+    const custom = S.walletTxRange === 'custom' ? `<div class="wallet-filter-custom"><input class="form-input" type="date" id="wallet-filter-start" value="${esc(S.walletTxStart || '')}"><input class="form-input" type="date" id="wallet-filter-end" value="${esc(S.walletTxEnd || '')}"><button class="cm-btn sm" onclick="App.setWalletTxCustom(${MTSafeRender.jsArg(id)})" style="width:auto;min-width:60px">ดู</button></div>` : ''
     // Calm Minimal wallet detail (spec §4.5): ← name แก้ไข → balance → history.
     // Keeps .wallet-detail-screen / .wallet-detail-hero so the availability
     // block and the tx-row bindings still find their places.
@@ -3003,7 +3003,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       receivable && Number(receivable.expectedReimbursement || 0) > 0 ? `<div class="detail-row"><span class="detail-label">คงเหลือรอรับคืน</span><span class="detail-value" style="color:${receivable.remaining > 0 ? 'var(--income)' : receivable.status === 'over_reimbursed' ? 'var(--warning,#f59e0b)' : 'var(--muted)'}">${fmt(receivable.remaining)}${receivable.status === 'over_reimbursed' ? ' · รับเกิน' : ''}</span></div>` : '',
       splitBillLink.status === 'mismatch' ? `<div class="detail-row" style="background:rgba(245,158,11,.10);border-radius:8px;padding:8px 12px;margin:6px 0"><span class="detail-label" style="color:var(--warning,#f59e0b)">สถานะ</span><span class="detail-value" style="color:var(--warning,#f59e0b)">${esc(splitBillLink.message || 'ข้อมูลหารบิลกับรายการจ่ายยังไม่ตรงกัน')}</span></div>` : '',
       splitBillLink.status === 'missing_bill' ? `<div class="detail-row" style="background:rgba(239,68,68,.08);border-radius:8px;padding:8px 12px;margin:6px 0"><span class="detail-label" style="color:var(--expense)">สถานะ</span><span class="detail-value" style="color:var(--expense)">${esc(splitBillLink.message || 'ไม่พบบิลหารที่เคยเชื่อมไว้')}</span></div>` : '',
-      splitBillLink.billId && splitBillLink.status !== 'missing_bill' ? `<div class="detail-row"><span class="detail-label">เปิดหารบิล</span><span class="detail-value"><button class="btn btn-secondary btn-sm" style="width:auto" onclick="App.ensureFeatureAndCall('advanced','openSplitBillDetail',[${MTSafeRender.jsArg(splitBillLink.billId)}])">${splitBillLink.status === 'mismatch' ? 'อัปเดตจากบิล' : 'ดูรายละเอียด'}</button></span></div>` : '',
+      splitBillLink.billId && splitBillLink.status !== 'missing_bill' ? `<div class="detail-row"><span class="detail-label">เปิดหารบิล</span><span class="detail-value"><button type="button" class="cm-btn ghost sm" onclick="App.ensureFeatureAndCall('advanced','openSplitBillDetail',[${MTSafeRender.jsArg(splitBillLink.billId)}])">${splitBillLink.status === 'mismatch' ? 'อัปเดตจากบิล' : 'ดูรายละเอียด'}</button></span></div>` : '',
     ].filter(Boolean).join('') : ''
     const quickSharedRows = !splitBillLink && shared
       ? `<div class="detail-row"><span class="detail-label">จ่ายแทนทั้งหมด</span><span class="detail-value">${fmt(tx.amount)}</span></div><div class="detail-row"><span class="detail-label">นับเข้างบของเรา</span><span class="detail-value">${fmt(shared.myShare || 0)}</span></div><div class="detail-row"><span class="detail-label">รับคืนแล้ว</span><span class="detail-value" style="color:var(--income)">${fmt(sharedSettlement?.received || shared.reimbursedAmount || 0)}</span></div><div class="detail-row"><span class="detail-label">คงเหลือรอรับคืน</span><span class="detail-value" style="color:${(sharedSettlement?.remaining || shared.remainingReimbursableAmount || shared.reimbursableAmount || 0) > 0 ? 'var(--income)' : 'var(--muted)'}">${fmt(sharedSettlement?.remaining ?? shared.remainingReimbursableAmount ?? shared.reimbursableAmount ?? 0)}</span></div>`
@@ -3047,8 +3047,8 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       rewardValue ? detailRow('สิทธิประโยชน์โดยประมาณ', rewardValue, 'wrap positive') : '',
       splitBillRows,
       quickSharedRows,
-      reimbursementParent ? `<div class="detail-row wrap"><span class="detail-label">รับคืนจากบิล</span><span class="detail-value"><button class="btn btn-secondary btn-sm" style="width:auto" onclick="App.openTxDetail(${MTSafeRender.jsArg(reimbursementParent.id)})">${esc(reimbursementParentTitle)}</button></span></div>` : '',
-      receivable && (receivable.remaining ?? 0) > 0 ? `<button class="btn btn-secondary tx-detail-inline-action" onclick="App.openSharedExpenseReimbursement(${MTSafeRender.jsArg(tx.id)})">บันทึกรับคืน ${fmt(receivable.remaining)}</button>` : '',
+      reimbursementParent ? `<div class="detail-row wrap"><span class="detail-label">รับคืนจากบิล</span><span class="detail-value"><button type="button" class="cm-btn ghost sm" onclick="App.openTxDetail(${MTSafeRender.jsArg(reimbursementParent.id)})">${esc(reimbursementParentTitle)}</button></span></div>` : '',
+      receivable && (receivable.remaining ?? 0) > 0 ? `<button class="cm-btn ghost tx-detail-inline-action" onclick="App.openSharedExpenseReimbursement(${MTSafeRender.jsArg(tx.id)})">บันทึกรับคืน ${fmt(receivable.remaining)}</button>` : '',
     ]
     const extraRows = [
       tx.type !== 'transfer' && tx.merchant ? detailRow('ร้านค้า / ที่มา', esc(tx.merchant), 'wrap') : '',
@@ -3259,7 +3259,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       </div>
       <div class="add-amount-pad">
         <div class="numpad">${['7','8','9','4','5','6','1','2','3','.','0','⌫'].map(k => `<button type="button" class="numpad-key${k === '⌫' ? ' del' : ''}" data-numpad-key="${esc(k)}"${k === '⌫' ? ' aria-label="ลบตัวเลข"' : ''}>${k === '⌫' ? I.glyph('bs', 22) : k}</button>`).join('')}</div>
-        <button type="button" class="btn btn-primary tx-next-btn${canNext ? '' : ' is-empty'}" data-role="tx-next-btn" onclick="App._goToDetail()">${canNext ? 'ถัดไป' : 'ใส่จำนวนเงิน'}</button>
+        <button type="button" class="cm-btn tx-next-btn${canNext ? '' : ' is-empty'}" data-role="tx-next-btn" onclick="App._goToDetail()">${canNext ? 'ถัดไป' : 'ใส่จำนวนเงิน'}</button>
       </div>
     </div>`
     App._bindAddTxAmountEvents()
@@ -3511,7 +3511,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     App.openSubScreen(`<div class="sub-header cm-subhead">
         <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
         <h2>ตั้งงบประมาณ</h2>
-        ${rows.length ? `<button type="button" class="btn btn-primary btn-sm" onclick="App._saveBudgetsCalm('${active}')">บันทึก</button>` : ''}
+        ${rows.length ? `<button type="button" class="cm-btn sm" onclick="App._saveBudgetsCalm('${active}')">บันทึก</button>` : ''}
       </div>
       <div class="sub-scroll budget-calm">
         <div class="cm-seg budget-calm-seg" role="group" aria-label="ประเภทงบ">
@@ -3794,7 +3794,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
         <div class="form-group"><span class="form-label">สีในกราฟ</span>${renderEditorColor('cat', c?.color || '#2563EB', 'cat-color')}</div>
         ${footer}
       </div>`,
-      `<button type="button" class="btn btn-primary btn-sm" onclick="App.saveCategory(${jsId})">บันทึก</button>`)
+      `<button type="button" class="cm-btn sm" onclick="App.saveCategory(${jsId})">บันทึก</button>`)
     if (!c) setTimeout(() => document.getElementById('cat-name')?.focus(), 80)
   }
   App._catCalmDelete = function(id) {
@@ -3878,7 +3878,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
         <div class="form-group"><span class="form-label">สี</span>${renderEditorColor('mer', m?.color || '#2563EB', 'mer-color')}</div>
         ${m ? `<p class="cm-hint">เปลี่ยนชื่อที่นี่ไม่แก้ชื่อร้านในรายการที่บันทึกไว้แล้ว</p><button type="button" class="cm-btn text danger cat-form-action" onclick="App._merchantCalmDelete(${jsId})">ลบร้านค้า</button>` : ''}
       </div>`,
-      `<button type="button" class="btn btn-primary btn-sm" onclick="App.saveMerchant(${jsId})">บันทึก</button>`)
+      `<button type="button" class="cm-btn sm" onclick="App.saveMerchant(${jsId})">บันทึก</button>`)
     if (!m) setTimeout(() => document.getElementById('mer-name')?.focus(), 80)
   }
   App._merchantCalmDelete = function(id) {
@@ -4262,7 +4262,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
             }
           })()}
         </div>
-        ${`<div class="add-detail-actions add-detail-actions-calm"><button type="button" class="btn btn-secondary" onclick="App._backToAmount()">แก้จำนวน</button><button type="button" class="btn btn-primary tx-save-btn"${hasEnoughForTransfer ? '' : ' disabled'} onclick="App.saveTx()">${S.txMode === 'edit' ? 'บันทึก' : `บันทึก ${sign}฿${display}`}</button></div>`}
+        ${`<div class="add-detail-actions add-detail-actions-calm"><button type="button" class="cm-btn ghost" onclick="App._backToAmount()">แก้จำนวน</button><button type="button" class="cm-btn tx-save-btn"${hasEnoughForTransfer ? '' : ' disabled'} onclick="App.saveTx()">${S.txMode === 'edit' ? 'บันทึก' : `บันทึก ${sign}฿${display}`}</button></div>`}
       </div>`
     if (_savedScroll > 0) {
       requestAnimationFrame(() => {
@@ -4519,9 +4519,9 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
         ${Array.isArray(choices) && choices.length ? `<div class="v23-confirm-choices" role="radiogroup" aria-labelledby="v23-confirm-title">${choices.map((c, i) => `<label class="v23-confirm-choice"><input type="radio" name="v23-confirm-choice" value="${ESC(c.value)}"${(choice ? c.value === choice : i === 0) ? ' checked' : ''}><span><b>${ESC(c.label)}</b>${c.sub ? `<small>${ESC(c.sub)}</small>` : ''}</span></label>`).join('')}</div>` : ''}
         ${note ? `<div class="v23-confirm-note">${ESC(note)}</div>` : ''}
         <div class="v23-confirm-actions${extraLabel ? ' is-stacked' : ''}">
-          ${hideCancel ? '' : `<button type="button" class="btn btn-secondary v23-cancel-btn">${ESC(cancelLabel)}</button>`}
-          ${extraLabel ? `<button type="button" class="btn btn-secondary v23-extra-btn${extraDanger ? ' is-danger' : ''}">${ESC(extraLabel)}</button>` : ''}
-          <button type="button" class="btn ${danger ? 'v23-btn-danger' : 'btn-primary'} v23-ok-btn" ${requireText || (input && !input.value) ? 'disabled' : ''}>${ESC(confirmLabel)}</button>
+          ${hideCancel ? '' : `<button type="button" class="cm-btn ghost v23-cancel-btn">${ESC(cancelLabel)}</button>`}
+          ${extraLabel ? `<button type="button" class="cm-btn ghost v23-extra-btn${extraDanger ? ' is-danger' : ''}">${ESC(extraLabel)}</button>` : ''}
+          <button type="button" class="cm-btn ${danger ? 'v23-btn-danger' : ''} v23-ok-btn" ${requireText || (input && !input.value) ? 'disabled' : ''}>${ESC(confirmLabel)}</button>
         </div>
       </div>`
     document.body.appendChild(el)
@@ -6543,7 +6543,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
     App.openSubScreen(`<div class="sub-header cm-subhead">
         <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.openRecurringScreen()">${I.glyph('chevL', 22)}</button>
         <h2>${r ? 'แก้รายการประจำ' : 'เพิ่มรายการประจำ'}</h2>
-        <button type="button" class="btn btn-primary btn-sm" onclick="App.saveRecurring(${MTSafeRender.jsArg(id || '')})">บันทึก</button>
+        <button type="button" class="cm-btn sm" onclick="App.saveRecurring(${MTSafeRender.jsArg(id || '')})">บันทึก</button>
       </div>
       <div class="sub-scroll rec-form-calm">
         <input type="hidden" id="rec-type" value="${type}">
@@ -8331,7 +8331,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (!w) return
     const { fieldsHtml } = ccCycleInfo(w)
     App.openDynamicSheet('cc-cycle-sheet', 'รอบบัญชีบัตร', `<div class="cc-cycle-calm">${fieldsHtml}</div>`,
-      `<button type="button" class="btn btn-primary btn-sm" onclick="App.saveCCBenefit(${jsArg(cardId)})">บันทึก</button>`)
+      `<button type="button" class="cm-btn sm" onclick="App.saveCCBenefit(${jsArg(cardId)})">บันทึก</button>`)
     try { App._refreshCCBDueDatePreview?.() } catch (_) {}
   }
 
@@ -8382,7 +8382,7 @@ App._pickMerchant = function(name, opts = {}) {
         <span class="form-label">เลือกบัตรปลายทาง</span>
         <div class="cm-card">${rows}</div>
       </div>`,
-      `<button type="button" class="btn btn-primary btn-sm" onclick="App.copyCCBenefitRulesToCards(${jsArg(cardId)},${jsArg(sourceRules.map(rule => rule.id).join(','))})">คัดลอก</button>`)
+      `<button type="button" class="cm-btn sm" onclick="App.copyCCBenefitRulesToCards(${jsArg(cardId)},${jsArg(sourceRules.map(rule => rule.id).join(','))})">คัดลอก</button>`)
   }
 
   App.openCCBenefitScreen = function(cardId) {
@@ -10128,7 +10128,6 @@ App._pickMerchant = function(name, opts = {}) {
       return isPoints ? `${Math.floor(Number(n || 0)).toLocaleString('en-US')} คะแนน` : money(n)
     }
 
-    // inline button style (override .btn's display:block width:100%)
     const SHORT_MONTHS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.']
     const jsArg = typeof MTSafeRender !== 'undefined' && MTSafeRender.jsArg
       ? MTSafeRender.jsArg
@@ -12125,8 +12124,8 @@ App._pickMerchant = function(name, opts = {}) {
           `<div id="v50-duplicate-confirm-row" style="position:fixed;bottom:0;left:0;right:0;background:var(--bg-card,#fff);border-top:2px solid var(--expense,#DC2626);padding:16px;z-index:9999;text-align:center">
             <div style="font-size:13px;font-weight:700;color:var(--expense,#DC2626);margin-bottom:10px">⚠️ รอบนี้บันทึกแล้ว การบันทึกซ้ำจะนับสิทธิประโยชน์สองครั้ง</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-              <button class="btn btn-secondary" onclick="document.getElementById('${dlgId}')?.remove()">ยกเลิก</button>
-              <button class="btn btn-danger" onclick="App._forceRecordRewards(${MTSafeRender.jsArg(cardId)},${MTSafeRender.jsArg(statementId)})">บันทึกซ้ำ (ยืนยัน)</button>
+              <button class="cm-btn ghost" onclick="document.getElementById('${dlgId}')?.remove()">ยกเลิก</button>
+              <button class="cm-btn danger" onclick="App._forceRecordRewards(${MTSafeRender.jsArg(cardId)},${MTSafeRender.jsArg(statementId)})">บันทึกซ้ำ (ยืนยัน)</button>
             </div>
           </div>`)
         return
@@ -12522,7 +12521,7 @@ App._pickMerchant = function(name, opts = {}) {
         <div class="form-group"><label class="form-label" for="rr-note">แลกเป็นอะไร</label><input class="form-input" id="rr-note" maxlength="80" placeholder="เช่น บัตรกำนัล ฿500"></div>
         <div class="form-group"><label class="form-label" for="rr-date">วันที่</label><input class="form-input" id="rr-date" type="date" value="${esc(today())}"></div>
       </div>`,
-      `<button type="button" class="btn btn-primary btn-sm" onclick="App._saveRewardRedeemCalm(${jsArgR(acct.id)})">บันทึก</button>`)
+      `<button type="button" class="cm-btn sm" onclick="App._saveRewardRedeemCalm(${jsArgR(acct.id)})">บันทึก</button>`)
   }
 
   App._saveRewardRedeemCalm = function(accountId) {
@@ -12572,7 +12571,7 @@ App._pickMerchant = function(name, opts = {}) {
         <div class="form-group"><label class="form-label" for="ra-adjust-note">เหตุผลที่ปรับ</label><input class="form-input" id="ra-adjust-note" placeholder="เช่น คะแนนจากโปรโมชัน"></div>
         <button type="button" class="cm-btn text danger reward-form-delete" onclick="App.deleteRewardAccount(${jsArgR(a.id)})">ลบบัญชีคะแนนนี้</button>` : ''}
       </div>`,
-      `<button type="button" class="btn btn-primary btn-sm" onclick="App.saveRewardAccount(${jsArgR(accountId || '')})">บันทึก</button>`)
+      `<button type="button" class="cm-btn sm" onclick="App.saveRewardAccount(${jsArgR(accountId || '')})">บันทึก</button>`)
   }
 
   function openCreditLimitGroupCalm() {
@@ -12616,7 +12615,7 @@ App._pickMerchant = function(name, opts = {}) {
         <div class="form-group"><span class="form-label">บัตรในกลุ่ม</span>${cardLinkChipsCalm('clg-card-link', c => g && c.creditLimitMode === 'shared' && c.creditLimitGroupId === g.id, 'บัตรในกลุ่ม')}<span class="cm-hint">บัตรในกลุ่มเดียวกันจะใช้วงเงินก้อนเดียวกัน</span></div>
         ${g ? `<button type="button" class="cm-btn text danger reward-form-delete" onclick="App.deleteCreditLimitGroup(${jsArgR(g.id)})">ลบกลุ่มนี้</button>` : ''}
       </div>`,
-      `<button type="button" class="btn btn-primary btn-sm" onclick="App.saveCreditLimitGroup(${jsArgR(groupId || '')})">บันทึก</button>`)
+      `<button type="button" class="cm-btn sm" onclick="App.saveCreditLimitGroup(${jsArgR(groupId || '')})">บันทึก</button>`)
   }
 
   App.openRewardLedgerScreen = function(cardId = '', tab = S.rewardLedgerTab || 'accounts', animate = true) {
@@ -17558,7 +17557,7 @@ App._pickMerchant = function(name, opts = {}) {
       <div class="form-group"><label class="form-label">ยอดหนี้ตั้งต้น (฿)</label><input id="cc-opening-amount" class="form-input" type="number" inputmode="decimal" step="0.01" value="${esc(debt)}" oninput="App._previewCreditOpening(${MTSafeRender.jsArg(cardId)})"><div class="form-hint">ใส่ติดลบถ้าเริ่มต้นมีเครดิตเหลือในบัตร</div><div class="form-hint" id="cc-opening-preview"></div></div>
       <div class="form-group"><label class="form-label">หนี้ตั้งต้นอยู่ในรอบบิล</label><select id="cc-opening-statement" class="form-input" onchange="const o=this.selectedOptions[0];document.getElementById('cc-opening-due').value=o?.dataset.due||''">${options}</select><div class="form-hint">เลือกรอบที่ยอดนี้ถูกเรียกเก็บจริงตามใบแจ้งยอด</div>${card.ccBilling.carryovers?.length?'<div class="form-hint">บัตรนี้มีการยกยอดค้างอยู่ ถ้าย้ายรอบ ยอดที่ยกไว้อาจเปลี่ยน ควรตรวจรอบบิลอีกครั้งหลังบันทึก</div>':''}</div>
       <div class="form-group"><label class="form-label">วันครบกำหนดตามใบแจ้งยอด</label><input id="cc-opening-due" class="form-input" type="date" value="${esc(opening.dueDate)}"></div>`,
-      `<button class="btn btn-primary" onclick="App.saveCreditOpening(${MTSafeRender.jsArg(cardId)})">บันทึก</button>`)
+      `<button class="cm-btn" onclick="App.saveCreditOpening(${MTSafeRender.jsArg(cardId)})">บันทึก</button>`)
     App._previewCreditOpening(cardId)
   }
   App._previewCreditOpening = function(cardId) {
@@ -18198,7 +18197,7 @@ App._pickMerchant = function(name, opts = {}) {
         <div class="form-group"><span class="form-label" id="goal-status-label">สถานะ</span><div class="cm-seg goal-form-seg" role="group" aria-labelledby="goal-status-label">${seg('goal-status', [['active', 'กำลังทำ'], ['completed', 'สำเร็จแล้ว'], ['archived', 'เก็บถาวร']], goal.status)}</div></div>
         ${g ? `<button type="button" class="cm-btn text danger goal-form-delete" onclick="App.deleteGoal(${MTSafeRender.jsArg(g.id)})">ลบเป้าหมาย</button>` : ''}
       </div>`,
-      `<button type="button" class="btn btn-primary btn-sm" onclick="App.saveGoal(${MTSafeRender.jsArg(goalId)})">บันทึก</button>`)
+      `<button type="button" class="cm-btn sm" onclick="App.saveGoal(${MTSafeRender.jsArg(goalId)})">บันทึก</button>`)
     App._syncGoalFormMode()
     App._goalCalmHint()
   }
@@ -19006,7 +19005,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (hasFilters) {
       const btn = document.createElement('div')
       btn.style.cssText = 'text-align:center;margin-top:10px'
-      btn.innerHTML = `<button class="btn btn-secondary btn-sm" onclick="App.clearTxFilters()">ล้างตัวกรอง / ค้นหา</button>`
+      btn.innerHTML = `<button class="cm-btn ghost sm" onclick="App.clearTxFilters()">ล้างตัวกรอง / ค้นหา</button>`
       listEl.appendChild(btn)
     }
   }, { priority:10 })
@@ -19971,7 +19970,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         <div class="sheet-header">
           <h2>${existing ? 'แก้ไขสิทธิพิเศษ' : 'เพิ่มสิทธิพิเศษ'}</h2>
           <div style="display:flex;align-items:center;gap:6px">
-            <button class="btn btn-primary btn-sm" onclick="App.savePrivilege(${MTSafeRender.jsArg(privilegeId)})" style="width:auto">บันทึก</button>
+            <button class="cm-btn sm" onclick="App.savePrivilege(${MTSafeRender.jsArg(privilegeId)})" style="width:auto">บันทึก</button>
             <button class="btn-icon" onclick="App.closePrivilegeForm()" aria-label="ปิด">✕</button>
           </div>
         </div>
@@ -21684,7 +21683,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         </div>
         <div class="form-group"><label class="form-label" for="financial-memory-note">หมายเหตุ</label><textarea id="financial-memory-note" class="form-input" rows="3" maxlength="200" placeholder="ช่วยให้ผู้ช่วยเข้าใจบริบทของเดือนนั้น">${esc(m?.note || '')}</textarea></div>
       </div>`,
-      '<button type="button" class="btn btn-primary btn-sm" onclick="App.saveFinancialMemory()">บันทึก</button>')
+      '<button type="button" class="cm-btn sm" onclick="App.saveFinancialMemory()">บันทึก</button>')
   }
 
   // ── Ask My Money ──────────────────────────────────────────────────────
@@ -22019,7 +22018,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         <div class="cm-banner info" id="life-hint" aria-live="polite">${I.glyph('info', 18)}<span></span></div>
         ${p ? `<button type="button" class="cm-btn text danger life-form-delete" onclick="App._lifePlanDeleteCalm(${jsArgF(p.id)})">ลบแผน</button>` : ''}
       </div>`,
-      '<button type="button" class="btn btn-primary btn-sm" onclick="App.saveLifePlan()">บันทึก</button>')
+      '<button type="button" class="cm-btn sm" onclick="App.saveLifePlan()">บันทึก</button>')
     App._lifeHintCalm()
   }
 
@@ -23924,7 +23923,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   MTScreenHooks.register('transactionSave', 'animations.save-button', function (context) {
     if (context.result !== true) return
     const btn = document.querySelector(
-      '#add-tx-content .btn-primary, #sheet-add-tx .btn-primary'
+      '#add-tx-content .tx-save-btn, #sheet-add-tx .tx-save-btn'
     )
     if (!btn) return
     btn.classList.remove('mt-btn-saved')
@@ -25243,9 +25242,9 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       <div class="v23-confirm-title">ลบรายการที่มีเงินคืน</div>
       <div class="v23-confirm-body">รายการนี้มีเงินคืนที่ผูกอยู่ ${reimbursements.length} รายการ รวม ${money(refundTotal)}</div>
       <div class="v23-confirm-actions" style="flex-direction:column">
-        <button class="btn btn-secondary" data-action="keep">ลบเฉพาะรายการนี้</button>
-        <button class="btn v23-btn-danger" data-action="all">ลบพร้อมรายการรับคืน</button>
-        <button class="btn btn-outline" data-action="cancel">ยกเลิก</button>
+        <button class="cm-btn ghost" data-action="keep">ลบเฉพาะรายการนี้</button>
+        <button class="cm-btn v23-btn-danger" data-action="all">ลบพร้อมรายการรับคืน</button>
+        <button class="cm-btn danger-soft" data-action="cancel">ยกเลิก</button>
       </div>
     </div>`
     document.body.appendChild(el)
@@ -25636,7 +25635,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       ${field('it-cash', state.side === 'sell' ? 'รับเงินเข้า' : 'จ่ายจาก', `<select class="form-input" id="it-cash" onchange="App._investTradeInput('cash')"><option value="">เลือกกระเป๋า</option>${cash.map(c => `<option value="${esc(c.id)}"${c.id === state.cashWalletId ? ' selected' : ''}>${esc(c.name || '')}</option>`).join('')}</select>`)}
       ${field('it-date', 'วันที่', `<input class="form-input" id="it-date" type="date" value="${esc(state.date)}">`)}
       ${field('it-note', 'โน้ต', `<input class="form-input" id="it-note" autocomplete="off" maxlength="120" value="${esc(state.note)}">`)}
-      <button type="button" class="btn btn-primary invest-trade-save" onclick="App.saveInvestTrade()">${state.editingId ? 'บันทึกการแก้ไข' : state.side === 'sell' ? 'บันทึกการขาย' : 'บันทึกการซื้อ'}</button>
+      <button type="button" class="cm-btn invest-trade-save" onclick="App.saveInvestTrade()">${state.editingId ? 'บันทึกการแก้ไข' : state.side === 'sell' ? 'บันทึกการขาย' : 'บันทึกการซื้อ'}</button>
     </div>`
     App.openDynamicSheet(SHEET, `${state.side === 'sell' ? 'ขาย' : 'ซื้อ'}${esc(w.name || '')}`, body)
     markErrors()

@@ -481,8 +481,8 @@
           <input class="form-input" type="date" id="bnpl-pay-date" min="${esc(plan.purchaseDate || '')}" max="${t}" value="${t}">
         </div>
         <div style="display:flex;gap:8px;margin-top:16px">
-          <button type="button" class="btn btn-secondary" style="flex:1" onclick="BNPL.ui.closePayModal()">ยกเลิก</button>
-          <button type="button" class="btn btn-primary" style="flex:1" onclick="BNPL.ui._confirmPay(${jsArg(plan.id)},${item.no})">ยืนยันจ่าย</button>
+          <button type="button" class="cm-btn ghost" style="flex:1" onclick="BNPL.ui.closePayModal()">ยกเลิก</button>
+          <button type="button" class="cm-btn" style="flex:1" onclick="BNPL.ui._confirmPay(${jsArg(plan.id)},${item.no})">ยืนยันจ่าย</button>
         </div>
       </div>`
     },
@@ -568,8 +568,8 @@
           ${note}
         </div>
         <div style="display:flex;gap:8px;margin-top:16px">
-          <button type="button" class="btn btn-secondary" style="flex:1" onclick="BNPL.ui.closeEditModal()">ยกเลิก</button>
-          <button type="button" class="btn btn-primary" style="flex:1" onclick="BNPL.ui._confirmEdit(${jsArg(plan.id)})">บันทึก</button>
+          <button type="button" class="cm-btn ghost" style="flex:1" onclick="BNPL.ui.closeEditModal()">ยกเลิก</button>
+          <button type="button" class="cm-btn" style="flex:1" onclick="BNPL.ui._confirmEdit(${jsArg(plan.id)})">บันทึก</button>
         </div>
       </div>`
     },
