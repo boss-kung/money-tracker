@@ -19683,10 +19683,148 @@ App._pickMerchant = function(name, opts = {}) {
     </div>`
   }
 
+  // Calm Minimal cycle section (credit card detail, under the flag): the pager is
+  // the summary card's header so the date range shows once; totals are a stat
+  // row; carry-forward / undo / opening debt live in one "จัดการรอบนี้" menu;
+  // benefits are list rows (only non-zero kinds) with the reward account as a
+  // row into the reward ledger. "ชำระบัตร" above stays the screen's one primary.
+  const ccDaysUntil = iso => Math.round((new Date(`${iso}T00:00:00`) - new Date(`${today()}T00:00:00`)) / 864e5)
+  const ccRange = (start, end) => {
+    const a = thaiDate(start), b = thaiDate(end)
+    const ya = a.split(' ').pop(), yb = b.split(' ').pop()
+    return ya === yb ? `${a.slice(0, -ya.length - 1)} – ${b}` : `${a} – ${b}`
+  }
+
+  App._ccCycleActions = function(cardId, st) {
+    const card = walletById(cardId)
+    if (!card || !st) return []
+    const actions = []
+    if (st.status !== 'open' && Number(st.balanceDue || 0) > 0) {
+      const target = App._getCreditCarryTarget(cardId, st.id)
+      if (target) actions.push({ label: 'ยกยอดค้างไปรอบถัดไป', icon: 'swap', sub: `ย้ายไปรอบ ${ccRange(target.start, target.end)}`, run: () => App.carryForwardCreditStatement(cardId, st.id) })
+    }
+    if (st.carriedOut > 0 && card.ccBilling?.carryovers?.some(c => c.fromStatementId === st.id)) actions.push({ label: 'ยกเลิกการยกยอด', icon: 'refresh', run: () => App.undoCreditCarryForward(cardId, st.id) })
+    if (card.ccBilling?.opening?.statementId === st.id) actions.push({ label: 'แก้หนี้ตั้งต้น', icon: 'edit', run: () => App.openCreditOpeningForm(cardId) })
+    return actions
+  }
+
+  App._openCCCycleActions = function(cardId, statementId) {
+    const card = walletById(cardId)
+    const st = (App.getCreditCardBillingState(card)?.statements || []).find(row => row.id === statementId)
+    const actions = App._ccCycleActions(cardId, st)
+    if (!actions.length) return
+    App.openActionSheet({
+      title: 'จัดการรอบนี้',
+      sub: `${ccRange(st.start, st.end)}${Number(st.balanceDue || 0) > 0 ? ` · ค้างชำระ ${money(st.balanceDue)}` : ''}`,
+      actions: actions.map(({ label, icon, run }) => ({ label, icon, run })),
+    })
+  }
+
+  App._renderCCCycleCalm = function(cardId, offset, st) {
+    const I = window.MTIcons
+    const card = walletById(cardId)
+    const arg = MTSafeRender.jsArg
+    const newer = Math.max(0, offset - 1)
+    let badge = '', meta = ''
+    if (st) {
+      const dueLabel = `ครบกำหนด ${thaiDate(st.dueDate)}`
+      const left = Number(st.daysLeft)
+      const status = ({
+        open: ['', 'กำลังสะสม'],
+        unpaid: ['amber', 'รอชำระ'],
+        partial: ['amber', 'ชำระบางส่วน'],
+        overdue: ['expense', `เลยกำหนด ${Math.max(1, -left)} วัน`],
+        paid: ['income', 'ชำระครบแล้ว'],
+        carried: ['', 'ยกยอดแล้ว'],
+      })[st.status] || ['', 'ไม่มียอดต้องจ่าย']
+      badge = `<span class="cm-badge${status[0] ? ` ${status[0]}` : ''}">${status[1]}</span>`
+      if (st.status === 'open') {
+        const toEnd = ccDaysUntil(st.end)
+        meta = toEnd > 0 ? `ตัดรอบอีก ${toEnd} วัน` : 'ตัดรอบวันนี้'
+      } else if ((st.status === 'unpaid' || st.status === 'partial') && left >= 0) {
+        meta = `${dueLabel} · ${left === 0 ? 'วันนี้' : `อีก ${left} วัน`}`
+      } else {
+        meta = dueLabel
+      }
+      if (offset === 0) meta = `รอบล่าสุด · ${meta}`
+    }
+    const head = `<div class="cc-cycle-head" role="group" aria-label="เลือกรอบบัตรเครดิต">
+      <button type="button" class="cc-cycle-nav" ${st ? '' : 'disabled'} onclick="App._setCCDetailCycleOffset(${arg(cardId)}, ${offset + 1}, 'older')" aria-label="รอบเก่ากว่า">${I.glyph('chevL', 22)}</button>
+      <div class="cc-cycle-mid"><b class="cc-cycle-range">${st ? ccRange(st.start, st.end) : 'ยังไม่มีรอบบิล'}</b>${st ? `<div class="cc-cycle-meta">${badge}<span>${meta}</span></div>` : ''}</div>
+      <button type="button" class="cc-cycle-nav" ${offset <= 0 ? 'disabled' : ''} onclick="App._setCCDetailCycleOffset(${arg(cardId)}, ${newer}, 'newer')" aria-label="รอบใหม่กว่า">${I.glyph('chevR', 22)}</button>
+    </div>`
+    if (!st) {
+      return `<div class="cm-label"><span>รอบบิล</span></div>
+      <div class="cm-card cc-cycle-card">${head}${App._emptyState('calendar', 'ยังไม่มีข้อมูลรอบบิล', offset > 0 ? 'ไม่มีรอบที่เก่ากว่านี้' : 'ตั้งวันตัดรอบและวันครบกำหนดของบัตรในแก้ไขบัตร')}</div>
+      ${App._renderCCBenefitCalm(cardId, null)}`
+    }
+    const dueTone = st.status === 'overdue' ? ' is-expense' : (st.status === 'unpaid' || st.status === 'partial') ? ' is-amber' : Number(st.balanceDue || 0) <= 0 ? ' is-dim' : ''
+    const lines = []
+    const opening = card?.ccBilling?.opening
+    if (opening?.statementId === st.id) {
+      const inferred = opening.provenance === 'inferred' ? ' · วันครบกำหนดประมาณการ' : ''
+      lines.push(st.openingDebt > 0 ? [`หนี้ตั้งต้นตอนเริ่มใช้แอป${inferred}`, money(st.openingDebt)] : [`รอบเริ่มต้นของบัตร${inferred}`, ''])
+    }
+    if (st.carriedIn > 0) lines.push(['ยอดยกมาจากรอบก่อน', money(st.carriedIn)])
+    if (st.carriedOut > 0) {
+      const toId = card?.ccBilling?.carryovers?.find(c => c.fromStatementId === st.id)?.toStatementId
+      const to = toId && (App.getCreditCardBillingState(card)?.statements || []).find(row => row.id === toId)
+      lines.push([to ? `ยกไปรอบ ${ccRange(to.start, to.end)}` : 'ยกไปรอบถัดไป', money(st.carriedOut)])
+    }
+    if (st.balanceAdjustment) lines.push(['ปรับยอดหนี้รอบนี้', `${st.balanceAdjustment > 0 ? '+' : '−'}${money(Math.abs(st.balanceAdjustment))}`])
+    const actions = App._ccCycleActions(cardId, st)
+    return `<div class="cm-label"><span>รอบบิล</span></div>
+    <div class="cm-card cc-cycle-card" data-status="${esc(st.status || '')}">
+      ${head}
+      <div class="cm-stats cc-cycle-stats">
+        <div class="cm-stat"><span class="cm-stat-label">ยอดใช้ในรอบ</span><b class="cm-num">${money(st.purchaseTotal)}</b></div>
+        <div class="cm-stat"><span class="cm-stat-label">ชำระแล้ว</span><b class="cm-num">${money(st.paidTotal)}</b></div>
+        <div class="cm-stat"><span class="cm-stat-label">ค้างชำระ</span><b class="cm-num cc-cycle-due${dueTone}">${money(st.balanceDue)}</b></div>
+      </div>
+      ${lines.length ? `<div class="cc-cycle-lines">${lines.map(([label, value]) => `<div class="cc-cycle-line"><span>${esc(label)}</span>${value ? `<b class="cm-num">${value}</b>` : ''}</div>`).join('')}</div>` : ''}
+      ${actions.length ? `<div class="cm-row cc-cycle-manage" role="button" tabindex="0" onclick="App._openCCCycleActions(${arg(cardId)}, ${arg(st.id)})"><div class="cm-row-main"><span class="cm-row-title">จัดการรอบนี้</span><span class="cm-row-sub">${esc(actions.map(a => a.label).join(' · '))}</span></div><span class="cm-chev">${I.glyph('chevR', 18)}</span></div>` : ''}
+    </div>
+    ${App._renderCCBenefitCalm(cardId, st)}`
+  }
+
+  App._renderCCBenefitCalm = function(cardId, st) {
+    const I = window.MTIcons
+    const arg = MTSafeRender.jsArg
+    const rewards = st?.reward || { points: 0, cashback: 0, discount: 0 }
+    const points = Number(rewards.points || 0), cashback = Number(rewards.cashback || 0), discount = Number(rewards.discount || 0)
+    const kinds = [
+      cashback > 0 && ['cashback', 'เงินคืน', 'ประมาณจากกติกาบัตร', money(cashback), ' cm-in'],
+      points > 0 && ['coins', 'คะแนน', 'ได้ในรอบนี้', `${points.toLocaleString('en-US')} คะแนน`, ''],
+      discount > 0 && ['tag', 'ส่วนลดทันที', 'หักไปแล้วตอนจ่าย', money(discount), ''],
+    ].filter(Boolean)
+    const rows = kinds.length
+      ? kinds.map(([icon, title, sub, value, tone]) => `<div class="cm-row cc-benefit-row">${I.tile(icon)}<div class="cm-row-main"><span class="cm-row-title">${title}</span><span class="cm-row-sub">${sub}</span></div><span class="cm-row-value cc-benefit-value${tone}">${value}</span></div>`).join('')
+      : `<p class="cm-caption cc-benefit-none">ยังไม่มีสิทธิประโยชน์ในรอบนี้</p>`
+    const acct = App.getRewardAccountForCard(cardId)
+    const acctRow = `<div class="cm-row cc-benefit-acct" role="button" tabindex="0" onclick="App.openRewardLedgerScreen(${arg(cardId)})">${I.tile('star')}<div class="cm-row-main"><span class="cm-row-title">${esc(acct ? acct.name : 'บัญชีคะแนนบัตรเครดิต')}</span><span class="cm-row-sub">${acct ? 'คะแนนสะสม · ดูบัญชีคะแนน' : 'ประวัติคะแนนและเงินคืน'}</span></div>${acct ? `<span class="cm-row-value">${App.getRewardAccountBalance(acct.id).toLocaleString('en-US')}</span>` : ''}<span class="cm-chev">${I.glyph('chevR', 18)}</span></div>`
+    // recordActualRewards records points and cashback only.
+    let foot = ''
+    if (st && (points > 0 || cashback > 0)) {
+      const recorded = (S.rewardLedger || []).filter(r => r.statementId === st.id && ['cashback_received', 'points_earned', 'cashback_statement_credit', 'points_received', 'history_only'].includes(r.type))
+      if (recorded.length && statementRewardRecorded(st.id)) {
+        const gotCash = recorded.reduce((sum, r) => sum + (String(r.type).startsWith('cashback') ? Number(r.amount || 0) : 0), 0)
+        const gotPoints = recorded.reduce((sum, r) => sum + Number(r.points || 0), 0)
+        const last = recorded.map(r => r.date).filter(Boolean).sort().pop()
+        const parts = [gotCash > 0 && money(gotCash), gotPoints > 0 && `${gotPoints.toLocaleString('en-US')} คะแนน`, last && thaiDate(last)].filter(Boolean)
+        foot = `<div class="cm-row cc-benefit-recorded">${I.tile('success', { size: 'sm' })}<div class="cm-row-main"><span class="cm-row-title">บันทึกแล้ว</span>${parts.length ? `<span class="cm-row-sub">${parts.join(' · ')}</span>` : ''}</div><button type="button" class="cm-btn text sm" onclick="App.recordActualRewards(${arg(cardId)})">เพิ่มอีกรายการ</button></div>`
+      } else {
+        foot = `<div class="cc-benefit-foot"><button type="button" class="cm-btn outline v5-record-btn" onclick="App.recordActualRewards(${arg(cardId)})">บันทึกยอดที่ได้จริง</button></div>`
+      }
+    }
+    return `<div class="cm-label"><span>สิทธิประโยชน์รอบนี้</span><button type="button" class="cm-btn text sm" onclick="App.openCCBenefitScreen(${arg(cardId)})">ตั้งค่า</button></div>
+    <div class="cm-card cc-benefit-card">${rows}${acctRow}${foot}</div>`
+  }
+
   App._renderCCCycleContent = function(cardId) {
     const card = walletById(cardId)
     const offset = App._getCCDetailCycleOffset(cardId)
     const st = App._getCCDetailStatementAtOffset(card, offset)
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) return App._renderCCCycleCalm(cardId, offset, st)
     const rewardAcct = App.getRewardAccountForCard(cardId)
     const star = document.documentElement.classList.contains('ui-v2') ? '' : '⭐ '
     const rewardAcctHtml = rewardAcct ? `<div class="v5-reward-acct-info"><span>${star}${esc(rewardAcct.name)}</span><strong>${App.getRewardAccountBalance(rewardAcct.id).toLocaleString('en-US')} คะแนน</strong></div>` : ''
@@ -27875,7 +28013,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const before = rewardSnapshots.get(cardId) || []
     prevOpenCCDetail?.(cardId, ...rest)
     nextFrame(() => {
-      const values = [...document.querySelectorAll('.cc-detail-screen .reward-grid .reward-tile strong')]
+      const values = [...document.querySelectorAll('.cc-detail-screen .reward-grid .reward-tile strong, .cc-detail-screen .cc-benefit-value')]
       const current = values.map(el => el.textContent.trim())
       values.forEach((el, i) => {
         if (!before.length || before[i] === current[i]) return
