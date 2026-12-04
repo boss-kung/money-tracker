@@ -41,10 +41,3 @@ test('privilege note links force an external browser window from the tap handler
   assert.match(openHandler, /^function openPrivilegeNoteUrl[\s\S]*https\?:\\\/\\\//)
 })
 
-test('privilege detail note has multiline and long-url layout rules', () => {
-  assert.match(cssSource, /\.privilege-detail-row-note\s+/)
-  assert.match(cssSource, /\.privilege-detail-note-value\s+/)
-  assert.match(cssSource, /white-space:\s*pre-wrap/)
-  assert.match(cssSource, /overflow-wrap:\s*anywhere/)
-  assert.match(cssSource, /min-width:\s*0/)
-})

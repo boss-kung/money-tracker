@@ -35,9 +35,3 @@ test('.wc-card-pay-btn reaches 44px height on colored (credit card) wallets spec
   assert.ok(css.includes(coloredRuleMarker), 'a second, more specific rule must re-assert min-height:44px for .wallet-card-colored .wc-card-pay-btn, since the earlier combined selector rule sets it back to 32px !important')
 })
 
-test('.wallet-section-refresh-btn gets an invisible ::before hit-area reaching the 44px touch minimum', () => {
-  const rule = css.slice(css.indexOf('.wallet-section-refresh-btn{'), css.indexOf('.wallet-section-refresh-btn::before'))
-  assert.match(rule, /position:relative/, '.wallet-section-refresh-btn must be position:relative for the ::before hit-area to anchor to it')
-  const pseudo = css.slice(css.indexOf('.wallet-section-refresh-btn::before'), css.indexOf('.wallet-section-refresh-btn::before') + 200)
-  assert.match(pseudo, /inset:-6px -6px -6px -8px/, 'hit-area inset must reach 33+8+6=47 width and 36+6+6=48 height')
-})

@@ -16,179 +16,35 @@
   font-display: block;
   src: url("./assets/fonts/tabler-icons-subset.woff2") format("woff2");
 }
-.ui-v2 .ti {
-  font-family: "tabler-icons" !important;
-  font-weight: 400;
-  font-style: normal;
-  speak: none;
-  display: inline-block;
-  line-height: 1;
-  vertical-align: -.125em;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-.ui-v2 .ti::before { content: ""; }
-.ui-v2 .ti-home::before{content:"\eac1"}.ui-v2 .ti-home-2::before{content:"\eac0"}.ui-v2 .ti-chart-pie::before{content:"\ea5d"}.ui-v2 .ti-chart-bar::before{content:"\ea59"}
-.ui-v2 .ti-chart-line::before{content:"\ea5c"}.ui-v2 .ti-wallet::before{content:"\eb75"}.ui-v2 .ti-user::before{content:"\eb4d"}.ui-v2 .ti-user-circle::before{content:"\ef68"}
-.ui-v2 .ti-settings::before{content:"\eb20"}.ui-v2 .ti-bell::before{content:"\ea35"}.ui-v2 .ti-bell-ringing::before{content:"\ed07"}.ui-v2 .ti-search::before{content:"\eb1c"}
-.ui-v2 .ti-plus::before{content:"\eb0b"}.ui-v2 .ti-minus::before{content:"\eaf2"}.ui-v2 .ti-x::before{content:"\eb55"}.ui-v2 .ti-check::before{content:"\ea5e"}
-.ui-v2 .ti-checks::before{content:"\ebaa"}.ui-v2 .ti-arrow-left::before{content:"\ea19"}.ui-v2 .ti-arrow-right::before{content:"\ea1f"}.ui-v2 .ti-arrow-up::before{content:"\ea25"}
-.ui-v2 .ti-arrow-down::before{content:"\ea16"}.ui-v2 .ti-arrow-up-right::before{content:"\ea24"}.ui-v2 .ti-arrow-down-left::before{content:"\ea13"}.ui-v2 .ti-arrow-narrow-right::before{content:"\ea1c"}
-.ui-v2 .ti-chevron-left::before{content:"\ea60"}.ui-v2 .ti-chevron-right::before{content:"\ea61"}.ui-v2 .ti-chevron-down::before{content:"\ea5f"}.ui-v2 .ti-chevron-up::before{content:"\ea62"}
-.ui-v2 .ti-chevrons-right::before{content:"\ea65"}.ui-v2 .ti-credit-card::before{content:"\ea84"}.ui-v2 .ti-cash::before{content:"\ea55"}.ui-v2 .ti-building-bank::before{content:"\ebe2"}
-.ui-v2 .ti-coin::before{content:"\eb82"}.ui-v2 .ti-pig-money::before{content:"\f38c"}.ui-v2 .ti-transfer::before{content:"\fc1f"}.ui-v2 .ti-arrows-exchange::before{content:"\f1f4"}
-.ui-v2 .ti-send::before{content:"\eb1e"}.ui-v2 .ti-receipt-2::before{content:"\edfa"}.ui-v2 .ti-dots::before{content:"\ea95"}.ui-v2 .ti-dots-vertical::before{content:"\ea94"}
-.ui-v2 .ti-menu-2::before{content:"\ec42"}.ui-v2 .ti-adjustments-horizontal::before{content:"\ec38"}.ui-v2 .ti-filter::before{content:"\eaa5"}.ui-v2 .ti-microphone::before{content:"\eaf0"}
-.ui-v2 .ti-message-chatbot::before{content:"\f38a"}.ui-v2 .ti-message-circle::before{content:"\eaed"}.ui-v2 .ti-sparkles::before{content:"\f6d7"}.ui-v2 .ti-target::before{content:"\eb35"}
-.ui-v2 .ti-repeat::before{content:"\eb72"}.ui-v2 .ti-tag::before{content:"\10096"}.ui-v2 .ti-tags::before{content:"\ef86"}.ui-v2 .ti-moon::before{content:"\eaf8"}
-.ui-v2 .ti-sun::before{content:"\eb30"}.ui-v2 .ti-cloud-upload::before{content:"\ea75"}.ui-v2 .ti-cloud-download::before{content:"\ea71"}.ui-v2 .ti-download::before{content:"\ea96"}
-.ui-v2 .ti-upload::before{content:"\eb47"}.ui-v2 .ti-calendar::before{content:"\ea53"}.ui-v2 .ti-calendar-event::before{content:"\ea52"}.ui-v2 .ti-clock::before{content:"\ea70"}
-.ui-v2 .ti-history::before{content:"\ebea"}.ui-v2 .ti-trash::before{content:"\eb41"}.ui-v2 .ti-edit::before{content:"\ea98"}.ui-v2 .ti-pencil::before{content:"\eb04"}
-.ui-v2 .ti-copy::before{content:"\ea7a"}.ui-v2 .ti-eye::before{content:"\ea9a"}.ui-v2 .ti-eye-off::before{content:"\ecf0"}.ui-v2 .ti-refresh::before{content:"\eb13"}
-.ui-v2 .ti-external-link::before{content:"\ea99"}.ui-v2 .ti-link::before{content:"\eade"}.ui-v2 .ti-alert-triangle::before{content:"\ea06"}.ui-v2 .ti-info-circle::before{content:"\eac5"}
-.ui-v2 .ti-circle-check::before{content:"\ea67"}.ui-v2 .ti-lock::before{content:"\eae2"}.ui-v2 .ti-lock-open::before{content:"\eae1"}.ui-v2 .ti-shield::before{content:"\eb24"}
-.ui-v2 .ti-star::before{content:"\eb2e"}.ui-v2 .ti-bookmark::before{content:"\ea3a"}.ui-v2 .ti-heart::before{content:"\eabe"}.ui-v2 .ti-gift::before{content:"\eb68"}
-.ui-v2 .ti-percentage::before{content:"\ecf4"}.ui-v2 .ti-flame::before{content:"\ec2c"}.ui-v2 .ti-bolt::before{content:"\ea38"}.ui-v2 .ti-droplet::before{content:"\ea97"}
-.ui-v2 .ti-report::before{content:"\eece"}.ui-v2 .ti-file-text::before{content:"\eaa2"}.ui-v2 .ti-qrcode::before{content:"\eb11"}.ui-v2 .ti-scan::before{content:"\ebc8"}
-.ui-v2 .ti-camera::before{content:"\ea54"}.ui-v2 .ti-photo::before{content:"\eb0a"}.ui-v2 .ti-dots-circle-horizontal::before{content:"\ea91"}.ui-v2 .ti-plus-minus::before{content:"\f7ae"}
-.ui-v2 .ti-wallet-off::before{content:"\f1c4"}.ui-v2 .ti-chart-dots::before{content:"\ee2f"}.ui-v2 .ti-currency-baht::before{content:"\f08a"}
 
-/* ── Brand header (route pages) — §2.3 ────────────────────────────────────── */
-.ui-v2 .v2-header {
-  background: var(--primary);
-  color: #fff;
-  padding: calc(16px + var(--safe-t)) var(--app-gutter) 16px;
-  border-radius: 0;
-}
-.ui-v2 .v2-header.brand-income { background: #15803D; }   /* darker than --income for white-text contrast (WCAG) */
-.ui-v2 .v2-header.brand-dark   { background: var(--dark-card); }
-.ui-v2 .v2-header .v2-h-sub    { font-size: 12px; opacity: .8; }
-.ui-v2 .v2-header .v2-h-amount { font-size: 30px; font-weight: 500; letter-spacing: -.5px; line-height: 1.15; }
-.ui-v2 .v2-header .v2-h-amount small { font-size: 18px; opacity: .7; font-weight: 500; }
+/* ── Brand header (route pages) — §2.3 ────────────────────────────────────── */   /* darker than --income for white-text contrast (WCAG) */
 /* sheet that overlaps the header */
-.ui-v2 .v2-sheet { background: var(--bg); margin-top: -12px; border-radius: 20px 20px 0 0; padding: 14px var(--app-gutter) 8px; position: relative; }
 
 /* ── Header overlay bento (inside brand header) ───────────────────────────── */
-.ui-v2 .v2-hbento { display: flex; gap: 8px; margin-top: 12px; }
-.ui-v2 .v2-hbento > div { flex: 1; background: #ffffff1f; border-radius: 10px; padding: 8px 10px; }
-.ui-v2 .v2-hbento .lbl { font-size: 10px; opacity: .85; }
-.ui-v2 .v2-hbento .val { font-size: 14px; font-weight: 500; }
 
 /* ── Bento card — §3.1 ────────────────────────────────────────────────────── */
-.ui-v2 .v2-bento { display: flex; gap: 8px; }
-.ui-v2 .v2-bento-card {
-  flex: 1;
-  background: var(--primary-soft);
-  border-radius: 14px;
-  padding: 10px 12px;
-  min-width: 0;
-}
-.ui-v2 .v2-bento-card.income  { background: var(--income-soft); }
-.ui-v2 .v2-bento-card.expense { background: var(--expense-soft); }
-.ui-v2 .v2-bento-card.purple  { background: var(--purple-soft); }
-.ui-v2 .v2-bento-card.amber   { background: var(--amber-soft); }
-.ui-v2 .v2-bento-card .lbl { font-size: 10px; font-weight: 500; color: var(--primary); display: flex; align-items: center; gap: 4px; }
-.ui-v2 .v2-bento-card.income  .lbl { color: var(--income); }
-.ui-v2 .v2-bento-card.expense .lbl { color: var(--expense); }
-.ui-v2 .v2-bento-card.purple  .lbl { color: var(--purple); }
-.ui-v2 .v2-bento-card.amber   .lbl { color: var(--amber); }
-.ui-v2 .v2-bento-card .val { font-size: 14px; color: var(--text); margin-top: 3px; line-height: 1.35; }
-.ui-v2 .v2-bento-card .val.big { font-size: 22px; font-weight: 500; }
 
 /* ── AI bar — §3.2 ────────────────────────────────────────────────────────── */
-.ui-v2 .v2-ai-bar {
-  background: var(--dark-card);
-  color: #fff;
-  border-radius: 14px;
-  padding: 11px 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  cursor: pointer;
-}
-.ui-v2 .v2-ai-bar .txt { font-size: 13px; display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ui-v2 .v2-ai-bar .txt .ti { font-size: 17px; flex-shrink: 0; }
-.ui-v2 .v2-ai-bar .txt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── List card + rows — §3.3 ──────────────────────────────────────────────── */
-.ui-v2 .v2-list-card { background: var(--surface); border-radius: 14px; padding: 2px 12px; box-shadow: var(--shadow-xs); }
-.ui-v2 .v2-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
-.ui-v2 .v2-row:last-child { border-bottom: 0; }
-.ui-v2 .v2-row .v2-ic { width: 36px; height: 36px; border-radius: 12px; background: var(--primary-soft); display: flex; align-items: center; justify-content: center; font-size: 17px; flex-shrink: 0; }
-.ui-v2 .v2-row .v2-ic.income  { background: var(--income-soft); }
-.ui-v2 .v2-row .v2-ic.expense { background: var(--expense-soft); }
-.ui-v2 .v2-row .v2-ic.purple  { background: var(--purple-soft); }
-.ui-v2 .v2-row .v2-rmid { flex: 1; min-width: 0; }
-.ui-v2 .v2-row .v2-rname { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui-v2 .v2-row .v2-rsub  { font-size: 10px; color: var(--muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui-v2 .v2-row .v2-ramt  { font-size: 13px; font-weight: 500; flex-shrink: 0; }
-.ui-v2 .v2-row .v2-ramt.income  { color: var(--income); }
-.ui-v2 .v2-row .v2-ramt.expense { color: var(--expense); }
-.ui-v2 .v2-row .v2-ramt.transfer{ color: var(--primary); }
 
 /* ── Segmented pill chips — §3.4 ──────────────────────────────────────────── */
-.ui-v2 .v2-seg { display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
-.ui-v2 .v2-seg::-webkit-scrollbar { display: none; }
-.ui-v2 .v2-seg .pill {
-  flex: 0 0 auto;
-  font-size: 11px;
-  background: var(--elevated);
-  color: var(--muted);
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: none;
-  white-space: nowrap;
-}
-.ui-v2 .v2-seg .pill.active { background: var(--primary); color: #fff; font-weight: 500; }
-.ui-v2 .v2-seg .pill.income.active  { background: var(--income); }
-.ui-v2 .v2-seg .pill.expense.active { background: var(--expense); }
 
 /* ── Section label — §3.7 ─────────────────────────────────────────────────── */
-.ui-v2 .v2-seclabel { font-size: 10px; font-weight: 500; color: var(--muted); letter-spacing: .5px; margin: 10px 0 6px; }
 
 /* ── Settings group rows (More) ───────────────────────────────────────────── */
-.ui-v2 .v2-group { background: var(--surface); border-radius: 14px; overflow: hidden; box-shadow: var(--shadow-xs); }
-.ui-v2 .v2-grow { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--border); }
-.ui-v2 .v2-grow:last-child { border-bottom: 0; }
-.ui-v2 .v2-grow .v2-gic { width: 30px; height: 30px; border-radius: 9px; background: var(--primary-soft); color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
-.ui-v2 .v2-grow .v2-gic.income { background: var(--income-soft); color: var(--income); }
-.ui-v2 .v2-grow .v2-gic.amber  { background: var(--amber-soft); color: var(--amber); }
-.ui-v2 .v2-grow .v2-gic.purple { background: var(--purple-soft); color: var(--purple); }
-.ui-v2 .v2-grow .v2-glabel { flex: 1; font-size: 13px; color: var(--text); }
-.ui-v2 .v2-grow .ti-chevron-right { color: var(--muted); opacity: .6; font-size: 16px; }
 
 /* ── Quick-action grid (icon circles) ─────────────────────────────────────── */
-.ui-v2 .v2-qa { display: flex; justify-content: space-between; gap: 8px; text-align: center; }
-.ui-v2 .v2-qa > button { flex: 1; background: none; border: none; padding: 0; color: var(--text); }
-.ui-v2 .v2-qa .v2-qic { width: 44px; height: 44px; margin: 0 auto 4px; background: var(--surface); display: flex; align-items: center; justify-content: center; color: var(--primary); font-size: 19px; box-shadow: var(--shadow-xs); }
-.ui-v2 .v2-qa .v2-qlbl { font-size: 10px; color: var(--text); }
 
 /* ── Pills / badges ───────────────────────────────────────────────────────── */
-.ui-v2 .v2-badge { font-size: 10px; font-weight: 500; padding: 3px 9px; border-radius: 8px; }
-.ui-v2 .v2-badge.income  { background: var(--income-soft); color: var(--income); }
-.ui-v2 .v2-badge.expense { background: var(--expense-soft); color: var(--expense); }
-.ui-v2 .v2-badge.purple  { background: var(--purple-soft); color: var(--purple); }
-.ui-v2 .v2-badge.primary { background: var(--primary-soft); color: var(--primary); }
-.ui-v2 .v2-badge.alert   { background: var(--expense); color: #fff; border-radius: 6px; }
 
 /* ── Progress bar — §3.7 ──────────────────────────────────────────────────── */
-.ui-v2 .v2-prog { height: 6px; background: var(--elevated); border-radius: 4px; overflow: hidden; }
-.ui-v2 .v2-prog > i { display: block; height: 100%; background: var(--primary); }
-.ui-v2 .v2-prog.income > i  { background: var(--income); }
-.ui-v2 .v2-prog.expense > i { background: var(--expense); }
 
 /* ── Primary dark button (sheets/forms) — §3.6 ────────────────────────────── */
-.ui-v2 .v2-btn-dark { background: var(--dark-card); color: #fff; width: 100%; border: none; border-radius: 14px; padding: 13px; font-size: 15px; font-weight: 500; }
-.ui-v2 .v2-btn-dark:active { transform: scale(.99); }
 
 /* ── User-defined category color: dot ONLY — §3.8 ─────────────────────────── */
-.ui-v2 .v2-catdot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
 
 /* ── hideMoney: keep privacy blur working on new amount elements ───────────── */
-.ui-v2.hide-money .v2-h-amount,
-.ui-v2.hide-money .v2-bento-card .val.big,
-.ui-v2.hide-money .v2-ramt { filter: blur(7px); }
 
 /* ── Archetype shells (sub-screen / sheet) restyle when v2 is on ──────────── */
 .ui-v2 .sub-header { padding: calc(12px + var(--safe-t)) var(--app-gutter) 12px; }
@@ -197,8 +53,6 @@
 /* ── Dark-mode adaptations for "dark by design" surfaces ──────────────────── */
 /* On a near-black page, --dark-card fills blend into --bg. Give them definition:
    the primary action button switches to --primary; the AI bar gets a hairline. */
-html.dark.ui-v2 .v2-btn-dark { background: var(--primary); }
-html.dark.ui-v2 .v2-ai-bar { border: 1px solid var(--border); }
 
 /* ════════════════════════════════════════════════════════════════════════════
    PHASE 1 — Dashboard (route page)
@@ -218,12 +72,7 @@ html.dark.ui-v2 .v2-ai-bar { border: 1px solid var(--border); }
    → attention cluster (everything at default order 0, in DOM order) → budgets
    → recent. Only the top blocks need explicit negative order; the attention
    cards, budgets and recent already fall in the right DOM sequence at order 0. */
-.ui-v2 #dashboard-content > .mt-topbar         { order: -12; }
 .ui-v2 #dashboard-content > .mt-net-card       { order: -11; }
-.ui-v2 #dashboard-content > .mt-v2-actions     { order: -10; }
-.ui-v2 #dashboard-content > .v2-overview-label    { order: -9; }
-.ui-v2 #dashboard-content > .mt-dash-stat-bento   { order: -9; }
-.ui-v2 #dashboard-content > .mt-wallet-mini-grid  { order: -9; }
 
 /* P1 — brand header card + sheet overlap.
    The net-card becomes a full-bleed colored header band carrying the greeting
@@ -254,51 +103,26 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 }
 
 /* Greeting row inside the header card */
-.ui-v2 .v2-dash-greet { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; position: relative; z-index: 3; }
 
 /* Month nav chips inside header card (v2) */
-.ui-v2 .v2-month-nav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 12px; position: relative; z-index: 3; }
-.ui-v2 .v2-month-nav::-webkit-scrollbar { display: none; }
-.ui-v2 .v2-month-nav .chip { background: rgba(255,255,255,.15); color: rgba(255,255,255,.85); border: 1px solid rgba(255,255,255,.2); border-radius: 999px; font-size: 11px; padding: 4px 12px; font-weight: 400; white-space: nowrap; flex-shrink: 0; transition: background .15s, transform .1s; }
-.ui-v2 .v2-month-nav .chip.active { background: rgba(255,255,255,.9); color: var(--primary); font-weight: 600; border-color: transparent; }
-.ui-v2 .v2-month-nav .chip:active { transform: scale(.93); }
-.ui-v2 .v2-dash-greet .g-hi { font-size: 15px; font-weight: 500; color: #fff; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui-v2 .v2-dash-greet .g-actions { display: flex; gap: 8px; flex-shrink: 0; }
-.ui-v2 .v2-dash-greet .g-icon,
-.ui-v2 .v2-dash-greet .g-avatar { width: 36px; height: 36px; min-height: 36px; border-radius: 999px; border: 0; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 16px; color: #fff; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.ui-v2 .v2-dash-greet .g-icon { background: #ffffff24; }
-.ui-v2 .v2-dash-greet .g-avatar { background: #ffffff38; }
-.ui-v2 .v2-dash-greet .g-icon:active,
-.ui-v2 .v2-dash-greet .g-avatar:active { transform: scale(.94); }
 
 /* Hero — single column now that chart + status ring are out */
-.ui-v2 .mt-net-hero { grid-template-columns: 1fr; min-height: auto; gap: 10px; align-items: start; position: relative; z-index: 1; }
-.ui-v2 .mt-net-chart { display: none; }
 .ui-v2 .mt-net-value { font-size: 32px; line-height: 1.1; font-weight: 500; }
 
 /* Stat bento (health / debt / unpaid-bill) sits in the body sheet */
-.ui-v2 .mt-dash-stat-bento .v2-bento-card:active { transform: scale(.97); }
 
 /* Net metrics → header bento (inside the blue card) */
-.ui-v2 .mt-net-split { display: flex; flex-wrap: wrap; gap: 8px!important; margin-top: 14px; padding: 0; border: 0; }
 .ui-v2 .mt-net-metric { flex: 1 1 calc(50% - 4px); background: #ffffff1f; border-radius: 10px; padding: 8px 10px; margin: 0; border: 0; }
 .ui-v2 .mt-net-metric::before, .ui-v2 .mt-net-metric::after { display: none; }
 .ui-v2 .mt-net-metric small { color: rgba(255,255,255,.82); }
 .ui-v2 .mt-net-metric strong { color: #fff; }
 .ui-v2 .mt-net-metric em { color: rgba(255,255,255,.72); font-style: normal; }
-.ui-v2 .mt-net-metric-icon { color: rgba(255,255,255,.85); }
 
 /* AI bar + quick actions block (JS-injected) */
-.ui-v2 .mt-v2-actions { display: flex; flex-direction: column; gap: 12px; margin: 16px 0 8px; }
 
 /* Month nav → seg-pill */
-.ui-v2 .dash-month-nav { margin: 2px 0 10px; }
-.ui-v2 .dash-month-nav .chip { background: var(--elevated); color: var(--muted); border: none; border-radius: 999px; font-size: 11px; padding: 5px 12px; font-weight: 400; }
-.ui-v2 .dash-month-nav .chip.active { background: var(--primary); color: #fff; font-weight: 500; }
 
 /* Section headers */
-.ui-v2 .section-header h3 { font-size: 14px; font-weight: 500; }
-.ui-v2 .section-header button { color: var(--primary); font-weight: 500; }
 
 /* Transaction rows (shared _txRow) — v2 icon treatment, user-color stays as emoji only */
 .ui-v2 .tx-icon { border-radius: 12px !important; background: var(--primary-soft) !important; }
@@ -322,24 +146,17 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 #page-wallets .page-header h1 { color: #fff; font-size: 19px; font-weight: 500; }
 /* header action buttons → translucent white; add-btn → solid white */
 .ui-v2 #page-wallets .page-header .btn { background: #ffffff26 !important; color: #fff !important; border-color: transparent !important; box-shadow: none !important; }
-.ui-v2 #page-wallets .page-header .wallets-header-add-btn { background: #fff !important; color: var(--primary) !important; }
 
 /* Summary → bento on blue */
-.ui-v2 #wallets-summary .wallet-summary-card { background: #ffffff1f; border: 0; box-shadow: none; border-radius: 12px; padding: 9px 12px; }
-.ui-v2 #wallets-summary .wallet-summary-card span { color: rgba(255,255,255,.82); opacity: 1; }
-.ui-v2 #wallets-summary .wallet-summary-card strong { color: #fff !important; }
 
 /* Tab bar → seg-pill on blue */
-.ui-v2 .wallet-tab-bar { margin-top: 12px; }
 .ui-v2 .wallet-tab { opacity: 1; }
 
 /* Content + section labels */
 .ui-v2 #wallets-content { padding-top: 14px; }
-.ui-v2 .wallet-section-title { color: var(--muted) !important; letter-spacing: .4px; margin: 16px 0 8px !important; }
 
 /* Wallet cards (already gradient) — v2 radius/shadow polish */
 .ui-v2 .wallet-card { border-radius: 16px; box-shadow: var(--shadow-sm); }
-.ui-v2 .wallet-empty-card { border-radius: 14px; }
 
 /* PHASE 1 — More: the CSS-only reskin was retired; under the flag App.renderMore
    now renders Calm Minimal markup (see "Calm Minimal — More" at the end). */
@@ -378,7 +195,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 .sub-scroll .card { border-radius: 16px; }
 .ui-v2 .sub-scroll .card-pad { border-radius: 16px; }
 .ui-v2 .detail-row { padding: 11px 0; }
-.ui-v2 .list-item-icon { border-radius: 12px; }
 .ui-v2 .list-item { border-radius: 0; }
 
 /* Add-tx sheet (#add-tx-content) — type tabs already coloured by type */
@@ -408,24 +224,14 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 .sub-scroll .chips .chip.active { background: var(--primary); color: #fff; font-weight: 500; }
 
 /* Privileges screen — summary + privilege cards */
-.ui-v2 .privilege-summary-card { border-radius: 16px; }
-.ui-v2 .privilege-card { border-radius: 14px; box-shadow: var(--shadow-xs); border: 1px solid var(--border); }
-.ui-v2 .privilege-card-icon { width: 38px; height: 38px; border-radius: 12px; background: var(--purple-soft); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
-.ui-v2 .privilege-card-title { font-weight: 500; }
-.ui-v2 .privilege-card-actions .btn { border-radius: 10px; }
 
 /* Reward ledger / reward account rows */
-.ui-v2 .ledger-row { border-radius: 14px; }
 
 /* CC benefit rule form (.ccbr-*) */
-.ui-v2 .ccbr-section-label { font-size: 11px; font-weight: 500; color: var(--muted); letter-spacing: .3px; }
-.ui-v2 .ccbr-chip-scroll .chip, .ui-v2 .chip.mini { border-radius: 999px; }
-.ui-v2 .ccbr-chip-scroll .chip.active, .ui-v2 .chip.mini.active { background: var(--primary); color: #fff; }
-.ui-v2 .ccbr-type-grid > button, .ui-v2 .ccbr-type-icon { border-radius: 12px; }
-.ui-v2 .ccbr-type-grid > button.active { border-color: var(--primary); background: var(--primary-soft); }
+.ui-v2 .chip.mini { border-radius: 999px; }
+.ui-v2 .chip.mini.active { background: var(--primary); color: #fff; }
 
 /* Credit-limit group cards */
-.ui-v2 .credit-limit-group-card { border-radius: 14px; }
 
 /* ════════════════════════════════════════════════════════════════════════════
    PHASE 4 — Insight / Coaching cluster
@@ -436,70 +242,26 @@ html.ui-v2 body.is-dashboard #dashboard-content,
    ════════════════════════════════════════════════════════════════════════════ */
 
 /* ── Finance hero card → solid colored bento header ────────────────────── */
-.ui-v2 .finance-hero-card {
-  border-left: 0 !important;
-  border-radius: 18px;
-  background: linear-gradient(135deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 72%, #7C3AED) 100%) !important;
-  color: #fff;
-}
-.ui-v2 .finance-hero-card.is-good  { background: linear-gradient(135deg, var(--income) 0%, color-mix(in srgb, var(--income) 75%, #0891B2) 100%) !important; }
-.ui-v2 .finance-hero-card.is-warn  { background: linear-gradient(135deg, #D97706 0%, color-mix(in srgb, #D97706 70%, #DC2626) 100%) !important; }
-.ui-v2 .finance-hero-card.is-danger{ background: linear-gradient(135deg, var(--expense) 0%, color-mix(in srgb, var(--expense) 70%, #7C3AED) 100%) !important; }
-.ui-v2 .finance-hero-card.is-info  { background: linear-gradient(135deg, #0891B2 0%, color-mix(in srgb, #0891B2 72%, var(--primary)) 100%) !important; }
 
 /* Text colours inside gradient hero card */
-.ui-v2 .finance-hero-card .finance-eyebrow  { color: rgba(255,255,255,.72); }
-.ui-v2 .finance-hero-card .finance-headline { color: #fff; }
-.ui-v2 .finance-hero-card .finance-action   { color: rgba(255,255,255,.78); }
 
 /* Page-cue icon inside hero card → frosted circle */
-.ui-v2 .finance-hero-card .finance-page-cue {
-  background: rgba(255,255,255,.22) !important;
-  color: #fff !important;
-  border-radius: 14px;
-  width: 44px; height: 44px;
-  font-size: 20px;
-}
 
 /* ── Finance sub-scroll card radii ─────────────────────────────────────── */
-.ui-v2 .finance-sub-scroll > .card     { border-radius: 16px; }
 .ui-v2 .finance-mini-stat              { border-radius: 14px; }
-.ui-v2 .finance-visual-card            { border-radius: 16px; }
-.ui-v2 .finance-decision-card          { border-radius: 14px; }
-.ui-v2 .finance-scenario-pill          { border-radius: 12px; }
-.ui-v2 .finance-scenario-strip         { border-radius: 14px; overflow: hidden; }
-.ui-v2 .finance-compare-grid > .card  { border-radius: 14px; }
-.ui-v2 .finance-life-lane-track,
-.ui-v2 .finance-life-lane-track > span { border-radius: 6px; }
 
 /* Alert rows — slightly larger radius for v2 */
-.ui-v2 .finance-alert-row { border-radius: 14px; }
 
 /* Copilot steps */
-.ui-v2 .finance-copilot-step { border-radius: 14px; }
-.ui-v2 .finance-copilot-step > span { border-radius: 10px; }
 
 /* Check-list items */
-.ui-v2 .finance-check-item { border-radius: 12px; }
-.ui-v2 .finance-check-item > span { border-radius: 999px; }
 
 /* Journey links */
-.ui-v2 .finance-journey-links { border-radius: 16px; }
-.ui-v2 .finance-link-btn { border-radius: 12px; font-size: 13px; }
 
 /* Explain panel (details/summary) */
-.ui-v2 .finance-explain-panel { border-radius: 12px; }
-.ui-v2 .finance-source-chip   { border-radius: 999px; }
-.ui-v2 .finance-score-badge   { border-radius: 999px; }
 
 /* ── Ask My Money ─────────────────────────────────────────────────────── */
 /* Preset buttons → pill grid */
-.ui-v2 .finance-ask-presets button {
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--primary) 8%, var(--elevated));
-  border-color: color-mix(in srgb, var(--primary) 18%, var(--border));
-  font-weight: 500;
-}
 /* Answer bubble */
 .ui-v2 .finance-ask-bubble {
   border-radius: 18px 18px 6px 18px;
@@ -517,17 +279,9 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 
 /* ── Reports AI Coach strip + sheet ─────────────────────────────────── */
 .ui-v2 .ai-coach-card  { border-radius: 16px !important; overflow: hidden; }
-.ui-v2 .ai-coach-strip { border-radius: 16px; }
-.ui-v2 .ai-coach-icon  {
-  width: 38px; height: 38px; border-radius: 12px;
-  background: var(--primary-soft); display: flex;
-  align-items: center; justify-content: center; font-size: 20px;
-}
-.ui-v2 .ai-coach-count { border-radius: 999px; }
 
 /* Reports coach bottom sheet */
 .ui-v2 .reports-coach-sheet   { border-radius: 24px 24px 0 0; }
-.ui-v2 .reports-coach-primary { border-radius: 14px; }
 .ui-v2 .ins-reports-list .ins-card { border-radius: 12px; }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -539,12 +293,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 
 /* ── Wallets page — tab bar → v2 seg-pill ────────────────────────────── */
 /* Make the wallet-tab-bar look like the Phase 1 .v2-seg strip */
-.ui-v2 .wallet-tab-bar {
-  background: color-mix(in srgb, #fff 12%, rgba(0,0,0,.18));
-  border-radius: 999px;
-  padding: 4px;
-  gap: 4px;
-}
 .ui-v2 .wallet-tab {
   border: 0 !important;
   background: transparent;
@@ -563,11 +311,8 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 }
 
 /* Wallet summary bento cards */
-.ui-v2 .wallet-summary-card { border-radius: 14px; }
-.ui-v2 .wallet-section-title { font-size: 13px !important; font-weight: 700 !important; }
 
 /* Wallet section block */
-.ui-v2 .wallet-section-block { margin-bottom: 4px; }
 
 /* ── Goals ───────────────────────────────────────────────────────────── */
 .ui-v2 .goal-card { border-radius: 16px; }
@@ -584,8 +329,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 
 /* ── Budget ──────────────────────────────────────────────────────────── */
 /* Budget uses segmented-tabs inside sub-scroll */
-.ui-v2 .segmented-tabs { border-radius: 999px !important; padding: 4px !important; }
-.ui-v2 .segmented-tab  { border-radius: 999px !important; }
 /* Budget input rows */
 .ui-v2 .budget-row { padding: 10px 0; }
 .ui-v2 .budget-row .form-input { border-radius: 12px; }
@@ -594,21 +337,15 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 .recurring-item { border-radius: 12px; padding: 10px 12px; margin-bottom: 4px; border: 1px solid var(--border); background: var(--card); }
 .ui-v2 .recurring-item:last-child { margin-bottom: 0; }
 /* Icon chip inside recurring item */
-.ui-v2 .recurring-item .list-item-icon { border-radius: 10px; }
 /* Actions sheet */
-.ui-v2 .recurring-more-actions { display: grid; gap: 8px; }
-.ui-v2 .recurring-more-actions .btn { border-radius: 14px; }
 
 /* ── Upcoming (calendar / bills) ─────────────────────────────────────── */
 /* Upcoming items on openUpcomingScreen use .list-item */
-.ui-v2 .upcoming-item .list-item-icon { border-radius: 10px; }
 /* upcoming-bills screen */
-.ui-v2 .upcoming-summary-card   { border-radius: 16px; }
 .ui-v2 .upcoming-bill-card      { border-radius: 14px !important; }
 .ui-v2 .status-pill             { border-radius: 999px; }
 
 /* ── Installments ────────────────────────────────────────────────────── */
-.ui-v2 .installment-compact-screen .compact-card-list { border-radius: 16px; overflow: hidden; border: 1px solid var(--border); }
 .ui-v2 .installment-compact-row { border-radius: 0; }
 /* Give each row a subtle divider instead of full radius inside the grouped card */
 .ui-v2 .installment-compact-row:last-child { border-bottom: 0; }
@@ -621,16 +358,8 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 
 /* ── Crypto ──────────────────────────────────────────────────────────── */
 /* Portfolio wallet card already has gradient; just polish inner grid */
-.ui-v2 .crypto-summary-item  { border-radius: 10px; }
-.ui-v2 .crypto-holding-row   { border-radius: 12px; }
-.ui-v2 .crypto-price-badge   { border-radius: 999px; }
-.ui-v2 .crypto-action-row .btn { border-radius: 14px; }
 /* Inner pills at bottom of crypto wallet card */
-.ui-v2 .crypto-portfolio-pill { border-radius: 8px; }
 /* Detail sub-screen accordion cards */
-.ui-v2 .crypto-portfolio-card { border-radius: 16px; }
-.ui-v2 .crypto-search-result  { border-radius: 12px; }
-.ui-v2 .crypto-selected-asset-card { border-radius: 14px; }
 
 /* ── Split Bill ──────────────────────────────────────────────────────── */
 /* Split bill screens reuse .card + .detail-row which are already reskinned */
@@ -716,15 +445,12 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 .tx-detail-danger .btn-danger { border-radius: 12px; }
 
 /* ── Button groups & flex-rows in forms ──────────────────────────────── */
-.ui-v2 .flex-row .btn     { border-radius: 14px; }
 /* Save button at bottom of any sheet */
 .ui-v2 .sheet-body .btn-primary { border-radius: 16px; }
 .ui-v2 .sheet-body .btn-secondary,
 .ui-v2 .sheet-body .btn-outline  { border-radius: 14px; }
 
 /* ── Category / merchant emoji pickers ───────────────────────────────── */
-.ui-v2 .emoji-current  { border-radius: 16px; }
-.ui-v2 .emoji-grid button { border-radius: 12px; }
 
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -744,24 +470,14 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 }
 
 /* Keypad buttons — 18 px; ghost (cancel/del) pill-shaped */
-.ui-v2 .mt-lock-keypad button        { border-radius: 18px !important; }
-.ui-v2 .mt-lock-keypad button.ghost  { border-radius: 999px !important; }
 
 /* Biometric button — pill */
-.ui-v2 .mt-lock-biometric-btn { border-radius: 999px !important; }
 
 /* PIN dots — slightly larger, gap reduced */
-.ui-v2 .mt-lock-dots span {
-  width: 22px !important;
-  height: 22px !important;
-  border-width: 1.5px !important;
-}
 
 /* Error pill */
-.ui-v2 .mt-lock-error { border-radius: 14px !important; }
 
 /* Action buttons in lock settings */
-.ui-v2 .mt-lock-actions .btn { border-radius: 14px !important; }
 
 /* ── Toast notifications ─────────────────────────────────────────────── */
 .ui-v2 .toast {
@@ -783,8 +499,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 }
 
 /* QC recording dot + waveform bars */
-.ui-v2 .qc-rec-dot  { border-radius: 999px; }
-.ui-v2 .qc-wave-bar { border-radius: 4px; }
 
 /* ════════════════════════════════════════════════════════════════════════════
    DASHBOARD P2–P4  (items 5–24)
@@ -794,7 +508,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
    ════════════════════════════════════════════════════════════════════════════ */
 
 /* P2-6  Quick action icon circles */
-.ui-v2 .v2-qa .v2-qic { border-radius: 999px !important; }
 
 /* P2-8  Privilege promo → purple bento */
 .ui-v2 .dashboard-privilege-alerts {
@@ -822,7 +535,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 .dashboard-privilege-row strong { font-size: 12px; color: var(--purple); flex-shrink: 0; margin-left: 8px; }
 
 /* P2-9  Mini wallet cards → bento layout */
-.ui-v2 .mt-wallet-mini-grid { display: flex; gap: 8px; margin: 10px 0; }
 .ui-v2 .mt-wallet-mini {
   flex: 1; min-width: 0;
   background: var(--surface);
@@ -838,7 +550,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 .mt-wallet-mini .icon {
   font-size: 18px; color: var(--primary); line-height: 1; margin-bottom: 2px;
 }
-.ui-v2 .mt-wallet-mini .icon .ti { font-size: 18px; }
 .ui-v2 .mt-wallet-mini .value {
   font-size: 13px; font-weight: 600; color: var(--text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%;
@@ -846,22 +557,8 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 .mt-wallet-mini .name { font-size: 10px; color: var(--muted); }
 
 /* P3-11  Section header label tokens */
-.ui-v2 #dashboard-content .section-header {
-  display: flex; align-items: center; justify-content: space-between;
-}
-.ui-v2 #dashboard-content .section-header h3 {
-  font-size: 14px !important; font-weight: 500 !important;
-  color: var(--muted) !important; letter-spacing: .4px; margin: 0;
-}
-.ui-v2 #dashboard-content .section-header button {
-  font-size: 11px !important; color: var(--primary) !important; background: none; border: 0; padding: 0;
-}
 
 /* P3-12  Day label for grouped recent transactions */
-.ui-v2 .v2-day-label {
-  font-size: 11px; font-weight: 500; color: var(--muted);
-  letter-spacing: .3px; margin: 10px 4px 4px;
-}
 
 /* P4-16  hide-money blur — net-value and mini wallet values */
 .ui-v2.hide-money .mt-net-value          { filter: blur(7px); }
@@ -873,24 +570,12 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 #dashboard-content .card { box-shadow: none !important; border: 1px solid var(--border) !important; }
 
 /* P4-18  Spacing rhythm tweaks */
-.ui-v2 .mt-dash-stat-bento { margin: 0 0 12px; }
 
 /* P4-19  Micro-interactions — tap feedback */
-.ui-v2 .v2-ai-bar:active          { transform: scale(.99); transition: transform .1s; }
-.ui-v2 .dash-month-nav .chip      { transition: transform .1s, background .15s; }
-.ui-v2 .dash-month-nav .chip:active { transform: scale(.93); }
 .ui-v2 .mt-net-metric              { transition: transform .1s; }
 .ui-v2 .mt-net-metric:active       { transform: scale(.97); }
-.ui-v2 .v2-bento-card              { transition: transform .12s; }
-.ui-v2 .v2-bento-card:active       { transform: scale(.97); }
 
 /* P4-20  Motion stagger — sections slide up on dashboard load */
-@keyframes v2-fade-up {
-  from { opacity: 0; transform: translateY(7px); }
-  to   { opacity: 1; transform: none; }
-}
-.ui-v2 #dashboard-content > .mt-v2-actions      { animation: v2-fade-up .25s ease both .06s; }
-.ui-v2 #dashboard-content > .mt-dash-stat-bento { animation: v2-fade-up .25s ease both .12s; }
 @media (prefers-reduced-motion: reduce) {
   .ui-v2 #dashboard-content > * { animation: none !important; transition: none !important; }
 }
@@ -917,7 +602,6 @@ html.dark.ui-v2 .ins-card.severity-positive { background: rgba(5,150,105,.12)  !
 }
 .ui-v2 .mt-alert-title { color: var(--amber) !important; font-size: 13px !important; font-weight: 600 !important; }
 .ui-v2 .mt-alert-title em  { background: var(--amber)   !important; color: #fff !important; border-radius: 999px; font-size: 10px !important; padding: 2px 7px !important; }
-.ui-v2 .mt-alert-badge-total { background: var(--primary) !important; border-radius: 999px; font-size: 10px !important; padding: 2px 7px !important; }
 .ui-v2 .mt-alert-row-name { font-size: 13px !important; font-weight: 500 !important; }
 .ui-v2 .mt-alert-row-amt  { font-size: 14px !important; font-weight: 600 !important; }
 html.dark.ui-v2 .mt-alert-title { color: var(--amber) !important; }
@@ -929,21 +613,8 @@ html.dark.ui-v2 .mt-alert-title { color: var(--amber) !important; }
   border-radius: 14px;
   box-shadow: none;
 }
-.ui-v2 .mt-recurring-alert-icon { border-radius: 10px; background: color-mix(in srgb, var(--amber) 15%, var(--bg)); }
-.ui-v2 .mt-recurring-overdue-badge { border-radius: 999px; font-size: 10px; padding: 2px 7px; }
 
 /* Fix 5 — Offline dot in v2 greeting */
-.ui-v2 .v2-offline-dot {
-  display: inline-block;
-  font-size: 10px;
-  background: color-mix(in srgb, var(--expense) 15%, transparent);
-  color: #fff;
-  border-radius: 999px;
-  padding: 1px 7px;
-  margin-left: 7px;
-  vertical-align: middle;
-  font-weight: 500;
-}
 
 /* Fix 3 — Budget rows: radius on progress + card tightening */
 .ui-v2 #dashboard-content .progress-bar  { border-radius: 999px; overflow: hidden; height: 5px; background: var(--elevated); }
@@ -978,22 +649,8 @@ html.dark.ui-v2 .mt-alert-title { color: var(--amber) !important; }
 .ui-v2 #dashboard-content .tx-row .list-item-sub { font-size: 11px !important; }
 
 /* ── B. Overview — two unified bento rows under one "ภาพรวม" label ─────────── */
-.ui-v2 #dashboard-content .v2-overview-label {
-  font-size: 14px; font-weight: 500; color: var(--muted);
-  letter-spacing: .4px; margin: 18px 4px 8px;
-}
 /* Both rows share one chrome: surface + hairline border, value 20/500, small
    label. Colour lives only in the label/icon — calm, banking-like, consistent. */
-.ui-v2 #dashboard-content .mt-dash-stat-bento { margin: 0 0 8px !important; }
-.ui-v2 #dashboard-content .mt-dash-stat-bento .v2-bento-card {
-  background: var(--surface) !important;
-  border: 1px solid var(--border);
-}
-.ui-v2 #dashboard-content .v2-bento-card { padding: 11px 12px; }
-.ui-v2 #dashboard-content .v2-bento-card .lbl { font-size: 10px; font-weight: 500; }
-.ui-v2 #dashboard-content .v2-bento-card .val.big { font-size: 16px !important; font-weight: 500 !important; margin-top: 5px; }
-
-.ui-v2 #dashboard-content .mt-wallet-mini-grid { margin: 0 0 4px !important; gap: 8px; }
 .ui-v2 #dashboard-content .mt-wallet-mini {
   display: flex; flex-direction: row !important; flex-wrap: wrap;
   align-items: center; gap: 3px 6px;
@@ -1001,13 +658,11 @@ html.dark.ui-v2 .mt-alert-title { color: var(--amber) !important; }
   background: var(--surface); border: 1px solid var(--border);
 }
 .ui-v2 #dashboard-content .mt-wallet-mini .icon  { order: 0; margin: 0 !important; font-size: 14px !important; line-height: 1; color: var(--primary); }
-.ui-v2 #dashboard-content .mt-wallet-mini .icon .ti { font-size: 14px; }
 .ui-v2 #dashboard-content .mt-wallet-mini .name  { order: 1; font-size: 10px !important; font-weight: 500; color: var(--muted); }
 .ui-v2 #dashboard-content .mt-wallet-mini .value { order: 2; flex: 1 0 100%; font-size: 16px !important; font-weight: 500 !important; margin-top: 4px; }
 
 /* ── C. Attention cluster — ONE card chrome (soft tint + 3px semantic edge) ── */
 /* Shared shell for every "needs attention" surface, whatever injector made it. */
-.ui-v2 #dashboard-content .mt-integrity-warn,
 .ui-v2 #dashboard-content .mt-summary-banner,
 .ui-v2 #dashboard-content .mt-recurring-alert,
 .ui-v2 #dashboard-content .mt-alert-card,
@@ -1022,7 +677,6 @@ html.dark.ui-v2 .mt-alert-title { color: var(--amber) !important; }
   margin-bottom: 8px;
 }
 /* semantic edge + soft tint per type */
-.ui-v2 #dashboard-content .mt-integrity-warn        { background: var(--expense-soft) !important; border-left-color: var(--expense) !important; }
 .ui-v2 #dashboard-content .mt-summary-banner        { background: var(--income-soft)  !important; border-left-color: var(--income)  !important; }
 .ui-v2 #dashboard-content .mt-recurring-alert,
 .ui-v2 #dashboard-content .mt-alert-card,
@@ -1045,11 +699,9 @@ html.dark.ui-v2 .mt-alert-title { color: var(--amber) !important; }
 .ui-v2 #dashboard-content .ins-body,
 .ui-v2 #dashboard-content .dashboard-privilege-row-sub { font-size: 11px !important; color: var(--muted) !important; }
 /* keep the count/total pills readable but quiet */
-.ui-v2 #dashboard-content .mt-alert-title em,
-.ui-v2 #dashboard-content .mt-alert-badge-total { font-weight: 500 !important; }
+.ui-v2 #dashboard-content .mt-alert-title em { font-weight: 500 !important; }
 
 /* ── D. Section headers & vertical rhythm ─────────────────────────────────── */
-.ui-v2 #dashboard-content .section-header { margin: 18px 0 8px; }
 /* The injected insight/recurring use .sec-title — make it the same quiet label */
 .ui-v2 #dashboard-content .sec-title {
   font-size: 14px !important; font-weight: 500 !important;
@@ -1059,21 +711,11 @@ html.dark.ui-v2 .mt-alert-title { color: var(--amber) !important; }
 .ui-v2 #dashboard-content .ins-dashboard-section .sec-title { margin-top: 18px !important; }
 
 /* ── E. Budget rows — tokenized, no crowding ──────────────────────────────── */
-.ui-v2 #dashboard-content .v2-budget-name {
-  font-weight: 500 !important; min-width: 0;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.ui-v2 #dashboard-content .v2-budget-amt  { font-weight: 500 !important; white-space: nowrap; }
-.ui-v2 #dashboard-content .v2-budget-note.over { font-weight: 500 !important; }
 
 /* ── F. Recent list + new-user / empty states ─────────────────────────────── */
-.ui-v2 #dashboard-content .p2-setup-title { font-weight: 500 !important; }
 .ui-v2 #dashboard-content .p2-setup-banner { border-radius: 16px; }
 
 /* ── G. Header polish — normalize action-icon optical size ────────────────── */
-.ui-v2 .v2-dash-greet .g-icon svg,
-.ui-v2 .v2-dash-greet .g-icon .ti,
-.ui-v2 .v2-dash-greet .g-avatar .ti { width: 18px; height: 18px; font-size: 18px; }
 
 /* P4-24  Dark mode — brand header stays vivid, not washed out */
 html.dark.ui-v2 .mt-net-card {
@@ -1087,27 +729,9 @@ html.dark.ui-v2 .mt-net-card::after { background: var(--bg); }
 /* Shortcut transaction inbox — review-first, touch friendly, and safe on iOS. */
 .shortcut-inbox-screen,
 .shortcut-token-screen { padding:0 16px max(32px, env(safe-area-inset-bottom)); color:var(--text); }
-.shortcut-inbox-header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:14px 0; }
-.shortcut-inbox-header h2 { margin:0; font-size:18px; }
-.shortcut-inbox-header p { margin:4px 0 0; color:var(--muted); font-size:12px; }
-.shortcut-inbox-header-actions { display:flex; gap:6px; }
-.shortcut-inbox-nav,
-.shortcut-inbox-dismiss,
 .shortcut-token-revoke,
 .shortcut-token-copy { min-height:44px; border:0; border-radius:10px; padding:8px 12px; background:var(--surface-2, var(--bg)); color:var(--primary); font:inherit; cursor:pointer; }
 .shortcut-inbox-list { display:grid; grid-template-columns:minmax(0, 1fr); gap:8px; }
-.shortcut-inbox-item { display:flex; align-items:stretch; gap:6px; padding:10px; border:1px solid var(--border); border-radius:14px; background:var(--surface); }
-.shortcut-inbox-open { display:flex; align-items:center; justify-content:space-between; gap:12px; flex:1; min-width:0; min-height:44px; padding:2px; border:0; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
-.shortcut-inbox-item-main { display:flex; flex-direction:column; min-width:0; gap:4px; }
-.shortcut-inbox-item-main strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.shortcut-inbox-item-main span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:12px; }
-.shortcut-inbox-item-amount { display:flex; flex-direction:column; align-items:flex-end; flex:0 0 auto; font-weight:700; white-space:nowrap; }
-.shortcut-inbox-item-amount small { margin-top:3px; color:var(--muted); font-size:10px; font-weight:400; }
-.shortcut-inbox-possible-duplicate .shortcut-inbox-item-amount small.status-pill { margin-top:4px; padding:2px 6px; font-size:10px; font-weight:600; }
-.shortcut-inbox-dismiss { color:var(--muted); background:transparent; }
-.shortcut-inbox-state { padding:28px 12px; border:1px dashed var(--border); border-radius:12px; color:var(--muted); text-align:center; }
-.shortcut-inbox-error { color:var(--expense, #b91c1c); border-color:color-mix(in srgb, var(--expense, #b91c1c) 35%, var(--border)); }
-.shortcut-inbox-footnote { margin:14px 2px 0; color:var(--muted); font-size:11px; line-height:1.5; }
 .shortcut-inbox-raw { margin:12px 0; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:var(--surface-2, var(--bg)); }
 .shortcut-inbox-raw summary { min-height:44px; display:flex; align-items:center; cursor:pointer; color:var(--muted); }
 .shortcut-inbox-raw pre { max-height:220px; overflow:auto; margin:8px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -1121,24 +745,12 @@ html.dark.ui-v2 .mt-net-card::after { background: var(--bg); }
 .shortcut-token-form input { min-height:44px; flex:1; min-width:0; }
 .shortcut-token-form button { min-height:44px; width:auto; white-space:nowrap; }
 .shortcut-token-list { display:grid; gap:8px; }
-.shortcut-token-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:56px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; background:var(--surface); }
-.shortcut-token-row > div { display:flex; flex-direction:column; gap:4px; min-width:0; }
-.shortcut-token-row small { color:var(--muted); font-size:11px; }
 .shortcut-token-revoke { color:var(--expense, #b91c1c); }
-.shortcut-token-issued { margin:0 0 14px; padding:14px; border:1px solid var(--primary); border-radius:14px; background:var(--primary-soft, var(--surface)); }
-.shortcut-token-issued p { margin:4px 0 8px; color:var(--muted); font-size:12px; }
-.shortcut-token-issued code { display:block; padding:10px; border-radius:8px; background:var(--bg); overflow-wrap:anywhere; user-select:all; font-size:11px; }
-.shortcut-token-issued .shortcut-token-copy { margin-top:10px; background:var(--primary); color:#fff; }
 @media (max-width: 420px) {
-  .shortcut-inbox-header { flex-direction:column; }
-  .shortcut-inbox-header-actions { width:100%; }
-  .shortcut-inbox-nav { flex:1; }
   .shortcut-token-form > div { align-items:stretch; flex-direction:column; }
   .shortcut-token-form button { width:100%; }
 }
-.shortcut-inbox-needs-review .shortcut-inbox-item-amount,
 .shortcut-needs-review-actions { display: flex; gap: .5rem; align-items: center; }
-.shortcut-inbox-needs-review .shortcut-inbox-item-amount { color: var(--text-muted, #777); }
 .shortcut-needs-review { padding: 1rem; }
 .shortcut-needs-review .shortcut-inbox-raw pre { white-space: pre-wrap; max-height: 16rem; overflow: auto; }
 
@@ -1288,7 +900,6 @@ html.ui-v2.dark {
 /* ── List card + row ──────────────────────────────────────────────────────── */
 .ui-v2 .cm-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-xs); }
 .ui-v2 .cm-card.pad { padding: 16px; }
-.ui-v2 .cm-card.attn { background: var(--amber-soft); border-color: transparent; box-shadow: none; }
 .ui-v2 .cm-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 4px; min-height: 62px; padding: 10px 16px; color: var(--text); text-align: left; width: 100%; background: none; border: 0; font: inherit; }
 .ui-v2 .cm-row + .cm-row { border-top: 1px solid var(--border); }
 .ui-v2 .cm-row.has-btn { min-height: 54px; }
@@ -1332,7 +943,6 @@ html.ui-v2.dark {
 .ui-v2 .cm-btn.mini { flex: none; white-space: nowrap; width: auto; min-height: 34px; padding: 0 14px; border-radius: 999px; font-size: 14px; }
 .ui-v2 .cm-btn.primary { background: var(--primary); color: var(--on-primary); }
 .ui-v2 .cm-btn.ghost { background: var(--elevated); color: var(--text); }
-.ui-v2 .cm-card.attn .cm-btn.ghost { background: var(--surface); }
 .ui-v2 .cm-btn.outline { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--border-strong); }
 .ui-v2 .cm-btn.danger-soft { background: var(--expense-soft); color: var(--expense); }
 .ui-v2 .cm-btn.danger { background: var(--expense); color: var(--on-danger); }
@@ -1572,17 +1182,11 @@ html.ui-v2.dark {
 .ui-v2 .overlay .toggle::after { width: 24px; height: 24px; background: var(--knob); box-shadow: 0 1px 2px rgba(0, 0, 0, .25); transition: left var(--dur-med) var(--ease-spring); }
 .ui-v2 #sub-screen .toggle.on::after,
 .ui-v2 .overlay .toggle.on::after { left: 23px; }
-.ui-v2 #sub-screen .segmented-tabs,
 .ui-v2 #sub-screen .budget-tabs,
-.ui-v2 .overlay .segmented-tabs,
 .ui-v2 .overlay .budget-tabs { gap: 2px; padding: 3px; border: 0 !important; border-radius: 13px !important; background: var(--elevated) !important; }
-.ui-v2 #sub-screen .segmented-tab,
 .ui-v2 #sub-screen .budget-tab,
-.ui-v2 .overlay .segmented-tab,
 .ui-v2 .overlay .budget-tab { min-height: 36px; border-radius: 10px !important; background: transparent !important; color: var(--muted) !important; font-size: 14px; font-weight: 400 !important; box-shadow: none !important; }
-.ui-v2 #sub-screen .segmented-tab.active,
 .ui-v2 #sub-screen .budget-tab.active,
-.ui-v2 .overlay .segmented-tab.active,
 .ui-v2 .overlay .budget-tab.active { background: var(--thumb) !important; color: var(--text) !important; font-weight: 700 !important; box-shadow: var(--shadow-sm) !important; }
 .ui-v2 #sub-screen .chip,
 .ui-v2 .overlay .chip { min-height: 36px; border: 1px solid var(--border) !important; border-radius: 999px !important; background: var(--surface) !important; color: var(--text) !important; font-size: 14px; font-weight: 400; box-shadow: none !important; }
@@ -1591,9 +1195,7 @@ html.ui-v2.dark {
 .ui-v2 #sub-screen .empty-state,
 .ui-v2 .overlay .empty-state { color: var(--muted); }
 .ui-v2 #sub-screen .empty-state h3,
-.ui-v2 #sub-screen .empty-state .empty-title,
-.ui-v2 .overlay .empty-state h3,
-.ui-v2 .overlay .empty-state .empty-title { font-size: 17px; font-weight: 700; color: var(--text); }
+.ui-v2 .overlay .empty-state h3 { font-size: 17px; font-weight: 700; color: var(--text); }
 
 /* ════════════════════════════════════════════════════════════════════════════
    Calm Minimal — Toast, undo toast and dialog (spec §3 Toast / Dialog, §3.9, §6)
@@ -2572,8 +2174,6 @@ html.ui-v2.dark {
 .ui-v2 .ccbr-copy-calm .form-label { display: block; margin-bottom: 8px; }
 .ui-v2 .ccbr-copy-calm .ccbr-copy-row { flex-wrap: nowrap; align-items: center; cursor: pointer; }
 .ui-v2 .ccbr-copy-calm .ccbr-copy-row input { flex: none; width: 22px; height: 22px; margin-left: auto; accent-color: var(--primary); }
-.ui-v2 .ccbr-type-card .ccbr-type-icon { display: inline-flex; justify-content: center; }
-.ui-v2 .ccbr-type-card.active { border-color: var(--text) !important; background: var(--surface) !important; color: var(--text) !important; }
 .ui-v2 .rule-tx-error .rule-tx-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -3117,7 +2717,6 @@ html.ui-v2.dark {
 .ui-v2 .scn-calm .scn-fields .form-label { display: block; margin-bottom: 6px; font-size: 13px; }
 .ui-v2 .scn-calm .scn-note { margin: -4px 2px 14px; }
 .ui-v2 .scn-calm .scn-verdict { margin-bottom: 12px; }
-.ui-v2 .scn-calm .scn-chips { margin-bottom: 16px; }
 .ui-v2 .scn-calm .scn-bars { display: grid; gap: 12px; margin-bottom: 12px; padding: 16px; }
 .ui-v2 .scn-calm .scn-bar { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
 .ui-v2 .scn-calm .scn-bar > b { font-size: 14px; color: var(--text); }
@@ -3128,8 +2727,6 @@ html.ui-v2.dark {
 .ui-v2 .scn-calm .scn-bar.is-plan.ok .scn-bar-track > i { background: var(--income); }
 .ui-v2 .scn-calm .scn-bar.is-plan.warn .scn-bar-track > i { background: var(--amber); }
 .ui-v2 .scn-calm .scn-bar.is-plan.over .scn-bar-track > i { background: var(--expense); }
-.ui-v2 .scn-calm .scn-custom { margin-top: 16px; }
-.ui-v2 .scn-calm .scn-custom .scn-fields { padding-top: 4px; }
 
 /* ═══════════════════════════════════════════════════════════════════════
    Calm Minimal — Notification rules + data/system (r204, F8):
