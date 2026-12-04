@@ -2655,6 +2655,9 @@ html.ui-v2.dark {
 .ui-v2 .ask-calm .ask-a-body { display: grid; gap: 4px; }
 .ui-v2 .ask-calm .ask-a-body .cm-chip { min-height: 32px; margin: 4px 4px 0 0; padding: 0 12px; font-size: 13px; }
 .ui-v2 .ask-calm .ask-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; vertical-align: middle; background: var(--muted); }
+.ui-v2 .ask-calm .ask-grade.income { color: var(--income); }
+.ui-v2 .ask-calm .ask-grade.amber { color: var(--amber); }
+.ui-v2 .ask-calm .ask-grade.expense { color: var(--expense); }
 .ui-v2 .ask-calm .ask-dot.over { background: var(--expense); }
 .ui-v2 .ask-calm .ask-dot.warn { background: var(--amber); }
 .ui-v2 .ask-calm .ask-dot.ok { background: var(--income); }

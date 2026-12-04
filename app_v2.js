@@ -20717,14 +20717,14 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   function calcGrade(sr, overruns) {
     const s = Number(sr) || 0
     const o = Number(overruns) || 0
-    if (s >= 25 && o === 0) return { grade:'A+', color:'#059669', label:'ยอดเยี่ยม 🏆' }
-    if (s >= 20 && o <= 1)  return { grade:'A',  color:'#059669', label:'ดีมาก' }
-    if (s >= 15 && o <= 2)  return { grade:'B+', color:'#0891B2', label:'ดี' }
-    if (s >= 10 && o <= 3)  return { grade:'B',  color:'#0891B2', label:'ดี' }
-    if (s >=  5 && o <= 4)  return { grade:'C+', color:'#D97706', label:'พอใช้' }
-    if (s >=  0)            return { grade:'C',  color:'#D97706', label:'ควรปรับปรุง' }
-    if (s >= -10)           return { grade:'D',  color:'#DC2626', label:'ระวัง' }
-    return                         { grade:'F',  color:'#DC2626', label:'วิกฤต' }
+    if (s >= 25 && o === 0) return { grade:'A+', tone:'income',  label:'ยอดเยี่ยม' }
+    if (s >= 20 && o <= 1)  return { grade:'A',  tone:'income',  label:'ดีมาก' }
+    if (s >= 15 && o <= 2)  return { grade:'B+', tone:'income',  label:'ดี' }
+    if (s >= 10 && o <= 3)  return { grade:'B',  tone:'income',  label:'ดี' }
+    if (s >=  5 && o <= 4)  return { grade:'C+', tone:'amber',   label:'พอใช้' }
+    if (s >=  0)            return { grade:'C',  tone:'amber',   label:'ควรปรับปรุง' }
+    if (s >= -10)           return { grade:'D',  tone:'expense', label:'ระวัง' }
+    return                         { grade:'F',  tone:'expense', label:'วิกฤต' }
   }
 
   App.openMonthlyReview = function(month, animate = true) {
@@ -20885,7 +20885,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const rows = recs.length
         ? recs.slice(0,3).map((r,i)=>`${i+1}. ${esc(r.title)} — ${esc(r.body)}<br><button class="chip" onclick="App.recordRecommendationFeedback(${MTSafeRender.jsArg(r.id)},'helpful')">มีประโยชน์</button> <button class="chip" onclick="App.recordRecommendationFeedback(${MTSafeRender.jsArg(r.id)},'not_relevant')">ไม่เกี่ยวข้อง</button> <button class="chip" onclick="App.recordRecommendationFeedback(${MTSafeRender.jsArg(r.id)},'already_knew')">รู้อยู่แล้ว</button> <button class="chip" onclick="App.recordRecommendationFeedback(${MTSafeRender.jsArg(r.id)},'acted')">ทำแล้ว</button>`)
         : askRecommendationLines(ctx)
-      return ans('🧭', 'สิ่งที่ควรโฟกัสตอนนี้',
+      return ans('compass', 'สิ่งที่ควรโฟกัสตอนนี้',
         rows.length
           ? rows.join('<br>') + askEvidence(ctx, 'ข้อมูลล่าสุด')
           : 'ตอนนี้ยังไม่พบความเสี่ยงเด่นชัดจากข้อมูลที่มี')
@@ -20893,7 +20893,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     if (intent === 'memory') {
       const rows = FinanceIntelligence.memoryForMonth(now()).slice(0,5)
-      return ans('📝', 'บริบทเดือนนี้',
+      return ans('memory', 'บริบทเดือนนี้',
         rows.length
           ? rows.map(m => `• ${esc(m.title)}${m.note ? ` — ${esc(m.note)}` : ''}`).join('<br>')
           : 'ยังไม่มีบันทึกเหตุการณ์สำหรับเดือนนี้')
@@ -20901,7 +20901,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     if (intent === 'shared_finance') {
       const sh = FinanceIntelligence.sharedFinance(S)
-      return ans('🍽️', 'การเงินร่วม',
+      return ans('split', 'การเงินร่วม',
         `มีบิลหารกัน ${sh.billCount} บิล<br>`
         + `ค้างรับ ${fmt(sh.receivable)} · ค้างจ่าย ${fmt(sh.payable)}<br>`
         + `สุทธิ ${sh.netSettlement>=0?'+':'-'}${fmt(sh.netSettlement)}`
@@ -20910,7 +20910,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     if (intent === 'scenario') {
       const sim = ctx.intelligence ? FinanceIntelligence.runScenario(ctx.intelligence, { incomeDelta:-0.2 * Number(ctx.intelligence.projectedIncome || 0) }) : null
-      return ans('🧪', 'สถานการณ์จำลอง',
+      return ans('flask', 'สถานการณ์จำลอง',
         sim
           ? `ตัวอย่าง: ถ้ารายได้ลด 20%<br>รายรับคาดการณ์ ${fmt(sim.projectedIncome)} · รายจ่ายคาดการณ์ ${fmt(sim.projectedExpense)}<br>เงินสิ้นเดือน ${sim.monthEndCash>=0?fmt(sim.monthEndCash):'-'+fmt(sim.monthEndCash)} · ความเสี่ยง ${esc(sim.risk)}`
           : 'ยังไม่สามารถจำลองสถานการณ์ได้')
@@ -20918,7 +20918,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     if (intent === 'actions') {
       const actions = ctx.intelligence ? FinanceIntelligence.actionProposals(ctx.intelligence) : []
-      return ans('⚙️', 'สิ่งที่ระบบช่วยทำได้',
+      return ans('sparkle', 'สิ่งที่ระบบช่วยทำได้',
         actions.length
           ? actions.map((a,i)=>`${i+1}. ${esc(a.title)} — ${esc(a.preview)}<br><button class="chip" onclick="App.openFinanceActionPreview(${MTSafeRender.jsArg(a.id)})">ดูตัวอย่าง</button>`).join('<br>')
           : 'ตอนนี้ยังไม่มีสิ่งที่เหมาะจะให้ระบบช่วยทำ')
@@ -20926,8 +20926,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     if (intent === 'health_score') {
       const h = ctx.intelligence ? FinanceIntelligence.healthScore(ctx.intelligence) : null
-      if (!h) return ans('🩺', 'สุขภาพการเงิน', 'ยังไม่สามารถประเมินสุขภาพการเงินได้')
-      return ans('🩺', 'สุขภาพการเงิน',
+      if (!h) return ans('health', 'สุขภาพการเงิน', 'ยังไม่สามารถประเมินสุขภาพการเงินได้')
+      return ans('health', 'สุขภาพการเงิน',
         `คะแนนรวม <strong>${h.total.toFixed(0)}/100 · เกรด ${esc(h.grade)}</strong><br>`
         + `สภาพคล่อง ${h.components.liquidity.toFixed(0)} · การออม ${h.components.savings.toFixed(0)} · หนี้ ${h.components.debt.toFixed(0)}<br>`
         + `วินัยงบ ${h.components.discipline.toFixed(0)} · เป้าหมาย ${h.components.goals.toFixed(0)} · ความยืดหยุ่น ${h.components.resilience.toFixed(0)}`)
@@ -20935,8 +20935,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     if (intent === 'behavior') {
       const b = ctx.intelligence ? FinanceIntelligence.behaviorProfile(ctx.intelligence) : null
-      if (!b) return ans('🧠', 'พฤติกรรมการเงิน', 'ยังไม่มีข้อมูลพอสำหรับวิเคราะห์พฤติกรรม')
-      return ans('🧠', 'พฤติกรรมการเงิน',
+      if (!b) return ans('sparkle', 'พฤติกรรมการเงิน', 'ยังไม่มีข้อมูลพอสำหรับวิเคราะห์พฤติกรรม')
+      return ans('sparkle', 'พฤติกรรมการเงิน',
         `${b.topCategory ? `หมวดที่ใช้มากสุดคือ ${esc(b.topCategory.label)} ${fmt(b.topCategory.amount)}<br>` : ''}`
         + `${b.weekendBias ? `วันหยุดใช้เฉลี่ย ${b.weekendBias > 1 ? 'มากกว่า' : 'น้อยกว่า'} วันธรรมดา ${Math.abs((b.weekendBias-1)*100).toFixed(0)}%<br>` : ''}`
         + `รายการเล็กไม่เกิน 200 บาท ${b.microSpendCount} รายการ รวม ${fmt(b.microSpendTotal)}`
@@ -20948,8 +20948,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     if (intent === 'autopilot') {
       const a = ctx.intelligence ? FinanceIntelligence.monthlyAutopilot(ctx.intelligence) : null
-      if (!a) return ans('🧭', 'แผนอัตโนมัติ', 'ยังไม่สามารถสร้างแผนได้')
-      return ans('🧭', 'แผนอัตโนมัติประจำเดือน',
+      if (!a) return ans('compass', 'แผนอัตโนมัติ', 'ยังไม่สามารถสร้างแผนได้')
+      return ans('compass', 'แผนอัตโนมัติประจำเดือน',
         `ต้นเดือนควรกันบิล ${fmt(a.openingPlan.reserveForBills)}<br>`
         + `แนะนำออมอย่างน้อย ${fmt(a.openingPlan.suggestedSavings)}<br>`
         + `โฟกัสหลัก: ${esc(a.openingPlan.topFocus?.title || 'ยังไม่มีประเด็นเร่งด่วน')}<br>`
@@ -20964,7 +20964,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         .sort((a,b)=>b.amount-a.amount)
         .slice(0, 3)
       const avgCut = rows.length ? target / rows.length : target
-      return ans('🧮', 'จำลองการออมเพิ่ม',
+      return ans('budget', 'จำลองการออมเพิ่ม',
         `ถ้าอยากออมเพิ่ม ${fmt(target)}/เดือน`
         + (rows.length
           ? `<br>ลองลดจากหมวดที่ใช้สูงสุด 3 หมวดนี้หมวดละประมาณ ${fmt(avgCut)}:<br>`
@@ -20980,7 +20980,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const projectedGap = income - projectedExpense
       const afterObligations = ctx.liquid - obligations
       const risk = afterObligations < 0 ? 'สูง' : afterObligations < ctx.liquid * 0.2 ? 'กลาง' : 'ต่ำ'
-      return ans('🔭', 'คาดการณ์ถึงสิ้นเดือน',
+      return ans('calendar', 'คาดการณ์ถึงสิ้นเดือน',
         `เงินพร้อมใช้ตอนนี้ <strong>${fmt(ctx.liquid)}</strong><br>`
         + `ภาระใน 14 วันข้างหน้า ${fmt(obligations)} · หลังหักภาระเหลือ ${afterObligations>=0?fmt(afterObligations):'-'+fmt(afterObligations)}<br>`
         + `คาดว่ารายจ่ายสิ้นเดือนจะอยู่ที่ ${fmt(projectedExpense)}`
@@ -20993,16 +20993,16 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     if (intent === 'upcoming') {
       const items = (payload?.upcoming || []).slice(0, 6)
-      if (!items.length) return ans('🗓️', 'รายการที่จะถึง', 'ยังไม่มีรายการที่จะถึงในช่วงใกล้ ๆ')
-      return ans('🗓️', 'รายการที่จะถึง',
+      if (!items.length) return ans('calendar', 'รายการที่จะถึง', 'ยังไม่มีรายการที่จะถึงในช่วงใกล้ ๆ')
+      return ans('calendar', 'รายการที่จะถึง',
         items.map(r => `${esc(r.date || '')} ${esc(r.title || 'รายการ')} ${fmt(r.amount || 0)}`).join('<br>')
         + `<br>รวมภาระที่ผูกพันแล้ว ${fmt(payload?.upcomingCommitted || 0)}`)
     }
 
     if (intent === 'emergency_fund') {
       const months = ctx.avgExpense > 0 ? ctx.liquid / ctx.avgExpense : null
-      if (months === null) return ans('🛟', 'เงินสำรองฉุกเฉิน', 'ยังมีข้อมูลย้อนหลังไม่พอสำหรับประเมินเงินสำรอง')
-      return ans('🛟', 'เงินสำรองฉุกเฉิน',
+      if (months === null) return ans('shield', 'เงินสำรองฉุกเฉิน', 'ยังมีข้อมูลย้อนหลังไม่พอสำหรับประเมินเงินสำรอง')
+      return ans('shield', 'เงินสำรองฉุกเฉิน',
         `เงินพร้อมใช้ ${fmt(ctx.liquid)} เทียบกับค่าใช้จ่ายเฉลี่ย ${fmt(ctx.avgExpense)}/เดือน<br>`
         + `ครอบคลุมได้ประมาณ <strong>${months.toFixed(1)} เดือน</strong>`
         + (months < 1 ? '<br>ระดับเสี่ยงสูง ควรเร่งสร้างเงินสำรองก่อนลงทุนเพิ่ม'
@@ -21014,7 +21014,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (intent === 'fixed_cost') {
       const fixed = Number(payload?.monthlyRecurringTotal || 0)
       const ratio = income > 0 ? fixed / income * 100 : null
-      return ans('🔁', 'รายจ่ายประจำ',
+      return ans('recurring', 'รายจ่ายประจำ',
         `รายจ่ายประจำประมาณ <strong>${fmt(fixed)}</strong>/เดือน`
         + (ratio !== null ? `<br>คิดเป็น ${ratio.toFixed(0)}% ของรายรับเดือนนี้` : '')
         + (ratio !== null && ratio > 55 ? '<br>สัดส่วนค่อนข้างสูง เหลือความยืดหยุ่นน้อย ควรทบทวนรายการที่ตัดได้' : '<br>ยังอยู่ในระดับที่ควบคุมได้'))
@@ -21025,13 +21025,13 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const rows = optimized?.priorities?.length
         ? optimized.priorities.map(({goal, progress, gap}) => {
             const risk = progress.daysLeft < 0 || gap > 0
-            return `${risk ? '⚠️' : '✅'} ${esc(goal.name)}: เหลือ ${fmt(progress.remaining || 0)}${gap > 0 ? ` · ควรเพิ่มอีก ${fmt(gap)}/เดือน` : ''}`
+            return `${esc(goal.name)}: เหลือ ${fmt(progress.remaining || 0)}${gap > 0 ? ` · ควรเพิ่มอีก ${fmt(gap)}/เดือน` : ''}`
           })
         : (payload?.goalProgress || []).filter(x => x.progress).map(({goal, progress}) => {
         const risk = progress.daysLeft < 0 || (progress.suggestedMonthly && goal.monthlyContribution > 0 && progress.suggestedMonthly > goal.monthlyContribution * 1.2)
-        return `${risk ? '⚠️' : '✅'} ${esc(goal.name)}: เหลือ ${fmt(progress.remaining || 0)}${progress.suggestedMonthly ? ` · ควรออม ${fmt(progress.suggestedMonthly)}/เดือน` : ''}`
+        return `${esc(goal.name)}: เหลือ ${fmt(progress.remaining || 0)}${progress.suggestedMonthly ? ` · ควรออม ${fmt(progress.suggestedMonthly)}/เดือน` : ''}`
       })
-      return ans('🎯', 'ความเป็นไปได้ของเป้าหมาย',
+      return ans('target', 'ความเป็นไปได้ของเป้าหมาย',
         rows.length
           ? rows.join('<br>') + (optimized?.allocation?.length ? `<br>จัดสรรได้ตอนนี้ ${optimized.allocation.map(a => `${esc(a.goalName)} ${fmt(a.suggestedIncrease)}`).join(' · ')}` : '')
           : 'ยังไม่มีเป้าหมายที่ประเมินได้')
@@ -21039,7 +21039,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     if (/ปรับสมดุลเป้าหมาย|rebalance goal|จัดแผนเป้าหมาย/.test(q)) {
       const plans = ctx.intelligence ? FinanceIntelligence.goalRebalanceScenarios(ctx.intelligence) : []
-      return ans('⚖️', 'ทางเลือกการจัดสรรเป้าหมาย',
+      return ans('review', 'ทางเลือกการจัดสรรเป้าหมาย',
         plans.length ? plans.map(p => `${esc(p.name)}: ${p.allocation.map(a => `${esc(a.goalName)} ${fmt(a.amount)}`).join(' · ')}`).join('<br>') : 'ยังไม่มีข้อมูลพอสำหรับจัดแผน')
     }
 
@@ -21047,7 +21047,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const trend = (ctx.firstNet !== null && ctx.lastNet !== null)
         ? Number(ctx.lastNet) - Number(ctx.firstNet)
         : null
-      return ans('📈', 'มูลค่าสุทธิ',
+      return ans('invest', 'มูลค่าสุทธิ',
         trend === null
           ? 'ยังไม่มี snapshot เพียงพอสำหรับดูแนวโน้มมูลค่าสุทธิ'
           : `ล่าสุด ${fmt(ctx.lastNet)}<br>เปลี่ยนแปลงจาก snapshot แรก ${trend>=0?'+':'-'}${fmt(trend)}`
@@ -21062,7 +21062,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         .filter(c => c.diff > 0)
         .sort((a,b)=>b.diff-a.diff)
       const top = jumps[0]
-      return ans('🕵️', 'สิ่งที่ผิดปกติ',
+      return ans('warn', 'สิ่งที่ผิดปกติ',
         top
           ? `หมวดที่เพิ่มขึ้นเด่นสุดคือ ${esc(top.label)} เพิ่ม ${fmt(top.diff)} จากเดือนก่อน`
             + (top.pct !== null ? ` (${top.pct.toFixed(0)}%)` : '')
@@ -21078,12 +21078,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         const cur = Calc.getCategoryBreakdown(txs, now(), { type:'expense', categories:cats.expense || [] }).find(c => c.id === targetCat.id)?.amount || 0
         const prev = Calc.getCategoryBreakdown(txs, prevM(now()), { type:'expense', categories:cats.expense || [] }).find(c => c.id === targetCat.id)?.amount || 0
         const d = cur - prev
-        return ans('⚖️', `เทียบหมวด ${targetCat.label}`,
+        return ans('review', `เทียบหมวด ${targetCat.label}`,
           `${mlbl(now())}: ${fmt(cur)}<br>${mlbl(prevM(now()))}: ${fmt(prev)}<br>`
           + `${d>=0?'เพิ่ม':'ลด'} ${fmt(d)}${prev > 0 ? ` (${Math.abs(d/prev*100).toFixed(0)}%)` : ''}`)
       }
       const d = expense - Number(ctx.previous.expense || 0)
-      return ans('⚖️', 'เทียบเดือนก่อน',
+      return ans('review', 'เทียบเดือนก่อน',
         `รายจ่ายเดือน${mlbl(now())} ${fmt(expense)} เทียบกับ ${fmt(ctx.previous.expense || 0)} ในเดือน${mlbl(prevM(now()))}<br>`
         + `${d>=0?'เพิ่ม':'ลด'} ${fmt(d)}${ctx.previous.expense > 0 ? ` (${Math.abs(d/ctx.previous.expense*100).toFixed(0)}%)` : ''}`)
     }
@@ -21095,7 +21095,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const daysLeft = Number(f?.remainingDays ?? payload?.daysLeft ?? 0)
       const remaining = totalLimit - totalSpent
       const daily = daysLeft > 0 ? remaining / daysLeft : 0
-      return ans('📏', 'แนวโน้มงบประมาณ',
+      return ans('budget', 'แนวโน้มงบประมาณ',
         totalLimit > 0
           ? `ใช้ไป ${fmt(totalSpent)} จากงบ ${fmt(totalLimit)}<br>เหลือ ${fmt(Math.max(0,remaining))}`
             + (daysLeft > 0 ? ` · ใช้ได้วันละประมาณ ${fmt(Math.max(0,daily))}` : '')
@@ -21109,24 +21109,24 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         .map(b => ({ ...b, ratio:(b.spent || 0) / (b.monthlyLimit || 1), gap:(b.monthlyLimit || 0) - (b.spent || 0) }))
         .sort((a,b)=>b.ratio-a.ratio)
         .slice(0, 5)
-      if (!rows.length) return ans('🚦', 'หมวดที่เสี่ยงเกินงบ', 'ยังไม่ได้ตั้งงบประมาณ')
-      return ans('🚦', 'หมวดที่เสี่ยงเกินงบ',
-        rows.map(b => `${b.ratio >= 1 ? '🔴' : b.ratio >= .85 ? '🟡' : '🟢'} ${esc(b.label)}: ${(b.ratio*100).toFixed(0)}%${b.gap >= 0 ? ` · เหลือ ${fmt(b.gap)}` : ` · เกิน ${fmt(b.gap)}`}`).join('<br>'))
+      if (!rows.length) return ans('warn', 'หมวดที่เสี่ยงเกินงบ', 'ยังไม่ได้ตั้งงบประมาณ')
+      return ans('warn', 'หมวดที่เสี่ยงเกินงบ',
+        rows.map(b => `<i class="ask-dot ${b.ratio >= 1 ? 'over' : b.ratio >= .85 ? 'warn' : 'ok'}" aria-hidden="true"></i> ${esc(b.label)}: ${(b.ratio*100).toFixed(0)}%${b.gap >= 0 ? ` · เหลือ ${fmt(b.gap)}` : ` · เกิน ${fmt(b.gap)}`}`).join('<br>'))
     }
 
     // ── Expense ──────────────────────────────────────────────────
     if (intent === 'expense') {
       const top = expCats[0]
-      return ans('💸', 'รายจ่ายเดือน'+ml,
+      return ans('cash', 'รายจ่ายเดือน'+ml,
         `ใช้จ่ายไป <strong>${fmt(expense)}</strong> ในเดือน${ml}`
-        + (top ? `<br>หมวดสูงสุด: ${esc(top.icon||'📦')} ${esc(top.label)} ${fmt(top.amount)}` : '')
+        + (top ? `<br>หมวดสูงสุด: ${esc(top.label)} ${fmt(top.amount)}` : '')
         + (income > 0 ? `<br>คิดเป็น ${(expense/income*100).toFixed(0)}% ของรายรับ` : '')
         + askEvidence(ctx))
     }
 
     // ── Income ───────────────────────────────────────────────────
     if (intent === 'income') {
-      return ans('💰', 'รายรับเดือน'+ml,
+      return ans('salary', 'รายรับเดือน'+ml,
         `รายรับทั้งหมด <strong>${fmt(income)}</strong> ในเดือน${ml}`
         + (net >= 0 ? `<br>หักรายจ่ายแล้วเหลือ ${fmt(net)}` : `<br>รายจ่ายเกินรายรับ ${fmt(Math.abs(net))}`))
     }
@@ -21136,14 +21136,14 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const liquid = ctx.liquid
       const cash = wals.filter(w => ['cash','bank'].includes(w.type) && !w.archived)
         .sort((a,b) => (b.balance||0)-(a.balance||0)).slice(0,4)
-      return ans('🏦', 'เงินพร้อมใช้',
+      return ans('bank', 'เงินพร้อมใช้',
         `เงินพร้อมใช้รวม <strong>${fmt(liquid)}</strong>`
-        + (cash.length ? '<br>'+cash.map(w => `${esc(w.icon||'💳')} ${esc(w.name)}: ${fmt(w.balance||0)}`).join('<br>') : ''))
+        + (cash.length ? '<br>'+cash.map(w => `${esc(w.name)}: ${fmt(w.balance||0)}`).join('<br>') : ''))
     }
 
     // ── Goals (before savings to avoid "ออม" prefix match) ──────
     if (intent === 'goals') {
-      if (!gls.length) return ans('🎯', 'เป้าหมาย', 'ยังไม่มีเป้าหมาย — ไปตั้งได้ที่เมนูวางแผน')
+      if (!gls.length) return ans('target', 'เป้าหมาย', 'ยังไม่มีเป้าหมาย — ไปตั้งได้ที่เมนูวางแผน')
       const rows = gls.map(g => {
         let p = null
         try { if (typeof App.getGoalProgress === 'function') p = App.getGoalProgress(g) } catch(_) {}
@@ -21152,18 +21152,18 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         const pv     = target > 0 ? Math.min(100, saved/target*100) : 0
         return `${esc(g.name)}: ${pv.toFixed(0)}% (${fmt(saved)}/${fmt(target)})`
       })
-      return ans('🎯', 'เป้าหมายการออม', rows.join('<br>'))
+      return ans('target', 'เป้าหมายการออม', rows.join('<br>'))
     }
 
     // ── Savings ──────────────────────────────────────────────────
     if (intent === 'savings') {
       const msg = income > 0
         ? `ออมได้ <strong>${fmt(Math.max(0,net))}</strong> อัตราออม ${(sr||0).toFixed(1)}%`
-          + (net < 0 ? '<br>⚠️ รายจ่ายเกินรายรับ ควรทบทวนรายจ่าย'
-            : (sr||0) >= 20 ? '<br>✅ อัตราออมอยู่ในเกณฑ์ดี'
-            : '<br>💡 เป้าหมายออม 20%+ ต่อเดือน')
+          + (net < 0 ? '<br>รายจ่ายเกินรายรับ ควรทบทวนรายจ่าย'
+            : (sr||0) >= 20 ? '<br>อัตราออมอยู่ในเกณฑ์ดี'
+            : '<br>เป้าหมายออม 20%+ ต่อเดือน')
         : 'ยังไม่มีรายรับในเดือนนี้'
-      return ans('🐖', 'การออมเดือน'+ml, msg)
+      return ans('wallet', 'การออมเดือน'+ml, msg)
     }
 
     // ── Budget ───────────────────────────────────────────────────
@@ -21171,44 +21171,44 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const totL = ctx.budget.reduce((s,b) => s+(b.monthlyLimit||0), 0)
       const totS = ctx.budget.reduce((s,b) => s+(b.spent||0), 0)
       const over = ctx.budget.filter(b => (b.monthlyLimit||0)>0 && (b.spent||0)>(b.monthlyLimit||0))
-      if (!totL) return ans('📊', 'งบประมาณ', 'ยังไม่ได้ตั้งงบประมาณ — ไปตั้งได้ที่เมนูงบประมาณ')
-      return ans('📊', 'งบประมาณเดือน'+ml,
+      if (!totL) return ans('budget', 'งบประมาณ', 'ยังไม่ได้ตั้งงบประมาณ — ไปตั้งได้ที่เมนูงบประมาณ')
+      return ans('budget', 'งบประมาณเดือน'+ml,
         `ใช้ไป <strong>${fmt(totS)}</strong> / ${fmt(totL)}<br>เหลือ ${fmt(Math.max(0,totL-totS))}`
-        + (over.length ? `<br>⚠️ เกินงบ: ${over.map(b=>esc(b.label)).join(', ')}` : '<br>✅ ทุกหมวดอยู่ในงบ'))
+        + (over.length ? `<br>เกินงบ: ${over.map(b=>esc(b.label)).join(', ')}` : '<br>ทุกหมวดอยู่ในงบ'))
     }
 
     // ── Credit card ──────────────────────────────────────────────
     if (intent === 'credit') {
       const summary = Calc.getCreditLiabilitySummary?.(wals) || null
       const ccs = summary?.cards || wals.filter(w => w.type === 'credit' && !w.archived).map(card => ({ card, statementDue:creditDebtBalance(card), committedInstallments:0, availableLimit:Math.max(0, Number(card.limit||0)-creditDebtBalance(card)) }))
-      if (!ccs.length) return ans('💳', 'บัตรเครดิต', 'ไม่พบบัตรเครดิตในระบบ')
+      if (!ccs.length) return ans('card', 'บัตรเครดิต', 'ไม่พบบัตรเครดิตในระบบ')
       const total = summary?.totals?.totalLiability ?? ccs.reduce((s,row) => s + Number(row.statementDue||0) + Number(row.committedInstallments||0), 0)
-      return ans('💳', 'ยอดบัตรเครดิต',
+      return ans('card', 'ยอดบัตรเครดิต',
         `ค้างชำระรวม <strong>${fmt(total)}</strong><br>`
-        + ccs.map(row => `${esc(row.card.icon||'💳')} ${esc(row.card.name)}: ${fmt(row.statementDue||0)}${row.availableLimit != null ? ` · วงเงินเหลือ ${fmt(row.availableLimit)}` : ''}`).join('<br>'))
+        + ccs.map(row => `${esc(row.card.name)}: ${fmt(row.statementDue||0)}${row.availableLimit != null ? ` · วงเงินเหลือ ${fmt(row.availableLimit)}` : ''}`).join('<br>'))
     }
 
     // ── Top merchant ─────────────────────────────────────────────
     if (intent === 'merchant') {
       let ms = []
       try { ms = Calc.getMerchantBreakdown?.(txs, mo) || [] } catch(_) {}
-      if (!ms.length) return ans('🏪', 'ร้านค้า', 'ยังไม่มีข้อมูลร้านค้าในเดือนนี้')
-      return ans('🏪', 'ร้านค้าที่ใช้เงินมากสุด',
+      if (!ms.length) return ans('store', 'ร้านค้า', 'ยังไม่มีข้อมูลร้านค้าในเดือนนี้')
+      return ans('store', 'ร้านค้าที่ใช้เงินมากสุด',
         ms.slice(0,5).map((m,i) => `${i+1}. ${esc(m.merchant||m.name||'')}: <strong>${fmt(m.amount||0)}</strong>`).join('<br>'))
     }
 
     // ── Top category ─────────────────────────────────────────────
     if (intent === 'category') {
-      if (!expCats.length) return ans('📦', 'หมวดรายจ่าย', 'ยังไม่มีข้อมูลในเดือนนี้')
-      return ans('📦', 'หมวดรายจ่ายสูงสุดเดือน'+ml,
-        expCats.slice(0,5).map((c,i) => `${i+1}. ${esc(c.icon||'📦')} ${esc(c.label)}: <strong>${fmt(c.amount)}</strong>`).join('<br>'))
+      if (!expCats.length) return ans('other', 'หมวดรายจ่าย', 'ยังไม่มีข้อมูลในเดือนนี้')
+      return ans('other', 'หมวดรายจ่ายสูงสุดเดือน'+ml,
+        expCats.slice(0,5).map((c,i) => `${i+1}. ${esc(c.label)}: <strong>${fmt(c.amount)}</strong>`).join('<br>'))
     }
 
     // ── Recent transactions ──────────────────────────────────────
     if (intent === 'recent') {
       const recent = [...txs].sort((a,b) => (b.date||'').localeCompare(a.date||'')).slice(0,5)
-      if (!recent.length) return ans('📋', 'รายการล่าสุด', 'ยังไม่มีรายการ')
-      return ans('📋', 'รายการล่าสุด 5 รายการ',
+      if (!recent.length) return ans('clipboard', 'รายการล่าสุด', 'ยังไม่มีรายการ')
+      return ans('clipboard', 'รายการล่าสุด 5 รายการ',
         recent.map(t => {
           const sign = t.type==='expense'?'-':t.type==='income'?'+':''
           const label = (Calc.isReimbursementTx?.(t) || App.isReimbursementTx?.(t))
@@ -21226,8 +21226,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const fixedRatio = income > 0 ? Number(payload?.monthlyRecurringTotal || 0) / income * 100 : null
       const obligationCover = Number(payload?.upcomingCommitted || 0) > 0 ? ctx.liquid / Number(payload.upcomingCommitted || 1) : null
       const memories = FinanceIntelligence.memoryForMonth(now())
-      return ans('📈', 'ภาพรวมเดือน'+ml,
-        g ? `เกรด <strong style="color:${g.color}">${esc(g.grade)} — ${esc(g.label)}</strong><br>`
+      return ans('invest', 'ภาพรวมเดือน'+ml,
+        g ? `เกรด <strong class="ask-grade ${g.tone}">${esc(g.grade)} — ${esc(g.label)}</strong><br>`
             + `รายรับ ${fmt(income)} · รายจ่าย ${fmt(expense)}<br>`
             + `สุทธิ ${net>=0?'+':'-'}${fmt(net)}`
             + (sr !== null ? ` · ออม ${sr.toFixed(1)}%` : '')
@@ -21240,7 +21240,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           : 'ยังไม่มีข้อมูลในเดือนนี้')
     }
 
-    const chatIcon = '🤔'
+    const chatIcon = 'chat'
     if (intent === 'help') {
       return ans(chatIcon, 'ถามได้เรื่องเหล่านี้',
         '• เงินพอถึงสิ้นเดือนไหม<br>• หมวดไหนเสี่ยงเกินงบ<br>• ตอนนี้ควรกังวลอะไร<br>• เงินสำรองฉุกเฉินพอไหม<br>• เป้าหมายไหนตามไม่ทัน<br>• เดือนนี้ใช้จ่ายเท่าไร<br>• พฤติกรรมใช้เงินของฉัน')
@@ -21506,7 +21506,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   function openMonthlyReviewCalm(d, animate) {
     const I = window.MTIcons
     const has = d.income > 0 || d.expense > 0
-    const gradeTone = !d.grade ? '' : /^A/.test(d.grade.grade) || /^B/.test(d.grade.grade) ? 'income' : /^C/.test(d.grade.grade) ? 'amber' : 'expense'
     const highlights = []
     const top = d.expCats[0]
     if (top && d.expense > 0) highlights.push({ tile: I.iconFor(top, 'other'), title: `${top.label} มากสุด ${moneyC(top.amount)}`, sub: `${Math.round(Number(top.amount || 0) / d.expense * 100)}% ของรายจ่าย` })
@@ -21545,7 +21544,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           <div class="cm-hero">${d.sr === null ? '—' : `${Math.round(d.sr)}%`}</div>
           <span class="cm-caption">รายรับ ${moneyC(d.income)} · รายจ่าย ${moneyC(d.expense)} · ${d.net < 0 ? 'ใช้เกินรายรับ' : 'เหลือ'} ${moneyC(d.net)}</span>
         </section>
-        ${d.grade ? `<div class="fin-grade ${gradeTone}"><b>เกรด ${esc(d.grade.grade)}</b><span>${esc(plainC(d.grade.label))}${d.overruns.length ? ` · เกินงบ ${d.overruns.length} หมวด` : d.budRows.length ? ' · งบอยู่ในเกณฑ์' : ''}</span></div>` : ''}
+        ${d.grade ? `<div class="fin-grade ${d.grade.tone}"><b>เกรด ${esc(d.grade.grade)}</b><span>${esc(d.grade.label)}${d.overruns.length ? ` · เกินงบ ${d.overruns.length} หมวด` : d.budRows.length ? ' · งบอยู่ในเกณฑ์' : ''}</span></div>` : ''}
         ${highlights.length ? `${finSectionC('ไฮไลต์')}<div class="cm-card fin-list">${highlights.map(hlRow).join('')}</div>` : ''}
         ${tryRow ? `${finSectionC('ลองทำเดือนนี้')}<div class="cm-card fin-list"><div class="cm-row has-btn">${I.tile(tryRow.tile)}<div class="cm-row-main"><div class="cm-row-title">${esc(tryRow.title)}</div><div class="cm-row-sub">${esc(tryRow.sub)}</div></div><button type="button" class="cm-btn sm" onclick="App.openBudgetScreen()">ตั้งเลย</button></div></div>` : ''}
         ${d.expCats.length && d.expense > 0 ? `${finSectionC('หมวดรายจ่ายสูงสุด')}<div class="cm-card fin-list">${d.expCats.slice(0, 5).map(catRow).join('')}</div>` : ''}
@@ -21634,6 +21633,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     btn?.parentElement?.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'))
   }
 
+  // #ask-answer-box only exists inside the Ask screen, so outside it these do nothing
   App._finMemoryPresetCalm = function(title, type, direction) {
     App.prefillFinancialMemory(title, type, direction)
     document.querySelectorAll('#fin-memory-dir > button').forEach(b => b.setAttribute('aria-pressed', b.dataset.dir === direction ? 'true' : 'false'))
@@ -21677,15 +21677,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   // ── Ask My Money ──────────────────────────────────────────────────────
   const ASK_PRESETS_CALM = ['เงินพอสิ้นเดือนไหม?', 'หมวดไหนที่ใช้เกิน?', 'ต้องระวังอะไรบ้าง?', 'เป้าหมายไหนตามไม่ทัน?', 'พฤติกรรมใช้เงินของฉัน', 'ช่วยฉันได้อะไรบ้าง?']
   const ASK_THREAD_CALM = []
-  const ASK_TILE_CALM = { '🧭': 'compass', '📝': 'memory', '🍽️': 'split', '🧪': 'flask', '⚙️': 'sparkle', '🩺': 'health', '🧠': 'sparkle', '🧮': 'budget', '🔭': 'calendar', '🗓️': 'calendar', '🛟': 'shield', '🔁': 'recurring', '🎯': 'target', '⚖️': 'review', '📈': 'invest', '🕵️': 'warn', '📏': 'budget', '🚦': 'warn', '💸': 'cash', '💰': 'salary', '🏦': 'bank', '🐖': 'wallet', '📊': 'budget', '💳': 'card', '🏪': 'store', '📦': 'other', '📋': 'clipboard', '🤔': 'chat' }
-
-  // Answers are built as HTML for the legacy bubble: swap the traffic-light
-  // emoji for status dots, drop the rest and restyle the inline chips.
+  // Answers are HTML: drop any emoji that comes in with user data and restyle
+  // the inline chips.
   function askBodyCalm(html) {
     return String(html || '')
-      .replace(/🔴/g, '<i class="ask-dot over" aria-hidden="true"></i>')
-      .replace(/🟡/g, '<i class="ask-dot warn" aria-hidden="true"></i>')
-      .replace(/🟢/g, '<i class="ask-dot ok" aria-hidden="true"></i>')
       .replace(EMOJI_RE, '')
       .replace(/class="chip"/g, 'class="cm-chip ask-chip"')
       .replace(/(^|>)[ \t]+/g, '$1')
@@ -21695,7 +21690,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const I = window.MTIcons
     return ASK_THREAD_CALM.map(m => m.role === 'q'
       ? `<div class="ask-msg is-q"><p>${esc(m.text)}</p></div>`
-      : `<div class="ask-msg is-a"><div class="ask-a-head">${I.tile(ASK_TILE_CALM[m.icon] || 'chat', { size: 'sm' })}<b>${esc(plainC(m.title))}</b></div><div class="ask-a-body">${askBodyCalm(m.body).split(/<br\s*\/?>/i).filter(part => part.trim()).map(part => `<p>${part}</p>`).join('')}</div></div>`).join('')
+      : `<div class="ask-msg is-a"><div class="ask-a-head">${I.tile(I.has(m.icon) ? m.icon : 'chat', { size: 'sm' })}<b>${esc(plainC(m.title))}</b></div><div class="ask-a-body">${askBodyCalm(m.body).split(/<br\s*\/?>/i).filter(part => part.trim()).map(part => `<p>${part}</p>`).join('')}</div></div>`).join('')
   }
 
   function openAskMyMoneyCalm() {
@@ -21838,31 +21833,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   App._askPreset = function(q) {
     if (document.querySelector('.ask-calm')) return submitAskCalm(q)
-    const inp = document.getElementById('ask-q-input')
-    if (inp) inp.value = q
-    App.submitAskQuery(q)
   }
 
   App.submitAskQuery = function(q) {
     if (document.querySelector('.ask-calm')) return submitAskCalm(q)
-    q = q || document.getElementById('ask-q-input')?.value || ''
-    if (!q.trim()) return
-    const box = document.getElementById('ask-answer-box')
-    if (!box) return
-    const submit = document.getElementById('ask-submit-btn')
-    submit?.classList.add('is-sending')
-    try {
-      const r = buildAskAnswer(q)
-      const answerBlocks = String(r.body || '').split(/<br\s*\/?>/i).filter(Boolean)
-      box.innerHTML = `
-        <div class="finance-ask-bubble">
-          <div style="font-size:11px;color:var(--muted);margin-bottom:8px;display:flex;align-items:center;gap:6px"><span>${esc(r.icon)}</span><span>${esc(r.title)}</span></div>
-          <div class="ask-answer-body" style="font-size:14px;line-height:1.7">${answerBlocks.map((part, i) => `<div class="ask-answer-block" style="animation-delay:${i * 55}ms">${part}</div>`).join('')}</div>
-        </div>`
-    } catch(_) {
-      box.innerHTML = `<div style="color:var(--muted);text-align:center;padding:20px">ไม่สามารถประมวลผลได้</div>`
-    }
-    setTimeout(() => submit?.classList.remove('is-sending'), 320)
   }
 
   App.openFinanceSummary = function(animate = true) {
