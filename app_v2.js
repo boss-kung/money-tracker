@@ -5040,34 +5040,9 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const catBreakdown = Calc.getCategoryBreakdown(S.transactions, month, {
       type: 'expense', categories: expCats
     }).slice(0, 5)
-    const ESC2 = MTSafeRender.escapeHtml
-    const FMT2 = n => moneyFmt(Number(n) || 0)
-    const net = stats.net || 0
-    const isDeficit = net < 0
-    const savingsPct = Math.round(stats.savingsRate || 0)
-
-    // vs เดือนก่อน
-    let vsExpenseHtml = ''
-    if (prevStats.expense > 0 && stats.expense > 0) {
-      const diff = stats.expense - prevStats.expense
-      const diffPct = Math.round(Math.abs(diff) / prevStats.expense * 100)
-      const dir = diff > 0 ? '▲' : '▼'
-      const color = diff > 0 ? 'var(--expense)' : 'var(--income)'
-      vsExpenseHtml = `<span style="color:${color};font-size:11px"> ${dir} ${diffPct}% จากเดือนก่อน</span>`
-    }
-
     // Budgets overrun count
     const budgets = Calc.getBudgetProgress(S.transactions, S.budgets || [], S.categories, month)
     const overBudget = budgets.filter(b => (b.rawPct || 0) > 100)
-
-    const catRowsHtml = catBreakdown.length
-      ? catBreakdown.map(c =>
-          `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-            <span>${c.icon || '📦'} ${ESC2(c.label)}</span>
-            <span style="font-weight:600">${FMT2(c.amount)}</span>
-          </div>`
-        ).join('')
-      : '<div style="color:var(--muted);font-size:12px">ไม่มีรายจ่าย</div>'
 
     const calmBody = App._monthlySummaryCalmHtml({
       stats, catBreakdown, overBudget: overBudget.length,
@@ -5078,20 +5053,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
     App.showConfirm?.({
       title: `สรุปเดือน ${mLabel}`,
       bodyHtml: true,
-      body: calmBody || `<div style="font-size:13px;line-height:1.8;color:var(--text)">
-        <div style="display:flex;flex-direction:column;gap:2px;margin-bottom:12px;background:var(--surface-2,#f8fafc);border-radius:8px;padding:10px 12px">
-          <div style="display:flex;justify-content:space-between"><span>💰 รายรับ</span><span style="color:var(--income);font-weight:700">${FMT2(stats.income)}</span></div>
-          <div style="display:flex;justify-content:space-between"><span>💸 รายจ่าย</span><span style="color:var(--expense);font-weight:700">${FMT2(stats.expense)}${vsExpenseHtml}</span></div>
-          <div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);margin-top:4px;padding-top:4px">
-            <span>${isDeficit ? '⚠ ขาดดุล' : '✅ คงเหลือ'}</span>
-            <span style="color:${isDeficit?'var(--expense)':'var(--income)'};font-weight:700">${FMT2(Math.abs(net))}</span>
-          </div>
-          <div style="display:flex;justify-content:space-between"><span>📊 อัตราออม</span><span style="font-weight:700">${isDeficit ? 'ขาดดุล' : savingsPct + '%'}</span></div>
-        </div>
-        <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px">หมวดรายจ่ายสูงสุด</div>
-        ${catRowsHtml}
-        ${overBudget.length ? `<div style="margin-top:10px;font-size:12px;color:var(--expense)">⚠ เกินงบประมาณ ${overBudget.length} หมวด</div>` : ''}
-      </div>`,
+      body: calmBody,
       confirmLabel: 'ไปรายงาน',
       cancelLabel: 'ปิด',
       onConfirm() {
@@ -5102,121 +5064,6 @@ Calc.getUsableMoney = function(wallets, state = null) {
         App.showPage?.('reports')
       }
     })
-  }
-
-
-})();
-
-/* ============================================================
-   Wallets / Reports
-   Wallet cards, wallet summaries, reports presentation polish
-   ============================================================ */
-
-/* ============================================================
-   Wallet cards + reports polish
-   ============================================================ */
-;(function() {
-  const ESC = MTSafeRender.escapeHtml
-  const MONEY = n => moneyFmt(Number(n) || 0)
-  const NUM = (n, d = 4) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: d })
-  const isInvest = w => w && new Set(['gold','crypto','fcd']).has(w.type)
-
-  function unitLabel(w) {
-    if (w.type === 'gold') return 'บาททอง'
-    if (w.type === 'crypto') return w.symbol || 'coins'
-    return w.symbol || 'หน่วย'
-  }
-
-  // ── Wallet card rendering ─────────────────────────────────────
-  App._walletCard = function(w) {
-    if (w.type === 'bnpl') {
-      const _reorderMode = !!S._walletReorderMode
-      const _dragHandle = _reorderMode
-        ? `<div class="wallet-drag-handle" ontouchstart="App._walletDragStart(event,${MTSafeRender.jsArg(w.id)})" onmousedown="App._walletDragStart(event,${MTSafeRender.jsArg(w.id)})">⠿</div>`
-        : ''
-      const editBtn = `<button class="wc-edit-btn" onclick="event.stopPropagation();App.openWalletForm(${MTSafeRender.jsArg(w.id)})" aria-label="แก้ไข">✏️</button>`
-      const ctx = {
-        editBtn,
-        dragHandle: _dragHandle,
-        dataAttrs: `data-wallet-id="${ESC(w.id)}" data-wallet-type="bnpl"`,
-        dragCls: _reorderMode ? ' wallet-drag-item' : '',
-        reorderMode: _reorderMode,
-      }
-      return typeof BNPL !== 'undefined'
-        ? BNPL.ui.walletCard(w, ctx)
-        : `<div class="wallet-card">BNPL: ${ESC(w.name)}</div>`
-    }
-    const isCC = w.type === 'credit'
-    const invest = isInvest(w)
-    const color = w.color || (isCC ? '#DC2626' : invest ? '#D97706' : '#2563EB')
-    const name = `${w.icon || ''} ${w.name || ''}`.trim()
-    const typeLabel = App._walletTypeLabel ? App._walletTypeLabel(w.type) : w.type
-    const editBtn = `<button class="wc-edit-btn" onclick="event.stopPropagation();App.openWalletForm(${MTSafeRender.jsArg(w.id)})" aria-label="แก้ไข">✏️</button>`
-
-    const _reorderMode = !!S._walletReorderMode
-    const _dragHandle = _reorderMode
-      ? `<div class="wallet-drag-handle" ontouchstart="App._walletDragStart(event,${MTSafeRender.jsArg(w.id)})" onmousedown="App._walletDragStart(event,${MTSafeRender.jsArg(w.id)})">⠿</div>`
-      : ''
-    const _dataAttrs = `data-wallet-id="${ESC(w.id)}" data-wallet-type="${ESC(w.type)}"`
-    const _dragCls = _reorderMode ? ' wallet-drag-item' : ''
-
-    if (invest) {
-      const price = App._investmentUnitPriceTHB ? App._investmentUnitPriceTHB(w) : 0
-      const thbValue = App._investmentValueTHB ? App._investmentValueTHB(w) : (price * Number(w.units || 0))
-      const units = Number(w.units || 0)
-      return `<div ${_dataAttrs} class="wallet-card wallet-card-colored wallet-card-invest${_dragCls}" style="--wallet-color:${ESC(color)};--wallet-color-2:${ESC(color)}BB">
-        ${_dragHandle}
-        <div class="wc-header">
-          <div><div class="wc-name">${ESC(name)}</div><div class="wc-type">${ESC(typeLabel)}</div></div>
-          ${editBtn}
-        </div>
-        <div class="wc-balance">${MONEY(thbValue)}</div>
-        <div class="wc-prog-info wc-invest-units" style="margin-top:6px">
-          <span>${S.settings?.hideMoney ? '฿*****' : `${NUM(units, 4)} ${ESC(unitLabel(w))}`}</span>
-          <span>${price ? MONEY(price) + '/หน่วย' : 'ยังไม่ Sync'}</span>
-        </div>
-      </div>`
-    }
-
-    if (isCC) {
-      // postedOwed = what's already on the ledger (current statement)
-      // committedInstallments = future installment months that are already committed
-      //   against the credit limit even though not yet posted to the statement
-      const postedOwed = creditDebtBalance(w)
-      const committedInstallments = App._getUnpostedInstallmentDebt ? App._getUnpostedInstallmentDebt(w.id) : 0
-      const totalOwed = postedOwed + committedInstallments
-      const limit = App.getCreditLimitForCard ? App.getCreditLimitForCard(w) : Number(w.limit || 0)
-      const due = App.getCreditCardDueInfo ? App.getCreditCardDueInfo(w) : (w.dueDay ? Calc.getDueDate(w.dueDay) : null)
-      // pct and avail use totalOwed — getCreditUsageForCard already includes committed debt
-      const pct = limit ? Math.min(100, Math.max(0, totalOwed / limit * 100)) : 0
-      const avail = App.getAvailableCreditForCard ? App.getAvailableCreditForCard(w) : (limit ? Math.max(0, limit - totalOwed) : 0)
-      const payBtn = `<button class="wallet-chip-btn wc-card-pay-btn" onclick="event.stopPropagation();App.openCCPay(${MTSafeRender.jsArg(w.id)})">ชำระ</button>`
-      // Show committed installment breakdown when there are future installment months
-      const installmentNote = committedInstallments > 0
-        ? `<div class="wc-prog-info" style="margin-top:4px;font-size:11px;opacity:.8"><span>ค้างชำระ ${MONEY(postedOwed)}</span><span>ผ่อนล่วงหน้า ${MONEY(committedInstallments)}</span></div>`
-        : ''
-      return `<div ${_dataAttrs} class="wallet-card wallet-card-colored wallet-card-credit${_dragCls}" style="--wallet-color:${ESC(color)};--wallet-color-2:${ESC(color)}BB"${_reorderMode ? '' : ` onclick="App.openCCDetail(${MTSafeRender.jsArg(w.id)})"`}>
-        ${_dragHandle}
-        <div class="wc-header">
-          <div><div class="wc-name">${ESC(name)}</div><div class="wc-type">บัตรเครดิต${w.issuer ? ` · ${ESC(w.issuer)}` : ''}${limit ? ` · วงเงิน ${MONEY(limit)}` : ''}</div></div>
-          <div class="wc-card-actions">${_reorderMode ? '' : payBtn}${editBtn}</div>
-        </div>
-        <div class="wc-balance">-${MONEY(totalOwed)}</div>
-        ${installmentNote}
-        ${!_reorderMode && due ? `<div class="cc-due-strip${due.daysLeft <= 3 ? ' urgent' : ''}"><span>ครบกำหนดชำระ</span><strong>${ESC(due.dueStr)}</strong><em>${due.daysLeft === 0 ? 'วันนี้' : `อีก ${due.daysLeft} วัน`}</em></div>` : ''}
-        ${limit ? `<div class="wc-limit"><div class="wc-prog-bar"><div class="wc-prog-fill" style="width:${pct}%;background:${pct > 80 ? 'rgba(252,165,165,.95)' : 'rgba(255,255,255,.9)'}"></div></div><div class="wc-prog-info"><span>ใช้ ${pct.toFixed(0)}%</span><span>คงเหลือ ${MONEY(avail)}</span></div></div>` : `<div class="wc-no-limit-warn" onclick="event.stopPropagation();App.openEditWallet(${MTSafeRender.jsArg(w.id)})">⚠ ยังไม่ได้ตั้งวงเงิน — แตะเพื่อตั้งค่า</div>`}
-      </div>`
-    }
-
-    // Regular asset wallet
-    return `<div ${_dataAttrs} class="wallet-card wallet-card-colored${_dragCls}" style="--wallet-color:${ESC(color)};--wallet-color-2:${ESC(color)}BB"${_reorderMode ? '' : ` onclick="App.openWalletDetail(${MTSafeRender.jsArg(w.id)})"`}>
-      ${_dragHandle}
-      <div class="wc-header">
-        <div><div class="wc-name">${ESC(name)}</div><div class="wc-type">${ESC(typeLabel)}</div></div>
-        ${editBtn}
-      </div>
-      <div class="wc-balance">${MONEY(Number(w.balance || 0))}</div>
-    </div>`
   }
 
 
@@ -12102,7 +11949,7 @@ App._pickMerchant = function(name, opts = {}) {
       (r.type === 'cashback_received' || r.type === 'points_earned' ||
        r.type === 'cashback_statement_credit' || r.type === 'points_received')
     )
-    if (alreadyRecorded && document.getElementById('v50-record-rewards-dlg')?.classList.contains('reward-record-sheet')) {
+    if (alreadyRecorded) {
       App.showConfirm({
         title: 'บันทึกซ้ำ?',
         body: 'รอบนี้บันทึกสิทธิประโยชน์แล้ว ถ้าบันทึกอีกครั้งจะนับคะแนนหรือเงินคืนเพิ่มอีกรายการ',
@@ -12111,23 +11958,6 @@ App._pickMerchant = function(name, opts = {}) {
         onConfirm: () => App._forceRecordRewards(cardId, statementId),
       })
       return
-    }
-    if (alreadyRecorded) {
-      const dlgId = 'v50-record-rewards-dlg'
-      const confirmBanner = document.getElementById('v50-duplicate-confirm-row')
-      if (!confirmBanner) {
-        // First click after already recorded: inject an explicit confirm row.
-        document.getElementById(dlgId)?.insertAdjacentHTML('beforeend',
-          `<div id="v50-duplicate-confirm-row" style="position:fixed;bottom:0;left:0;right:0;background:var(--bg-card,#fff);border-top:2px solid var(--expense,#DC2626);padding:16px;z-index:9999;text-align:center">
-            <div style="font-size:13px;font-weight:700;color:var(--expense,#DC2626);margin-bottom:10px">⚠️ รอบนี้บันทึกแล้ว การบันทึกซ้ำจะนับสิทธิประโยชน์สองครั้ง</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-              <button class="cm-btn ghost" onclick="document.getElementById('${dlgId}')?.remove()">ยกเลิก</button>
-              <button class="cm-btn danger" onclick="App._forceRecordRewards(${MTSafeRender.jsArg(cardId)},${MTSafeRender.jsArg(statementId)})">บันทึกซ้ำ (ยืนยัน)</button>
-            </div>
-          </div>`)
-        return
-      }
-      // Second click (force confirm row already shown) falls through to record.
     }
 
     if (actualCashback > 0 && destination === 'income' && !incomeWalletId) { notify('กรุณาเลือกกระเป๋าที่รับเงินคืน', 'error'); return }
@@ -20161,27 +19991,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           <span class="cm-row-value">${Number(privilege.estimatedSaving || 0) > 0 ? money(privilege.estimatedSaving) : ''}</span>
         </button>`).join('')}</div>`
       ;(container.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', block)
-      return
     }
-    const anchor = container.querySelector('.dashboard-upcoming-alerts') || container.querySelector('.mt-alert-card') || container.querySelector('.mt-net-card')
-    if (!anchor) return
-    const block = document.createElement('div')
-    block.className = 'card card-pad dashboard-privilege-alerts'
-    block.innerHTML = `
-      <button class="dashboard-privilege-alert-head" onclick="App.openPrivilegesScreen('expiring')">
-          <div class="dashboard-privilege-alert-title">มี ${summary.expiringCount.toLocaleString('en-US')} สิทธิ์ใกล้หมดอายุ</div>
-        <span class="dashboard-privilege-alert-arrow">›</span>
-      </button>
-      <div class="dashboard-privilege-alert-list">
-        ${summary.expiringRows.map(privilege => `<button class="dashboard-privilege-row" onclick="App.openPrivilegesScreen('expiring')">
-          <div>
-            <div class="dashboard-privilege-row-name">${esc(privilegeTypeIcon(privilege))} ${esc(privilege.title)}</div>
-            <div class="dashboard-privilege-row-sub">${esc(privilege.platform || privilege.merchant || typeLabel(privilege.type))} · หมดอายุ ${esc(Calc.shortDate ? Calc.shortDate(privilege.expiryDate) : privilege.expiryDate)}</div>
-          </div>
-          <strong>${money(privilege.estimatedSaving || 0)}</strong>
-        </button>`).join('')}
-      </div>`
-    anchor.insertAdjacentElement('afterend', block)
   }
 
   MTScreenHooks.register('dashboard', 'privileges.alerts', function () {

@@ -21,7 +21,8 @@ test('capture feature is ordered after quick capture and both assets are deferre
 
 test('inbox and token settings use hooks, escaped review disclosure, and confirmation before dismiss', () => {
   assert.match(capture, /MTScreenHooks\?\.register\?\.\('transactions'/)
-  assert.match(capture, /MTScreenHooks\?\.register\?\.\('more'/)
+  // the More screen renders the Shortcut rows itself (#shortcut-token-settings), so no More hook injects them
+  assert.doesNotMatch(capture, /MTScreenHooks\?\.register\?\.\('more'/)
   assert.match(capture, /MTScreenHooks\?\.register\?\.\('addTransactionDetail'/)
   assert.match(capture, /shortcut-inbox-raw[^<]*|shortcut-inbox-raw/)
   assert.match(capture, /showConfirm/)
@@ -52,7 +53,7 @@ test('responsive inbox and token controls have accessible touch-target styles', 
 })
 
 test('bank profile settings entry points to the guided profile wizard and its CSS is shipped', () => {
-  assert.match(capture, /shortcut-profile-settings-row/)
+  assert.match(app, /label: 'รูปแบบแจ้งเตือนธนาคาร'[^\n]*onclick: "App\.ensureFeatureAndCall\('capture','openShortcutProfileSettings'/)
   assert.match(capture, /openShortcutProfileSettings|MTShortcutProfiles/)
   assert.match(profileCss, /\.shortcut-profile-shell/)
 })
