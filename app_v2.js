@@ -6828,7 +6828,6 @@ Calc.getUsableMoney = function(wallets, state = null) {
   // then chart → summary (md) → breakdown in every built-in view. The
   // ความมั่งคั่ง view folds into สินทรัพย์ (same snapshots, same range).
   // Extension views (trend, calendar) keep their body under the Calm head.
-  const isCalmReports = () => true
   const RPT_CURRENT_STATE = new Set(['assets', 'credit'])
   const rptShade = i => [1, 0.7, 0.5, 0.34, 0.22, 0.14][Math.min(i, 5)]
   const rptPrevMonth = m => { const [y, mo] = String(m).split('-').map(Number); const d = new Date(y, mo - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }
@@ -6911,7 +6910,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
 
   // Shared with the extension views (trend, calendar) in other blocks.
   App._rptCalm = {
-    on: isCalmReports, bars: rptBars, line: rptLine, chart: rptChart, legend: rptLegend,
+    bars: rptBars, line: rptLine, chart: rptChart, legend: rptLegend,
     summary: rptSummary, section: rptSection, empty: rptEmpty, pct: rptPct,
     shortMonth: rptShortMonth, prevMonth: rptPrevMonth,
   }
@@ -8579,7 +8578,7 @@ App._pickMerchant = function(name, opts = {}) {
     return `<div class="cm-row ccbr-switch-row"><span class="cm-row-main"><span class="cm-row-title" id="${id}-label">${esc(title)}</span>${sub ? `<span class="cm-row-sub">${esc(sub)}</span>` : ''}</span><button type="button" id="${id}" class="cm-toggle${on ? ' on' : ''}" role="switch" aria-checked="${!!on}" aria-labelledby="${id}-label" onclick="${onclick || 'App._ccbrSwitch(this)'}"></button></div>`
   }
   App._ccbrPickOptions = function(field) {
-    if (field === '_categories') return (S.categories?.expense || []).map(c => ({ value: c.id, label: c.label, tile: window.MTIcons?.iconFor?.(c, 'other') || 'other' }))
+    if (field === '_categories') return (S.categories?.expense || []).map(c => ({ value: c.id, label: c.label, tile: window.MTIcons.iconFor(c, 'other') || 'other' }))
     return (App.getBenefitChannelOptions?.() || []).filter(([val]) => val !== '').map(([value, label]) => ({ value, label, tile: '' }))
   }
   App._ccbrPickSummary = function(field, values) {
@@ -20284,100 +20283,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   App._reportViewExtensions.trend = {
     label: 'แนวโน้ม',
-    render() {
-    if (App._rptCalm?.on()) { renderTrendCalm(App._rptCalm); return }
-    const months6 = Calc.getMonths(6)
-    const monthEl = document.getElementById('report-month-chips')
-    const viewEl  = document.getElementById('report-view-chips')
-    if (monthEl) monthEl.innerHTML = months6.map(m => `<button class="chip${m===S.rptMonth?' active':''}" onclick="App.setRptMonth('${m}')">${esc(Calc.monthLabel(m))}</button>`).join('')
-    if (viewEl) viewEl.innerHTML = [
-      ['assets','สินทรัพย์'],['expense','ใช้จ่าย'],['income','รายรับ'],
-      ['cashflow','กระแสเงินสด'],['credit','บัตร/หนี้'],['budget','งบประมาณ'],['trend','แนวโน้ม'],['calendar','ปฏิทิน'],
-    ].map(([v,l]) => `<button class="chip${S.rptView===v?' active':''}" data-view="${v}" onclick="App.setRptView('${v}')">${l}</button>`).join('')
-
-    // Oldest-first 6-month data
-    const displayMonths = Calc.getMonths(6).reverse()
-    const data = displayMonths.map(m => {
-      const s = Calc.getMonthlyIncomeExpense(S.transactions, m, S.loans, S.wallets)
-      return { month: m, income: s.income, expense: s.expense, net: s.netCashflow, rate: s.savingsRate }
-    })
-
-    const maxVal = Math.max(...data.flatMap(d => [d.income, d.expense]), 1)
-    const chartH = 120, barW = 26, gap = 6, groupW = barW * 2 + gap, colW = groupW + 14
-
-    const svgW = data.length * colW
-    const bars = data.map((d, i) => {
-      const x = i * colW
-      const incH = Math.max(4, Math.round((d.income / maxVal) * chartH))
-      const expH = Math.max(4, Math.round((d.expense / maxVal) * chartH))
-      const lbl = Calc.monthLabel(d.month).split(' ')
-      return `<g>
-        <rect x="${x}" y="${chartH-incH}" width="${barW}" height="${incH}" rx="3" fill="var(--income)" opacity="0.85"/>
-        <rect x="${x+barW+gap}" y="${chartH-expH}" width="${barW}" height="${expH}" rx="3" fill="var(--expense)" opacity="0.85"/>
-        <text x="${x+barW+gap/2}" y="${chartH+13}" text-anchor="middle" font-size="9" fill="var(--muted)">${esc(lbl[0])}</text>
-        <text x="${x+barW+gap/2}" y="${chartH+23}" text-anchor="middle" font-size="8" fill="var(--muted)">${esc(lbl[1]||'')}</text>
-      </g>`
-    }).join('')
-
-    // Savings-rate dashed line
-    const validRates = data.filter(d => d.rate !== null)
-    const rateLine = validRates.length > 1
-      ? `<polyline points="${data.map((d,i)=>`${i*colW+barW+gap/2},${chartH-Math.max(0,Math.min(100,d.rate||0))*chartH/100}`).join(' ')}" fill="none" stroke="var(--primary)" stroke-width="2" stroke-dasharray="4,2" opacity="0.7"/>`
-      : ''
-
-    const totalIncome  = data.reduce((s,d)=>s+d.income,0)
-    const totalExpense = data.reduce((s,d)=>s+d.expense,0)
-    const rateArr = data.filter(d=>d.rate!==null).map(d=>d.rate)
-    const avgRate = rateArr.length ? rateArr.reduce((s,r)=>s+r,0)/rateArr.length : 0
-    const bestM  = [...data].sort((a,b)=>b.net-a.net)[0]
-    const worstM = [...data].sort((a,b)=>a.net-b.net)[0]
-
-    const html = `
-      <div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
-          <div class="card report-summary-card"><div class="report-summary-label">รายรับ 6 เดือน</div><div class="report-summary-value" style="color:var(--income)">${money(totalIncome)}</div></div>
-          <div class="card report-summary-card"><div class="report-summary-label">รายจ่าย 6 เดือน</div><div class="report-summary-value" style="color:var(--expense)">${money(totalExpense)}</div></div>
-          <div class="card report-summary-card"><div class="report-summary-label">อัตราออมเฉลี่ย</div><div class="report-summary-value" style="color:${avgRate>=0?'var(--income)':'var(--expense)'}">${avgRate.toFixed(1)}%</div></div>
-          <div class="card report-summary-card"><div class="report-summary-label">กระแสเงินสดสุทธิ</div><div class="report-summary-value" style="color:${(totalIncome-totalExpense)>=0?'var(--income)':'var(--expense)'}">${money(totalIncome-totalExpense)}</div></div>
-        </div>
-
-        <div class="card card-pad" style="margin-bottom:12px">
-          <div style="font-weight:700;margin-bottom:12px;font-size:15px">แนวโน้มรายรับ-รายจ่าย 6 เดือน</div>
-          <div style="overflow-x:auto;-webkit-overflow-scrolling:touch">
-            <svg width="${Math.max(svgW,280)}" height="${chartH+30}" viewBox="0 0 ${Math.max(svgW,280)} ${chartH+30}" style="display:block">
-              ${bars}${rateLine}
-            </svg>
-          </div>
-          <div style="display:flex;gap:14px;margin-top:8px;font-size:12px;color:var(--muted)">
-            <span><span style="display:inline-block;width:10px;height:10px;background:var(--income);border-radius:2px;opacity:.85;vertical-align:middle;margin-right:3px"></span>รายรับ</span>
-            <span><span style="display:inline-block;width:10px;height:10px;background:var(--expense);border-radius:2px;opacity:.85;vertical-align:middle;margin-right:3px"></span>รายจ่าย</span>
-            <span><span style="display:inline-block;width:16px;height:0;border-top:2px dashed var(--primary);opacity:.7;vertical-align:middle;margin-right:3px"></span>อัตราออม</span>
-          </div>
-        </div>
-
-        <div class="card card-pad" style="margin-bottom:12px">
-          <div style="font-weight:700;margin-bottom:10px;font-size:15px">สรุปรายเดือน</div>
-          ${data.map(d => {
-            const netColor = d.net>=0?'var(--income)':'var(--expense)'
-            const rateText = d.rate!==null ? `${d.rate.toFixed(1)}%` : 'N/A'
-            return `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border)">
-              <div><div style="font-weight:600;font-size:14px">${esc(Calc.monthLabel(d.month))}</div><div style="font-size:12px;color:var(--muted)">รายรับ ${money(d.income)} · รายจ่าย ${money(d.expense)}</div></div>
-              <div style="text-align:right"><div style="font-weight:700;color:${netColor}">${d.net>=0?'+':''}${money(d.net)}</div><div style="font-size:12px;color:var(--muted)">ออม ${rateText}</div></div>
-            </div>`
-          }).join('')}
-        </div>
-
-        ${bestM && data.length > 1 ? `<div class="card card-pad" style="margin-bottom:12px">
-          <div style="font-weight:700;margin-bottom:8px;font-size:15px">ข้อสังเกต</div>
-          <div style="font-size:14px;padding:4px 0">เดือนที่ดีที่สุด: <strong>${esc(Calc.monthLabel(bestM.month))}</strong> <span style="color:var(--income)">${money(bestM.net)}</span></div>
-          ${worstM&&worstM.month!==bestM.month?`<div style="font-size:14px;padding:4px 0">เดือนที่ใช้มากสุด: <strong>${esc(Calc.monthLabel(worstM.month))}</strong> <span style="color:var(--expense)">${money(worstM.net)}</span></div>`:''}
-          <div style="font-size:14px;padding:4px 0">อัตราออมเฉลี่ย: <strong style="color:${avgRate>=0?'var(--income)':'var(--expense)'}">${avgRate.toFixed(1)}%</strong></div>
-        </div>` : ''}
-      </div>`
-
-    const content = document.getElementById('reports-content')
-    if (content) content.innerHTML = html
-    },
+    render() { renderTrendCalm(App._rptCalm) },
   }
 
   // ── 4.15 Pre-Transaction Card Picker ─────────────────────
@@ -24442,94 +24348,32 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     }
 
     const RC = App._rptCalm
-    if (RC?.on()) {
-      const I = window.MTIcons
-      const hide = !!S.settings?.hideMoney
-      let grid = ''
-      for (let i = 0; i < firstDow; i++) grid += '<span class="rpt-heat-cell is-empty"></span>'
-      for (let d = 1; d <= totalDays; d++) {
-        const dk = String(d).padStart(2, '0')
-        const dateStr = `${month}-${dk}`
-        const isFuture = isThisMonth && dateStr > todayStr
-        const cls = ['rpt-heat-cell', `l${level(dailySpend[dk] || 0)}`, isFuture ? 'is-future' : '', dateStr === todayStr ? 'is-today' : ''].filter(Boolean).join(' ')
-        grid += isFuture
-          ? `<span class="${cls}">${d}</span>`
-          : `<button type="button" class="${cls}" onclick="App.openDaySheet('${dateStr}')" aria-label="${d} ${TH_MONTHS[monthNo - 1]}${dailySpend[dk] ? ` ใช้ ${hide ? 'ซ่อนยอด' : esc(money(dailySpend[dk]))}` : ''}">${d}</button>`
-      }
-      const heat = `<div class="rpt-heat"><div class="rpt-heat-head">${TH_DAYS.map(d => `<span>${d}</span>`).join('')}</div><div class="rpt-heat-grid">${grid}</div></div>`
-      const legend = `<div class="rpt-heat-legend"><span>น้อย</span>${[0, 1, 2, 3, 4, 5].map(l => `<i class="rpt-heat-cell l${l}"></i>`).join('')}<span>มาก</span></div>`
-      const topDays = Object.entries(dailySpend).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5)
-      const counts = {}
-      txs.forEach(t => { const dk = String(t.date || '').slice(8, 10); counts[dk] = (counts[dk] || 0) + 1 })
-      return `<div class="rpt-body rpt-view-calendar">${RC.chart('ใช้จ่ายรายวัน', heat, '', legend)}${RC.summary({
-        label: `รายจ่าย ${Calc.monthLabel(month)}`,
-        hero: `${totalSpend > 0 && !hide ? '\u2212' : ''}${money(totalSpend)}`,
-        caption: `${daysWithSpend} วันที่มีรายจ่าย · รวมชำระบัตร`,
-        stats: [['เฉลี่ยต่อวัน', money(avgSpend)], ['ใช้มากสุด', maxDayStr ? `${parseInt(maxDayKey, 10)} ${TH_MONTHS[monthNo - 1]}` : '—']],
-      })}${RC.section('วันที่ใช้มากที่สุด', topDays.length
-        ? `<div class="cm-card rpt-list">${topDays.map(([dk, v]) => `<div class="cm-row rpt-day-row" role="button" tabindex="0" onclick="App.openDaySheet('${month}-${dk}')">${I.tile('calendar', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${parseInt(dk, 10)} ${TH_MONTHS[monthNo - 1]}</div><div class="cm-row-sub">${counts[dk] || 0} รายการ</div></div><div class="cm-row-value">${money(v)}</div></div>`).join('')}</div>`
-        : RC.empty('📅', 'ยังไม่มีรายจ่ายในเดือนนี้', 'แตะวันในปฏิทินเพื่อดูรายการของวันนั้น'))}</div>`
-    }
-
-    const hdrHtml = TH_DAYS.map(d => `<div class="spcal-hdr">${d}</div>`).join('')
-
-    let cells = ''
-    for (let i = 0; i < firstDow; i++) cells += `<div class="spcal-cell spcal-empty"></div>`
+    const I = window.MTIcons
+    const hide = !!S.settings?.hideMoney
+    let grid = ''
+    for (let i = 0; i < firstDow; i++) grid += '<span class="rpt-heat-cell is-empty"></span>'
     for (let d = 1; d <= totalDays; d++) {
-      const dk      = String(d).padStart(2, '0')
+      const dk = String(d).padStart(2, '0')
       const dateStr = `${month}-${dk}`
-      const spend   = dailySpend[dk] || 0
-      const lv      = level(spend)
       const isFuture = isThisMonth && dateStr > todayStr
-      const isToday  = dateStr === todayStr
-      const cls = ['spcal-cell',
-        lv > 0 ? `spcal-l${lv}` : '',
-        isFuture ? 'spcal-future' : '',
-        isToday  ? 'spcal-today'  : '',
-      ].filter(Boolean).join(' ')
-      const tap = !isFuture ? ` onclick="App.openDaySheet('${dateStr}')"` : ''
-      cells += `<div class="${cls}"${tap}><span class="spcal-dn">${d}</span></div>`
+      const cls = ['rpt-heat-cell', `l${level(dailySpend[dk] || 0)}`, isFuture ? 'is-future' : '', dateStr === todayStr ? 'is-today' : ''].filter(Boolean).join(' ')
+      grid += isFuture
+        ? `<span class="${cls}">${d}</span>`
+        : `<button type="button" class="${cls}" onclick="App.openDaySheet('${dateStr}')" aria-label="${d} ${TH_MONTHS[monthNo - 1]}${dailySpend[dk] ? ` ใช้ ${hide ? 'ซ่อนยอด' : esc(money(dailySpend[dk]))}` : ''}">${d}</button>`
     }
-
-    const statMax = maxDayStr
-      ? `<div class="spcal-stat" onclick="App.openDaySheet('${maxDayStr}')">
-           <div class="spcal-stat-label">ใช้มากสุด</div>
-           <div class="spcal-stat-value" style="color:var(--expense)">${money(maxDayAmt)}</div>
-           <div class="spcal-stat-sub">${parseInt(maxDayKey, 10)} ${TH_MONTHS[monthNo - 1]}</div>
-         </div>`
-      : `<div class="spcal-stat">
-           <div class="spcal-stat-label">ใช้มากสุด</div>
-           <div class="spcal-stat-value" style="color:var(--muted)">-</div>
-         </div>`
-
-    return `
-      <div class="spcal-summary">
-        <div class="spcal-stat">
-          <div class="spcal-stat-label">รวมเดือนนี้</div>
-          <div class="spcal-stat-value" style="color:var(--expense)">${money(totalSpend)}</div>
-          <div class="spcal-stat-sub">${daysWithSpend} วันที่มีรายจ่าย</div>
-        </div>
-        <div class="spcal-stat">
-          <div class="spcal-stat-label">เฉลี่ย/วัน</div>
-          <div class="spcal-stat-value">${money(avgSpend)}</div>
-          <div class="spcal-stat-sub">เฉพาะวันที่มีรายจ่าย</div>
-        </div>
-        ${statMax}
-      </div>
-      <div class="spcal-legend">
-        <span>น้อย</span>
-        <div class="spcal-legend-track">
-          <div class="spcal-ldot" style="background:var(--surface);border:1px solid var(--border)"></div>
-          <div class="spcal-ldot spcal-l1"></div>
-          <div class="spcal-ldot spcal-l2"></div>
-          <div class="spcal-ldot spcal-l3"></div>
-          <div class="spcal-ldot spcal-l4"></div>
-          <div class="spcal-ldot spcal-l5"></div>
-        </div>
-        <span>มาก</span>
-      </div>
-      <div class="spcal-header-row">${hdrHtml}</div>
-      <div class="spcal-grid">${cells}</div>`
+    const heat = `<div class="rpt-heat"><div class="rpt-heat-head">${TH_DAYS.map(d => `<span>${d}</span>`).join('')}</div><div class="rpt-heat-grid">${grid}</div></div>`
+    const legend = `<div class="rpt-heat-legend"><span>น้อย</span>${[0, 1, 2, 3, 4, 5].map(l => `<i class="rpt-heat-cell l${l}"></i>`).join('')}<span>มาก</span></div>`
+    const topDays = Object.entries(dailySpend).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5)
+    const counts = {}
+    txs.forEach(t => { const dk = String(t.date || '').slice(8, 10); counts[dk] = (counts[dk] || 0) + 1 })
+    return `<div class="rpt-body rpt-view-calendar">${RC.chart('ใช้จ่ายรายวัน', heat, '', legend)}${RC.summary({
+      label: `รายจ่าย ${Calc.monthLabel(month)}`,
+      hero: `${totalSpend > 0 && !hide ? '\u2212' : ''}${money(totalSpend)}`,
+      caption: `${daysWithSpend} วันที่มีรายจ่าย · รวมชำระบัตร`,
+      stats: [['เฉลี่ยต่อวัน', money(avgSpend)], ['ใช้มากสุด', maxDayStr ? `${parseInt(maxDayKey, 10)} ${TH_MONTHS[monthNo - 1]}` : '—']],
+    })}${RC.section('วันที่ใช้มากที่สุด', topDays.length
+      ? `<div class="cm-card rpt-list">${topDays.map(([dk, v]) => `<div class="cm-row rpt-day-row" role="button" tabindex="0" onclick="App.openDaySheet('${month}-${dk}')">${I.tile('calendar', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${parseInt(dk, 10)} ${TH_MONTHS[monthNo - 1]}</div><div class="cm-row-sub">${counts[dk] || 0} รายการ</div></div><div class="cm-row-value">${money(v)}</div></div>`).join('')}</div>`
+      : RC.empty('📅', 'ยังไม่มีรายจ่ายในเดือนนี้', 'แตะวันในปฏิทินเพื่อดูรายการของวันนั้น'))}</div>`
   }
 
   // ── Day bottom sheet ──────────────────────────────────────────
@@ -24769,7 +24613,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App.openAppearanceScreen = function () {
-    if (!window.MTIcons) return
     App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${MTIcons.glyph('chevL', 22)}</button><h2>รูปลักษณ์</h2></div>
       <div class="sub-scroll appearance-calm">${App._appearanceBody()}</div>`)
   }
