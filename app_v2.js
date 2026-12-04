@@ -1462,7 +1462,6 @@ const App = {
     const clear = () => {
       if (timer) clearTimeout(timer)
       timer = null
-      backBtn.classList.remove('mt-back-holding')
     }
 
     backBtn.addEventListener('pointerdown', e => {
@@ -1471,11 +1470,9 @@ const App = {
       longPressed = false
       startX = e.clientX
       startY = e.clientY
-      backBtn.classList.add('mt-back-holding')
       timer = setTimeout(() => {
         timer = null
         longPressed = true
-        backBtn.classList.remove('mt-back-holding')
         try { navigator.vibrate?.(12) } catch (_) {}
         App.closeSubScreen()
       }, 1000)
@@ -24475,17 +24472,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     App.openDemoApp()
   }
 
-  // ── 1. Transactions header: move summary cards to after month chips (non-sticky) ──
-  MTScreenHooks.register('transactions', 'layout.summary-after-months', function () {
-    try {
-      const header = document.querySelector('#page-transactions .page-header')
-      if (!header) return
-      const cards = header.querySelector('.tx-summary-cards')
-      const monthRow = header.querySelector('.tx-month-row')
-      if (cards && monthRow) monthRow.insertAdjacentElement('afterend', cards)
-    } catch (_) {}
-  }, { priority: 10 })
-
   // ── 2. More tab: 3-tab strip ─────────────────────────────────────────
 
   App._setMoreTab = function (tab) {
@@ -24849,55 +24835,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const txMonth = context.metadata.transactionMonth
     setTimeout(() => { try { checkBudgetAlerts(txMonth) } catch (_) {} }, 200)
   }, { priority:50 })
-
-  // ── Inject CSS (back gesture indicator + More tab strip) ──────────────
-  const style = document.createElement('style')
-  style.textContent = `
-    /* Expand back button tap area */
-    .sub-header .btn-icon {
-      min-width: 44px !important;
-      min-height: 44px !important;
-      display: inline-flex !important;
-      align-items: center;
-      justify-content: center;
-      -webkit-touch-callout: none;
-      user-select: none;
-    }
-    .sub-header .btn-icon.mt-back-holding {
-      transform: scale(.92);
-      background: var(--primary-soft, rgba(37, 99, 235, .12));
-      color: var(--primary, #2563EB);
-    }
-    /* More tab strip */
-    .more-tab-strip {
-      display: flex;
-      gap: 8px;
-      margin: 14px 0px;
-    }
-    .more-tab-btn {
-      flex: 1;
-      padding: 8px 4px;
-      border-radius: 10px;
-      border: 1.5px solid var(--border, #e2e8f0);
-      background: var(--surface, #fff);
-      color: var(--muted, #6B7280);
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s, color 0.15s, border-color 0.15s;
-    }
-    .more-tab-btn.active {
-      background: var(--primary, #2563EB);
-      border-color: var(--primary, #2563EB);
-      color: #fff;
-    }
-    /* Transactions header: summary cards below month chips */
-    .tx-month-row + .tx-summary-cards {
-      margin-top: 8px;
-      margin-bottom: 0;
-    }
-  `
-  document.head.appendChild(style)
 })()
 
 // ── Sheet swipe-to-dismiss ──────────────────────────────────────────────────
@@ -24929,7 +24866,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   document.addEventListener('touchstart', e => {
     const t = e.target
-    if (t.closest('button, .btn, .btn-icon, select, input, textarea')) return
+    if (t.closest('button, .btn-icon, select, input, textarea')) return
     if (!t.closest('.sheet-handle, .sheet-header')) return
     const sheet = t.closest('.sheet')
     if (!sheet) return

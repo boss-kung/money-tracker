@@ -1764,15 +1764,6 @@
     App.openSplitPeopleScreen()
   }
 
-  // ══════════════════════════════════════════════════════════════
-  //  CSS
-  // ══════════════════════════════════════════════════════════════
-  if (!document.getElementById('sb-styles')) {
-    const s = document.createElement('style'); s.id = 'sb-styles'
-    s.textContent = `.sb-bill-row{cursor:pointer;transition:opacity .15s}.sb-bill-row:active{opacity:.8}.sb-item-row{cursor:pointer;transition:opacity .15s}.sb-item-row:active{opacity:.8}.flex-1{flex:1}`
-    document.head.appendChild(s)
-  }
-
   // ── Init ──────────────────────────────────────────────────────
   try { if (typeof S !== 'undefined' && S.page === 'more') App.renderMore?.() } catch(_) {}
 })()
