@@ -117,7 +117,12 @@
     })
   }
 
+  // A Ledger Amount only exists for expenses (personal share, card discount).
+  // Every other type moves its stored amount; a ledgerAmount left on such a row
+  // (for example after an expense was edited into income or a transfer) is
+  // stale and must never decide the wallet flow.
   function getLedgerAmountForTx(tx, { wallets = [], rewardForTx = null, preferStored = true } = {}) {
+    if (tx?.type !== 'expense') return round2(tx?.amount)
     if (preferStored && 'ledgerAmount' in (tx || {}) && Number.isFinite(Number(tx?.ledgerAmount))) {
       return round2(tx.ledgerAmount)
     }
@@ -137,7 +142,16 @@
     return adjustments.filter(row => /^\d{4}-\d{2}-\d{2}$/.test(row?.date) && row.date <= today && Number.isFinite(row.amount) && row.amount !== 0)
   }
 
-  function compute({ transactions = [], wallets = [], loans = [], today = todayLocalISO(), rewardForTx = null } = {}) {
+  // Cash side of a crypto trade. Only trades saved with cashLedger:true carry
+  // their cash in the Ledger; older trades already moved the wallet's opening
+  // balance when they were saved, so counting them again would double them.
+  function getCryptoTradeCashDelta(trade) {
+    if (!trade || trade.cashLedger !== true || !trade.sourceWalletId) return 0
+    const delta = Number(trade.cashDeltaTHB)
+    return Number.isFinite(delta) ? round2(delta) : 0
+  }
+
+  function compute({ transactions = [], wallets = [], loans = [], cryptoTransactions = [], today = todayLocalISO(), rewardForTx = null } = {}) {
     const cash = {}
     const units = {}
     const addCash = (id, value) => { if (id) cash[id] = round2((cash[id] || 0) + Number(value || 0)) }
@@ -149,9 +163,7 @@
 
     ;(transactions || []).forEach(tx => {
       if (!isPostedTx(tx, today)) return
-      const amount = tx.type === 'expense'
-        ? getLedgerAmountForTx(tx, { wallets, rewardForTx, preferStored:false })
-        : getLedgerAmountForTx(tx, { wallets, rewardForTx, preferStored:true })
+      const amount = getLedgerAmountForTx(tx, { wallets, rewardForTx, preferStored:false })
       const unitAmount = Number(tx.unitsDelta || tx.units || 0)
       if (!amount && !unitAmount) return
 
@@ -178,6 +190,12 @@
           addCash(repayment.walletId, credited)
           remaining = round2(remaining - credited)
         })
+    })
+
+    ;(cryptoTransactions || []).forEach(trade => {
+      if (!isDatedActivityPosted(trade, today)) return
+      const delta = getCryptoTradeCashDelta(trade)
+      if (delta) addCash(trade.sourceWalletId, delta)
     })
 
     return { cash, units }
@@ -278,6 +296,7 @@
     getLedgerAmountForTx,
     getPostedCreditBalanceAdjustments,
     getCCPaymentCashAmount,
+    getCryptoTradeCashDelta,
     TRANSACTION_WALLET_REFERENCE_SCHEMA,
     getTransactionWalletReferenceSpec,
     getTransactionWalletReferenceIds,

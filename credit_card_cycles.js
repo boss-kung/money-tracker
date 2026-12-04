@@ -291,7 +291,7 @@
     let signed=-baseline
     for (const tx of events) {
       const adjustment=tx.type==='balance_adjustment'
-      const amount=adjustment ? Math.abs(cents(tx.amount)) : cents(tx.type==='expense' && typeof amountForTx==='function' ? amountForTx(tx) : tx.ledgerAmount ?? tx.amount)
+      const amount=adjustment ? Math.abs(cents(tx.amount)) : cents(tx.type!=='expense' ? tx.amount : typeof amountForTx==='function' ? amountForTx(tx) : tx.ledgerAmount ?? tx.amount)
       if (!Number.isFinite(Number(tx.amount)) || amount<0) {diagnostics.push({transactionId:tx.id,code:'INVALID_AMOUNT'});continue}
       if(tx.type==='transfer' && tx.walletId===card.id && tx.toWalletId===card.id) continue
       let direction=0

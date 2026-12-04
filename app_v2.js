@@ -5550,11 +5550,38 @@ Calc.getUsableMoney = function(wallets, state = null) {
     return repaired
   }
 
+  // Derived amount fields that only belong on some rows. Older builds kept them
+  // after an edit changed the type or wallet (P0 audit, Dec 2026):
+  //   - ledgerAmount on a non-expense row,
+  //   - benefitBaseAmount / instantDiscountAmount off a credit card expense.
+  // A wallet that no longer exists is left alone: its history stays as saved.
+  App._repairStaleDerivedTxFields = function() {
+    let repaired = 0
+    ;(S.transactions || []).forEach(tx => {
+      if (!tx) return
+      let changed = false
+      if (tx.type !== 'expense') {
+        ;['ledgerAmount', 'benefitBaseAmount', 'instantDiscountAmount'].forEach(key => {
+          if (key in tx) { delete tx[key]; changed = true }
+        })
+      } else if ('benefitBaseAmount' in tx || 'instantDiscountAmount' in tx) {
+        const wallet = walletById(tx.walletId)
+        if (wallet && wallet.type !== 'credit') {
+          App._clearInstantDiscountFields(tx)
+          changed = true
+        }
+      }
+      if (changed) repaired++
+    })
+    return repaired
+  }
+
   App._ledgerFlows = function() {
     return window.MTLedger.compute({
       transactions:S.transactions || [],
       wallets:S.wallets || [],
       loans:S.loans || [],
+      cryptoTransactions:S.cryptoTransactions || [],
       today:today(),
       rewardForTx:tx => (typeof MT_BOOT_FAST_LEDGER !== 'undefined' && MT_BOOT_FAST_LEDGER) ? tx.rewardEstimate : (typeof App.getTransactionRewardEstimate === 'function' ? App.getTransactionRewardEstimate(tx) : tx.rewardEstimate),
     })
@@ -5622,10 +5649,11 @@ Calc.getUsableMoney = function(wallets, state = null) {
     S.netWorthSnapshots = list.sort((a,b) => String(a.date).localeCompare(String(b.date))).slice(-370)
   }
 
+  const repairedStaleTxFields = App._repairStaleDerivedTxFields()
   const repairedInstallmentLedgerAmounts = App._repairInstallmentLedgerAmounts()
   App.ensureLedgerBaselines(false)
   App.recalculateWalletBalances({ save:false, recordSnapshot:true })
-  if (repairedInstallmentLedgerAmounts > 0) persist()
+  if (repairedInstallmentLedgerAmounts > 0 || repairedStaleTxFields > 0) persist()
 
 
   // ── Validation / import / backup status ─────────────────────
@@ -5654,10 +5682,21 @@ Calc.getUsableMoney = function(wallets, state = null) {
     }) || null)
   }
 
+  // An instant discount only exists on a credit card expense. Any other type or
+  // wallet must not keep the gross/discount pair: the edit form pre-fills
+  // benefitBaseAmount, so a stale one would bring back the old gross amount.
+  App._clearInstantDiscountFields = function(tx) {
+    if (!tx) return tx
+    delete tx.benefitBaseAmount
+    delete tx.instantDiscountAmount
+    return tx
+  }
+
   App._applyInstantDiscountToTx = function(tx, grossAmount = null) {
-    if (!tx || tx.type !== 'expense') return tx
+    if (!tx) return tx
+    if (tx.type !== 'expense') return App._clearInstantDiscountFields(tx)
     const wallet = walletById(tx.walletId)
-    if (!wallet || wallet.type !== 'credit') return tx
+    if (!wallet || wallet.type !== 'credit') return App._clearInstantDiscountFields(tx)
     const gross = round2(Number(grossAmount ?? tx.benefitBaseAmount ?? tx.amount ?? 0))
     const discount = Math.min(gross, Math.max(0, round2(Number(tx.rewardEstimate?.discount || 0))))
     if (discount > 0) {
@@ -5976,6 +6015,18 @@ Calc.getUsableMoney = function(wallets, state = null) {
     return tx
   }
 
+  // Fields that cleanTxFromDraft derives afresh on every save. An edit keeps the
+  // row's other saved fields, but one of these that the new draft no longer
+  // carries is stale (a type or wallet change) and must not survive the merge.
+  const EDIT_DERIVED_TX_FIELDS = ['ledgerAmount', 'benefitBaseAmount', 'instantDiscountAmount', 'rewardEstimate']
+  App._mergeEditedTx = function(previous, next) {
+    const merged = { ...(previous || {}), ...(next || {}) }
+    EDIT_DERIVED_TX_FIELDS.forEach(key => {
+      if (next?.[key] === undefined) delete merged[key]
+    })
+    return merged
+  }
+
   App.saveTx = function(forceSkipDuplicateCheck) {
     if (typeof MT_BOOT_FAST_LEDGER !== 'undefined') MT_BOOT_FAST_LEDGER = false
     // Keep the rapid double-submit and duplicate warning at the transaction
@@ -6139,7 +6190,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       const previousTx = isEdit ? (S.transactions || []).find(t => t.id === S.editingTxId) : null
       if (isEdit) {
         const idx = S.transactions.findIndex(t => t.id === S.editingTxId)
-        if (idx >= 0) S.transactions[idx] = { ...S.transactions[idx], ...tx }
+        if (idx >= 0) S.transactions[idx] = App._mergeEditedTx(S.transactions[idx], tx)
       } else {
         S.transactions.unshift(tx)
       }
@@ -6524,7 +6575,8 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const loanRefs = (S.loans || []).filter(loan => loan.walletId === id || (loan.repayments || []).some(rep => rep.walletId === id)).length
     const bnplRefs = (S.bnplPlans || []).filter(plan => plan.walletId === id || (plan.schedule || []).some(row => row.walletId === id)).length
     const rewardRefs = (S.rewardLedger || []).filter(row => row.cardId === id || row.walletId === id).length
-    const refs = transactionRefs + recurringRefs + loanRefs + bnplRefs + rewardRefs
+    const cryptoCashRefs = (S.cryptoTransactions || []).filter(row => row.cashLedger === true && row.sourceWalletId === id).length
+    const refs = transactionRefs + recurringRefs + loanRefs + bnplRefs + rewardRefs + cryptoCashRefs
     if (refs > 0) {
       const w = walletById(id)
       if (w) {
@@ -13733,12 +13785,12 @@ App._pickMerchant = function(name, opts = {}) {
     return [...new Set([...(S.settings?.cryptoLocations || []), ...holdingLocations, String(current || '').trim()].filter(Boolean))]
   }
 
-  function updateWalletOpeningBalance(walletId, deltaTHB) {
-    const wallet = walletById(walletId)
-    if (!wallet || wallet.type === 'credit' || ['gold','crypto','fcd'].includes(wallet.type)) return false
-    wallet.openingBalance = round2((Number(wallet.openingBalance || wallet.balance || 0) + Number(deltaTHB || 0)))
-    wallet.balance = round2((Number(wallet.balance || 0) + Number(deltaTHB || 0)))
-    return true
+  // A crypto trade moves cash through the Ledger (MTLedger.compute reads
+  // cryptoTransactions with cashLedger:true), never by editing a wallet's
+  // openingBalance: that broke wallets whose opening balance was 0 and hid
+  // the cash movement from the wallet's history.
+  function isCryptoCashWallet(wallet) {
+    return !!wallet && !['credit','gold','crypto','fcd'].includes(wallet.type)
   }
 
   function syncCryptoAssetActiveFlags() {
@@ -14323,11 +14375,13 @@ App._pickMerchant = function(name, opts = {}) {
     App.showConfirm?.({
       title: 'ลบเหรียญ Crypto',
       danger: true,
-      body: `ต้องการลบ ${asset?.symbol || 'เหรียญนี้'} ออกจากพอร์ตหรือไม่? รายการซื้อขายของ holding นี้จะถูกลบด้วย`,
+      body: `ต้องการลบ ${asset?.symbol || 'เหรียญนี้'} ออกจากพอร์ตหรือไม่? รายการปรับจำนวนของเหรียญนี้จะถูกลบ ส่วนรายการซื้อขายที่ตัดหรือเติมเงินในกระเป๋าจะเก็บไว้ ยอดเงินในกระเป๋าจึงไม่เปลี่ยน`,
       confirmLabel: 'ลบ',
       onConfirm() {
         S.cryptoHoldings = (S.cryptoHoldings || []).filter(h => h.id !== holdingId)
-        S.cryptoTransactions = (S.cryptoTransactions || []).filter(tx => tx.holdingId !== holdingId)
+        // Trades that moved wallet cash stay: they are that wallet's history,
+        // and dropping them would silently change its balance.
+        S.cryptoTransactions = (S.cryptoTransactions || []).filter(tx => tx.holdingId !== holdingId || tx.cashLedger === true)
         syncCryptoAssetActiveFlags()
         persist()
         App.closeDynamicSheet?.('crypto-holding-sheet')
@@ -14473,6 +14527,7 @@ App._pickMerchant = function(name, opts = {}) {
     const oldAvg = Number(holding.averageCostTHB || 0)
     let realizedGainTHB = 0
     let txUnits = inputUnits
+    let cashDeltaTHB = null
 
     if (type === 'buy') {
       const totalCost = round2((inputUnits * priceTHB) + feeTHB)
@@ -14483,7 +14538,7 @@ App._pickMerchant = function(name, opts = {}) {
       holding.units = newUnits
       holding.averageCostTHB = newAverageCostTHB
       holding.updatedAt = nowISO()
-      if (sourceWalletId) updateWalletOpeningBalance(sourceWalletId, -totalCost)
+      if (isCryptoCashWallet(cashWallet)) cashDeltaTHB = -totalCost
     } else if (type === 'sell') {
       if (inputUnits <= 0) { notify('กรุณาระบุจำนวนที่ต้องการขาย', 'error'); return }
       if (inputUnits > oldUnits) { notify('ขายเกินจำนวนที่ถืออยู่ไม่ได้', 'error'); return }
@@ -14492,7 +14547,7 @@ App._pickMerchant = function(name, opts = {}) {
       holding.units = round8(oldUnits - inputUnits)
       if (holding.units <= 0) holding.averageCostTHB = 0
       holding.updatedAt = nowISO()
-      if (sourceWalletId) updateWalletOpeningBalance(sourceWalletId, proceeds - feeTHB)
+      if (isCryptoCashWallet(walletById(sourceWalletId))) cashDeltaTHB = round2(proceeds - feeTHB)
     } else {
       const newUnits = round8(inputUnits)
       txUnits = round8(newUnits - oldUnits)
@@ -14513,6 +14568,7 @@ App._pickMerchant = function(name, opts = {}) {
       realizedGainTHB: round2(realizedGainTHB),
       note,
       createdAt: nowISO(),
+      ...(cashDeltaTHB !== null ? { cashLedger: true, cashDeltaTHB } : {}),
     })
     syncCryptoAssetActiveFlags()
     persist()
