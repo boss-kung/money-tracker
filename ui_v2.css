@@ -863,6 +863,7 @@ html.ui-v2.dark {
 .ui-v2 .cm-hl > svg { position: absolute; left: -4px; top: 45%; width: calc(100% + 8px); height: 55%; overflow: visible; }
 .ui-v2 .cm-hl > svg path { fill: none; stroke: var(--amber); stroke-opacity: .38; stroke-width: 13; stroke-linecap: round; stroke-dasharray: 100; animation: cm-draw .7s var(--ease) .3s both; }
 .ui-v2 .cm-hl > span { position: relative; }
+.ui-v2 .cm-hl.still > svg path { animation: none; }
 @keyframes cm-draw { from { stroke-dashoffset: 100; } }
 /* Shiny text (waiting states only) */
 .ui-v2 .cm-shiny { background: linear-gradient(90deg, var(--muted-2) 0%, var(--muted-2) 38%, var(--text) 50%, var(--muted-2) 62%, var(--muted-2) 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: cm-shine 1.5s linear infinite; }
@@ -1224,9 +1225,12 @@ html.ui-v2.dark {
 .ui-v2 .cc-day.is-due { background: var(--on-card-ink); color: var(--card-ink); }
 .ui-v2 .cc-day.is-due > span { opacity: .8; }
 .ui-v2 .cc-ink .cc-ink-pay { margin-top: 6px; background: var(--on-card-ink); color: var(--card-ink); }
-.ui-v2 .cc-usage { display: grid; gap: 10px; margin-bottom: 12px; padding: 16px; }
-.ui-v2 .cc-usage-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.ui-v2 .cc-usage-note { margin: 0; }
+.ui-v2 .cc-usage { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 16px; margin-bottom: 12px; padding: 16px; }
+.ui-v2 .cc-usage-head { display: grid; justify-items: center; gap: 4px; }
+.ui-v2 .cc-usage .cm-ring-label { font-size: 13px; }
+.ui-v2 .cc-usage-note { grid-column: 1 / -1; margin: 0; }
+.ui-v2 .benefit-cap { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.ui-v2 .cc-pay-flow { margin-bottom: 12px; }
 .ui-v2 .cc-detail-calm .cm-label .cm-btn { width: auto; min-height: 32px; }
 .ui-v2 .cc-inst { padding: 0 16px; }
 .ui-v2 .cc-inst-empty { margin: 0; padding: 18px 0; text-align: center; }
@@ -1370,6 +1374,8 @@ html.ui-v2.dark {
 .ui-v2 #add-tx-content .tx-type-seg > .type-transfer.active { color: var(--text); }
 .ui-v2 .add-amount-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px 20px; min-height: 0; }
 .ui-v2 .add-amount-calm .amount-display { font-size: 50px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.1; overflow-wrap: anywhere; text-align: center; }
+.ui-v2 .add-amount-calm .amount-display[data-fit="m"] { font-size: 40px; }
+.ui-v2 .add-amount-calm .amount-display[data-fit="s"] { font-size: 32px; }
 .ui-v2 .add-amount-calm .tx-amount-clear { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--elevated); color: var(--muted); }
 .ui-v2 .add-amount-calm .tx-amount-clear[hidden] { display: none; }
 .ui-v2 .add-amount-calm .calc-expr-hint { color: var(--muted-2); font-size: 13px; min-height: 18px; }
@@ -1572,6 +1578,9 @@ html.ui-v2.dark {
 .ui-v2 .rpt-summary { display: grid; gap: 4px; }
 .ui-v2 .rpt-hero { white-space: normal; overflow-wrap: anywhere; }
 .ui-v2 .rpt-summary-caption { margin: 2px 0 0; }
+.ui-v2 .rpt-summary-top { display: flex; align-items: center; gap: 16px; }
+.ui-v2 .rpt-summary-main { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.ui-v2 .rpt-summary-top .cm-ring-label { font-size: 15px; }
 .ui-v2 .rpt-stats { margin-top: 10px; padding: 14px 0; }
 .ui-v2 .rpt-stats b { font-size: 17px; font-weight: 700; }
 /* breakdown */
@@ -1584,12 +1593,9 @@ html.ui-v2.dark {
 .ui-v2 .rpt-cat-meter { height: 4px; margin-top: 8px; }
 .ui-v2 .rpt-card-row { cursor: pointer; }
 .ui-v2 .rpt-empty { padding: 8px 16px 16px; text-align: center; }
-.ui-v2 .rpt-budget-card { display: grid; gap: 16px; padding: 16px; }
-.ui-v2 .rpt-budget-row { display: grid; gap: 8px; }
-.ui-v2 .rpt-budget-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.ui-v2 .rpt-budget-name { flex: 1 1 auto; min-width: 0; font-weight: 600; color: var(--text); }
-.ui-v2 .rpt-budget-amt { font-size: 13px; color: var(--muted); }
-.ui-v2 .rpt-budget-foot { font-size: 12.5px; color: var(--muted); }
+.ui-v2 .rpt-budget-card { padding: 0; }
+.ui-v2 .rpt-budget-row { min-height: 62px; }
+.ui-v2 .rpt-budget-amt { color: var(--muted-2); }
 .ui-v2 .rpt-budget-foot.cm-out { color: var(--expense); }
 /* AI Coach strip (filled by the insights hook) */
 .ui-v2 #reports-content .rpt-coach { margin: 0 !important; padding: 0 !important; border: 1px solid var(--border); border-radius: 16px !important; background: var(--surface); box-shadow: var(--shadow-xs); }
@@ -1962,7 +1968,7 @@ html.ui-v2.dark {
 .ui-v2 .goal-calm-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .ui-v2 .goal-calm-head > div { display: grid; gap: 2px; min-width: 0; }
 .ui-v2 .goal-calm-head b { font-size: 16px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
-.ui-v2 .goal-calm-figures { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ui-v2 .goal-calm-figures { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .ui-v2 .goal-calm-figures b { font-size: 24px; font-weight: 700; color: var(--text); }
 .ui-v2 .goal-calm-pct { font-size: 14px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 .ui-v2 .goal-calm-pct.cm-in { color: var(--income); }
@@ -2252,6 +2258,9 @@ html.ui-v2.dark {
 .ui-v2 .loan-calm .loan-hero .cm-hero { white-space: normal; overflow-wrap: anywhere; }
 .ui-v2 .loan-calm .loan-hero > .cm-caption { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ui-v2 .loan-calm .loan-hero .cm-meter { margin-top: 8px; }
+.ui-v2 .loan-calm .loan-hero:has(> .loan-hero-ring) { position: relative; padding-right: 76px; }
+.ui-v2 .loan-calm .loan-hero-ring { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
+.ui-v2 .loan-calm .loan-hero-ring .cm-ring-label { font-size: 13px; }
 .ui-v2 .loan-calm .loan-list { margin-bottom: 12px; }
 .ui-v2 .loan-list .loan-row, .ui-v2 .loan-list .loan-rep-row { flex-wrap: nowrap; align-items: center; cursor: pointer; }
 .ui-v2 .loan-list .loan-row:active, .ui-v2 .loan-list .loan-rep-row:active { background: var(--elevated); }

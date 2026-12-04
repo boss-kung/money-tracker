@@ -37,7 +37,7 @@ test('center: totals, one row per plan with no buttons, card filter, finished gr
   const row = slice(center, 'function instRowCalm(g, cardId) {', 'function openInstallmentCenterCalm')
   assert.equal((row.match(/<button/g) || []).length, 0, 'the row itself is the action')
   assert.match(row, /onclick="App\.openEditInstallmentGroup\(\$\{jsArgI\(g\.id\)\}, \$\{jsArgI\(cardId\)\}\)"/)
-  assert.match(row, /class="cm-meter\$\{done \? ' ok' : ''\}" role="progressbar"/)
+  assert.match(row, /App\._cmRing\(done \? 100 : pct, \{ size: 52, label: `\$\{done \? total : posted\}\/\$\{total\}`/, 'n/N ring in place of the tile')
   assert.match(row, /I\.tile\(I\.iconFor\(cat \|\| \{\}, 'card'\)\)/)
   const view = slice(center, 'function openInstallmentCenterCalm(cardId, groups) {', 'App._installmentCardFilterCalm = ')
   for (const text of ['ยอดผ่อนคงเหลือ', 'ต่อเดือน', 'ผ่อนครบแล้ว', 'เปิดผ่อนได้ตอนบันทึกรายจ่ายด้วยบัตรเครดิต', 'ยังไม่มีรายการผ่อน', 'ทุกบัตร']) assert.ok(view.includes(text), text)

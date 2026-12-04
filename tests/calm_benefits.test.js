@@ -53,7 +53,7 @@ test('rule rows: tile, what it gives, earned this cycle, switch is the one actio
   assert.match(row, /class="cm-toggle" role="switch" aria-checked="\$\{on\}"[^>]*onclick="event\.stopPropagation\(\);App\.toggleCCBenefitRule\(\$\{jsArg\(rule\.id\)\}\)"/)
   assert.match(row, /data-rule-id="\$\{esc\(rule\.id\)\}"[^>]*onclick="App\._ccBenefitRuleActionsCalm\(\$\{jsArg\(rule\.id\)\}\)"/)
   assert.match(row, /I\.tile\(BENEFIT_TILE\[rule\.type\] \|\| 'cashback'\)/)
-  assert.match(row, /class="cm-meter ok" role="progressbar"/)
+  assert.match(row, /benefit-cap">\$\{App\._cmRing\(capPct, \{ size: 32, aria: `ใช้เพดานรอบนี้/, 'cap shows as a small progress ring')
   for (const text of ['จากเพดาน', 'รอบนี้', 'ปิดอยู่', 'สิทธิ์พื้นฐาน', 'จึงได้สิทธิ์']) assert.ok(row.includes(text), text)
   for (const key of Object.values({ cashback: 'cashback', points: 'star', both: 'gift', discount: 'tag' })) assert.ok(icons.has(key), key)
   // Earned this cycle uses the same usage maths as the overview screen.

@@ -20,6 +20,7 @@
      scrambleFrame, scramble,        // hyper text (reveal hidden money / recovery key)
      ringHtml,                       // circular progress
      confetti,                       // milestone burst
+     firstTime,                      // true once per key: play a load effect once
      blurFade,                       // staggered blur-in of a list or section
      enter, leave,                   // animated list rows
      flowHtml, playFlow,             // animated beam between two tiles
@@ -176,6 +177,13 @@
   // Staggers the children (or `selector` matches) of container. `once` keys a
   // first-visit-only effect (rule 4) for the life of the page.
   const played = new Set()
+  // True the first time a key is seen in this page's life: a load effect
+  // (ring draw, highlighter stroke) plays then and renders still after.
+  function firstTime (key) {
+    if (played.has('ft:' + key)) return false
+    played.add('ft:' + key)
+    return true
+  }
   function blurFade (container, opts) {
     if (!container || reduced()) return
     const o = opts || {}
@@ -237,8 +245,8 @@
   }
 
   /* ── Highlighter ────────────────────────────────────────────────────────── */
-  function highlightHtml (text) {
-    return '<span class="cm-hl">' +
+  function highlightHtml (text, opts) {
+    return '<span class="cm-hl' + (opts && opts.animate === false ? ' still' : '') + '">' +
       '<svg aria-hidden="true" focusable="false" viewBox="0 0 100 20" preserveAspectRatio="none"><path d="M2 12C30 8 70 15 98 10" pathLength="100"/></svg>' +
       '<span>' + esc(text) + '</span></span>'
   }
@@ -319,7 +327,7 @@
 
   const api = Object.freeze({
     reduced, toneFor, rollHtml, roll, countUp, scrambleFrame, scramble, ringHtml,
-    confetti, confettiAt, blurFade, enter, leave, flowHtml, playFlow, highlightHtml,
+    confetti, confettiAt, firstTime, blurFade, enter, leave, flowHtml, playFlow, highlightHtml,
     pblurHtml, rotateWords, graphemes, typeText, themeReveal
   })
 

@@ -52,8 +52,7 @@ test('page render keys include durable revision and active transaction filters',
   assert.match(appSource, /App\.requestRender = reason => \{[\s\S]{0,220}_forceRenderOnNext/)
 })
 
-test('navigation animation is scheduled without a forced layout read', () => {
-  const navBlock = appSource.match(/P1-D[\s\S]*?P1-E/)?.[0] || ''
-  assert.match(navBlock, /requestAnimationFrame/)
-  assert.doesNotMatch(navBlock, /offsetWidth/)
+test('switching tabs adds no per-tab animation (spec §6.1: one moving thing per screen)', () => {
+  assert.doesNotMatch(appSource, /mt-nav-bounce/)
+  assert.match(appSource, /nav\.insertAdjacentHTML\('beforebegin', M\(\)\.pblurHtml\('bottom'\)\)/, 'the progressive blur above the nav is made once')
 })

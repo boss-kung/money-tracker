@@ -37,8 +37,8 @@ test('goals: screen, form and compare dispatch straight to Calm, with no Calm/le
 test('goal cards: tap to edit, progress meter, pace line', () => {
   const card = slice(calm, 'function goalCardCalm(g) {', 'function openGoalsScreenCalm')
   assert.match(card, /role="button" tabindex="0" data-goal-id="\$\{esc\(g\.id\)\}"[^>]*onclick="App\.openGoalForm\(\$\{MTSafeRender\.jsArg\(g\.id\)\}\)"/)
-  assert.match(card, /class="cm-meter\$\{pace\.tone \? ` \$\{pace\.tone\}` : ' ink'\}" role="progressbar"/)
-  assert.match(card, /<i style="--v:\$\{pct\}%"><\/i>/)
+  assert.match(card, /App\._cmRing\(pct, \{ size: 52, label: `\$\{p\.pct\.toFixed/, 'progress shows as a ring with the percentage')
+  assert.match(card, /key: `goal:\$\{g\.id\}:\$\{Math\.round\(pct\)\}`/, 'the arc draws again only when progress changes')
   assert.doesNotMatch(card, /<button/, 'the card itself is the one action')
   const pace = slice(calm, 'function goalPaceCalm(g, p) {', 'function goalCardCalm')
   for (const text of ['ครบเป้าแล้ว', 'เลยวันเป้าหมายแล้ว', 'ทันเป้า', 'เพื่อให้ทัน', 'คาดว่าครบ', 'ยังไม่ตั้งวันเป้าหมาย']) assert.ok(pace.includes(text), text)
