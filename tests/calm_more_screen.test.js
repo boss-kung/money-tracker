@@ -65,7 +65,7 @@ test('More hooks understand both the legacy and the Calm Minimal markup', () => 
   assert.match(read('demo/demo_overrides.js'), /\.more-row, \.more-sec-label/)
 })
 
-test('applyTheme drops the inline accent while the flag is on', () => {
+test('applyTheme never paints an inline accent: Calm has one --primary token', () => {
   const theme = slice(app, 'function applyTheme()', '// ── Toast')
-  assert.match(theme, /classList\.contains\('ui-v2'\)\) document\.documentElement\.style\.removeProperty\('--primary'\)/)
+  assert.doesNotMatch(theme, /--primary|accentColor/)
 })

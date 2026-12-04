@@ -32,4 +32,4 @@ python3 -m http.server 8765 &                                           # for cr
 3. `crawl.js --shots` before the change and after it, in light, dark and `--text 130`, then `shot_diff.js`: 0 differing screens (or each difference explained in the PR).
 4. `node --test tests/*.test.js`, and lower the budget in `tests/legacy_ratchet.test.js`.
 
-`crawl.js --look legacy` only works until Phase 2 removes the `?uiv2=0` switch.
+The old look can no longer be opened (`?uiv2=0` was removed in Phase 2), so liveness' CSS split relies on the coverage files already collected; see the plan §2.4.
