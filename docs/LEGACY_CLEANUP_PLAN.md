@@ -124,6 +124,7 @@ emoji ที่เหลือใน `app_v2.js` ส่วนใหญ่อย�
 | จุด | อาการ | ทางแก้ |
 | --- | --- | --- |
 | Notification deep link `open=creditCards` (`notifications_v2.js:1369`) | หา `.wallet-section-block` / `.wallet-section-title` ซึ่ง Calm ไม่มี จึงไม่เลื่อนไปที่กลุ่มบัตรเครดิต | ใส่ `data-wallet-group` ที่หัวกลุ่มใน `App._renderWalletsCalm` แล้วให้ deep link เล็งตัวนั้น พร้อม test |
+| ปุ่มหมวด "เงินสด" / "การลงทุน" บนหน้าแรกของ Calm (พบตอนแก้ Phase 1) | เรียก `App._scrollToWalletSection('wallet-anchor-*')` แต่ Calm ไม่มี anchor จึงเปิดหน้ากระเป๋าแล้วไม่เลื่อน | ทางแก้เดียวกัน: anchor id บนหัวกลุ่ม และ `_scrollToWalletSection` สลับไปแท็บ "ทั้งหมด" ถ้ากลุ่มอยู่นอกแท็บที่เปิด (**ทำแล้วใน Phase 1**) |
 
 ### 3.2 hook ที่ต้องยืนยันว่า Calm ทำแทนแล้ว ก่อนลบ (ตรวจใน PR ของส่วนนั้น)
 
@@ -192,6 +193,8 @@ test ที่ยังไม่ได้ไล่ (`auth_sync_security`, `auth_
 ## 6. ลำดับงาน
 
 รวมประมาณ 30 PR เรียงจากความเสี่ยงต่ำไปสูง โดยส่วนความปลอดภัยไว้ท้ายสุด
+
+**รูปแบบ PR (ปรับตามที่ผู้ใช้ขอ):** รวมเป็น 1 PR ต่อ 1 เฟส ภายในแยก commit ต่อส่วนงาน (เช่น Phase 3 = 1 PR ที่มี 18 commit ตามตารางด้านล่าง) ทุก commit ต้องผ่าน gate ใน §6.1 ด้วยตัวเอง เพื่อให้ revert เฉพาะส่วนได้ และงบใน `tests/legacy_ratchet.test.js` ลดทีละ commit
 
 ### Phase 0: ตาข่ายกันพลาด (2 PR, ไม่เปลี่ยนแอป)
 
