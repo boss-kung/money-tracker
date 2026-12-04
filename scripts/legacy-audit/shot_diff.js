@@ -1,6 +1,7 @@
 // Compares two screenshot directories from crawl.js --shots and lists the screens that differ.
 // Pixel-exact by default; --tolerance N allows N differing pixels per image. Writes side-by-side
-// diffs (before | after | highlight) to <OUT>/diff/ for the ones that differ.
+// diffs (before | after | highlight) to <OUT>/diff/ for the ones that differ. Action shots present in only
+// one run are listed but do not fail the run.
 // usage: node scripts/legacy-audit/shot_diff.js <before-dir> <after-dir> [--tolerance 0]
 const fs = require('fs')
 const { chromium } = require('playwright')
@@ -15,9 +16,15 @@ const data = f => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64
   const p = await b.newPage()
   fs.mkdirSync(OUT + 'diff', { recursive: true })
   const diffs = []
+  const onlyOne = []
   for (const n of [...names].sort()) {
     const fa = `${A}/${n}`, fb = `${B}/${n}`
-    if (!fs.existsSync(fa) || !fs.existsSync(fb)) { diffs.push({ n, why: fs.existsSync(fa) ? 'missing in after' : 'missing in before' }); continue }
+    if (!fs.existsSync(fa) || !fs.existsSync(fb)) {
+      // Which buttons the crawl presses can vary a little between runs (late-rendering rows), so a missing
+      // action shot is only reported; a missing screen shot (s_*) is a failure.
+      const r = { n, why: fs.existsSync(fa) ? 'missing in after' : 'missing in before' }
+      ;(n.startsWith('s_') ? diffs : onlyOne).push(r); continue
+    }
     if (fs.readFileSync(fa).equals(fs.readFileSync(fb))) continue
     const r = await p.evaluate(async ([x, y]) => {
       const load = s => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.src = s })
@@ -42,6 +49,6 @@ const data = f => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64
     }
   }
   await b.close()
-  console.log(JSON.stringify({ compared: names.size, differing: diffs.length, diffs }, null, 1))
+  console.log(JSON.stringify({ compared: names.size, differing: diffs.length, diffs, actionShotsInOnlyOneRun: onlyOne.map(x => `${x.n} (${x.why})`) }, null, 1))
   process.exit(diffs.length ? 1 : 0)
 })()

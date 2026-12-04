@@ -6,7 +6,7 @@
 //   --look legacy   adds ?uiv2=0 (only works until Phase 2 removes the switch)
 //   --text 130      emulates 130% text: a 338px-wide viewport at devicePixelRatio 1.3
 //   --coverage      writes <OUT>/cov/<look>_<theme>.json (used by liveness.js)
-//   --shots DIR     writes one PNG per screen (s_<key>.png) and per action (a_<n>_<fn>.png); compare with shot_diff.js
+//   --shots DIR     writes one PNG per screen (s_<key>.png) and per action (a_<fn>_<k>.png); compare with shot_diff.js
 // Needs Playwright and a static server on --base (python3 -m http.server 8765).
 const { chromium } = require('playwright')
 const fs = require('fs')
@@ -90,7 +90,10 @@ const POOL = 6
     if ([...seen.values()].filter(v => v.fn === o.fn).length >= 2) continue
     seen.set(o.oc, { expr: found[key].expr, oc: o.oc, fn: o.fn })
   }
-  const acts = [...seen.values()].map((a, i) => ({ ...a, n: String(i).padStart(3, '0') }))
+  // Shot names use the function and its occurrence (a_<fn>_<k>.png), not a running number, so one action
+  // appearing or disappearing between runs does not rename every file after it.
+  const occurrence = {}
+  const acts = [...seen.values()].map(a => ({ ...a, n: String(occurrence[a.fn] = (occurrence[a.fn] || 0) + 1) }))
   const total = acts.length
   const q2 = acts.slice()
   await Promise.all(Array.from({ length: POOL }, async () => {
@@ -103,7 +106,7 @@ const POOL = 6
         await openScreen(p, a.expr); await p.waitForTimeout(700)
         await p.evaluate(oc => { const el = [...document.querySelectorAll('[onclick]')].find(e => e.getAttribute('onclick') === oc && e.getClientRects().length); if (el) { el.scrollIntoView({ block: 'center' }); el.click() } }, a.oc)
         await p.waitForTimeout(900)
-        if (shots) await p.screenshot({ path: `${shots}/a_${a.n}_${a.fn.replace(/\W/g, '')}.png` })
+        if (shots) await p.screenshot({ path: `${shots}/a_${a.fn.replace(/\W/g, '')}_${a.n}.png` })
         if (withCov) addCov(await p.coverage.stopCSSCoverage())
       } catch (_) {}
       await ctx.close()
