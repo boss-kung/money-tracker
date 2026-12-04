@@ -187,12 +187,6 @@
   function renderSetup() {
     return startSetupCalm('new')
   }
-  function renderSettings() {
-    return renderSettingsCalm()
-  }
-  function refreshKeypad() {
-    return refreshCalm()
-  }
   function unlockSuccess(config, method = 'pin') {
     unlocked = true
     enteredPin = ''
@@ -482,7 +476,7 @@
       <button type="button" class="cm-btn cm-lock-submit" onclick="MTAppLock.setupNext()" disabled>${action}</button>
     </div>`
     setOverlay(true, false)
-    refreshCalm()
+    refreshKeypad()
   }
   function renderCurrentPinCalm({ error = false } = {}) {
     mode = 'current'
@@ -495,7 +489,7 @@
     </div>`
     setOverlay(true, false)
   }
-  function refreshCalm() {
+  function refreshKeypad() {
     const dots = document.querySelector('#mt-app-lock .cm-lock-dots')
     if (dots) {
       dots.classList.remove('is-error', 'cm-shake')
@@ -516,7 +510,7 @@
     const limit = mode === 'setup' && setupStep === 2 ? setupFirst.length : (savedPinLength(config) && mode !== 'setup' ? savedPinLength(config) : MAX_PIN_LENGTH)
     if (enteredPin.length >= limit) return
     enteredPin += value
-    refreshCalm()
+    refreshKeypad()
     const len = savedPinLength(config)
     if (!len || enteredPin.length !== len || (mode !== 'unlock' && mode !== 'current')) return
     // The saved length is known, so a full entry is checked right away.
@@ -597,7 +591,7 @@
       </div>
       <button type="button" class="cm-btn text danger lock-calm-off" onclick="MTAppLock.disable()">ปิด App Lock</button>`
   }
-  function renderSettingsCalm() {
+  function renderSettings() {
     const overlay = document.getElementById('mt-app-lock')
     if (overlay?.classList.contains('open') && mode !== 'unlock' && mode !== 'privacy') setOverlay(false)
     if (mode !== 'unlock' && mode !== 'privacy') mode = 'settings'

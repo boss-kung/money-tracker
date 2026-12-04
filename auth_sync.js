@@ -1166,7 +1166,7 @@
     }, 1000)
   }
 
-  function showDeleteAccountCalm() {
+  function showDeleteAccountSheet() {
     const I = root.MTIcons
     stopDeleteCountdown()
     const email = maskGateEmail(state.user?.email || storageLoad().email) || 'อีเมลของบัญชีนี้'
@@ -1264,10 +1264,6 @@
       showDeleteOtpCalm({ digits: token })
       toastSafe(`ลบบัญชีไม่สำเร็จ: ${err.message}`, 'error')
     }
-  }
-
-  function showDeleteAccountSheet() {
-    return showDeleteAccountCalm()
   }
 
   // Shown when a vault exists on cloud but couldn't be unlocked automatically —
@@ -2080,7 +2076,7 @@
       if (action === 'delete-account-step2') return deleteStep2Calm()
       if (action === 'delete-account-resend-otp') return deleteResendCalm()
       if (action === 'delete-account-confirm-otp') return deleteConfirmCalm()
-      if (action === 'delete-account-back') return showDeleteAccountCalm()
+      if (action === 'delete-account-back') return showDeleteAccountSheet()
       if (action === 'delete-account-cancel') {
         stopDeleteCountdown()
         document.getElementById('mt-delete-account-sheet')?.remove()
