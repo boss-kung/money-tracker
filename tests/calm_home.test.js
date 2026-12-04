@@ -50,8 +50,15 @@ test('section order follows spec §4.1 and the hooks find their anchors', () => 
 })
 
 test('hero, month switch, hide money and stats keep their handlers and hooks', () => {
-  assert.match(calm, /class="cm-seg scroll home-month-seg"/)
-  assert.match(calm, /aria-pressed="\$\{m === d\.dm\}" onclick="App\.setDashMonth\(/)
+  // The month only drives รายรับ/รายจ่าย, so its picker is a chip on that card.
+  assert.match(calm, /<section class="home-month">[\s\S]*class="home-month-btn" onclick="App\.openDashMonthSheet\(\)"[\s\S]*class="cm-card cm-stats home-stats"/)
+  assert.doesNotMatch(calm, /home-month-seg/, 'no month rail above the hero')
+  assert.match(app, /App\.openDashMonthSheet = function\(\) \{[\s\S]*?App\.openActionSheet\(\{[\s\S]*?run: \(\) => App\.setDashMonth\(m\)/)
+  // The hero is the one ink card: net worth, the change since last month, usable cash and debt.
+  assert.match(calm, /<div class="home-net home-hero">/)
+  assert.match(calm, /class="home-hero-debt" onclick="App\.showPage\('wallets'\);[^"]*wallet-anchor-credits/)
+  assert.match(branch, /netDelta: Calc\.getNetWorthMonthDelta\?\.\(S\.netWorthSnapshots, dashboardNetWorth, getTODAY\(\)\)/)
+  assert.match(calm, /const netDelta = d\.netDelta && !hide/, 'the change hides with the money')
   assert.match(calm, /onclick="App\.toggleHideMoney\(\)"/)
   assert.match(calm, /class="cm-hero home-net-value mt-net-value" data-val-key="dashboard-net-worth"/, 'digit roll + diff hooks')
   assert.match(calm, /data-val-key="dashboard-usable-cash"/)
@@ -104,4 +111,14 @@ test('Calm home CSS uses tokens only and right-aligns wrapped pay buttons', () =
   assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}(?![\w-])/)
   for (const line of block.split('\n').filter(l => /^\S.*\{/.test(l))) assert.match(line, /^\.ui-v2 /, line)
   assert.match(block, /\.ui-v2 \.home-need-row \.home-need-pay \{ flex: none; margin-left: auto; \}/)
+})
+
+test('net worth change compares with the last snapshot of the previous month only', () => {
+  const Calc = require('../calculations.js')
+  const snaps = [{ date: '2026-10-31', net: 100 }, { date: '2026-11-03', net: 150 }, { date: '2026-11-30', net: 200 }, { date: '2026-12-02', net: 260 }]
+  assert.deepEqual(Calc.getNetWorthMonthDelta(snaps, 250.5, '2026-12-04'), { delta: 50.5, since: '2026-11-30' })
+  assert.deepEqual(Calc.getNetWorthMonthDelta(snaps, 180, '2026-12-04'), { delta: -20, since: '2026-11-30' })
+  assert.equal(Calc.getNetWorthMonthDelta([{ date: '2026-10-31', net: 100 }], 120, '2026-12-04'), null, 'an older baseline is not "last month"')
+  assert.equal(Calc.getNetWorthMonthDelta([], 120, '2026-12-04'), null)
+  assert.deepEqual(Calc.getNetWorthMonthDelta([{ date: '2025-12-31', netWorth: 10 }], 15, '2026-01-10'), { delta: 5, since: '2025-12-31' }, 'January looks back to December')
 })

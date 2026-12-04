@@ -61,7 +61,7 @@
 
 - ปุ่มสีทึบ (`--primary`, `--expense`) ในโหมดมืดใช้ตัวอักษรเข้ม `#0B0F17` (token `--on-primary`, `--on-danger` **(ใหม่)**)
 - toast ใช้ `--ok-on-ink` / `--err-on-ink` / `--link-on-ink` **(ใหม่)** — ค่าตาม mockup: light `#4CC88A` / `#DB958E` / `#93B8FF`, dark `#15803D` / `#A94F46` / `#1D4ED8` · พื้นวงไอคอนข้อมูล `--info-on-ink` · ข้อความรองบน toast `--text-on-ink-2` · ไอคอนบนวงสี `--glyph-on-tone` **(ใหม่)**
-- อื่น ๆ **(ใหม่)**: `--on-card-ink` (ข้อความบนการ์ดบัตร `#F8FAFC`) · `--thumb` (thumb ของ segmented: light `#FFFFFF` dark `#2A3344`) · `--knob` (ปุ่มกลมของ toggle `#FFFFFF` ทั้งสองโหมด)
+- อื่น ๆ **(ใหม่)**: `--on-card-ink` (ข้อความบนการ์ดบัตร `#F8FAFC`) · `--income-on-card-ink` / `--expense-on-card-ink` (ขึ้น/ลงบนการ์ด ink เช่น hero หน้าหลัก: `#4CC88A` / `#DB958E` ทั้งสองโหมด) · `--thumb` (thumb ของ segmented: light `#FFFFFF` dark `#2A3344`) · `--knob` (ปุ่มกลมของ toggle `#FFFFFF` ทั้งสองโหมด)
 - motion **(ใหม่)**: `--ease`, `--ease-spring`, `--dur-fast` 150ms, `--dur-med` 250ms, `--dur-slow` 350ms (§6)
 - **เลิกใช้:** `--purple` เป็นสีความหมาย (เหลือแค่ในไอคอน 2.5D), `--transfer` (โอน = `--muted`), `--dark-card` (แทนด้วย `--ink` / `--card-ink`), `--surface-soft` (input ใช้ `--surface` + `--border-strong`), header สี `--primary`
 
@@ -96,7 +96,7 @@
 ## 2. Layout System
 
 ### 2.1 ชนิดของจอ
-- **Route pages** (หน้าหลัก รายการ กระเป๋า รายงาน เพิ่มเติม): large title + ปุ่มไอคอนขวา · bottom nav 5 ช่อง · FAB `--primary` มุมขวาล่าง (ไม่ใช่กลาง nav)
+- **Route pages** (หน้าหลัก รายการ กระเป๋า รายงาน เพิ่มเติม): large title + ปุ่มไอคอนขวา · bottom nav = **แคปซูลลอย** 5 ช่อง (สูง 64, radius 32, `--surface` + `--border` + `--shadow-float`, แท็บที่เลือกเป็นพิลล์ `--elevated` + `aria-current="page"`, ไอคอน `MTIcons.glyph` 24) · FAB `--primary` วงกลม 64 อยู่**ข้างแคปซูลทางขวา** (ไม่ใช่กลาง nav) — หน้าที่ไม่มี FAB แคปซูลยืดเต็มความกว้าง · nav, FAB และเบลอขอบล่าง (`.app-nav-pblur`) ใช้ตัวแปรชุดเดียว `--cm-nav-h` / `--cm-nav-b` / `--cm-nav-space` และเบลอยึด `bottom:0` ให้ชิดขอบจอเสมอ (ห้ามวางเบลอจากตัวแปรคนละชุดกับ nav)
 - **Sub screens**: แถบ ← + ชื่อ + action ขวา (ไม่เกิน 2 ปุ่ม)
 - **Sheets**: grab handle · แถว ✕ / ชื่อ / ปุ่ม `บันทึก` (ink sm) · สูงสุด 94%
 - **Dialogs**: กลางจอ · ไอคอน 2.5D (ถ้ามี) · หัวข้อ · คำอธิบาย · ปุ่ม 2 ปุ่ม (รอง `--elevated` / หลัก ink หรือ danger)
@@ -164,7 +164,7 @@
 ## 4. Per-Screen Anatomy (บนลงล่าง)
 
 ### 4.1 หน้าหลัก — `App.renderDashboard`
-หัว (บันทึกเร็ว · ถามเรื่องเงิน ✦ · แจ้งเตือน) → ทักทาย + วันที่ → สินทรัพย์สุทธิ (ปุ่มตาซ่อนยอดข้าง label, ตัวเลือกเดือน) → stat รายรับ/รายจ่าย → **ต้องจัดการ** → ภาพรวม (สุขภาพการเงิน/หนี้/บิลค้าง) → รายการล่าสุด
+ทักทาย + วันที่ (ขวา: ถามเรื่องเงิน ✦ · แจ้งเตือน) → **hero การ์ด ink** (`.home-hero`, `--card-ink`): สินทรัพย์สุทธิ + ปุ่มตา · บรรทัดเปลี่ยนแปลง "จากสิ้นเดือนที่แล้ว" (`Calc.getNetWorthMonthDelta` จาก `S.netWorthSnapshots`, ซ่อนเมื่อซ่อนยอด/ไม่มีข้อมูล) · ชิป 2 ใบ เงินพร้อมใช้ / หนี้สิน (ไปกระเป๋า, หนี้เลื่อนไปส่วนบัตร) → การ์ด **เดือนนี้** (ชิปเดือนมุมขวา → `App.openDashMonthSheet` action sheet 6 เดือน) + stat รายรับ/รายจ่าย → **ต้องจัดการ** → ภาพรวม (สุขภาพการเงิน/บิลค้าง 2 ช่อง + แถวทางลัด) → รายการล่าสุด
 - แถบ AI (`.v2-ai-bar`) เลิกใช้ · Ask My Money ย้ายไปไอคอน ✦ บนหัว
 - **กล่องรายละเอียดบนหน้าหลัก** (dialog §3.9): *สุขภาพการเงิน* = คะแนนตัวใหญ่ + `cm-badge` ระดับ (ดี/ควรปรับ/ต้องระวัง) + `cm-meter` + 3 แถว (อัตราออม/ภาระหนี้/เงินสำรอง, ไอคอน 2.5D, ค่า % ชิดขวา) และปุ่มเดียว `hideCancel`; *สรุปเดือน* = `cm-stats` รายรับ/รายจ่าย + บรรทัด คงเหลือ/อัตราออม + หมวดจ่ายสูงสุด (ไม่มีไอคอน) · ปุ่ม ปิด / ไปรายงาน — `App._healthyBreakdownCalmHtml`, `App._monthlySummaryCalmHtml`
 

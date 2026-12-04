@@ -3522,11 +3522,10 @@ html.dark .v64-rec-tab.active {
     bottom: var(--app-bottom-gap) !important;
     width: 100% !important;
     margin: 0 !important;
-    height: calc(var(--nav-h) + var(--safe-b) -10px) !important;
-    padding-top: 6px !important;
-    padding-right: max(8px, var(--safe-r)) !important;
-    padding-bottom: 8px !important;
-    padding-left: max(8px, var(--safe-l)) !important;
+    /* Size and padding live in ui_v2.css (Calm bottom nav). The height that
+       stood here, calc(var(--nav-h) + var(--safe-b) -10px), was invalid (no
+       space before -10px), so the nav fell back to its content height and the
+       blur above it, placed from --nav-h + --safe-b, floated ~30px too high. */
     border-radius: 0 !important;
     transform: none !important;
     background: rgba(255,255,255,.96) !important;

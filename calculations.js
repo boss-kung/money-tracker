@@ -254,6 +254,22 @@ const Calc = {
     return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`
   },
 
+  // Net worth now vs the last snapshot of the previous month ("จากสิ้นเดือนที่แล้ว").
+  // Null when no snapshot falls in the previous month, so the home hero never
+  // labels an older baseline as last month's.
+  getNetWorthMonthDelta(snapshots, currentNet, today) {
+    const month = String(today || '').slice(0, 7)
+    const prev = Calc.getPreviousMonth(month)
+    if (!prev) return null
+    const base = (snapshots || [])
+      .filter(s => s && String(s.date || '').startsWith(prev) && Number.isFinite(Number(s.net ?? s.netWorth)))
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+      .at(-1)
+    if (!base) return null
+    const delta = Math.round((Number(currentNet || 0) - Number(base.net ?? base.netWorth)) * 100) / 100
+    return { delta, since: String(base.date) }
+  },
+
   getMonthlyTransactions(transactions, month, opts = {}) {
     const { types = null, includeScheduled = false } = opts
     const allowed = Array.isArray(types) ? new Set(types) : null
