@@ -17,35 +17,6 @@
   src: url("./assets/fonts/tabler-icons-subset.woff2") format("woff2");
 }
 
-/* ── Brand header (route pages) — §2.3 ────────────────────────────────────── */   /* darker than --income for white-text contrast (WCAG) */
-/* sheet that overlaps the header */
-
-/* ── Header overlay bento (inside brand header) ───────────────────────────── */
-
-/* ── Bento card — §3.1 ────────────────────────────────────────────────────── */
-
-/* ── AI bar — §3.2 ────────────────────────────────────────────────────────── */
-
-/* ── List card + rows — §3.3 ──────────────────────────────────────────────── */
-
-/* ── Segmented pill chips — §3.4 ──────────────────────────────────────────── */
-
-/* ── Section label — §3.7 ─────────────────────────────────────────────────── */
-
-/* ── Settings group rows (More) ───────────────────────────────────────────── */
-
-/* ── Quick-action grid (icon circles) ─────────────────────────────────────── */
-
-/* ── Pills / badges ───────────────────────────────────────────────────────── */
-
-/* ── Progress bar — §3.7 ──────────────────────────────────────────────────── */
-
-/* ── Primary dark button (sheets/forms) — §3.6 ────────────────────────────── */
-
-/* ── User-defined category color: dot ONLY — §3.8 ─────────────────────────── */
-
-/* ── hideMoney: keep privacy blur working on new amount elements ───────────── */
-
 /* ── Archetype shells (sub-screen / sheet) restyle when v2 is on ──────────── */
 .ui-v2 .sub-header { padding: calc(12px + var(--safe-t)) var(--app-gutter) 12px; }
 .ui-v2 .sub-header h2 { font-size: 18px; font-weight: 500; }
@@ -209,29 +180,8 @@ html.ui-v2 body.is-dashboard #dashboard-content,
    CSS-only reskin; no JS/logic change.
    ════════════════════════════════════════════════════════════════════════════ */
 
-/* ── Finance hero card → solid colored bento header ────────────────────── */
-
-/* Text colours inside gradient hero card */
-
-/* Page-cue icon inside hero card → frosted circle */
-
 /* ── Finance sub-scroll card radii ─────────────────────────────────────── */
 .ui-v2 .finance-mini-stat              { border-radius: 14px; }
-
-/* Alert rows — slightly larger radius for v2 */
-
-/* Copilot steps */
-
-/* Check-list items */
-
-/* Journey links */
-
-/* Explain panel (details/summary) */
-
-/* ── Ask My Money ─────────────────────────────────────────────────────── */
-/* Preset buttons → pill grid */
-/* Answer bubble */
-/* Animated answer blocks already have animation from style_v2.css — no override needed */
 
 /* ── Dashboard insight cards (.ins-*) ────────────────────────────────── */
 .ui-v2 .ins-card { border-radius: 14px; }
@@ -254,13 +204,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
    CSS-only; no JS/logic change.
    ════════════════════════════════════════════════════════════════════════════ */
 
-/* ── Wallets page — tab bar → v2 seg-pill ────────────────────────────── */
-/* Make the wallet-tab-bar look like the Phase 1 .v2-seg strip */
-
-/* Wallet summary bento cards */
-
-/* Wallet section block */
-
 /* ── Goals ───────────────────────────────────────────────────────────── */
 .ui-v2 .goal-card { border-radius: 16px; }
 /* Icon chip */
@@ -280,10 +223,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 .budget-row { padding: 10px 0; }
 .ui-v2 .budget-row .form-input { border-radius: 12px; }
 
-/* ── Recurring ───────────────────────────────────────────────────────── */
-/* Icon chip inside recurring item */
-/* Actions sheet */
-
 /* ── Upcoming (calendar / bills) ─────────────────────────────────────── */
 /* Upcoming items on openUpcomingScreen use .list-item */
 /* upcoming-bills screen */
@@ -299,11 +238,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 /* Edit overlay sheet */
 .ui-v2 #installment-edit-overlay .sheet { border-radius: 24px 24px 0 0; }
 .ui-v2 .installment-edit-note { border-radius: 12px; background: var(--elevated); padding: 10px 12px; }
-
-/* ── Crypto ──────────────────────────────────────────────────────────── */
-/* Portfolio wallet card already has gradient; just polish inner grid */
-/* Inner pills at bottom of crypto wallet card */
-/* Detail sub-screen accordion cards */
 
 /* ── Split Bill ──────────────────────────────────────────────────────── */
 /* Split bill screens reuse .card + .detail-row which are already reskinned */
@@ -410,16 +344,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
   border-color: rgba(255,255,255,.14) !important;
   box-shadow: 0 32px 90px rgba(0,0,0,.42) !important;
 }
-
-/* Keypad buttons — 18 px; ghost (cancel/del) pill-shaped */
-
-/* Biometric button — pill */
-
-/* PIN dots — slightly larger, gap reduced */
-
-/* Error pill */
-
-/* Action buttons in lock settings */
 
 /* ── Toast notifications ─────────────────────────────────────────────── */
 .ui-v2 .toast {
@@ -595,11 +519,6 @@ html.dark.ui-v2 .mt-alert-title { color: var(--amber) !important; }
 .ui-v2 #dashboard-content .ins-body { font-size: 11px !important; color: var(--muted) !important; }
 /* keep the count/total pills readable but quiet */
 .ui-v2 #dashboard-content .mt-alert-title em { font-weight: 500 !important; }
-
-/* ── D. Section headers & vertical rhythm ─────────────────────────────────── */
-/* The injected insight/recurring use .sec-title — make it the same quiet label */
-
-/* ── E. Budget rows — tokenized, no crowding ──────────────────────────────── */
 
 /* ── F. Recent list + new-user / empty states ─────────────────────────────── */
 .ui-v2 #dashboard-content .p2-setup-banner { border-radius: 16px; }

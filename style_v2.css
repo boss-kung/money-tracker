@@ -34,16 +34,11 @@
   font-display: swap;
 }
 
-/* ── CSS Variables ───────────────────────────────────────── */
-
 
 /* ── Reset ───────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
 ::-webkit-scrollbar { display: none}
-
-
-/* ── App Shell ───────────────────────────────────────────── */
 
 
 /* ── Pages ───────────────────────────────────────────────── */
@@ -287,18 +282,8 @@ select.form-input  { appearance: none; cursor: pointer; }
 .progress-bar  { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
 .progress-fill { height: 100%; border-radius: 4px; transition: width .4s; }
 
-/* ── Section Title ───────────────────────────────────────── */
-
 /* ── Empty State ─────────────────────────────────────────── */
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; }
-
-/* ── Color Picker ────────────────────────────────────────── */
-
-/* ── Settings Rows ───────────────────────────────────────── */
-
-/* ── Net Worth Card ──────────────────────────────────────── */
-
-/* Net Worth Trend Chart */
 
 /* ── Detail Grid ─────────────────────────────────────────── */
 .detail-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
@@ -306,18 +291,11 @@ select.form-input  { appearance: none; cursor: pointer; }
 .detail-label { color: var(--muted); }
 .detail-value { font-weight: 600; text-align: right; }
 
-/* ── Misc ────────────────────────────────────────────────── */
-
 /* ── Animations ──────────────────────────────────────────── */
 @keyframes fadeIn       { from { opacity: 0 }             to { opacity: 1 } }
 @keyframes slideUp      { from { transform: translateY(100%) } to { transform: translateY(0) } }
 @keyframes pageSlideIn  { from { transform: translateX(40px) } to { transform: translateX(0) } }
 @keyframes toastIn      { from { opacity: 0; transform: translateY(-10px) } to { opacity: 1; transform: translateY(0) } }
-
-/* ── Wallet Sections ─────────────────────────────────────── */
-/* ── Wallet tab bar ──────────────────────────────────────── */
-
-/* ── Insight Card ────────────────────────────────────────── */
 
 /* ── Tab Strip ───────────────────────────────────────────── */
 .tab-strip {
@@ -330,8 +308,6 @@ select.form-input  { appearance: none; cursor: pointer; }
   transition: all .15s; margin-bottom: -1px;
 }
 .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
-
-/* ── Recurring Items ─────────────────────────────────────── */
 
 /* ── Merchant / Category Item ────────────────────────────── */
 .list-item-name { font-weight: 600; }
@@ -3037,22 +3013,10 @@ html.dark .v23-confirm-actions .v23-cancel-btn {
   transform: scale(.975);
 }
 
-/* ── Limit metrics grid ──────────────────────────────────────── */
-
 /* ── Record rewards button ───────────────────────────────────── */
 .v5-record-btn {
   margin-top: 10px !important;
 }
-
-/* ── Already-recorded banner ─────────────────────────────────── */
-
-/* ── Record rewards sheet sections ──────────────────────────── */
-
-/* ── Cashback destination options ────────────────────────────── */
-
-/* ── Reward account rows ─────────────────────────────────────── */
-
-/* ── Pending rewards rows ────────────────────────────────────── */
 
 /* ── Issuer hint ─────────────────────────────────────────────── */
 .v5-issuer-hint {
@@ -3070,10 +3034,6 @@ html.dark .v5-issuer-hint {
   background: color-mix(in srgb, #3B82F6 15%, transparent);
   border-color: color-mix(in srgb, #3B82F6 35%, transparent);
 }
-
-/* ── Reward account info (CC detail) ─────────────────────────── */
-
-/* ── Small icon button ───────────────────────────────────────── */
 
 /* ── Dark mode overrides ─────────────────────────────────────── */
 html.dark .v5-lm-tab {
@@ -3733,8 +3693,6 @@ html.dark .v64-rec-tab.active {
   border-radius: var(--radius-lg) !important;
 }
 
-/* ── 2. Privilege card header: match alert-title font metrics ── */
-
 /* ── 3. Privilege rows: match .mt-alert-row visual rhythm ────── */
 /* Remove the "card-within-card" look; use separator lines instead */
 .dashboard-privilege-row {
@@ -3807,8 +3765,6 @@ html.dark .v64-rec-tab.active {
   flex-shrink: 0 !important;
   text-align: right !important;
 }
-
-/* ── 9. Dashboard section headers: uniform vertical rhythm ────── */
 
 /* ── 10. Transaction page summary cards: label size parity ────── */
 .tx-summary-card span {
@@ -4137,8 +4093,6 @@ h6,
   animation: mt-reports-fade-in .22s ease both;
 }
 
-/* ── P3: Empty state icon gentle float ───────────────────────── */
-
 /* ── P3: Saved transaction row flash green ───────────────────── */
 @keyframes mt-tx-flash {
   0%   { background-color: rgba(22, 163, 74, .24); }
@@ -4221,8 +4175,6 @@ h6,
   100% { background-position: 0%   50%; }
 }
 
-/* ── W3: removed ─────────────────────────────────────────────── */
-
 /* ── W4: Budget ring SVG ─────────────────────────────────────── */
 .mt-budget-ring-wrap {
   display: flex;
@@ -4243,8 +4195,6 @@ h6,
   transform: rotate(-90deg);
   transition: stroke-dashoffset 1.4s cubic-bezier(.34, 1.56, .64, 1);
 }
-
-/* ── W5: FAB particle burst elements ────────────────────────── */
 /* ── W6: Typewriter cursor blink ─────────────────────────────── */
 .mt-typewriter-cursor {
   display: inline-block;
@@ -4584,8 +4534,6 @@ body.is-transactions #fab.mt-magnetic:not(.hidden) {
   animation: mt-rec-ok .48s cubic-bezier(.34, 1.56, .64, 1) both !important;
   border-radius: 8px !important;
 }
-
-/* ── B7: Upcoming-bills overdue left-border pulse (CSS only) ──── */
 /* ── B8: Gold wallet price blink ─────────────────────────────── */
 @keyframes mt-gold-blink {
   0%   { box-shadow: 0 0  4px rgba(245,158,11,.08); }
@@ -4638,8 +4586,6 @@ body.is-transactions #fab.mt-magnetic:not(.hidden) {
   animation: mt-section-in .5s cubic-bezier(.16, 1, .3, 1) both !important;
 }
 
-/* ── B20: Upcoming bill confirm button spring (CSS only) ─────── */
-
 /* ── B21: Sheet body fade-in after overlay opens (CSS only) ──── */
 @keyframes mt-body-fade {
   from { opacity: 0; transform: translateY(8px); }
@@ -4648,8 +4594,6 @@ body.is-transactions #fab.mt-magnetic:not(.hidden) {
 .overlay.open .sheet-body {
   animation: mt-body-fade .3s .14s ease both !important;
 }
-
-/* ── B22: Empty state entrance (CSS only) ────────────────────── */
 
 /* ── B25: Color swatch pop-in stagger ────────────────────────── */
 @keyframes mt-swatch-in {
@@ -4711,8 +4655,6 @@ body.is-transactions #fab.mt-magnetic:not(.hidden) {
 .amount-display.mt-amount-back {
   animation: mt-amount-back .18s ease both !important;
 }
-
-/* ── D21: Merchant suggestion custom dropdown ────────────────── */
 /* ── D38: New tx row slide-in from top after save ────────────── */
 @keyframes mt-tx-new-in {
   from { opacity: 0; transform: translateY(-14px); }
@@ -4950,14 +4892,6 @@ html.dark .mt-undo-bar { background: #0f172a; }
   border-color: var(--expense, #DC2626) !important;
   background: rgba(220,38,38,.05) !important;
 }
-
-/* ── Spending Calendar ──────────────────────────────────────── */
-
-/* Color levels */
-
-/* Today ring */
-
-/* Dark mode */
 
 /* ── UI polish foundation ─────────────────────────────── */
 .chip,
