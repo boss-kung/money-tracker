@@ -25,13 +25,14 @@
 - CSS: ลบประมาณ 1,000 rules และ 11 `@keyframes` ที่ไม่มี class ใดถูก emit (Phase 5) พร้อม pixel diff เท่า baseline ใน light, dark, 130% และ iPad
 - ปุ่ม: `btn btn-primary` / `btn-secondary` / `btn-outline` / `btn-danger` / `btn-sm` ทุกจุดย้ายไป `cm-btn` (`ghost`, `danger-soft`, `danger`, `sm`) แล้วลบ rule `.btn*` ทั้งหมด (r224) pixel diff เท่า baseline ทั้ง 4 แบบ
 - CSS ที่ฉีดจาก JS: ลบ `#sb-styles` (`split_bill.js`) และ style ที่ `app_v2.js` ฉีดเอง (ตัวบอก back gesture + แถบแท็บ More); ส่วนที่ยังใช้จริง (ปุ่มกลับ 44px, กดค้างไม่เปิด callout ของ iOS) ย้ายไป `ui_v2.css` (r225) pixel diff เท่า baseline ทั้ง 14 run (4 layout + 10 state)
+- ตัวส่งต่อ `foo() { return fooCalm() }` (r227): helper ที่ถูกเรียกจากที่เดียวกลายเป็นฟังก์ชันสาธารณะเอง (`App.openCategoryForm`, `App.openAskMyMoney`, `App.openPlanningLab`, ขั้นตอน rule wizard `_ccbrStepNHtml`, ขั้นตอน Split bill `_sbStepN` ฯลฯ) และ helper ที่เหลือใน `app_lock.js`, `auth_sync.js`, `shortcut_capture.js` ไม่มีคำว่า Calm ในชื่อ: ตัวส่งต่อบรรทัดเดียวลดจาก 37 เหลือ 3; pixel diff เท่า baseline ทั้ง 14 run
 - ทาง fallback หน้าตาเดิมที่ Calm ไม่เคยไปถึง (r226): modal / การ์ด / overlay เดิมของ BNPL, `App._walletCard`, แบนเนอร์บันทึกแต้มซ้ำ, alert สิทธิพิเศษบนหน้าแรก, ตัวฉีดการ์ด token ของ Shortcut และ body สรุปเดือนแบบเดิม
 
 ## ที่ตั้งใจเก็บไว้
 
 - guard `typeof App?.askX === 'function'` ใน `auth_sync.js`: ใช้ตอนโค้ดรันก่อน `app_v2.js` โหลด (มี fallback เดิม)
 - `App._applyCalmChrome`: เปลี่ยนปุ่มข้อความ ← / ✕ เป็น glyph ใต้ shell กลาง ไม่ใช่ทางแยกของหน้าตา
-- ตัวส่งต่อ `foo() { return fooCalm() }` ประมาณ 60 จุด: การยุบต้องเปลี่ยนชื่อที่ test อ้างอยู่หลายไฟล์ ไม่ได้ทำให้เร็วหรือเล็กลงจริง
+- wrapper ที่เตรียมข้อมูลก่อนเรียก helper `*Calm(...)` (เช่น `openSplitBillDetail`, `openRepaymentForm`, `openCustomNotificationRulesScreen`) และตัวส่งต่อ 3 จุดที่ส่ง argument คงที่ (`renderSetup` → `startSetupCalm('new')`, `showVaultLockedSheet`, `showRecoveryKeySheet`): helper แยกงานจริง ไม่ใช่ชื่อซ้ำ
 - ฟังก์ชันที่ไม่มีผู้เรียกแต่ตั้งใจเก็บ: `debugDashboardCreditAlerts`, `debugBenefitRule` (เรียกจากคอนโซล), `doGet` (Apps Script), `parseQuickCapture`
 
 ## ยังไม่ได้ทำ
