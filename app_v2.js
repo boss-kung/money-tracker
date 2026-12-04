@@ -1962,9 +1962,6 @@ Object.assign(App, {
 
   toggleRecurring(id) { const r = S.recurring.find(x => x.id === id); if (r) r.paused = !r.paused; persist(); App.openRecurringScreen() },
 
-  openCategoryScreen(type='expense', q='') {
-    return App._openCategoryScreenCalm(type, q)
-  },
   saveCategory(id) {
     const type = S.catManageType || 'expense'
     const label = document.getElementById('cat-name').value.trim()
@@ -1990,9 +1987,6 @@ Object.assign(App, {
     })
   },
 
-  openMerchantScreen(q='') {
-    return App._openMerchantScreenCalm(q)
-  },
   saveMerchant(id) {
     const data = {
       name:document.getElementById('mer-name').value.trim(),
@@ -3717,7 +3711,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     </div>`
   }
 
-  App._openCategoryScreenCalm = function(type = 'expense', q = '') {
+  App.openCategoryScreen = function(type = 'expense', q = '') {
     const I = window.MTIcons
     type = type === 'income' ? 'income' : 'expense'
     S.catManageType = type
@@ -3762,7 +3756,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     App.openCategoryScreen(kind, '')
   }
 
-  function openCategoryFormCalm(id) {
+  App.openCategoryForm = function(id) {
     const type = S.catManageType === 'income' ? 'income' : 'expense'
     const c = id ? (S.categories?.[type] || []).find(x => x.id === id) : null
     if (id && !c) return
@@ -3827,7 +3821,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     </div>`
   }
 
-  App._openMerchantScreenCalm = function(q = '') {
+  App.openMerchantScreen = function(q = '') {
     const I = window.MTIcons
     App._ensureV2State?.()
     const usage = Calc.getMerchantUsage(S.transactions || [])
@@ -3858,7 +3852,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       </div>`)
   }
 
-  function openMerchantFormCalm(id) {
+  App.openMerchantForm = function(id) {
     App._ensureV2State?.()
     const m = id ? (S.merchants || []).find(x => x.id === id) : null
     if (id && !m) return
@@ -3909,14 +3903,6 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
         c.isDefault ? null : { label: 'ลบ', icon: 'trash', tone: 'text danger', run: () => App.deleteCustomChannel(c.value) },
       ].filter(Boolean),
     })
-  }
-
-  App.openCategoryForm = function(id) {
-    return openCategoryFormCalm(id)
-  }
-
-  App.openMerchantForm = function(id) {
-    return openMerchantFormCalm(id)
   }
 
   // Calm Minimal tx row (spec §3 list row): tile → title / one sub line →
@@ -7705,7 +7691,7 @@ App._pickMerchant = function(name, opts = {}) {
     </div>`
   }
 
-  function openRecurringScreenCalm() {
+  App.openRecurringScreen = function() {
     const I = window.MTIcons
     const all = S.recurring || []
     // Active first (by next date), then paused, then completed.
@@ -7742,10 +7728,6 @@ App._pickMerchant = function(name, opts = {}) {
       { label: 'ลบ', icon: 'trash', tone: 'text danger', run: () => App.deleteRecurring(r.id) },
     ].filter(Boolean)
     App.openActionSheet({ title: r.name || 'รายการประจำ', sub, actions })
-  }
-
-  App.openRecurringScreen = function() {
-    return openRecurringScreenCalm()
   }
 
   App.openRecurringActions = function(id) {
@@ -8355,30 +8337,6 @@ App._pickMerchant = function(name, opts = {}) {
       d.priority = Number(document.getElementById('ccbr-priority')?.value || 0) || 0
     }
   }
-  App._ccbrStep1Html = function(d) {
-    const dt = d.type === 'cashback' && d._cashbackMode === 'fixed' ? 'cashback_fixed' : d.type === 'cashback' ? 'cashback' : d.type
-    return App._ccbrStep1Calm(d, dt)
-  }
-  App._ccbrStep2Html = function(d) {
-    return App._ccbrStep2Calm(d)
-  }
-  App._ccbrStep3Html = function(d) {
-    return App._ccbrStep3Calm(d)
-  }
-  // Reward caps are denominated in points for point-only rules. Keep the existing
-  // shared markup, but correct only the reward-cap unit/label without changing
-  // eligible-spend fields (which remain Baht for every rule type).
-  const _ccbrStep3Html = App._ccbrStep3Html
-  App._ccbrStep3Html = function (d) {
-    let html = _ccbrStep3Html(d)
-    if (d?.type === 'points') {
-      html = html
-        .replace(/(id="ccbr-limit-reward-(?:tx|cycle|merchant|channel)"[\s\S]*?<span[^>]*>)฿(<\/span>)/g, '$1คะแนน$2')
-        .replace(/เงินคืนสูงสุด\/ร้าน/g, 'คะแนนสูงสุด\/ร้าน')
-        .replace(/เงินคืนสูงสุด\/ช่องทาง/g, 'คะแนนสูงสุด\/ช่องทาง')
-    }
-    return html
-  }
   // ── Calm Minimal rule wizard (gap atlas "ตัวช่วยเพิ่มกฎสิทธิประโยชน์ 3 ขั้น") ──
   // Same draft, ids and .on/.active state that _ccbrReadStep and
   // saveCCBenefitRule read; only the markup changes. Types are a radio
@@ -8490,7 +8448,8 @@ App._pickMerchant = function(name, opts = {}) {
     if (sum) sum.textContent = App._ccbrListSummary(kind, items)
     App.closeDynamicSheet('ccbr-list-sheet')
   }
-  App._ccbrStep1Calm = function(d, dt) {
+  App._ccbrStep1Html = function(d) {
+    const dt = d.type === 'cashback' && d._cashbackMode === 'fixed' ? 'cashback_fixed' : d.type === 'cashback' ? 'cashback' : d.type
     const I = window.MTIcons
     const js = App._ccbrCalmJs
     const F = App._ccbrCalmField
@@ -8526,7 +8485,7 @@ App._pickMerchant = function(name, opts = {}) {
       <div class="cm-label">รายละเอียด</div><div class="cm-card pad ccbr-form-card"><div class="form-group"><label class="form-label" for="ccbr-name">ชื่อกฎ</label><input class="form-input" id="ccbr-name" value="${esc(d.name)}" placeholder="เช่น TrueMoney 3%, คะแนนพื้นฐาน"></div>${reward}</div>
       <div class="cm-card ccbr-switch-card">${App._ccbrCalmSwitchRow('ccbr-active', 'ใช้งานกฎนี้', 'ปิดไว้ได้โดยไม่ต้องลบ', d.active !== false)}</div>`
   }
-  App._ccbrStep2Calm = function(d) {
+  App._ccbrStep2Html = function(d) {
     const I = window.MTIcons
     const js = App._ccbrCalmJs
     const validity = d.validity || {}
@@ -8553,7 +8512,7 @@ App._pickMerchant = function(name, opts = {}) {
       </div>
       <div class="cm-label">ยอดขั้นต่ำ</div><div class="cm-card pad ccbr-form-card">${App._ccbrCalmField('ccbr-minSpend', 'ต่อรายการ', sc.minSpend, 'บาท', { ph: 'ไม่กำหนด' })}</div>`
   }
-  App._ccbrStep3Calm = function(d) {
+  App._ccbrStep3Html = function(d) {
     const I = window.MTIcons
     const js = App._ccbrCalmJs
     const F = App._ccbrCalmField
@@ -8591,6 +8550,20 @@ App._pickMerchant = function(name, opts = {}) {
         ${App._ccbrCalmSwitchRow('ccbr-base', 'เป็นสิทธิ์พื้นฐานของบัตร', '', !!d.isBaseRule)}
         <div class="cm-row ccbr-priority-row"><span class="cm-row-main"><label class="cm-row-title" for="ccbr-priority">ลำดับความสำคัญ</label><span class="cm-row-sub">เลขมากถูกเลือกก่อน</span></span><input class="form-input ccbr-priority" type="number" inputmode="numeric" step="1" id="ccbr-priority" value="${esc(d.priority || 0)}"></div>
       </div>`
+  }
+  // Reward caps are denominated in points for point-only rules. Keep the existing
+  // shared markup, but correct only the reward-cap unit/label without changing
+  // eligible-spend fields (which remain Baht for every rule type).
+  const _ccbrStep3Html = App._ccbrStep3Html
+  App._ccbrStep3Html = function (d) {
+    let html = _ccbrStep3Html(d)
+    if (d?.type === 'points') {
+      html = html
+        .replace(/(id="ccbr-limit-reward-(?:tx|cycle|merchant|channel)"[\s\S]*?<span[^>]*>)฿(<\/span>)/g, '$1คะแนน$2')
+        .replace(/เงินคืนสูงสุด\/ร้าน/g, 'คะแนนสูงสุด\/ร้าน')
+        .replace(/เงินคืนสูงสุด\/ช่องทาง/g, 'คะแนนสูงสุด\/ช่องทาง')
+    }
+    return html
   }
   App._ccbrRenderCalm = function(step, body, animate) {
     const d = App._ccbrDraft; if (!d) return
@@ -12393,7 +12366,7 @@ App._pickMerchant = function(name, opts = {}) {
       `<button type="button" class="cm-btn sm" onclick="App.saveRewardAccount(${jsArgR(accountId || '')})">บันทึก</button>`)
   }
 
-  function openCreditLimitGroupCalm() {
+  App.openCreditLimitGroupScreen = function() {
     const I = window.MTIcons
     const groups = S.creditLimitGroups || []
     const body = groups.length ? groups.map(g => {
@@ -12552,10 +12525,6 @@ App._pickMerchant = function(name, opts = {}) {
   // ── ═══════════════════════════════════════════════════════
   // CREDIT LIMIT GROUP MANAGEMENT
   // ══════════════════════════════════════════════════════════
-
-  App.openCreditLimitGroupScreen = function() {
-    return openCreditLimitGroupCalm()
-  }
 
   App.openCreditLimitGroupForm = function(groupId) {
     const g = groupId ? (S.creditLimitGroups||[]).find(x => x.id === groupId) : null
@@ -18023,7 +17992,7 @@ App._pickMerchant = function(name, opts = {}) {
 
   App._goalRebalancePick = function(index) {
     S._goalPlanIdx = Number(index) || 0
-    App._openGoalRebalanceCalm(false)
+    App.openGoalRebalanceCompare(false)
   }
 
   function goalPlansCalm() {
@@ -18045,7 +18014,7 @@ App._pickMerchant = function(name, opts = {}) {
     </div>`
   }
 
-  App._openGoalRebalanceCalm = function(animate = true) {
+  App.openGoalRebalanceCompare = function(animate = true) {
     const I = window.MTIcons
     const { plans, goals } = goalPlansCalm()
     const idx = Math.max(0, Math.min(plans.length - 1, Number(S._goalPlanIdx) || 0))
@@ -21166,7 +21135,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     })
   }
 
-  function openFinanceSummaryCalm(animate) {
+  App.openFinanceSummary = function(animate = true) {
     const I = window.MTIcons
     const ctx = FinanceIntelligence.buildContext(S)
     const brief = FinanceIntelligence.proactiveBrief(ctx)
@@ -21243,7 +21212,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     btn?.parentElement?.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'))
   }
 
-  function openCoachingHubCalm(animate) {
+  App.openCoachingHub = function(animate = true) {
     const I = window.MTIcons
     const p = FinanceIntelligence.loadProfile()
     const ctx = FinanceIntelligence.buildContext(S)
@@ -21294,7 +21263,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       </div>`, { animate })
   }
 
-  function openActionAuditLogCalm(animate) {
+  App.openActionAuditLog = function(animate = true) {
     const I = window.MTIcons
     const rows = FinanceIntelligence.loadActionLog()
     App.openSubScreen(`${finHeadCalm('สิ่งที่ระบบเคยช่วยทำ')}
@@ -21380,7 +21349,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       </div>`
   }
 
-  function openFinancialMemoryCalm(animate) {
+  App.openFinancialMemory = function(animate = true) {
     const I = window.MTIcons
     const rows = FinanceIntelligence.loadMemory().slice().sort((a, b) => String(b.month).localeCompare(String(a.month)) || String(b.at).localeCompare(String(a.at)))
     App.openSubScreen(`${finHeadCalm('ความจำการเงิน', `<button type="button" class="btn-icon" aria-label="เพิ่มเหตุการณ์" onclick="App._finMemoryFormCalm()">${I.glyph('plus', 22)}</button>`)}
@@ -21495,7 +21464,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       : `<div class="ask-msg is-a"><div class="ask-a-head">${I.tile(I.has(m.icon) ? m.icon : 'chat', { size: 'sm' })}<b>${esc(plainC(m.title))}</b></div><div class="ask-a-body">${askBodyCalm(m.body).split(/<br\s*\/?>/i).filter(part => part.trim()).map(part => `<p>${part}</p>`).join('')}</div></div>`).join('')
   }
 
-  function openAskMyMoneyCalm() {
+  App.openAskMyMoney = function() {
     const I = window.MTIcons
     const started = ASK_THREAD_CALM.length > 0
     App.openSubScreen(`${finHeadCalm('ถามได้เลย')}
@@ -21537,7 +21506,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   // ── Feedback reason dialog ────────────────────────────────────────────
   const FEEDBACK_REASONS_CALM = [['not_my_priority', 'ไม่ใช่เรื่องที่โฟกัสตอนนี้'], ['already_handled', 'จัดการแล้ว'], ['missing_context', 'ข้อมูลไม่ครบ'], ['too_generic', 'กว้างเกินไป']]
 
-  function openFeedbackReasonCalm(id, rating) {
+  App.openRecommendationFeedbackReason = function(id, rating) {
     const picked = { reason: '', note: '' }
     App._fbReasonPickCalm = function(btn, value) {
       picked.reason = value
@@ -21586,7 +21555,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   // ── Spending history ──────────────────────────────────────────────────
-  function renderFeatureHistoryCalm(store, loading) {
+  App._renderFeatureHistory = function(store, loading = false) {
     const I = window.MTIcons
     // Months before the first entry carry no data; leave them out of the trend.
     const all = store.rows || []
@@ -21629,10 +21598,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       </div>`, { animate: !reopen })
   }
 
-  App.openAskMyMoney = function() {
-    return openAskMyMoneyCalm()
-  }
-
   // #ask-answer-box only exists inside the Ask screen, so outside it these do nothing
   App._askPreset = function(q) {
     if (document.querySelector('.ask-calm')) return submitAskCalm(q)
@@ -21642,24 +21607,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (document.querySelector('.ask-calm')) return submitAskCalm(q)
   }
 
-  App.openFinanceSummary = function(animate = true) {
-    return openFinanceSummaryCalm(animate)
-  }
-
   App.openFeatureHistory = function() {
     const store = FinanceIntelligence.loadFeatureStore()
     App._renderFeatureHistory(store, !store.rows?.length)
     if (!store.rows?.length) {
       App.rebuildFinanceFeaturesIfNeeded({ reason: 'feature-history', force: true, forceFull: true })
     }
-  }
-
-  App._renderFeatureHistory = function(store, loading = false) {
-    return renderFeatureHistoryCalm(store, loading)
-  }
-
-  App.openGoalRebalanceCompare = function() {
-    return App._openGoalRebalanceCalm()
   }
 
   // ── Calm Minimal planning (atlas "แผนชีวิต" / "เพิ่มแผนชีวิต" /
@@ -21700,7 +21653,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       </button>`
   }
 
-  function openLifePlanningCalm(animate) {
+  App.openLifePlanning = function(animate = true) {
     const I = window.MTIcons
     const sum = FinanceIntelligence.lifePlanningSummary(FinanceIntelligence.buildContext(S))
     const plans = sum.plans
@@ -21765,7 +21718,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       : 'เลือกวันที่อยากได้ แล้วแอปจะคำนวณยอดออมต่อเดือนให้'
   }
 
-  function openLifePlanFormCalm(id) {
+  App.openAddLifePlanForm = function(id = '') {
     const I = window.MTIcons
     const p = id ? FinanceIntelligence.loadLifePlans().find(x => x.id === id) : null
     const type = lifeTypeC(p?.type || 'home')[0]
@@ -21863,7 +21816,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       <button type="button" class="cm-btn fin-more" onclick="App.openGoalRebalanceCompare()">เทียบและใช้แผนกับเป้าหมาย</button>`
   }
 
-  function openPlanningLabCalm(mode, animate) {
+  App.openPlanningLab = function(mode = 'try', animate = true) {
     const tab = PLAN_TABS_CALM.some(t => t[0] === mode) ? mode : 'try'
     const ctx = FinanceIntelligence.buildContext(S)
     const body = tab === 'try' ? planTryCalm() : tab === 'compare' ? planCompareCalm(ctx) : tab === 'decision' ? planDecisionCalm(ctx) : planGoalsCalm(ctx)
@@ -21905,24 +21858,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       ${banner}${stats}`
   }
 
-  App.openPlanningLab = function(mode = 'try', animate = true) {
-    return openPlanningLabCalm(mode, animate)
-  }
-
-  App.openCoachingHub = function(animate = true) {
-    return openCoachingHubCalm(animate)
-  }
-
   App.openSharedFinanceDashboard = function() {
     return App.ensureFeatureAndCall('advanced', '_openSharedFinanceDashboardCalm')
-  }
-
-  App.openLifePlanning = function(animate = true) {
-    return openLifePlanningCalm(animate)
-  }
-
-  App.openAddLifePlanForm = function(id = '') {
-    return openLifePlanFormCalm(id)
   }
 
   App.saveLifePlan = function() {
@@ -21950,10 +21887,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     FinanceIntelligence.deleteLifePlan(id)
     App.openLifePlanning(false)
     toast('ลบแผนแล้ว')
-  }
-
-  App.openActionAuditLog = function(animate = true) {
-    return openActionAuditLogCalm(animate)
   }
 
   App.renderScenarioPreview = function() {
@@ -22085,10 +22018,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     })
     toast('บันทึกสไตล์ผู้ช่วยแล้ว', 'success')
     App.closeSubScreen()
-  }
-
-  App.openFinancialMemory = function(animate = true) {
-    return openFinancialMemoryCalm(animate)
   }
 
   App.prefillFinancialMemory = function(title, type, direction) {
@@ -22315,10 +22244,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (rating === 'not_relevant' || rating === 'already_knew') return App.openRecommendationFeedbackReason(id, rating)
     FinanceIntelligence.recommendationFeedback(id, rating, { source:'ask_my_money' })
     toast(rating === 'acted' ? 'บันทึกว่าทำแล้ว' : rating === 'helpful' ? 'ขอบคุณที่บอกนะ' : 'รับทราบแล้ว', 'success')
-  }
-
-  App.openRecommendationFeedbackReason = function(id, rating) {
-    return openFeedbackReasonCalm(id, rating)
   }
 
   App.undoFinanceAction = function(logId, reopen = 'log') {

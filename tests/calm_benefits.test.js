@@ -26,7 +26,6 @@ const cycleInfo = slice(app, '  function ccCycleInfo(w) {', '// ── Calm Mini
 const legacy = slice(app, '  App.openCCBenefitScreen = function(cardId) {', '  App._benefitRuleTemplate = function(')
 const copy = slice(app, '  App.openCCBenefitRuleCopyDialog = function(cardId, ruleId = \'\') {', '  App.openCCBenefitImportDialog = function(cardId) {')
 const save = slice(app, '  App.saveCCBenefit = function(id) {', '\n  }\n')
-const wizard = slice(app, '  App._ccbrStep1Html = function(d) {', '  App._ccbrStep2Html = function(d) {')
 const render = slice(app, '  App._ccbrRenderStep = function(step, animate = true) {', '\n  }\n')
 const ruleTx = slice(app, '  App.openRuleTransactionsSheet = function(ruleId, cardId, refDate = \'\') {', '  App.openTxDetailFromRuleTransactions = function(txId) {')
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Card benefits')))
@@ -91,7 +90,7 @@ test('copy: a dialog that says how to go on when there is no other card', () => 
 
 test('rule wizard: 2.5D tiles and plain labels', () => {
   assert.ok(!/_ccbrIsCalm/.test(app), 'no Calm/legacy fork')
-  const step1 = slice(app, '  App._ccbrStep1Calm = function(d, dt) {', '  App._ccbrStep2Calm = ')
+  const step1 = slice(app, '  App._ccbrStep1Html = function(d) {', '  App._ccbrStep2Html = ')
   assert.match(step1, /I\.tile\(t\.tile, \{ size: 'sm' \}\)/)
   for (const key of ['cashback', 'cash', 'star', 'gift', 'tag']) assert.ok(icons.has(key), key)
   assert.match(app, /<button type="button" class="cm-btn" onclick="App\._ccbrNext\(\)">ถัดไป<\/button>/)

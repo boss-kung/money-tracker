@@ -65,9 +65,13 @@ const READ_IDS = {
 }
 
 test('each step and the shell dispatch straight to the Calm renderers (no legacy fork)', () => {
-  assert.match(app, /App\._ccbrStep1Html = function\(d\) \{[\s\S]{0,600}return App\._ccbrStep1Calm\(d, dt\)/)
-  assert.match(app, /App\._ccbrStep2Html = function\(d\) \{\n    return App\._ccbrStep2Calm\(d\)/)
-  assert.match(app, /App\._ccbrStep3Html = function\(d\) \{\n    return App\._ccbrStep3Calm\(d\)/)
+  // the step renderers are the Calm markup itself; step 1 works out the display type
+  assert.match(app, /App\._ccbrStep1Html = function\(d\) \{\n    const dt = d\.type === 'cashback' && d\._cashbackMode === 'fixed' \? 'cashback_fixed' : d\.type === 'cashback' \? 'cashback' : d\.type\n/)
+  assert.match(app, /App\._ccbrStep2Html = function\(d\) \{\n    const I = window\.MTIcons/)
+  assert.match(app, /App\._ccbrStep3Html = function\(d\) \{\n/)
+  assert.doesNotMatch(app, /_ccbrStep[123]Calm/)
+  // the points relabel still wraps step 3 after it is defined
+  assert.ok(app.indexOf('const _ccbrStep3Html = App._ccbrStep3Html') > app.indexOf('  App._ccbrStep3Html = function(d) {'))
   assert.match(render, /return App\._ccbrRenderCalm\(step, body, animate\)/)
   assert.ok(!/_ccbrIsCalm/.test(app), 'no Calm/legacy fork left')
 })

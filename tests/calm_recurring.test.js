@@ -20,8 +20,7 @@ function slice (src, startMarker, endMarker) {
   return src.slice(start, end)
 }
 
-const list = slice(app, '// ── Calm Minimal recurring (atlas "รายการประจำ")', '  App.openRecurringScreen = function() {')
-const legacyScreen = slice(app, '  App.openRecurringScreen = function() {', '  App.openRecurringActions = function(id) {')
+const list = slice(app, '// ── Calm Minimal recurring (atlas "รายการประจำ")', '  App.openRecurringActions = function(id) {')
 const legacyActions = slice(app, '  App.openRecurringActions = function(id) {', '  // 6) Restore AI financial advisor card')
 const form = slice(app, '// ── Calm Minimal recurring form (atlas "แก้รายการประจำ")', '  App.openRecurringForm = function(id) {')
 const legacyForm = slice(app, '  App.openRecurringForm = function(id) {', '  App.saveRecurring = function(id) {')
@@ -32,17 +31,18 @@ const EMOJI = /\p{Extended_Pictographic}/u
 
 test('recurring: the screen, menu and form open the Calm versions directly', () => {
   assert.ok(!/isCalmRec/.test(app), 'no Calm/legacy fork')
-  assert.match(legacyScreen, /^\s*App\.openRecurringScreen = function\(\) \{\n\s*return openRecurringScreenCalm\(\)/)
+  assert.ok(list.includes('  App.openRecurringScreen = function() {'), 'the screen is the Calm list itself')
+  assert.doesNotMatch(app, /openRecurringScreenCalm/)
   assert.match(legacyActions, /if \(!r\) return\n\s*return openRecurringActionsCalm\(r\)/)
   assert.match(legacyForm, /return openRecurringFormCalm\(id, r\)/)
-  assert.ok(!legacyScreen.includes('class="recurring-item'), 'no legacy list markup')
+  assert.ok(!list.includes('class="recurring-item'), 'no legacy list markup')
 })
 
 test('recurring list: per-month totals and one action per row', () => {
   assert.match(list, /return monthly \? amount : amount \* \(365 \/ 12\) \/ Math\.max\(1, Number\(r\.everyDays \|\| 30\) \|\| 30\)/)
   assert.match(list, /const active = all\.filter\(r => !r\.paused\)/, 'paused items leave the totals')
   for (const label of ['รายจ่ายประจำ/เดือน', 'รายรับประจำ/เดือน', 'ยังไม่มีรายการประจำ', 'แตะที่แถวเพื่อข้าม เลื่อน แก้ไข หรือหยุดชั่วคราว']) assert.ok(list.includes(label), label)
-  const row = slice(list, 'function recRowCalm(r) {', 'function openRecurringScreenCalm')
+  const row = slice(list, 'function recRowCalm(r) {', 'App.openRecurringScreen = function(')
   assert.equal((row.match(/<button/g) || []).length, 1, 'one button per row')
   assert.match(row, /const action = st\.due\s*\? `<button type="button" class="cm-btn sm rec-row-post" onclick="event\.stopPropagation\(\);App\.postRecurringNow\(/)
   assert.match(row, /: `<span class="cm-chev">\$\{I\.glyph\('chevR', 18\)\}<\/span>`/)

@@ -20,13 +20,9 @@ function slice (src, startMarker, endMarker) {
   return src.slice(start, end)
 }
 
-const calm = slice(app, '// ── Calm Minimal categories, merchants, channels', '  App.openCategoryForm = function(id) {')
-const catScreen = slice(app, "  openCategoryScreen(type='expense', q='') {", '  saveCategory(id) {')
-const catSave = slice(app, '  saveCategory(id) {', "  openMerchantScreen(q='') {")
-const merScreen = slice(app, "  openMerchantScreen(q='') {", '  saveMerchant(id) {')
+const calm = slice(app, '// ── Calm Minimal categories, merchants, channels', '  // Calm Minimal tx row')
+const catSave = slice(app, '  saveCategory(id) {', '  saveMerchant(id) {')
 const merSave = slice(app, '  saveMerchant(id) {', '  _registerMerchantFromTx(tx) {')
-const catForm = slice(app, '  App.openCategoryForm = function(id) {', '  App.openMerchantForm = function(id) {')
-const merForm = slice(app, '  App.openMerchantForm = function(id) {', '// Calm Minimal tx row')
 const channels = slice(app, '  function channelList() {', '  App.saveCustomChannel = function() {')
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Categories, merchants, channels')))
 const EMOJI = /\p{Extended_Pictographic}/u
@@ -34,13 +30,12 @@ const choiceLists = ['CAT_ICONS_EXPENSE', 'CAT_ICONS_INCOME', 'MERCHANT_ICONS']
 
 test('lists, forms and channels dispatch straight to Calm, with no Calm/legacy fork', () => {
   assert.ok(!/isCalmLists/.test(calm), 'no Calm check left')
-  assert.match(catScreen, /^\s*openCategoryScreen\(type='expense', q=''\) \{\n\s*return App\._openCategoryScreenCalm\(type, q\)/)
-  assert.match(merScreen, /^\s*openMerchantScreen\(q=''\) \{\n\s*return App\._openMerchantScreenCalm\(q\)/)
-  assert.match(catForm, /^\s*App\.openCategoryForm = function\(id\) \{\n\s*return openCategoryFormCalm\(id\)/)
-  assert.match(merForm, /^\s*App\.openMerchantForm = function\(id\) \{\n\s*return openMerchantFormCalm\(id\)/)
+  // the screens and forms are the Calm renderers themselves, with no forwarders
+  for (const fn of ["App.openCategoryScreen = function(type = 'expense', q = '') {", "App.openMerchantScreen = function(q = '') {", 'App.openCategoryForm = function(id) {', 'App.openMerchantForm = function(id) {']) assert.ok(calm.includes(fn), fn)
+  assert.doesNotMatch(app, /\n  openCategoryScreen\(|\n  openMerchantScreen\(|_openCategoryScreenCalm|_openMerchantScreenCalm|openCategoryFormCalm|openMerchantFormCalm/)
   assert.match(channels, /const allChannels = channelList\(\)\n\s*return openChannelScreenCalm\(allChannels\)/)
-  assert.ok(!catScreen.includes('id="cat-list-items"'), 'legacy category list removed')
-  assert.ok(!merScreen.includes('id="merchant-list-items"'), 'legacy merchant list removed')
+  assert.ok(!app.includes('id="cat-list-items"'), 'legacy category list removed')
+  assert.ok(!app.includes('id="merchant-list-items"'), 'legacy merchant list removed')
 })
 
 test('rows: tile, name, one chevron; the row opens the form or menu', () => {
@@ -59,23 +54,23 @@ test('rows: tile, name, one chevron; the row opens the form or menu', () => {
 })
 
 test('search and tab switches update the list in place so the field keeps focus', () => {
-  const screen = slice(calm, "App._openCategoryScreenCalm = function(type = 'expense', q = '') {", 'App._catCalmTab = function')
+  const screen = slice(calm, "App.openCategoryScreen = function(type = 'expense', q = '') {", 'App._catCalmTab = function')
   assert.match(screen, /const list = document\.getElementById\('cat-calm-list'\)\n\s*if \(list && document\.getElementById\('sub-screen'\)\?\.classList\.contains\('open'\)\) \{\n\s*list\.innerHTML = listHtml/)
   assert.match(screen, /S\.catManageType = type/, 'forms and save read the active tab')
   assert.match(screen, /aria-pressed="\$\{kind === type\}" onclick="App\._catCalmTab\('\$\{kind\}'\)"/)
   assert.match(calm, /App\._catCalmTab = function\(kind\) \{\n\s*const input = document\.getElementById\('cat-search'\)\n\s*if \(input\) \{ input\.value = ''; App\._syncSearchClear\(input\) \}/)
-  const merchants = slice(calm, "App._openMerchantScreenCalm = function(q = '') {", 'function openMerchantFormCalm')
+  const merchants = slice(calm, "App.openMerchantScreen = function(q = '') {", 'App.openMerchantForm = function(')
   assert.match(merchants, /const existing = document\.getElementById\('merchant-calm-list'\)\n\s*if \(existing && document\.getElementById\('sub-screen'\)\?\.classList\.contains\('open'\)\) \{\n\s*existing\.innerHTML = listHtml/)
 })
 
 test('forms keep the legacy ids, so saveCategory and saveMerchant are unchanged', () => {
-  const cat = slice(calm, 'function openCategoryFormCalm(id) {', 'App._catCalmDelete = function')
+  const cat = slice(calm, 'App.openCategoryForm = function(id) {', 'App._catCalmDelete = function')
   for (const id of ['cat-name', 'cat-icon-label']) assert.ok(cat.includes(`id="${id}"`), id)
   assert.match(cat, /iconPickerCalm\('cat-icon', icon, type === 'income' \? CAT_ICONS_INCOME : CAT_ICONS_EXPENSE, 'other'\)/)
   assert.match(cat, /renderEditorColor\('cat', c\?\.color \|\| '#2563EB', 'cat-color'\)/)
   assert.match(cat, /App\.openDynamicSheet\('category-form-overlay'/)
   assert.match(cat, /onclick="App\.saveCategory\(\$\{jsId\}\)">บันทึก<\/button>/)
-  const mer = slice(calm, 'function openMerchantFormCalm(id) {', 'App._merchantCalmDelete = function')
+  const mer = slice(calm, 'App.openMerchantForm = function(id) {', 'App._merchantCalmDelete = function')
   assert.ok(mer.includes('id="mer-name"'))
   assert.match(mer, /iconPickerCalm\('mer-emoji', m\?\.emoji \|\| '🏪', MERCHANT_ICONS, 'store'\)/)
   assert.match(mer, /renderEditorColor\('mer', m\?\.color \|\| '#2563EB', 'mer-color'\)/)
@@ -91,7 +86,7 @@ test('forms keep the legacy ids, so saveCategory and saveMerchant are unchanged'
 })
 
 test('category delete is honest about hiding: used categories are hidden, not removed', () => {
-  const cat = slice(calm, 'function openCategoryFormCalm(id) {', 'App._catCalmDelete = function')
+  const cat = slice(calm, 'App.openCategoryForm = function(id) {', 'App._catCalmDelete = function')
   assert.match(cat, /const refs = c \? categoryRefs\(c\.id\) : 0/)
   assert.match(calm, /function categoryRefs\(id\) \{\n\s*return \(S\.transactions \|\| \[\]\)\.filter\(t => t\.categoryId === id\)\.length \+ \(S\.recurring \|\| \[\]\)\.filter\(r => r\.categoryId === id\)\.length/)
   assert.ok(app.includes("const refs = (S.transactions || []).filter(t => t.categoryId === id).length + (S.recurring || []).filter(r => r.categoryId === id).length"), 'same rule as App.deleteCategory')

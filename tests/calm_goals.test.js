@@ -23,14 +23,14 @@ function slice (src, startMarker, endMarker) {
 const calm = slice(app, '// ── Calm Minimal goals (atlas "เป้าหมาย"', '  App.openGoalsScreen = function(showArchived = false, animate = true) {')
 const legacyScreen = slice(app, '  App.openGoalsScreen = function(showArchived = false, animate = true) {', '  App.openGoalForm = function(goalId = \'\') {')
 const legacyForm = slice(app, '  App.openGoalForm = function(goalId = \'\') {', '  App._syncGoalFormMode = function() {')
-const compare = slice(app, '  App.openGoalRebalanceCompare = function() {', '  App.openPlanningLab = function(')
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Goals')))
 
 test('goals: screen, form and compare dispatch straight to Calm, with no Calm/legacy fork', () => {
   assert.ok(!/isCalmGoals/.test(calm), 'no Calm check left')
   assert.match(legacyScreen, /ensureGoalsState\(\)\n\s*return openGoalsScreenCalm\(showArchived, animate\)/)
   assert.match(legacyForm, /const goal = normalizeGoal\(g \|\| \{\}\)\n\s*return openGoalFormCalm\(goalId, g, goal\)/)
-  assert.match(compare, /^\s*App\.openGoalRebalanceCompare = function\(\) \{\n\s*return App\._openGoalRebalanceCalm\(\)/)
+  assert.ok(calm.includes('App.openGoalRebalanceCompare = function(animate = true) {'), 'the compare screen is the Calm screen')
+  assert.doesNotMatch(app, /_openGoalRebalanceCalm/)
   assert.ok(!legacyScreen.includes('class="card card-pad goal-card"'), 'legacy cards removed')
 })
 
@@ -74,7 +74,7 @@ test('allocation compare: today vs plan, lateness per goal, apply with undo by i
   assert.match(late, /if \(!goal\.targetDate \|\| !\(p\.remaining > 0\)\) return 0/)
   assert.match(late, /if \(!\(monthly > 0\)\) return Infinity/)
   assert.match(late, /return Math\.max\(0, Math\.ceil\(p\.remaining \/ monthly\) - monthsLeft\)/)
-  const view = slice(calm, 'App._openGoalRebalanceCalm = function(animate = true) {', '// Sets each active goal')
+  const view = slice(calm, 'App.openGoalRebalanceCompare = function(animate = true) {', '// Sets each active goal')
   assert.match(view, /const suggested = g => Math\.round\(current\(g\) \+ \(extra\.get\(g\.id\) \|\| 0\)\)/)
   assert.match(view, /\$\{added > 0 \? `<button type="button" class="cm-btn goal-plan-apply" onclick="App\.applyGoalRebalance\(\$\{idx\}\)">ใช้แบบแนะนำ<\/button>` : ''\}/)
   for (const text of ['แบบปัจจุบัน', 'แบบแนะนำ', 'ทันทุกเป้า', 'ยังไม่ได้ตั้งยอดออม', 'ช้า ${n} เดือน']) assert.ok(calm.includes(text), text)

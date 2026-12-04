@@ -20,44 +20,41 @@ function slice (src, startMarker, endMarker) {
   return src.slice(start, end)
 }
 
-const calm = slice(app, '  // ── Calm Minimal assistant', '  App.openAskMyMoney = function() {')
+const calm = slice(app, '  // ── Calm Minimal assistant', '  // #ask-answer-box only exists inside the Ask screen')
 const ffi = slice(app, '/* ============================================================\n   Phase 3: Monthly Review', '/* ================================================================\n   MT Animation Suite')
 const cssStart = css.indexOf('Calm Minimal — Assistant')
 const cssBlock = css.slice(css.lastIndexOf('/*', cssStart), css.indexOf('/* ═', css.indexOf('═══ */', cssStart) + 6) > 0 ? css.indexOf('/* ═', css.indexOf('═══ */', cssStart) + 6) : undefined)
 
-test('assistant screens open the Calm versions directly', () => {
-  for (const [fn, call] of [
-    ['App.openAskMyMoney = function() {', 'return openAskMyMoneyCalm()'],
-    ['App.openFinanceSummary = function(animate = true) {', 'return openFinanceSummaryCalm(animate)'],
-    ['App.openCoachingHub = function(animate = true) {', 'return openCoachingHubCalm(animate)'],
-    ['App.openActionAuditLog = function(animate = true) {', 'return openActionAuditLogCalm(animate)'],
-    ['App.openFinancialMemory = function(animate = true) {', 'return openFinancialMemoryCalm(animate)'],
-    ['App.openRecommendationFeedbackReason = function(id, rating) {', 'return openFeedbackReasonCalm(id, rating)'],
-  ]) {
-    const at = ffi.indexOf(fn)
-    assert.ok(at >= 0, fn)
-    assert.ok(ffi.slice(at, at + fn.length + 90).includes(call), call)
-  }
+test('assistant screens are the Calm screens, with no forwarders', () => {
+  for (const fn of [
+    'App.openAskMyMoney = function() {',
+    'App.openFinanceSummary = function(animate = true) {',
+    'App.openCoachingHub = function(animate = true) {',
+    'App.openActionAuditLog = function(animate = true) {',
+    'App.openFinancialMemory = function(animate = true) {',
+    'App.openRecommendationFeedbackReason = function(id, rating) {',
+    'App._renderFeatureHistory = function(store, loading = false) {',
+  ]) assert.ok(ffi.includes(fn), fn)
+  assert.doesNotMatch(ffi, /= function\([^)]*\) \{\n\s*return \w+Calm\([^)]*\)\n\s*\}/, 'no one-line forwarders to a *Calm helper')
   assert.match(ffi, /if \(!action\) return\n\s*return openFinanceActionPreviewCalm\(action\)/)
   assert.match(ffi, /\n\s*return openMonthlyReviewCalm\(\{/)
-  assert.match(ffi, /App\._renderFeatureHistory = function\(store, loading = false\) \{\n\s*return renderFeatureHistoryCalm\(store, loading\)/)
   assert.match(ffi, /App\.submitAskQuery = function\(q\) \{\n\s*if \(document\.querySelector\('\.ask-calm'\)\) return submitAskCalm\(q\)/)
 })
 
 test('overview: hero, alerts route to their screen, recommendation has one menu action', () => {
-  const view = slice(calm, 'function openFinanceSummaryCalm(animate) {', '// ── Coaching hub')
+  const view = slice(calm, 'App.openFinanceSummary = function(animate = true) {', '// ── Coaching hub')
   for (const text of ['เงินสิ้นเดือน (คาดการณ์)', 'สุขภาพการเงิน', 'งบคงเหลือ', 'สิ่งที่ควรดูวันนี้', 'แนะนำวันนี้', 'รีวิว 7 วัน', 'เช็กก่อนปิดเดือน']) assert.ok(view.includes(text), text)
   assert.match(view, /\['ต้องแก้ทันที', 'expense'\] : cash < cashMax \* 0\.2 \? \['ควรระวัง', 'amber'\] : \['ปลอดภัย', 'income'\]/)
   const alert = slice(calm, 'function finAlertRowCalm(a) {', 'function finExplainCalm')
   assert.equal((alert.match(/<button/g) || []).length, 1)
   for (const go of ['App.openUpcomingBillsScreen()', 'App.openBudgetScreen()', 'App.openSharedFinanceDashboard()', 'App.openGoalsScreen()', 'App.openFeatureHistory()']) assert.ok(calm.includes(go), go)
-  const menu = slice(calm, 'App._finRecActionsCalm = function(id) {', 'function openFinanceSummaryCalm')
+  const menu = slice(calm, 'App._finRecActionsCalm = function(id) {', 'App.openFinanceSummary = function(')
   for (const rating of ['acted', 'helpful', 'already_knew', 'not_relevant']) assert.ok(menu.includes(`App.recordRecommendationFeedback(id, '${rating}')`), rating)
   assert.match(menu, /\]\.filter\(Boolean\)/)
 })
 
 test('coaching hub: same profile fields, tools, actions undo with a confirm and stay put', () => {
-  const view = slice(calm, 'function openCoachingHubCalm(animate) {', 'function openActionAuditLogCalm')
+  const view = slice(calm, 'App.openCoachingHub = function(animate = true) {', 'App.openActionAuditLog = function(')
   assert.match(view, /<select id="coach-focus" class="form-input">/)
   assert.match(view, /<input type="hidden" id="coach-style" value="\$\{current\}">/)
   assert.match(view, /onclick="App\.saveFinanceCoachProfile\(\)"/)
@@ -83,7 +80,7 @@ test('monthly review: savings rate hero, month stepper, highlights, try-this row
 })
 
 test('financial memory: one toggle per row, menu edit/delete, form keeps the save ids', () => {
-  const row = slice(calm, 'function memoryRowCalm(m) {', 'function openFinancialMemoryCalm')
+  const row = slice(calm, 'function memoryRowCalm(m) {', 'App.openFinancialMemory = function(')
   assert.equal((row.match(/<button/g) || []).length, 1)
   assert.match(row, /class="cm-toggle" role="switch" aria-checked="\$\{!!m\.excludeFromBaseline\}"/)
   const form = slice(calm, 'App._finMemoryFormCalm = function(id = \'\') {', '// ── Ask My Money')
@@ -111,7 +108,7 @@ test('ask: answers carry no emoji, traffic lights are dots, chips restyle', () =
   assert.doesNotMatch(build, /\p{Extended_Pictographic}/u)
   assert.match(build, /<i class="ask-dot \$\{b\.ratio >= 1 \? 'over' : b\.ratio >= \.85 \? 'warn' : 'ok'\}" aria-hidden="true"><\/i>/)
   assert.doesNotMatch(calm, /ASK_TILE_CALM/)
-  const view = slice(calm, 'function openAskMyMoneyCalm() {', 'function submitAskCalm')
+  const view = slice(calm, 'App.openAskMyMoney = function() {', 'function submitAskCalm')
   assert.match(view, /<form class="ask-composer" onsubmit="event\.preventDefault\(\);App\.submitAskQuery\(\)">/)
   assert.match(view, /id="ask-q-input"/)
   assert.match(view, /id="ask-answer-box" class="ask-thread" aria-live="polite"/)
@@ -122,7 +119,7 @@ test('ask: answers carry no emoji, traffic lights are dots, chips restyle', () =
 })
 
 test('feedback reason: chips + optional note in the Calm dialog; skip still records the rating', () => {
-  const fn = slice(calm, 'function openFeedbackReasonCalm(id, rating) {', '// ── Action preview')
+  const fn = slice(calm, 'App.openRecommendationFeedbackReason = function(id, rating) {', '// ── Action preview')
   assert.match(fn, /cancelLabel: 'ข้าม',\n\s*confirmLabel: 'ส่ง',/)
   assert.match(fn, /onCancel: \(\) => \{ send\(false\)/)
   assert.match(fn, /context: withReason && picked\.note\.trim\(\) \? \{ note: picked\.note\.trim\(\) \} : null/)
@@ -144,7 +141,7 @@ test('actions persist and build a complete recurring row; legacy no-op calls are
 })
 
 test('history: keeps the busy id for the rebuild hook and drops empty months', () => {
-  const view = slice(calm, 'function renderFeatureHistoryCalm(store, loading) {', '\n  }\n')
+  const view = slice(calm, 'App._renderFeatureHistory = function(store, loading = false) {', '\n  }\n')
   assert.match(view, /<div id="finance-feature-history" class="sub-scroll fin-calm" aria-busy="\$\{loading\}">/)
   assert.match(view, /const rows = lastIdx >= 0 \? all\.slice\(0, lastIdx \+ 1\) : \[\]/)
   assert.match(view, /\{ animate: !reopen \}/)

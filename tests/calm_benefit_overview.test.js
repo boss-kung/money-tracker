@@ -105,7 +105,8 @@ test('forms link cards with chips; saves only touch cards when the chips exist',
   assert.match(saveAccount, /\(linkedChipIds\('reward-account-form-overlay', 'ra-card-link'\) \|\| \[\]\)\.forEach/)
   assert.match(saveAccount, /if \(on\) w\.rewardAccountId = accountKey\n\s*else if \(w\.rewardAccountId === accountKey\) w\.rewardAccountId = null/)
   assert.match(saveGroup, /if \(on\) \{ w\.creditLimitMode = 'shared'; w\.creditLimitGroupId = groupKey \}\n\s*else if \(w\.creditLimitGroupId === groupKey\) \{ w\.creditLimitMode = 'individual'; w\.creditLimitGroupId = null \}/)
-  assert.match(app, /return openCreditLimitGroupCalm\(\)/)
+  assert.match(app, /App\.openCreditLimitGroupScreen = function\(\) \{/)
+  assert.doesNotMatch(app, /openCreditLimitGroupCalm/)
   assert.match(app, /return openCreditLimitGroupFormCalm\(groupId, g\)/)
 })
 
