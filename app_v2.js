@@ -463,7 +463,7 @@ window.__mountUpcomingBillsFeature = function() {
     el.className = 'v23-confirm-overlay cm-dialog cm-action-sheet'
     el.innerHTML = `<div class="v23-confirm-sheet" role="dialog" aria-modal="true" aria-labelledby="mt-action-sheet-title" tabindex="-1">
       <div class="cm-action-head"><div class="v23-confirm-title" id="mt-action-sheet-title">${esc(title)}</div>${sub ? `<div class="cm-caption">${esc(sub)}</div>` : ''}</div>
-      <div class="cm-action-list">${actions.map((a, i) => `<button type="button" class="cm-btn ${a.tone || 'ghost'}" data-action-index="${i}">${a.icon && I ? I.glyph(a.icon, 20) : ''}${esc(a.label)}</button>`).join('')}<button type="button" class="cm-btn text cm-action-close">ปิด</button></div>
+      <div class="cm-action-list">${actions.map((a, i) => `<button type="button" class="cm-btn ${a.tone || 'ghost'}${a.sub ? ' has-sub' : ''}" data-action-index="${i}">${a.icon && I ? I.glyph(a.icon, 20) : ''}${a.sub ? `<span class="cm-action-text"><span>${esc(a.label)}</span><small>${esc(a.sub)}</small></span>` : esc(a.label)}</button>`).join('')}<button type="button" class="cm-btn text cm-action-close">ปิด</button></div>
     </div>`
     const close = () => el.remove()
     el.addEventListener('click', e => {
@@ -15033,6 +15033,20 @@ App._pickMerchant = function(name, opts = {}) {
     }
     document.getElementById('v65-rec-delete-overlay')?.remove()
     const total = occurrence.totalOccurrences ? `/${occurrence.totalOccurrences}` : ''
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons && App.openActionSheet) {
+      // Calm (App.openActionSheet): each way out says what happens; the
+      // destructive one is last and red; ปิด cancels.
+      App.openActionSheet({
+        title: 'ลบรายการประจำ',
+        sub: `จาก "${recurring.name || tx.merchant || 'รายการประจำ'}" · รอบที่ ${occurrence.occurrenceNo}${total} · ${dateLabel(occurrence.scheduledDate)}`,
+        actions: [
+          { label: 'ลบและคืนรอบนี้', sub: 'รอบนี้จะกลับไปรอบันทึกอีกครั้ง', icon: 'refresh', run: () => deleteRecurringTxWithMode(tx, 'refund', context) },
+          { label: 'ลบและข้ามรอบนี้', sub: 'รอบถัดไปมาตามปกติ', icon: 'chevR', run: () => deleteRecurringTxWithMode(tx, 'skip', context) },
+          { label: 'ลบและหยุดรายการประจำ', sub: 'จะไม่สร้างรอบถัดไปอีก', icon: 'trash', tone: 'danger-soft', run: () => deleteRecurringTxWithMode(tx, 'disable', context) },
+        ],
+      })
+      return
+    }
     const el = document.createElement('div')
     el.id = 'v65-rec-delete-overlay'
     el.className = 'v23-confirm-overlay v65-rec-delete-overlay'

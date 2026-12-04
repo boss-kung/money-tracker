@@ -3326,3 +3326,11 @@ html.ui-v2.dark {
 .ui-v2 .ms-calm .ms-line > b.is-expense { color: var(--expense); }
 .ui-v2 .ms-calm .ms-empty { margin: 0; font-size: 13px; color: var(--muted-2); }
 .ui-v2 .ms-calm .ms-over { justify-self: start; }
+
+/* Calm Minimal — action sheet rows with a second line (r214): the recurring
+   delete choice and any action that has to say what it will do. */
+.ui-v2 .cm-action-list .cm-btn.has-sub { justify-content: flex-start; min-height: 62px; padding: 8px 16px; text-align: left; }
+.ui-v2 .cm-action-list .cm-btn.has-sub > svg { flex: none; }
+.ui-v2 .cm-action-text { display: grid; gap: 1px; min-width: 0; }
+.ui-v2 .cm-action-text > small { font-size: 12.5px; font-weight: 400; line-height: 1.35; color: var(--muted-2); }
+.ui-v2 .cm-action-list .cm-btn.danger-soft .cm-action-text > small { color: var(--expense); opacity: .8; }
