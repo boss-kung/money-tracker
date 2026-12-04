@@ -1111,6 +1111,9 @@ html.ui-v2.dark {
 .ui-v2 #sub-screen .sheet-header .btn-icon:active,
 .ui-v2 .overlay .sub-header .btn-icon:active,
 .ui-v2 .overlay .sheet-header .btn-icon:active { background: var(--elevated) !important; }
+/* back button: 44px touch target, and a long press (go home) must not open the iOS callout */
+.ui-v2 #sub-screen .sub-header .btn-icon,
+.ui-v2 .overlay .sub-header .btn-icon { min-width: 44px; min-height: 44px; -webkit-touch-callout: none; user-select: none; }
 .ui-v2 #sub-screen .card,
 .ui-v2 .overlay .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-xs); }
 .ui-v2 #sub-screen .sec-title,
