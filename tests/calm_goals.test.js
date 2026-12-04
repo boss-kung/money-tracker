@@ -30,7 +30,7 @@ test('goals: Calm screen, form and compare dispatch under the flag only', () => 
   assert.match(calm, /const isCalmGoals = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
   assert.match(legacyScreen, /ensureGoalsState\(\)\n\s*if \(isCalmGoals\(\)\) return openGoalsScreenCalm\(showArchived, animate\)/)
   assert.match(legacyForm, /const goal = normalizeGoal\(g \|\| \{\}\)\n\s*if \(isCalmGoals\(\)\) return openGoalFormCalm\(goalId, g, goal\)/)
-  assert.match(compare, /^\s*App\.openGoalRebalanceCompare = function\(\) \{\n\s*if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons && App\._openGoalRebalanceCalm\) return App\._openGoalRebalanceCalm\(\)/)
+  assert.match(compare, /^\s*App\.openGoalRebalanceCompare = function\(\) \{\n\s*return App\._openGoalRebalanceCalm\(\)/)
   assert.ok(legacyScreen.includes('class="card card-pad goal-card"'), 'flag-off cards unchanged')
 })
 

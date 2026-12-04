@@ -127,6 +127,8 @@ test('opening feature history paints immediately and does not reopen it after na
   r.context.document.getElementById = () => screenNode
   for (const name of ['_financeScreenIntro','_financeEmptyVisual','_financeJourneyLinks','_financeSparkBars']) r.context.App[name] = () => ''
   r.context.mlbl = String
+  // The Calm history screen is covered in calm_assistant.test.js; here only the open/refresh timing matters.
+  r.context.renderFeatureHistoryCalm = (_store, loading) => r.context.App.openSubScreen(`<div id="finance-feature-history" aria-busy="${loading}"></div>`)
   const from = source.indexOf('  App.openFeatureHistory = ')
   const to = source.indexOf('  App.openGoalRebalanceCompare = ', from)
   vm.runInContext(source.slice(from, to), r.context)

@@ -25,25 +25,23 @@ const ffi = slice(app, '/* =====================================================
 const cssStart = css.indexOf('Calm Minimal — Assistant')
 const cssBlock = css.slice(css.lastIndexOf('/*', cssStart), css.indexOf('/* ═', css.indexOf('═══ */', cssStart) + 6) > 0 ? css.indexOf('/* ═', css.indexOf('═══ */', cssStart) + 6) : undefined)
 
-test('assistant screens dispatch to Calm under the flag only', () => {
-  assert.match(calm, /const isCalmFin = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
+test('assistant screens open the Calm versions directly', () => {
   for (const [fn, call] of [
-    ['App.openAskMyMoney = function() {', 'if (isCalmFin()) return openAskMyMoneyCalm()'],
-    ['App.openFinanceSummary = function(animate = true) {', 'if (isCalmFin()) return openFinanceSummaryCalm(animate)'],
-    ['App.openCoachingHub = function(animate = true) {', 'if (isCalmFin()) return openCoachingHubCalm(animate)'],
-    ['App.openActionAuditLog = function(animate = true) {', 'if (isCalmFin()) return openActionAuditLogCalm(animate)'],
-    ['App.openFinancialMemory = function(animate = true) {', 'if (isCalmFin()) return openFinancialMemoryCalm(animate)'],
-    ['App.openRecommendationFeedbackReason = function(id, rating) {', 'if (isCalmFin()) return openFeedbackReasonCalm(id, rating)'],
+    ['App.openAskMyMoney = function() {', 'return openAskMyMoneyCalm()'],
+    ['App.openFinanceSummary = function(animate = true) {', 'return openFinanceSummaryCalm(animate)'],
+    ['App.openCoachingHub = function(animate = true) {', 'return openCoachingHubCalm(animate)'],
+    ['App.openActionAuditLog = function(animate = true) {', 'return openActionAuditLogCalm(animate)'],
+    ['App.openFinancialMemory = function(animate = true) {', 'return openFinancialMemoryCalm(animate)'],
+    ['App.openRecommendationFeedbackReason = function(id, rating) {', 'return openFeedbackReasonCalm(id, rating)'],
   ]) {
     const at = ffi.indexOf(fn)
     assert.ok(at >= 0, fn)
     assert.ok(ffi.slice(at, at + fn.length + 90).includes(call), call)
   }
-  assert.match(ffi, /if \(!action\) return\n\s*if \(isCalmFin\(\)\) return openFinanceActionPreviewCalm\(action\)/)
-  assert.match(ffi, /if \(isCalmFin\(\)\) \{\n\s*return openMonthlyReviewCalm\(\{/)
-  // History runs in a test harness without the Calm helpers: inline flag check.
-  assert.match(ffi, /App\._renderFeatureHistory = function\(store, loading = false\) \{\n.*\n\s*if \(document\.documentElement\?\.classList\.contains\('ui-v2'\) && window\.MTIcons\) return renderFeatureHistoryCalm\(store, loading\)/)
-  assert.match(ffi, /App\.submitAskQuery = function\(q\) \{\n\s*if \(isCalmFin\(\) && document\.querySelector\('\.ask-calm'\)\) return submitAskCalm\(q\)/)
+  assert.match(ffi, /if \(!action\) return\n\s*return openFinanceActionPreviewCalm\(action\)/)
+  assert.match(ffi, /\n\s*return openMonthlyReviewCalm\(\{/)
+  assert.match(ffi, /App\._renderFeatureHistory = function\(store, loading = false\) \{\n\s*return renderFeatureHistoryCalm\(store, loading\)/)
+  assert.match(ffi, /App\.submitAskQuery = function\(q\) \{\n\s*if \(document\.querySelector\('\.ask-calm'\)\) return submitAskCalm\(q\)/)
 })
 
 test('overview: hero, alerts route to their screen, recommendation has one menu action', () => {

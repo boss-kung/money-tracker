@@ -303,12 +303,6 @@ window.__mountUpcomingBillsFeature = function() {
     return rows.slice(0, Math.max(1, Number(limit || 3)))
   }
 
-  function billStatusPill(meta, amountType) {
-    const extra = amountType === 'estimated' ? '<span class="status-pill upcoming-bill-estimated">ประมาณการ</span>' : ''
-    const cls = meta.kind === 'overdue' ? 'warn' : meta.kind === 'today' ? 'amber' : meta.kind === 'paid' ? 'ok' : meta.kind === 'cancelled' ? 'muted' : 'info'
-    return `<div class="upcoming-pill-row"><span class="status-pill ${cls}">${esc(meta.label)}</span>${extra}</div>`
-  }
-
   function openUpcomingDialog(title, body, actionsHtml, opts = {}) {
     App.closeUpcomingDialog?.()
     const el = document.createElement('div')
@@ -334,16 +328,6 @@ window.__mountUpcomingBillsFeature = function() {
   App._updateUpcomingBillDraft = function(field, value) {
     S.upcomingBillDraft ||= {}
     S.upcomingBillDraft[field] = value
-  }
-
-  App.toggleUpcomingReminderDay = function(day) {
-    S.upcomingBillDraft ||= {}
-    S.upcomingBillDraft.reminderDaysBefore ||= []
-    const set = new Set(S.upcomingBillDraft.reminderDaysBefore)
-    if (set.has(day)) set.delete(day)
-    else set.add(day)
-    S.upcomingBillDraft.reminderDaysBefore = [...set].sort((a, b) => a - b)
-    App.openUpcomingBillForm(S.editingUpcomingBillId || '', true, false)
   }
 
   // ── Calm Minimal bills (spec §3, atlas "บิลและรายการประจำ") ──────────
@@ -23415,28 +23399,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   function insightCardHtml(ins) {
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) return insightCardCalmHtml(ins)
-    const icon = SEV_ICON[ins.severity] || '💡'
-    const isCreditDueToday = ins.type === '03' && Number(ins.evidence?.daysLeft) === 0
-    const titleClass = `ins-title${isCreditDueToday ? ' ins-title-due-today' : ''}`
-    const actionHtml = ins.action
-      ? `<button class="ins-action-primary" data-ins-fn="${esc(ins.action.fn)}" onclick="App.insightAct(${MTSafeRender.jsArg(ins.id)}, this.dataset.insFn)">${esc(ins.action.label)}</button>`
-      : ''
-    const snoozeHtml = `<select class="ins-snooze-select" onchange="if(this.value){App.insightSnooze(${MTSafeRender.jsArg(ins.id)},+this.value);this.value=''}"><option value="">⏰ เตือนอีกครั้ง</option><option value="1">พรุ่งนี้ (1 วัน)</option><option value="3">3 วัน</option><option value="7">1 สัปดาห์</option></select>`
-    return `<div class="ins-card severity-${esc(ins.severity)}" id="ins-${esc(ins.id)}">
-      <div class="ins-card-top">
-        <span class="ins-icon">${icon}</span>
-        <div class="ins-text">
-          <div class="${titleClass}">${esc(ins.title)}</div>
-          <div class="ins-body">${esc(ins.body)}</div>
-        </div>
-        <button class="ins-dismiss-btn" onclick="App.insightDismiss(${MTSafeRender.jsArg(ins.id)})" aria-label="ปิด">✕</button>
-      </div>
-      <div class="ins-card-actions">
-        ${actionHtml}
-        ${snoozeHtml}
-      </div>
-    </div>`
+    return insightCardCalmHtml(ins)
   }
 
   // ── Dashboard: inject insight section ────────────────────
@@ -23457,7 +23420,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     if (!insights.length) return
 
-    const v2 = document.documentElement.classList.contains('ui-v2')
+    const v2 = true
 
     // Calm home: no AI bar, so the top two insights show as Calm cards after "ต้องจัดการ".
     const calmTop = v2 && window.MTIcons ? content.querySelector('.home-calm-top') : null
@@ -23726,174 +23689,11 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const totBdg   = budProg.reduce((s,b) => s+(b.monthlyLimit||0), 0)
     const totSpent = budProg.reduce((s,b) => s+(b.spent||0), 0)
 
-    if (isCalmFin()) {
-      return openMonthlyReviewCalm({
-        month, prev, next, isCurrent, isNextFuture, income, expense, net, sr, grade, overruns,
-        expDelta, incDelta, prevMon, expCats, gls, totBdg, totSpent,
-        budRows: budProg.filter(b => (b.monthlyLimit || 0) > 0),
-      }, animate)
-    }
-
-    // ── Grade card ──────────────────────────────────────────────
-    const gradeHtml = grade ? `
-      <div style="background:${grade.color}18;border:1.5px solid ${grade.color}40;border-radius:16px;padding:18px 20px;margin-bottom:12px;display:flex;align-items:center;gap:16px">
-        <div style="font-size:52px;font-weight: 800;color:${grade.color};line-height:1;min-width:68px;text-align:center">${esc(grade.grade)}</div>
-        <div>
-          <div style="font-size:17px;font-weight:700;color:${grade.color}">${esc(grade.label)}</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:4px">
-            ${sr !== null ? `อัตราออม ${sr.toFixed(1)}%` : 'ไม่มีรายรับ'}
-            ${overruns.length > 0 ? ` · เกินงบ ${overruns.length} หมวด` : budProg.length > 0 ? ' · งบอยู่ในเกณฑ์' : ''}
-          </div>
-        </div>
-      </div>` : `
-      <div style="background:var(--card-2,#f1f5f9);border-radius:16px;padding:24px;text-align:center;margin-bottom:12px;color:var(--muted)">
-        ยังไม่มีรายการในเดือนนี้
-      </div>`
-
-    // ── Stats row ───────────────────────────────────────────────
-    const statsHtml = `
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px">
-        ${[['รายรับ',income,'var(--income)'],['รายจ่าย',expense,'var(--expense)'],['สุทธิ',net,net>=0?'var(--income)':'var(--expense)']].map(([lbl,val,col]) => `
-          <div class="card" style="text-align:center;padding:12px 8px">
-            <div style="font-size:11px;color:var(--muted);margin-bottom:4px">${lbl}</div>
-            <div style="font-size:14px;font-weight:700;color:${col}">${lbl==='สุทธิ'&&net<0?'-':''}${fmt(val)}</div>
-          </div>`).join('')}
-      </div>`
-
-    // ── Budget ──────────────────────────────────────────────────
-    let budgetHtml = ''
-    const budRows = budProg.filter(b => (b.monthlyLimit||0) > 0)
-    if (budRows.length > 0) {
-      const barPct   = totBdg > 0 ? Math.min(100, totSpent/totBdg*100) : 0
-      const barColor = barPct >= 100 ? 'var(--expense)' : barPct >= 85 ? '#D97706' : 'var(--income)'
-      budgetHtml = `
-        <div class="card" style="padding:14px 16px;margin-bottom:12px">
-          <div style="font-size:14px;font-weight:700;margin-bottom:10px">งบประมาณ</div>
-          <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:5px">
-            <span>${fmt(totSpent)} / ${fmt(totBdg)}</span>
-            <span style="color:${barColor};font-weight:600">${barPct.toFixed(0)}%</span>
-          </div>
-          <div style="height:6px;background:var(--border,#e2e8f0);border-radius:3px;overflow:hidden;margin-bottom:12px">
-            <div style="height:100%;width:${barPct}%;background:${barColor};border-radius:3px"></div>
-          </div>
-          ${budRows.slice(0,8).map(b => {
-            const p = (b.spent||0)/(b.monthlyLimit||1)
-            const dot = p >= 1.0 ? '🔴' : p >= 0.85 ? '🟡' : '🟢'
-            return `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border,#e2e8f0)">
-              <span style="font-size:12px">${dot}</span>
-              <span style="flex:1;font-size:13px">${esc(b.label)}</span>
-              <span style="font-size:12px;color:${p>=1?'var(--expense)':'var(--muted)'};font-weight:${p>=1?'600':'400'}">${fmt(b.spent)}/${fmt(b.monthlyLimit)}</span>
-            </div>`
-          }).join('')}
-        </div>`
-    }
-
-    // ── Top categories ──────────────────────────────────────────
-    let catHtml = ''
-    if (expCats.length > 0 && expense > 0) {
-      catHtml = `
-        <div class="card" style="padding:14px 16px;margin-bottom:12px">
-          <div style="font-size:14px;font-weight:700;margin-bottom:10px">หมวดรายจ่ายสูงสุด</div>
-          ${expCats.slice(0,5).map(row => {
-            const p = expense > 0 ? (Number(row.amount)||0)/expense*100 : 0
-            return `<div style="margin-bottom:9px">
-              <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px">
-                <span>${esc(row.icon||'📦')} ${esc(row.label)}</span>
-                <span><strong>${fmt(row.amount)}</strong> <span style="color:var(--muted)">${p.toFixed(0)}%</span></span>
-              </div>
-              <div style="height:4px;background:var(--border,#e2e8f0);border-radius:2px;overflow:hidden">
-                <div style="height:100%;width:${Math.min(100,p)}%;background:${esc(row.color||'var(--primary)')};border-radius:2px"></div>
-              </div>
-            </div>`
-          }).join('')}
-        </div>`
-    }
-
-    // ── Month comparison ────────────────────────────────────────
-    let compHtml = ''
-    if ((prevMon.income||0) > 0 || (prevMon.expense||0) > 0) {
-      const prevLbl = mlbl(prev)
-      const fmtDelta = (delta, goodIfDown) => {
-        if (delta === null) return { txt:'ไม่มีข้อมูล', col:'var(--muted)' }
-        if (Math.abs(delta) < 5) return { txt:'ใกล้เคียงเดือนก่อน', col:'var(--muted)' }
-        const up = delta > 0
-        const good = goodIfDown ? !up : up
-        return { txt:(up?'↑ เพิ่ม ':'↓ ลด ')+Math.abs(delta).toFixed(0)+'%', col:good?'var(--income)':'var(--expense)' }
-      }
-      const exp = fmtDelta(expDelta, true)
-      const inc = fmtDelta(incDelta, false)
-      compHtml = `
-        <div class="card" style="padding:14px 16px;margin-bottom:12px">
-          <div style="font-size:14px;font-weight:700;margin-bottom:10px">เทียบกับ ${esc(prevLbl)}</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-            <div style="background:var(--card-2,#f8fafc);border-radius:10px;padding:10px">
-              <div style="font-size:11px;color:var(--muted)">รายจ่าย</div>
-              <div style="font-size:13px;font-weight:600;color:${exp.col};margin-top:2px">${esc(exp.txt)}</div>
-            </div>
-            <div style="background:var(--card-2,#f8fafc);border-radius:10px;padding:10px">
-              <div style="font-size:11px;color:var(--muted)">รายรับ</div>
-              <div style="font-size:13px;font-weight:600;color:${inc.col};margin-top:2px">${esc(inc.txt)}</div>
-            </div>
-          </div>
-        </div>`
-    }
-
-    // ── Goals ───────────────────────────────────────────────────
-    let goalsHtml = ''
-    if (gls.length > 0 && typeof App.getGoalProgress === 'function') {
-      const rows = gls.map(g => {
-        let p = null
-        try { p = App.getGoalProgress(g) } catch(_) {}
-        if (!p) return ''
-        const saved  = Number(p.saved || p.currentAmount || 0)
-        const target = Number(g.targetAmount || g.target || 0)
-        const pv     = target > 0 ? Math.min(100, saved/target*100) : (Number(p.percent)||0)
-        const bc     = pv >= 100 ? 'var(--income)' : pv >= 50 ? 'var(--primary)' : '#D97706'
-        return `<div style="margin-bottom:10px">
-          <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px">
-            <span style="font-weight:600">${esc(g.name)}</span>
-            <span style="color:var(--muted)">${pv.toFixed(0)}%</span>
-          </div>
-          <div style="height:6px;background:var(--border,#e2e8f0);border-radius:3px;overflow:hidden;margin-bottom:3px">
-            <div style="height:100%;width:${pv}%;background:${bc};border-radius:3px"></div>
-          </div>
-          <div style="font-size:11px;color:var(--muted)">${fmt(saved)} / ${fmt(target)}${g.targetDate ? ' · ถึง '+esc(g.targetDate) : ''}</div>
-        </div>`
-      }).filter(Boolean)
-      if (rows.length) {
-        goalsHtml = `
-          <div class="card" style="padding:14px 16px;margin-bottom:12px">
-            <div style="font-size:14px;font-weight:700;margin-bottom:10px">เป้าหมายการออม</div>
-            ${rows.join('')}
-          </div>`
-      }
-    }
-
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>สรุปรายเดือน</h2>
-        <div style="display:flex;gap:2px">
-          <button class="btn-icon" onclick="App.openMonthlyReview(${MTSafeRender.jsArg(prev)}, false)" title="${esc(mlbl(prev))}">‹</button>
-          <button class="btn-icon" ${isNextFuture?'disabled style="opacity:.35;pointer-events:none"':`onclick="App.openMonthlyReview(${MTSafeRender.jsArg(next)}, false)" title="${esc(mlbl(next))}"`}>›</button>
-        </div>
-      </div>
-      <div class="sub-scroll" style="padding:12px 16px 40px">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
-          <span style="font-size:18px;font-weight:800">${esc(mlbl(month))}</span>
-          ${isCurrent?'<span style="font-size:11px;background:var(--primary);color:#fff;border-radius:6px;padding:2px 8px;font-weight:600">ปัจจุบัน</span>':''}
-        </div>
-        ${gradeHtml}
-        ${statsHtml}
-        ${budgetHtml}
-        ${catHtml}
-        ${compHtml}
-        ${goalsHtml}
-        ${App._financeJourneyLinks ? App._financeJourneyLinks([
-          ['เพิ่มเหตุการณ์พิเศษ','App.openFinancialMemory()'],
-          ['ถามการเงินของคุณ','App.openAskMyMoney()'],
-        ]) : ''}
-      </div>`, { animate })
+    return openMonthlyReviewCalm({
+      month, prev, next, isCurrent, isNextFuture, income, expense, net, sr, grade, overruns,
+      expDelta, incDelta, prevMon, expCats, gls, totBdg, totSpent,
+      budRows: budProg.filter(b => (b.monthlyLimit || 0) > 0),
+    }, animate)
   }
 
   // ─────────────────────────────────────────────────────────────
@@ -24396,12 +24196,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     </div>`
   }
 
-  App._financeJourneyLinks = function(items = []) {
-    return items.length ? `<div class="finance-journey-links" aria-label="ทางลัดที่เกี่ยวข้อง">
-      ${items.map(([label, onclick]) => `<button class="finance-link-btn" onclick="${onclick}">${esc(label)}</button>`).join('')}
-    </div>` : ''
-  }
-
   App._financePill = function(label, tone = 'info') {
     return `<span class="finance-pill is-${esc(tone)}">${esc(label)}</span>`
   }
@@ -24423,10 +24217,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   App._financeScenarioIcon = function(id) {
     return ({ baseline:'📍', 'save-more':'💰', 'income-up':'📈' }[id] || '🧪')
-  }
-
-  App._financeLifeIcon = function(type) {
-    return ({ home:'🏠', car:'🚗', education:'🎓', retirement:'🌿', family:'👪', other:'🗺️' }[type] || '🗺️')
   }
 
   App._financeRing = function(value, max, label, caption, tone = 'var(--primary)') {
@@ -24477,26 +24267,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     </div>`
   }
 
-  App._financeExplainPanel = function(trace, title = 'ทำไมระบบคิดแบบนี้') {
-    if (!trace) return ''
-    const confidence = trace.confidence || {}
-    const chip = label => `<span class="finance-source-chip">${esc(label)}</span>`
-    const rows = [
-      trace.formula ? `<div><b>สูตรย่อ</b><span>${esc(trace.formula)}</span></div>` : '',
-      trace.assumptions?.length ? `<div><b>สมมติฐาน</b><span>${trace.assumptions.map(esc).join('<br>')}</span></div>` : '',
-      trace.signals?.length ? `<div><b>สัญญาณที่ใช้</b><span>${trace.signals.map(esc).join('<br>')}</span></div>` : '',
-    ].filter(Boolean).join('')
-    return `<details class="finance-explain-panel">
-      <summary>
-        <span>${esc(title)}</span>
-        ${confidence.label ? `<span class="finance-confidence is-${esc(confidence.tone || 'info')}">${esc(confidence.label)}</span>` : ''}
-      </summary>
-      <div class="finance-source-row">${(trace.sources || []).map(chip).join('')}</div>
-      ${confidence.reason ? `<div class="finance-explain-note">${esc(confidence.reason)}</div>` : ''}
-      <div class="finance-explain-grid">${rows}</div>
-    </details>`
-  }
-
   App._financeGoalBoard = function(plans = []) {
     const first = plans[0] || {}
     const total = (first.allocation || []).reduce((s, a) => s + Number(a.amount || 0), 0)
@@ -24521,73 +24291,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           <strong>${fmt(a.amount)}</strong>
         </div>`).join('')}
       </div>` : App._financeEmptyVisual('🎯', 'ยังไม่มีเป้าหมายให้จัดสรร', 'เพิ่มเป้าหมายก่อน แล้วระบบจะวาดแผนให้')}
-    </div>`
-  }
-
-  App._financeAlertRows = function(alerts = [], limit = 3) {
-    const rows = alerts.slice(0, limit)
-    if (!rows.length) return '<div style="color:var(--muted)">ยังไม่มี alert สำคัญ</div>'
-    const label = level => level === 'high' ? 'ด่วน' : level === 'medium' ? 'ควรดู' : level === 'low' ? 'ข้อมูลเพิ่ม' : 'แจ้งไว้'
-    return `<div class="finance-alert-list">
-      ${rows.map(a => `<div class="finance-alert-row is-${esc(a.level || 'info')}">
-        <div class="finance-alert-main">
-          <div class="finance-card-title"><span class="finance-alert-dot"></span><span>${esc(a.title)}</span></div>
-          <div class="finance-alert-body">${esc(a.body || '')}</div>
-        </div>
-        <div class="finance-alert-side">
-          <span class="finance-alert-severity">${esc(label(a.level))}</span>
-          <span>${esc(a.actionLabel || 'ดูรายละเอียด')}</span>
-        </div>
-      </div>`).join('')}
-    </div>`
-  }
-
-  App._financeCopilotActionQueue = function(brief = {}) {
-    const actions = brief.actionQueue || []
-    return `<div class="finance-copilot-queue">
-      ${actions.length ? actions.slice(0, 3).map((a, i) => `<div class="finance-copilot-step">
-        <span>${i + 1}</span>
-        <div>
-          <b>${esc(a.title)}</b>
-          <small>${esc(a.body || '')}</small>
-        </div>
-      </div>`).join('') : App._financeEmptyVisual('🧭', 'ยังไม่มีเรื่องเร่งด่วน', 'ระบบจะเสนอเมื่อเห็นสัญญาณที่ชัดเจน')}
-    </div>`
-  }
-
-  App._financeWeeklyBrief = function(weekly = {}) {
-    return `<div class="card card-pad finance-mb-md">
-      <div class="finance-section-title">รีวิว 7 วัน</div>
-      <div class="finance-weekly-brief">
-        <div>
-          <div class="finance-headline">${esc(weekly.title || 'ยังไม่มีรีวิวสัปดาห์')}</div>
-          <div class="finance-action">${esc(weekly.body || '')}</div>
-        </div>
-        ${App._financePill(weekly.focus || 'ดูภาพรวม', 'info')}
-      </div>
-      <div class="finance-brief-points">
-        ${(weekly.highlights || []).slice(0, 3).map(x => `<span>${esc(x)}</span>`).join('')}
-      </div>
-    </div>`
-  }
-
-  App._financeMonthlyCloseChecklist = function(monthlyClose = {}) {
-    const rows = monthlyClose.checklist || []
-    return `<div class="card card-pad finance-mb-md">
-      <div class="finance-section-title">เช็กก่อนปิดเดือน</div>
-      <div class="finance-muted-row" style="margin-bottom:10px">
-        <div>
-          <div class="finance-headline">${esc(monthlyClose.title || 'รีวิวก่อนปิดเดือน')}</div>
-          <div class="finance-action">${esc(monthlyClose.body || '')}</div>
-        </div>
-        ${App._financePill(`Grade ${monthlyClose.healthGrade || '-'}`, 'info')}
-      </div>
-      <div class="finance-check-list">
-        ${rows.map(r => `<div class="finance-check-item${r.done ? ' is-done' : ''}">
-          <span>${r.done ? '✓' : '!'}</span>
-          <b>${esc(r.label)}</b>
-        </div>`).join('')}
-      </div>
     </div>`
   }
 
@@ -24653,65 +24356,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       <div class="card card-pad">
         <div class="finance-section-title">ขอบเขตที่ควรระวัง</div>
         <div class="finance-brief-points">${(decision.guardrails || []).map(x => `<span>${esc(x)}</span>`).join('')}</div>
-      </div>
-    </div>`
-  }
-
-  App._financeCockpitPanel = function(data = {}) {
-    const ctx = data.ctx || {}
-    const brief = data.brief || {}
-    const forecast = data.forecast || {}
-    const learning = data.learning || {}
-    const decision = data.decision || {}
-    const monthly = ctx.monthly || {}
-    const projectedCash = Number(brief.today?.projectedMonthEndCash ?? forecast.monthEndCash ?? 0)
-    const cashMax = Math.max(1, Math.abs(projectedCash), Number(ctx.usable?.liquid || 0), Number(monthly.income || 0))
-    const cashTone = projectedCash < 0 ? 'var(--expense)' : projectedCash < cashMax * .2 ? '#D97706' : 'var(--income)'
-    const healthTotal = Number(brief.today?.health?.total || 0)
-    const healthTone = healthTotal >= 70 ? 'var(--income)' : healthTotal >= 50 ? '#D97706' : 'var(--expense)'
-    const next = brief.nextBestAction || {}
-    const rec = decision.recommended || {}
-    const remainingBudget = Number(brief.today?.remainingBudget || 0)
-    const status = projectedCash < 0
-      ? { label:'ต้องแก้ทันที', tone:'danger', headline:'เงินเดือนนี้เริ่มเสี่ยง' }
-      : projectedCash < cashMax * .2
-        ? { label:'ควรระวัง', tone:'warn', headline:'เงินปลายเดือนค่อนข้างบาง' }
-        : { label:'ปลอดภัย', tone:'good', headline:brief.headline || 'ภาพรวมยังแข็งแรง' }
-    return `<div class="card card-pad finance-summary-hero is-${status.tone}">
-      <div class="finance-summary-top">
-        <span class="finance-summary-icon">📊</span>
-        <div>
-          <div class="finance-eyebrow">ภาพรวมวันนี้</div>
-          <div class="finance-headline">${esc(status.headline)}</div>
-          <div class="finance-action">สรุปสั้น ๆ ว่าเงินยังไหวไหม</div>
-        </div>
-        <span class="finance-status-pill is-${status.tone}">${esc(status.label)}</span>
-      </div>
-      <div class="finance-summary-metrics">
-        <div class="finance-summary-metric">
-          <small>เงินสิ้นเดือน</small>
-          <b style="color:${cashTone}">${projectedCash >= 0 ? fmt(projectedCash) : '-' + fmt(Math.abs(projectedCash))}</b>
-        </div>
-        <div class="finance-summary-metric">
-          <small>คะแนนรวม</small>
-          <b style="color:${healthTone}">${Math.round(healthTotal)}/100</b>
-        </div>
-        <div class="finance-summary-metric">
-          <small>งบคงเหลือ</small>
-          <b>${fmt(remainingBudget)}</b>
-        </div>
-      </div>
-      ${App._financeMeter(Math.max(0, projectedCash), cashMax, cashTone)}
-      <div class="finance-summary-next">
-        <div>
-          <small>แนะนำวันนี้</small>
-          <b>${esc(next.title || rec.name || 'เช็กเรื่องสำคัญวันนี้')}</b>
-        </div>
-        <span>${esc(next.body || (rec.score ? `แผนนี้เหมาะ ${Math.round(rec.score)}/100` : 'ยังไม่มีเรื่องเร่งด่วน'))}</span>
-      </div>
-      <div class="finance-summary-foot">
-        <span>เรียนรู้จากคุณ ${Math.round(learning.learningScore || 0)}/100</span>
-        <span>โฟกัส ${esc(learning.profile?.focusLabel || 'เงินสด')}</span>
       </div>
     </div>`
   }
@@ -25274,45 +24918,18 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App.openAskMyMoney = function() {
-    if (isCalmFin()) return openAskMyMoneyCalm()
-    const presets = [
-      'เงินพอสิ้นเดือนไหม?',
-      'หมวดไหนที่ใช้เกิน?',
-      'ต้องระวังอะไรบ้าง?',
-      'เป้าหมายไหนตามไม่ทัน?',
-      'พฤติกรรมใช้เงินของฉัน',
-      'ช่วยฉันได้อะไรบ้าง?',
-    ]
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>ถามได้เลย</h2>
-      </div>
-      <div class="sub-scroll" style="padding:16px 16px 40px">
-        <div class="finance-ask-presets">
-          ${presets.map(p => `<button onclick="App._askPreset(${MTSafeRender.jsArg(JSON.stringify(p))})">${esc(p)}</button>`).join('')}
-        </div>
-        <div id="ask-answer-box">
-          <div style="text-align:center;padding:20px 0;color:var(--muted);font-size:13px">เลือกคำถามด้านบน หรือพิมพ์เองด้านล่าง</div>
-        </div>
-        <div style="display:grid;grid-template-columns:4fr 1fr;gap:8px;margin-top:12px">
-          <input id="ask-q-input" class="form-input" placeholder="พิมพ์คำถามของคุณ..." style="padding:10px 12px;font-size:14px"
-            onkeydown="if(event.key==='Enter')App.submitAskQuery()">
-          <button id="ask-submit-btn" class="btn btn-primary ask-submit-btn" onclick="App.submitAskQuery()" style="padding:10px 16px;white-space:nowrap;min-width:60px"><span>ถาม</span></button>
-        </div>
-      </div>`)
-    setTimeout(() => document.getElementById('ask-q-input')?.focus(), 80)
+    return openAskMyMoneyCalm()
   }
 
   App._askPreset = function(q) {
-    if (isCalmFin() && document.querySelector('.ask-calm')) return submitAskCalm(q)
+    if (document.querySelector('.ask-calm')) return submitAskCalm(q)
     const inp = document.getElementById('ask-q-input')
     if (inp) inp.value = q
     App.submitAskQuery(q)
   }
 
   App.submitAskQuery = function(q) {
-    if (isCalmFin() && document.querySelector('.ask-calm')) return submitAskCalm(q)
+    if (document.querySelector('.ask-calm')) return submitAskCalm(q)
     q = q || document.getElementById('ask-q-input')?.value || ''
     if (!q.trim()) return
     const box = document.getElementById('ask-answer-box')
@@ -25334,30 +24951,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App.openFinanceSummary = function(animate = true) {
-    if (isCalmFin()) return openFinanceSummaryCalm(animate)
-    const ctx = FinanceIntelligence.buildContext(S)
-    const brief = FinanceIntelligence.proactiveBrief(ctx)
-    const forecast = FinanceIntelligence.forecasts(ctx)
-    App.openSubScreen(`
-      <div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>ภาพรวมการเงิน</h2></div>
-      <div class="sub-scroll finance-sub-scroll">
-        ${App._financeCockpitPanel({ ctx, brief, forecast })}
-        <div class="card card-pad finance-mb-md">
-          <div class="finance-section-title">สิ่งที่ควรดูวันนี้</div>
-          ${App._financeAlertRows(brief.alerts, 2)}
-        </div>
-        ${App._financeWeeklyBrief(brief.weeklyReview)}
-        <div class="card card-pad">
-          <div class="finance-section-title">แนะนำวันนี้</div>
-          ${App._financeCopilotActionQueue(brief)}
-          ${brief.nextBestAction ? App._financeExplainPanel(brief.nextBestAction.explanation, 'เหตุผลของคำแนะนำ') : ''}
-        </div>
-        ${App._financeMonthlyCloseChecklist(brief.monthlyClose)}
-        ${App._financeJourneyLinks([
-          ['ถามได้เลย','App.openAskMyMoney()'],
-          ['ลองและเทียบแผน','App.openPlanningLab()'],
-        ])}
-      </div>`, { animate })
+    return openFinanceSummaryCalm(animate)
   }
 
   App.openFeatureHistory = function() {
@@ -25369,69 +24963,11 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App._renderFeatureHistory = function(store, loading = false) {
-    // Inline flag check: tests run this function without the Calm helpers.
-    if (document.documentElement?.classList.contains('ui-v2') && window.MTIcons) return renderFeatureHistoryCalm(store, loading)
-    const trendRows = store.rows.slice(0, 6)
-    const recent3 = trendRows.slice(0, 3)
-    const older3 = trendRows.slice(3)
-    const recentAvg = recent3.length ? recent3.reduce((s, r) => s + Number(r.metrics?.expense || 0), 0) / recent3.length : 0
-    const olderAvg = older3.length ? older3.reduce((s, r) => s + Number(r.metrics?.expense || 0), 0) / older3.length : 0
-    const trendPct = olderAvg > 0 ? Math.round((recentAvg - olderAvg) / olderAvg * 100) : null
-    const trendText = trendPct === null ? 'ยังไม่มีข้อมูลเพียงพอสำหรับเทรนด์'
-      : trendPct < -5 ? `3 เดือนหลัง รายจ่ายลดลง ${Math.abs(trendPct)}% เทียบช่วงก่อนหน้า 🟢`
-      : trendPct > 5 ? `3 เดือนหลัง รายจ่ายเพิ่มขึ้น ${Math.abs(trendPct)}% เทียบช่วงก่อนหน้า 🔴`
-      : '3 เดือนหลัง รายจ่ายค่อนข้างคงที่ 🟡'
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>ประวัติย้อนหลัง</h2>
-      </div>
-      <div id="finance-feature-history" class="sub-scroll" aria-busy="${loading}" style="padding:16px 16px 40px">
-        ${App._financeScreenIntro('เทรนด์รายจ่าย', loading ? 'กำลังเตรียมข้อมูลย้อนหลัง...' : store.rows.length ? `มีข้อมูล ${store.rows.length} เดือน` : 'ยังไม่มีข้อมูลย้อนหลัง', false, { icon:'📈', tone: store.rows.length ? 'info' : 'warn' })}
-        <div class="card card-pad">
-          ${store.rows.length ? `
-            <div style="font-size:13px;font-weight:600;margin-bottom:10px">${trendText}</div>
-            <div style="height:72px">
-              ${App._financeSparkBars(store.rows.slice().reverse(), r => r.metrics?.expense, { color:'var(--expense)', labelFn:r => mlbl(r.month) })}
-            </div>
-            <div style="font-size:12px;color:var(--muted);margin-top:8px">แท่งสูง = รายจ่ายสูง · ✦ คือมีเหตุการณ์พิเศษ</div>
-          ` : loading ? '<div class="list-item-sub" role="status">กำลังเตรียมข้อมูลย้อนหลัง...</div>' : App._financeEmptyVisual('📈', 'ยังไม่มีแนวโน้ม', 'ใช้งานต่ออีกสักระยะ แล้วระบบจะวาดภาพย้อนหลังให้')}
-        </div>
-        ${App._financeJourneyLinks([
-          ['ถามได้เลย','App.openAskMyMoney()'],
-          ['เหตุการณ์พิเศษของเดือนนี้','App.openFinancialMemory()'],
-        ])}
-      </div>`)
+    return renderFeatureHistoryCalm(store, loading)
   }
 
   App.openGoalRebalanceCompare = function() {
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons && App._openGoalRebalanceCalm) return App._openGoalRebalanceCalm()
-    const plans = FinanceIntelligence.goalRebalanceScenarios(FinanceIntelligence.buildContext(S))
-    const hasGoalAllocations = plans.some(p => p.allocation?.length)
-    App.openSubScreen(`
-      <div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>เปรียบเทียบแผนเป้าหมาย</h2></div>
-      <div class="sub-scroll finance-sub-scroll">
-        ${App._financeScreenIntro('จัดสรรเป้าหมาย', hasGoalAllocations ? 'เห็นภาพว่าเงินควรไปไหนก่อน' : 'เพิ่มเป้าหมายเพื่อเริ่มวางแผน', false, { icon:'⚖️', tone:'primary' })}
-        ${hasGoalAllocations ? `
-          ${App._financeGoalBoard(plans)}
-          <div class="finance-compare-grid">
-            ${plans.map((p, i) => `<div class="card card-pad finance-decision-card">
-              <div class="finance-card-title"><span class="finance-page-cue">${i === 0 ? '🎯' : i === 1 ? '🛡️' : '⚖️'}</span><span>${esc(p.name)}</span></div>
-              <div style="margin-top:10px">${App._financeSplitBar(p.allocation.map((a, idx) => ({
-                label:a.goalName,
-                value:a.amount,
-                color:['var(--primary)', 'var(--income)', '#0891B2', '#D97706'][idx % 4],
-              })))}</div>
-              <div class="finance-goal-mini-list">
-                ${p.allocation.slice(0, 4).map(a => `<span><b>${esc(a.goalName)}</b>${fmt(a.amount)}</span>`).join('')}
-              </div>
-            </div>`).join('')}
-          </div>
-        ` : `<div class="card card-pad">
-          ${App._financeEmptyVisual('🎯', 'ยังไม่มีเป้าหมายให้จัดสรร', 'เพิ่มเป้าหมายก่อน แล้วระบบจะเทียบแผนให้')}
-          <button class="btn btn-primary" style="margin-top:12px" onclick="App.openGoalsScreen()">เพิ่มเป้าหมาย</button>
-        </div>`}
-      </div>`)
+    return App._openGoalRebalanceCalm()
   }
 
   // ── Calm Minimal planning (atlas "แผนชีวิต" / "เพิ่มแผนชีวิต" /
@@ -25647,19 +25183,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (tab === 'try') App.renderScenarioPreview()
   }
 
-  function openScenarioLabCalm() {
-    App.openSubScreen(`${finHeadCalm('จำลองสถานการณ์')}
-      <div class="sub-scroll fin-calm scn-calm">
-        <div class="cm-chips scn-chips" role="group" aria-label="ตัวอย่างสถานการณ์">${SCN_PRESETS_CALM.map(([key, label, , amount]) => `<button type="button" class="cm-chip scn-preset" data-preset="${key}" aria-pressed="false" onclick="App.applyScenarioPreset('${key}')">${label} ${bahtC(amount)}</button>`).join('')}</div>
-        <div id="scenario-preview" data-calm="scenario" aria-live="polite"></div>
-        <details class="fin-explain scn-custom">
-          <summary><span>ปรับตัวเลขเอง</span>${window.MTIcons.glyph('chevD', 16)}</summary>
-          ${scenarioFieldsCalm()}
-        </details>
-      </div>`)
-    App.renderScenarioPreview()
-  }
-
   function renderScenarioPreviewCalm(box, ctx, sim) {
     const I = window.MTIcons
     const vals = ['income', 'expense', 'oneoff', 'savings'].map(k => readNumberInput(`scenario-${k}`, 0))
@@ -25772,168 +25295,19 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App.openCoachingHub = function(animate = true) {
-    if (isCalmFin()) return openCoachingHubCalm(animate)
-    const p = FinanceIntelligence.loadProfile()
-    const ctx = FinanceIntelligence.buildContext(S)
-    const guide = FinanceIntelligence.personalizedGuidance(ctx)
-    const learning = FinanceIntelligence.learningEngine(ctx)
-    const actions = FinanceIntelligence.loadActionLog()
-    App.openSubScreen(`
-      <div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>ผู้ช่วยส่วนตัว</h2></div>
-      <div class="sub-scroll finance-sub-scroll">
-        ${App._financeScreenIntro('ผู้ช่วยที่รู้จักคุณ', `ตอนนี้คุณเป็น${esc(guide.archetype.label)}`, false, { icon:'🧭', tone:'primary' })}
-        <div class="finance-mini-grid">
-          ${App._financeMiniStat('เงินสำรอง', Math.round(guide.scorecard.resilience))}
-          ${App._financeMiniStat('วินัยใช้จ่าย', Math.round(guide.scorecard.discipline))}
-          ${App._financeMiniStat('เป้าหมาย', Math.round(guide.scorecard.goalReadiness))}
-        </div>
-        <div class="card card-pad finance-mb-md" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-          <div>
-            <div style="font-size:12px;color:var(--muted)">ผู้ช่วยเรียนรู้จากคุณ</div>
-            <div style="font-size:13px;font-weight:600;margin-top:2px">${esc(learning.confidence?.reason || 'กดว่าคำแนะนำไหนช่วยได้ เพื่อให้ระบบเรียนรู้')}</div>
-          </div>
-          ${App._financePill(`${Math.round(learning.learningScore || 0)}/100`, learning.confidence?.tone || 'info')}
-        </div>
-        <div class="card card-pad" style="margin-bottom:12px">
-          <div class="finance-section-title">ตั้งค่าสไตล์ผู้ช่วย</div>
-          <div class="form-group"><label class="form-label">โฟกัสหลัก</label><select id="coach-focus" class="form-input">
-            <option value="resilience"${p.primaryFocus==='resilience'?' selected':''}>เงินสำรอง / ความมั่นคง</option>
-            <option value="goals"${p.primaryFocus==='goals'?' selected':''}>เป้าหมาย</option>
-            <option value="debt"${p.primaryFocus==='debt'?' selected':''}>ลดหนี้</option>
-            <option value="growth"${p.primaryFocus==='growth'?' selected':''}>เติบโตสินทรัพย์</option>
-          </select></div>
-          <div class="form-group"><label class="form-label">สไตล์คำแนะนำ</label><select id="coach-style" class="form-input">
-            <option value="gentle"${p.coachingStyle==='gentle'?' selected':''}>นุ่มนวล</option>
-            <option value="balanced"${p.coachingStyle==='balanced'?' selected':''}>สมดุล</option>
-            <option value="direct"${p.coachingStyle==='direct'?' selected':''}>ตรงไปตรงมา</option>
-          </select></div>
-          <button class="btn btn-primary" onclick="App.saveFinanceCoachProfile()">บันทึก</button>
-        </div>
-        <div class="card card-pad">
-          <div class="finance-section-title">สิ่งที่เคยให้ระบบทำ</div>
-          ${actions.length ? actions.map(r => `<div class="finance-list-row"><b>${esc(r.title || r.type)}</b><div>${esc(r.type)}${r.undoneAt ? ' · ย้อนกลับแล้ว' : ''}</div>${!r.undoneAt ? `<div style="margin-top:6px"><button class="chip" onclick="App.undoFinanceAction(${MTSafeRender.jsArg(r.id)})">ย้อนกลับ</button></div>` : ''}</div>`).join('') : '<div style="color:var(--muted)">ยังไม่มีรายการ</div>'}
-        </div>
-      </div>`)
+    return openCoachingHubCalm(animate)
   }
 
   App.openSharedFinanceDashboard = function() {
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) return App.ensureFeatureAndCall('advanced', '_openSharedFinanceDashboardCalm')
-    const s = FinanceIntelligence.sharedFinance(S)
-    const sharedMax = Math.max(1, ...s.balances.map(p => Math.abs(Number(p.net || 0))))
-    const headline = s.netSettlement > 0
-      ? `ตอนนี้คุณควรได้รับคืนสุทธิ ${fmt(s.netSettlement)}`
-      : s.netSettlement < 0
-        ? `ตอนนี้คุณควรจ่ายคืนสุทธิ ${fmt(Math.abs(s.netSettlement))}`
-        : 'ยอดหารบิลตอนนี้สมดุลแล้ว'
-    App.openSubScreen(`
-      <div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>เงินที่แชร์กับคนอื่น</h2></div>
-      <div class="sub-scroll" style="padding:16px 16px 40px">
-        ${App._financeScreenIntro('สรุปเงินร่วมกัน', headline, false, { icon:'🤝', tone: s.netSettlement > 0 ? 'good' : s.netSettlement < 0 ? 'warn' : 'primary' })}
-        <div class="card card-pad finance-mb-md">
-          <div class="finance-section-title">แผนที่ยอดร่วม</div>
-          ${s.balances.length ? `<div class="finance-balance-map">
-            ${s.balances.slice(0, 5).map(p => `<div class="finance-balance-map-row">
-              <b style="justify-self:end;color:${p.net >= 0 ? 'var(--income)' : 'var(--muted)'}">${p.net >= 0 ? '+' + fmt(p.net) : ''}</b>
-              <span class="finance-avatar">${esc(String(p.name || '?').trim().slice(0, 1) || '?')}</span>
-              <b style="justify-self:start;color:${p.net < 0 ? 'var(--expense)' : 'var(--muted)'}">${p.net < 0 ? fmt(Math.abs(p.net)) : ''}</b>
-            </div>`).join('')}
-          </div>` : App._financeEmptyVisual('🤝', 'ยังไม่มีบิลร่วม', 'สร้างบิลแรกเพื่อเห็นว่าใครควรรับหรือจ่ายคืน')}
-        </div>
-        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px">
-          <div class="card card-pad"><div style="font-size:12px;color:var(--muted)">ยอดรอรับ</div><div style="font-size:22px;font-weight:700">${fmt(s.receivable)}</div></div>
-          <div class="card card-pad"><div style="font-size:12px;color:var(--muted)">ยอดต้องจ่าย</div><div style="font-size:22px;font-weight:700">${fmt(s.payable)}</div></div>
-          <div class="card card-pad"><div style="font-size:12px;color:var(--muted)">ค่าใช้จ่ายร่วม</div><div style="font-size:22px;font-weight:700">${fmt(s.sharedExpense)}</div></div>
-          <div class="card card-pad"><div style="font-size:12px;color:var(--muted)">สุทธิ</div><div style="font-size:22px;font-weight:700">${fmt(s.netSettlement)}</div></div>
-        </div>
-        ${App._financeJourneyLinks([
-          ['ไปหารบิล',"App.ensureFeatureAndCall('advanced','openSplitBillScreen')"],
-        ])}
-        ${s.balances.length ? `<div class="card card-pad">
-          <div class="finance-section-title">ยอดตามคน</div>
-          ${s.balances.map(p => `<div style="padding:8px 0;border-bottom:1px solid var(--border)">
-            <div class="finance-muted-row" style="margin-bottom:6px">
-              <div class="finance-card-title"><span class="finance-avatar">${esc(String(p.name || '?').trim().slice(0, 1) || '?')}</span><span>${esc(p.name)}</span></div>
-              <b>${p.net>=0?'+':''}${fmt(p.net)}</b>
-            </div>
-            ${App._financeMeter(Math.abs(p.net), sharedMax, p.net >= 0 ? 'var(--income)' : 'var(--expense)')}
-          </div>`).join('')}
-        </div>` : ''}
-        ${App._financeJourneyLinks([
-          ['เปรียบเทียบแผนเป้าหมาย','App.openGoalRebalanceCompare()'],
-          ['ลองแผนการเงิน','App.openScenarioLab()'],
-        ])}
-      </div>`)
+    return App.ensureFeatureAndCall('advanced', '_openSharedFinanceDashboardCalm')
   }
 
   App.openLifePlanning = function(animate = true) {
-    if (isCalmFin()) return openLifePlanningCalm(animate)
-    const summary = FinanceIntelligence.lifePlanningSummary(FinanceIntelligence.buildContext(S))
-    const planCapacityMax = Math.max(1, summary.availableMonthly, summary.requiredMonthlyTotal)
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>แผนอนาคตของคุณ</h2>
-        <button class="btn btn-primary btn-sm" onclick="App.openAddLifePlanForm()" style="width:auto;padding:8px 14px">+ เพิ่มแผน</button>
-      </div>
-      <div class="sub-scroll finance-sub-scroll">
-        ${App._financeScreenIntro('แปลงแผนใหญ่เป็นเงินออม', summary.feasible ? 'แผนรวมยังไหว' : `ยังขาด ${fmt(summary.gap)} ต่อเดือน`, false, { icon:'🗺️', tone: summary.feasible ? 'good' : 'warn' })}
-        <div class="card card-pad finance-visual-card finance-mb-md">
-          ${App._financeRing(Math.min(summary.requiredMonthlyTotal, planCapacityMax), planCapacityMax, 'แผนรวม', `ต้องออม ${fmt(summary.requiredMonthlyTotal)} / เดือน · ทำได้ ${fmt(summary.availableMonthly)}`, summary.feasible ? 'var(--income)' : 'var(--expense)')}
-          <div style="height:12px"></div>
-          <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
-            <div>
-              <div style="font-size:12px;color:var(--muted)">ภาระออมรวมต่อเดือน</div>
-              <div style="font-size:22px;font-weight:700">${fmt(summary.requiredMonthlyTotal)}</div>
-              <div style="font-size:12px;color:var(--muted)">กำลังออมได้ ${fmt(summary.availableMonthly)}</div>
-            </div>
-            ${App._financePill(summary.feasible ? 'ทำได้' : 'ต้องจัดลำดับใหม่', summary.feasible ? 'good' : 'warn')}
-          </div>
-          <div style="margin-top:12px">${App._financeMeter(summary.requiredMonthlyTotal, planCapacityMax, summary.feasible ? 'var(--income)' : 'var(--expense)')}</div>
-          ${summary.plans.length ? `<div class="finance-life-lanes" style="margin-top:14px">
-            ${summary.plans.slice(0, 4).map(p => `<div class="finance-life-lane">
-              <span class="finance-page-cue">${App._financeLifeIcon(p.type)}</span>
-              <div class="finance-life-lane-track"><span style="width:${Math.max(0, Math.min(100, Number(p.currentAmount || 0) / Math.max(1, Number(p.targetAmount || 0)) * 100))}%"></span></div>
-              <b>${p.monthsLeft ? `${p.monthsLeft}เดือน` : 'ไม่กำหนด'}</b>
-            </div>`).join('')}
-          </div>` : ''}
-        </div>
-        <div class="card card-pad">
-          <div class="finance-section-title">แผนทั้งหมด</div>
-          ${summary.plans.length ? summary.plans.map(p => `<div style="padding:10px 0;border-bottom:1px solid var(--border)">
-            <div class="finance-muted-row">
-              <div class="finance-card-title"><span class="finance-page-cue">${App._financeLifeIcon(p.type)}</span><b>${esc(p.title)}</b></div>
-              <button class="finance-icon-action" onclick="App.deleteLifePlan(${MTSafeRender.jsArg(p.id)})" aria-label="ลบแผน">ลบ</button>
-            </div>
-            <div style="margin-top:8px">${App._financeMeter(p.currentAmount, Math.max(1, p.targetAmount), 'var(--primary)')}</div>
-            <div style="font-size:12px;color:var(--muted);margin-top:4px">เหลือ ${fmt(p.remaining)} · ต้องออม ${p.requiredMonthly===null?'N/A':fmt(p.requiredMonthly)+'/เดือน'}</div>
-          </div>`).join('') : App._financeEmptyVisual('🗺️', 'ยังไม่มีแผนชีวิต', 'กด "+ เพิ่มแผน" เพื่อดูว่าเป้าหมายที่อยากได้ต้องออมเดือนละเท่าไร')}
-        </div>
-      </div>`, { animate })
+    return openLifePlanningCalm(animate)
   }
 
   App.openAddLifePlanForm = function(id = '') {
-    if (isCalmFin()) return openLifePlanFormCalm(id)
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.openLifePlanning(false)">←</button>
-        <h2>เพิ่มแผนใหม่</h2>
-      </div>
-      <div class="sub-scroll" style="padding:16px 16px 40px">
-        <div class="finance-template-grid finance-mb-md">
-          <button onclick="App.prefillLifePlan('บ้านหลังแรก','home')"><span>🏠</span><b>บ้าน</b><small>เริ่มจาก 1-5 ล้าน</small></button>
-          <button onclick="App.prefillLifePlan('รถคันใหม่','car')"><span>🚗</span><b>รถ</b><small>เริ่มจาก 5-8 แสน</small></button>
-          <button onclick="App.prefillLifePlan('ทุนการศึกษา','education')"><span>🎓</span><b>เรียน</b><small>วางแผนล่วงหน้า</small></button>
-          <button onclick="App.prefillLifePlan('เกษียณ','retirement')"><span>🌿</span><b>เกษียณ</b><small>เริ่มเร็ว ออมน้อยลง</small></button>
-        </div>
-        <div class="finance-form-stack">
-          <div class="form-group"><input id="life-title" class="form-input" placeholder="เช่น บ้านหลังแรก"></div>
-          <div class="form-group"><select id="life-type" class="form-input"><option value="home">บ้าน</option><option value="car">รถ</option><option value="family">ครอบครัว</option><option value="education">การศึกษา</option><option value="retirement">เกษียณ</option><option value="other">อื่น ๆ</option></select></div>
-          <div class="form-group"><input id="life-target" class="form-input" type="number" placeholder="เงินที่อยากมี"></div>
-          <div class="form-group"><input id="life-current" class="form-input" type="number" placeholder="มีแล้ว (ถ้ามี)"></div>
-          <div class="form-group"><input id="life-date" class="form-input" type="date"></div>
-        </div>
-        <button class="btn btn-primary" onclick="App.saveLifePlan()">บันทึกแผน</button>
-      </div>`)
+    return openLifePlanFormCalm(id)
   }
 
   App.saveLifePlan = function() {
@@ -25963,53 +25337,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     toast('ลบแผนแล้ว')
   }
 
-  App.prefillLifePlan = function(title, type) {
-    const titleEl = document.getElementById('life-title')
-    const typeEl = document.getElementById('life-type')
-    if (titleEl) titleEl.value = title
-    if (typeEl) typeEl.value = type
-  }
-
   App.openActionAuditLog = function(animate = true) {
-    if (isCalmFin()) return openActionAuditLogCalm(animate)
-    const rows = FinanceIntelligence.loadActionLog()
-    App.openSubScreen(`
-      <div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>สิ่งที่ระบบเคยช่วยทำ</h2></div>
-      <div class="sub-scroll finance-sub-scroll">
-        ${App._financeScreenIntro('ประวัติสิ่งที่ทำให้', rows.length ? `มี ${rows.length} รายการ` : 'ยังไม่มีรายการ', false, { icon:'↩️', tone: rows.length ? 'info' : 'warn' })}
-        <div class="card card-pad">
-          ${rows.length ? rows.map(r => `<div class="finance-list-row">
-            <div style="font-weight:600">${esc(r.title || r.type)}</div>
-            <div>${esc(r.type)}${r.undoneAt ? ' · ย้อนกลับแล้ว' : ''}</div>
-            ${!r.undoneAt ? `<div style="margin-top:6px"><button class="chip" onclick="App.undoFinanceAction(${MTSafeRender.jsArg(r.id)})">ย้อนกลับ</button></div>` : ''}
-          </div>`).join('') : '<div style="color:var(--muted)">ยังไม่มีรายการ</div>'}
-        </div>
-      </div>`)
-  }
-
-  App.openScenarioLab = function() {
-    if (isCalmFin()) return openScenarioLabCalm()
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>ลองแผนการเงิน</h2>
-      </div>
-      <div class="sub-scroll" style="padding:16px 16px 40px">
-        ${App._financeScreenIntro('ลองก่อนตัดสินใจ', 'ดูผลต่อเงินสิ้นเดือนและความเสี่ยง', false, { icon:'🧪', tone:'primary' })}
-        <div class="card card-pad">
-          <div class="finance-preset-grid finance-mb-md">
-            <button onclick="App.applyScenarioPreset('save')"><span>💰</span><b>ออมเพิ่ม</b><small>5,000</small></button>
-            <button onclick="App.applyScenarioPreset('income')"><span>📈</span><b>รายรับเพิ่ม</b><small>10,000</small></button>
-            <button onclick="App.applyScenarioPreset('purchase')"><span>🛒</span><b>ซื้อก้อนใหญ่</b><small>30,000</small></button>
-          </div>
-          <div class="form-group"><label class="form-label">รายรับเปลี่ยนแปลง</label><input id="scenario-income" class="form-input" type="number" value="0" oninput="App.renderScenarioPreview()"></div>
-          <div class="form-group"><label class="form-label">รายจ่ายเปลี่ยนแปลง</label><input id="scenario-expense" class="form-input" type="number" value="0" oninput="App.renderScenarioPreview()"></div>
-          <div class="form-group"><label class="form-label">ค่าใช้จ่ายก้อนเดียว</label><input id="scenario-oneoff" class="form-input" type="number" value="0" oninput="App.renderScenarioPreview()"></div>
-          <div class="form-group"><label class="form-label">ออมเพิ่ม</label><input id="scenario-savings" class="form-input" type="number" value="0" oninput="App.renderScenarioPreview()"></div>
-          <div id="scenario-preview" style="margin-top:12px"></div>
-        </div>
-      </div>`)
-    App.renderScenarioPreview()
+    return openActionAuditLogCalm(animate)
   }
 
   App.renderScenarioPreview = function() {
@@ -26022,7 +25351,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     })
     const box = document.getElementById('scenario-preview')
     if (!box) return
-    if (isCalmFin() && box.dataset.calm) return renderScenarioPreviewCalm(box, ctx, sim)
+    if (box.dataset.calm) return renderScenarioPreviewCalm(box, ctx, sim)
     const verdict = sim.risk === 'high'
       ? 'แผนนี้เสี่ยงเกินไปสำหรับเงินเดือนนี้'
       : sim.risk === 'medium'
@@ -26058,20 +25387,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const ctx = FinanceIntelligence.buildContext(S)
     const action = FinanceIntelligence.actionProposals(ctx).find(a => a.id === actionId)
     if (!action) return
-    if (isCalmFin()) return openFinanceActionPreviewCalm(action)
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>ตัวอย่างก่อนทำ</h2>
-      </div>
-      <div class="sub-scroll finance-sub-scroll">
-        <div class="card card-pad">
-          <div style="font-weight:700">${esc(action.title)}</div>
-          <div style="font-size:13px;color:var(--muted);margin-top:6px">${esc(action.rationale)}</div>
-          <div style="margin-top:12px">${esc(action.preview)}</div>
-          <button class="btn btn-primary" style="margin-top:14px" onclick="App.applyFinanceAction(${MTSafeRender.jsArg(action.id)})">ยืนยัน</button>
-        </div>
-      </div>`)
+    return openFinanceActionPreviewCalm(action)
   }
 
   // A recurring row needs a wallet, category and due date like one made in the
@@ -26157,67 +25473,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App.openFinancialMemory = function(animate = true) {
-    if (isCalmFin()) return openFinancialMemoryCalm(animate)
-    const memories = FinanceIntelligence.loadMemory()
-    const expenseCats = S.categories?.expense || []
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>บันทึกเหตุการณ์การเงิน</h2>
-      </div>
-      <div class="sub-scroll finance-sub-scroll">
-        ${App._financeScreenIntro('บันทึกเหตุการณ์พิเศษ', 'ช่วยให้การวิเคราะห์แม่นขึ้น', false, { icon:'📝', tone:'warn' })}
-        <div class="card card-pad" style="margin-bottom:12px">
-          <div class="finance-chip-wrap finance-mb-md">
-            <button class="chip" onclick="App.prefillFinancialMemory('ทริป','trip','expense')">ทริป</button>
-            <button class="chip" onclick="App.prefillFinancialMemory('โบนัส','bonus','income')">โบนัส</button>
-            <button class="chip" onclick="App.prefillFinancialMemory('ค่ารักษา','medical','expense')">ค่ารักษา</button>
-            <button class="chip" onclick="App.prefillFinancialMemory('ซื้อของชิ้นใหญ่','large_purchase','expense')">ซื้อของชิ้นใหญ่</button>
-          </div>
-          <div class="form-group"><label class="form-label">เหตุการณ์</label>
-            <input id="financial-memory-title" class="form-input" placeholder="เช่น ทริปญี่ปุ่น, โบนัส, ซ่อมรถ">
-          </div>
-          <div class="form-group"><label class="form-label">ประเภท</label>
-            <select id="financial-memory-type" class="form-input">
-              <option value="general">ทั่วไป</option>
-              <option value="trip">ทริป</option>
-              <option value="bonus">โบนัส</option>
-              <option value="medical">ค่ารักษา</option>
-              <option value="repair">ซ่อมแซม</option>
-              <option value="large_purchase">ซื้อของชิ้นใหญ่</option>
-            </select>
-          </div>
-          <div class="form-group"><label class="form-label">จำนวนเงินโดยประมาณ</label>
-            <input id="financial-memory-amount" class="form-input" type="number" inputmode="decimal" placeholder="0">
-          </div>
-          <div class="form-group"><label class="form-label">ผลต่อการเงิน</label>
-            <select id="financial-memory-direction" class="form-input">
-              <option value="expense">รายจ่าย</option>
-              <option value="income">รายรับ</option>
-            </select>
-          </div>
-          <div class="form-group"><label class="form-label">หมวดที่เกี่ยวข้อง</label>
-            <select id="financial-memory-category" class="form-input">
-              <option value="">ไม่ระบุ</option>
-              ${expenseCats.map(c => `<option value="${esc(c.id)}">${esc(c.label)}</option>`).join('')}
-            </select>
-          </div>
-          <div class="form-group"><label class="form-label"><input id="financial-memory-exclude" type="checkbox" checked> ไม่นับเป็นการใช้จ่ายปกติ</label></div>
-          <div class="form-group"><label class="form-label">หมายเหตุ</label>
-            <textarea id="financial-memory-note" class="form-input" rows="3" placeholder="ช่วยให้ระบบเข้าใจบริบทของเดือนนี้"></textarea>
-          </div>
-          <button class="btn btn-primary" onclick="App.saveFinancialMemory()">เพิ่มบันทึก</button>
-        </div>
-        <div class="card card-pad">
-          <div class="finance-section-title">บันทึกล่าสุด</div>
-          ${memories.length ? memories.slice(0,10).map(m => `
-            <div class="finance-list-row">
-              <div style="font-weight:600">${esc(m.title || 'เหตุการณ์')}</div>
-              <div style="font-size:12px;color:var(--muted)">${esc(m.type || 'general')} · ${esc(m.direction || 'expense')} · ${fmt(m.amount || 0)}${m.note ? ' · '+esc(m.note) : ''}</div>
-              <div style="margin-top:6px"><button class="chip" onclick="App.deleteFinancialMemory(${MTSafeRender.jsArg(m.id)})">ลบ</button></div>
-            </div>`).join('') : '<div style="color:var(--muted)">ยังไม่มีบันทึก เพิ่มเฉพาะเดือนที่มีเหตุการณ์ไม่ปกติ เช่น ทริป โบนัส หรือค่ารักษา</div>'}
-        </div>
-      </div>`, { animate })
+    return openFinancialMemoryCalm(animate)
   }
 
   App.prefillFinancialMemory = function(title, type, direction) {
@@ -26430,7 +25686,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     App.scheduleFinanceFeatureRebuild({ reason: 'memory-save', force: true, months: [month] })
     App.closeDynamicSheet?.('fin-memory-sheet')
     App.openFinancialMemory(false)
-    if (isCalmFin()) toast(existing ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มเหตุการณ์แล้ว', 'success')
+    toast(existing ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มเหตุการณ์แล้ว', 'success')
   }
 
   App.deleteFinancialMemory = function(id) {
@@ -26447,31 +25703,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App.openRecommendationFeedbackReason = function(id, rating) {
-    if (isCalmFin()) return openFeedbackReasonCalm(id, rating)
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>บอกเหตุผลสั้น ๆ</h2>
-      </div>
-      <div class="sub-scroll finance-sub-scroll">
-        <div class="card card-pad">
-          <div class="form-group"><label class="form-label">เพราะอะไรคำแนะนำนี้ยังไม่ตรง</label>
-            <select id="feedback-reason" class="form-input">
-              <option value="not_my_priority">ไม่ใช่สิ่งที่โฟกัสตอนนี้</option>
-              <option value="already_handled">จัดการแล้ว</option>
-              <option value="missing_context">บริบทไม่ครบ</option>
-              <option value="too_generic">กว้างเกินไป</option>
-            </select>
-          </div>
-          <button class="btn btn-primary" onclick="App.saveRecommendationFeedbackReason(${MTSafeRender.jsArg(id)},${MTSafeRender.jsArg(rating)})">บันทึก</button>
-        </div>
-      </div>`)
-  }
-
-  App.saveRecommendationFeedbackReason = function(id, rating) {
-    FinanceIntelligence.recommendationFeedback(id, rating, { source:'ask_my_money', reason:document.getElementById('feedback-reason')?.value || '' })
-    toast('บันทึกเหตุผลแล้ว', 'success')
-    App.closeSubScreen()
+    return openFeedbackReasonCalm(id, rating)
   }
 
   App.undoFinanceAction = function(logId, reopen = 'log') {
@@ -29411,7 +28643,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     }
     // Calm: the shared dialog; delete with refunds is the main action,
     // delete only this one is the extra, cancel last.
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons && typeof App.showConfirm === 'function') {
+    if ((typeof App.showConfirm === 'function')) {
       App.showConfirm({
         title: 'ลบรายการที่มีเงินคืน',
         body: `รายการนี้มีเงินคืนผูกอยู่ ${reimbursements.length} รายการ รวม ${money(refundTotal)} ลบเงินคืนไปด้วย หรือเก็บเงินคืนไว้แล้วลบเฉพาะรายการนี้ก็ได้`,

@@ -60,7 +60,7 @@ test('one Calm insight card serves home and the coach sheet', () => {
   assert.match(card, /class="cm-card ins-card ins-card-calm severity-/)
   assert.match(card, /I\.tile\(SEV_TILE\[ins\.severity\] \|\| 'sparkle'/)
   noEmoji(card, 'Calm insight card')
-  assert.match(legacyCard, /if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons\) return insightCardCalmHtml\(ins\)/)
+  assert.match(legacyCard, /return insightCardCalmHtml\(ins\)/)
   assert.match(app, /insights\.slice\(0, 2\)\.map\(insightCardCalmHtml\)/, 'home uses the shared card')
 })
 
