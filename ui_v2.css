@@ -924,7 +924,7 @@ html.ui-v2.dark {
 /* ════════════════════════════════════════════════════════════════════════════
    Calm Minimal — More (docs/UI_DESIGN_SPEC.md §4.8) · App._renderMoreCalm
    ════════════════════════════════════════════════════════════════════════════ */
-.ui-v2 .more-calm { padding: 0 16px 32px; }
+.ui-v2 .more-calm { padding: 0 0 32px; }
 .ui-v2 .more-calm-header { position: static; margin: 0; padding: 0; background: transparent; }
 .ui-v2 .more-calm-header .more-title-row { padding: 8px 0 14px; }
 .ui-v2 .cm-search { position: relative; }
@@ -1141,7 +1141,7 @@ html.ui-v2.dark {
    ════════════════════════════════════════════════════════════════════════════ */
 .ui-v2 #page-wallets > .page-header { display: none !important; }
 .ui-v2 #page-wallets > #wallets-content { padding-top: max(8px, var(--safe-t)) !important; }
-.ui-v2 .wallets-calm { padding: 0 16px 32px; }
+.ui-v2 .wallets-calm { padding: 0 0 32px; }
 .ui-v2 .wallets-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0 10px; }
 .ui-v2 .wallets-head-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .ui-v2 .wallet-head-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--text); }
@@ -1401,11 +1401,14 @@ html.ui-v2.dark {
 .ui-v2 #add-tx-content .amount-summary-edit { display: inline-grid; place-items: center; color: var(--muted); }
 .ui-v2 #add-tx-content .cat-strip-calm { display: flex; gap: 4px; overflow-x: auto; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 6px; }
 .ui-v2 #add-tx-content .cat-strip-calm::-webkit-scrollbar { display: none; }
-.ui-v2 #add-tx-content .cat-strip-calm > .cat-btn { flex: 0 0 72px; display: grid; justify-items: center; gap: 6px; padding: 4px 0; border: 0; border-radius: 14px; background: transparent; box-shadow: none; color: var(--muted); font-size: 12px; font-weight: 500; scroll-snap-align: start; }
+.ui-v2 #add-tx-content .cat-strip-calm > .cat-btn { flex: 0 0 80px; display: grid; grid-template-rows: auto auto; align-content: start; justify-items: center; gap: 6px; padding: 4px 0; border: 0; border-radius: 14px; background: transparent; box-shadow: none; color: var(--muted); font-size: 12px; font-weight: 600; scroll-snap-align: start; }
 .ui-v2 #add-tx-content .cat-strip-calm .cat-icon { display: block; font-size: 0; }
 .ui-v2 #add-tx-content .cat-strip-calm .cm-tile { width: 52px; height: 52px; border-radius: 16px; transition: box-shadow var(--dur-med) var(--ease); }
-.ui-v2 #add-tx-content .cat-strip-calm .cat-label { max-width: 68px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui-v2 #add-tx-content .cat-strip-calm > .cat-btn.active { color: var(--text); font-weight: 700; }
+/* Full names: wrap centred, every label reserves two lines so the tiles stay
+   level; a rare very long name may take a third line instead of an ellipsis. */
+.ui-v2 #add-tx-content .cat-strip-calm .cat-label { width: 78px; min-height: calc(2 * 1.3em); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-align: center; line-height: 1.3; }
+/* Same weight when selected, so a wrapped name never reflows; the ring marks it. */
+.ui-v2 #add-tx-content .cat-strip-calm > .cat-btn.active { color: var(--text); font-weight: 600; }
 .ui-v2 #add-tx-content .cat-strip-calm > .cat-btn.active .cm-tile { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
 .ui-v2 #add-tx-content .flag-pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .ui-v2 #add-tx-content .flag-pill.active { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
