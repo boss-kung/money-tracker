@@ -3058,9 +3058,18 @@ App.pickEmoji=(p,e)=>{
     const { title, figure } = bar._cmHeaderB
     const inner = bar.firstElementChild
     const big = scroller.querySelector('.cm-title')
-    const collapsed = big
-      ? big.getBoundingClientRect().bottom < inner.getBoundingClientRect().bottom
-      : scroller.scrollTop > 48
+    // Collapse only after the person scrolls the large title away. The bar
+    // (safe area + 52px) is taller than the space above the title, so at rest
+    // the title already sits inside the bar's box; comparing the two alone
+    // collapsed the header at scrollTop 0 on notched iPhones. Needed scroll =
+    // the larger of "title fully under the bar" and the title's own height.
+    let collapsed = false
+    if (big && big.offsetParent) {
+      const underBar = big.getBoundingClientRect().bottom + scroller.scrollTop - inner.getBoundingClientRect().bottom
+      collapsed = scroller.scrollTop > 0 && scroller.scrollTop >= Math.max(big.offsetHeight, underBar)
+    } else {
+      collapsed = scroller.scrollTop > 48
+    }
     if (collapsed) {
       let value = ''
       try { value = typeof figure === 'function' ? figure() : figure } catch (_) {}
