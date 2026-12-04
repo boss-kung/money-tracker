@@ -34,6 +34,8 @@
 
 ## B. ลำดับการทำ (Roadmap) — เริ่มจากตรงนี้
 
+> **สถานะปัจจุบัน (2026-12-04):** Calm Minimal เป็นหน้าตาเดียว flag `uiV2`, `?uiv2=`, `App.setUIV2` และโค้ดหน้าตาเดิมถูกลบหมดแล้ว (สรุปใน [`LEGACY_CLEANUP_RESULTS.md`](LEGACY_CLEANUP_RESULTS.md)) บรรทัดสถานะด้านล่างเป็นประวัติตอนเปิดใช้งาน
+>
 > **สถานะ Phase 0 — ✅ landed (2026-06-10), gate OFF ใน production**
 > - Feature flag `.ui-v2` (gate-then-flip): `applyTheme()` toggle จาก `S.settings.uiV2` · dev `App.setUIV2(true)` หรือ `?uiv2=1`
 > - **✅ Flip แล้ว (r209, 2026-12-03):** เปิด Calm Minimal ให้ทุกคน — `S.settings?.uiV2 !== false` · ทางกลับหน้าตาเดิม (QA/ฉุกเฉิน): `App.setUIV2(false)` (บันทึก) หรือ `?uiv2=0` (ครั้งเดียว) · งานถัดไป: ย้าย token เข้า `:root` ของ `style_v2.css` (spec §1) แล้วลบ branch flag-off / คลาส `v2-*` ทีละจอ

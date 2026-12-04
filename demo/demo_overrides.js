@@ -218,15 +218,15 @@
       'สรุปของฉัน',
       'วางแผนอนาคต',
     ]
-    document.querySelectorAll('.settings-row, .sec-title, .more-tab-pane .card, .more-row, .more-sec-label, .more-tab-pane .more-card').forEach(el => {
+    document.querySelectorAll('.more-row, .more-sec-label, .more-card').forEach(el => {
       const text = el.textContent || ''
       if (blocked.some(word => text.includes(word))) el.remove()
     })
     document.querySelectorAll('#more-content .more-tab-pane').forEach(pane => {
       for (let pass = 0; pass < 3; pass += 1) {
-        pane.querySelectorAll('.sec-title, .more-sec-label').forEach(title => {
+        pane.querySelectorAll('.more-sec-label').forEach(title => {
           const next = title.nextElementSibling
-          if (!next || next.matches('.sec-title, .more-sec-label')) title.remove()
+          if (!next || next.matches('.more-sec-label')) title.remove()
         })
       }
     })
@@ -234,23 +234,17 @@
 
   function appendDemoControls() {
     const content = document.getElementById('more-content')
-    if (!content || content.querySelector('.demo-controls-card')) return
+    if (!content || content.querySelector('.demo-controls')) return
+    const I = window.MTIcons
+    const row = (tile, title, sub, onclick) => `<button type="button" class="cm-row more-row" onclick="${onclick}">${I.tile(tile)}<span class="cm-row-main"><span class="cm-row-title">${title}</span>${sub ? `<span class="cm-row-sub">${sub}</span>` : ''}</span><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
     const wrap = document.createElement('div')
-    wrap.className = 'card card-pad demo-controls-card'
-    wrap.style.margin = '16px 0'
-    wrap.innerHTML = `
-      <div class="sec-title" style="margin-top:0">Demo App</div>
-      <div class="settings-row" onclick="App.resetDemoData()">
-        <div class="s-icon">↻</div>
-        <div class="s-label">รีเซ็ตข้อมูล Demo<div style="font-size:12px;font-weight:400;color:var(--muted);margin-top:2px">โหลดข้อมูล mock กลับมาตั้งต้น</div></div>
-        <div class="s-arrow">›</div>
-      </div>
-      <div class="settings-row" onclick="location.href='../index.html'">
-        <div class="s-icon">⌂</div>
-        <div class="s-label">กลับแอปจริง</div>
-        <div class="s-arrow">›</div>
-      </div>`
-    content.querySelector('[data-pane="settings"]')?.appendChild(wrap)
+    wrap.className = 'demo-controls'
+    wrap.innerHTML = `<div class="cm-label more-sec-label"><span>Demo App</span></div>
+      <div class="cm-card more-card">${row('database', 'รีเซ็ตข้อมูล Demo', 'โหลดข้อมูล mock กลับมาใหม่', 'App.resetDemoData()')}${row('home', 'กลับแอปจริง', '', "location.href='../index.html'")}</div>`
+    const pane = content.querySelector('[data-pane="settings"]')
+    const footer = pane?.querySelector('.more-calm-footer')
+    if (footer) footer.before(wrap)
+    else pane?.appendChild(wrap)
   }
 
   App.resetDemoData = function () {

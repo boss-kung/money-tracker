@@ -1,0 +1,43 @@
+# ผลการล้างโค้ดหน้าตาเดิม (Legacy Cleanup)
+
+สรุปผลของแผนใน [`LEGACY_CLEANUP_PLAN.md`](LEGACY_CLEANUP_PLAN.md) หลังครบ Phase 0–6. Calm Minimal เป็นหน้าตาเดียวของแอป ไม่มี flag `ui-v2`, `uiV2`, `?uiv2=` หรือ `isCalm*()` เหลือในโค้ดที่รันจริง
+
+## ตัวเลขก่อน/หลัง (Phase 3–5)
+
+ก่อน = commit ก่อนเริ่ม Phase 3 (`da36c1b`), หลัง = ปัจจุบัน
+
+| ไฟล์ | บรรทัดก่อน → หลัง | ไบต์ก่อน → หลัง |
+| --- | --- | --- |
+| `app_v2.js` | 30,154 → 25,708 | 1,941,899 → 1,550,626 |
+| `split_bill.js` | 2,414 → 1,778 | 145,009 → 103,087 |
+| `auth_sync.js` | 2,412 → 2,227 | 126,338 → 111,639 |
+| `loans_v2.js` | 735 → 489 | 45,377 → 30,132 |
+| `notifications_v2.js` | 1,396 → 1,261 | 85,026 → 70,810 |
+| `shortcut_capture.js` | 977 → 893 | 77,191 → 65,855 |
+| `bnpl.js` | 864 → 800 | 54,907 → 48,254 |
+| `app_lock.js` | 936 → 833 | 47,197 → 39,151 |
+| `onboarding.js` | 286 → 200 | 18,790 → 12,664 |
+| `style_v2.css` | 9,738 → 6,277 | 262,493 → 183,865 |
+| `ui_v2.css` | 3,463 → 3,060 | 292,778 → 263,681 |
+
+- Emoji ceiling ใน `app_v2.js`: 535 → 251 (`tests/emoji_ratchet.test.js` ปรับเพดานตามจริง)
+- `tests/legacy_ratchet.test.js`: ทุกไฟล์ที่รันจริงเป็น 0 ไฟล์ใหม่เริ่มที่ 0 จึงเพิ่มทางแยกใหม่ไม่ได้
+- CSS: ลบประมาณ 1,000 rules และ 11 `@keyframes` ที่ไม่มี class ใดถูก emit (Phase 5) พร้อม pixel diff เท่า baseline ใน light, dark, 130% และ iPad
+
+## ที่ตั้งใจเก็บไว้
+
+- guard `typeof App?.askX === 'function'` ใน `auth_sync.js`: ใช้ตอนโค้ดรันก่อน `app_v2.js` โหลด (มี fallback เดิม)
+- `App._applyCalmChrome`: เปลี่ยนปุ่มข้อความ ← / ✕ เป็น glyph ใต้ shell กลาง ไม่ใช่ทางแยกของหน้าตา
+- ตัวส่งต่อ `foo() { return fooCalm() }` ประมาณ 60 จุด: การยุบต้องเปลี่ยนชื่อที่ test อ้างอยู่หลายไฟล์ ไม่ได้ทำให้เร็วหรือเล็กลงจริง
+- ปุ่ม `btn btn-primary` / `btn-secondary` ในฟอร์ม shell: ยังใช้ผ่านสไตล์ shell ของ Calm (การย้ายไป `cm-btn` เป็นงานแยก)
+- ฟังก์ชันที่ไม่มีผู้เรียกแต่ตั้งใจเก็บ: `debugDashboardCreditAlerts`, `debugBenefitRule` (เรียกจากคอนโซล), `doGet` (Apps Script), `parseQuickCapture`
+
+## ยังไม่ได้ทำ
+
+- CSS ที่ class ยังถูก emit แต่ crawl ไปไม่ถึง และการทบทวน `!important` ใน section Calm (ต้องเพิ่ม state เข้า crawl ก่อน)
+- CSS ที่ฉีดจาก JS (`#sb-styles` ใน `split_bill.js`) ยังอยู่ที่เดิม (บล็อกเล็ก)
+
+## Phase 6
+
+- การ์ด DEMO ใน More → ตั้งค่า เป็นกลุ่ม Calm (`cm-label` + `cm-card` + `cm-row`); `removeAiSurfaces` เหลือเฉพาะ selector ของ Calm
+- `ui_v2_preview.html`: ลบส่วน Legacy Calm Banking (`v2-*`) และปุ่ม Toggle ui-v2
