@@ -30,13 +30,13 @@ test('crypto presets read the sample-data const (not a globalThis property)', ()
   assert.match(read('sample-data_v2.js'), /^const DEFAULT_CRYPTO_PRESETS = \[/m)
 })
 
-test('portfolio, holding form and trade form dispatch to Calm under the flag only', () => {
-  assert.match(calm, /const isCalmCrypto = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
-  assert.match(app, /App\.maybeAutoSyncCryptoPrices\?\.\('portfolio-open'\)\n\s*if \(isCalmCrypto\(\)\) return openCryptoPortfolioCalm\(\)/)
-  assert.match(app, /if \(isCalmCrypto\(\)\) return openCryptoHoldingFormCalm\(holdingId, holding, asset, preset, customMode, locationValue, locationOptions, customCoinGeckoId, selectedCoinGeckoId\)/)
-  assert.match(app, /if \(isCalmCrypto\(\)\) return openCryptoTxFormCalm\(type, holdingId, holding, asset, location, sourceWallets\)/)
-  assert.match(app, /if \(isCalmCrypto\(\)\) return renderCryptoPresetResultsCalm\(/)
-  assert.ok(app.includes('<h2>Crypto Portfolio</h2>'), 'flag-off portfolio unchanged')
+test('portfolio, holding form and trade form dispatch straight to Calm, with no Calm/legacy fork', () => {
+  assert.ok(!/isCalmCrypto/.test(app), 'no Calm check left')
+  assert.match(app, /App\.maybeAutoSyncCryptoPrices\?\.\('portfolio-open'\)\n\s*return openCryptoPortfolioCalm\(\)/)
+  assert.match(app, /return openCryptoHoldingFormCalm\(holdingId, holding, asset, preset, customMode, locationValue, locationOptions, customCoinGeckoId, selectedCoinGeckoId\)/)
+  assert.match(app, /return openCryptoTxFormCalm\(type, holdingId, holding, asset, location, sourceWallets\)/)
+  assert.match(app, /return renderCryptoPresetResultsCalm\(/)
+  assert.ok(!app.includes('<h2>Crypto Portfolio</h2>'), 'legacy portfolio removed')
 })
 
 test('portfolio: hero, sync warning with retry, stats, groups, sort menu, history, empty', () => {
@@ -72,7 +72,7 @@ test('holding sheet keeps the legacy ids and closes on save/delete', () => {
   assert.match(form, /App\.openDynamicSheet\('crypto-holding-sheet'/)
   assert.match(app, /persist\(\)\n\s*App\.closeDynamicSheet\?\.\('crypto-holding-sheet'\)\n\s*App\.openCryptoPortfolioDetail\(\)\n\s*notify\(holdingId/)
   assert.match(app, /presetBtn\?\.setAttribute\('aria-pressed', String\(nextMode === 'preset'\)\)/)
-  assert.match(app, /if \(chipRow && isCalmCrypto\(\)\) chipRow\.innerHTML = locations\.map\(loc => `<button type="button" class="cm-chip" aria-pressed=/)
+  assert.match(app, /if \(chipRow\) chipRow\.innerHTML = locations\.map\(loc => `<button type="button" class="cm-chip" aria-pressed=/)
 })
 
 test('trade sheet: buy/sell/adjust switch keeps values; save stays off until it makes sense', () => {
