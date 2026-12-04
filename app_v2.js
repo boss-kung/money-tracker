@@ -3231,11 +3231,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const amount = String(S.tx.amount || '')
     const num = numericAmount(amount)
     const display = formatDraftAmount(amount)
-    const tabs = [
-      ['expense','จ่าย','-'],
-      ['income','รับ','+'],
-      ['transfer','โอน','↔']
-    ]
+    const tabs = ['expense', 'income', 'transfer']
     const color = typeColor(S.tx.type)
     const canNext = num > 0
     const box = document.getElementById('add-tx-content')
@@ -3245,7 +3241,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const labels = { expense: 'รายจ่าย', income: 'รายรับ', transfer: 'โอน' }
     box.innerHTML = `<div class="add-amount-calm">
       <div class="sheet-header"><h2>${esc(title)}</h2><button type="button" class="btn-icon" aria-label="ปิด" onclick="App.closeAddTx()">${I.glyph('x', 20)}</button></div>
-      <div class="type-tabs cm-seg tx-type-seg" role="group" aria-label="ประเภทรายการ">${tabs.map(([v]) => `<button type="button" class="type-tab type-${v}${S.tx.type === v ? ' active' : ''}" aria-pressed="${S.tx.type === v}" onclick="App._setTxType('${v}')">${labels[v]}</button>`).join('')}</div>
+      <div class="type-tabs cm-seg tx-type-seg" role="group" aria-label="ประเภทรายการ">${tabs.map(v => `<button type="button" class="type-tab type-${v}${S.tx.type === v ? ' active' : ''}" aria-pressed="${S.tx.type === v}" onclick="App._setTxType('${v}')">${labels[v]}</button>`).join('')}</div>
       <div class="add-amount-stage">
         <div class="tx-amount-display-wrap">
           <div class="amount-display" data-role="tx-amount-display" style="color:${canNext ? color : 'var(--border-strong)'}">${sign}฿${display}</div>
@@ -3633,9 +3629,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const isTransfer = tx.type === 'transfer'
     const isReimbursement = App.isReimbursementTx?.(tx)
     const title = isTransfer ? `${wallet?.name || 'ไม่ระบุ'} → ${toWallet?.name || 'ไม่ระบุ'}` : (isReimbursement ? (tx.merchant || 'คืนเงินจากเพื่อน') : (tx.merchant || tx.note || cat?.label || 'รายการ'))
-    const merchantIcon = merchant?.emoji && !isTransfer && !isReimbursement && !['cc_payment', 'bnpl_payment'].includes(tx.type) ? merchant.emoji : ''
-    const isTrade = tx.type === 'investment_buy' || tx.type === 'investment_sell'
-    const icon = merchantIcon || (isReimbursement ? '↩️' : (cat?.icon || (isTrade ? (wallet?.icon || '🔁') : tx.type === 'income' ? '💰' : isTransfer ? '🔁' : tx.type === 'cc_payment' ? '💳' : tx.type === 'bnpl_payment' ? '🛍️' : '💸')))
+    const showMerchant = merchant?.emoji && !isTransfer && !isReimbursement && !['cc_payment', 'bnpl_payment'].includes(tx.type) ? merchant.emoji : ''
     const meta = []
     if (isReimbursement) {
       const parent = tx.reimbursesSharedExpenseTxId ? (S.transactions || []).find(row => row.id === tx.reimbursesSharedExpenseTxId) : null
@@ -3652,9 +3646,9 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       const shared = App._sharedExpenseFromTx?.(tx) || tx.sharedExpense
       meta.push(`หารบิล · ส่วนเรา ${fmt(shared.myShare || tx.ledgerAmount || 0)}`)
     }
-    if (tx.isRecurring) meta.push('🔁 ประจำ')
+    if (tx.isRecurring) meta.push('ประจำ')
     if (tx.isInstallment) meta.push(`ผ่อน ${tx.installmentNo || 1}/${tx.installmentMonths || '?'}`)
-    return { cat, merchant: merchantIcon ? merchant : null, wallet, toWallet, title, icon, meta }
+    return { cat, merchant: showMerchant ? merchant : null, wallet, toWallet, title, meta }
   }
 
   function renderEditorColor(prefix, current, targetId) {
@@ -4786,7 +4780,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       d.recent.forEach(t => { const day = String(t.date || '').slice(0, 10); const g = groups.find(x => x.day === day); g ? g.rows.push(t) : groups.push({ day, rows: [t] }) })
       html += groups.map(g => `<div class="cm-label tx-date-header">${ESC(g.day === todayStr ? 'วันนี้' : g.day === yest ? 'เมื่อวาน' : (Calc.shortDate ? Calc.shortDate(g.day) : g.day))}</div><div class="cm-card tx-group-card">${g.rows.map(t => App._txRow(t)).join('')}</div>`).join('')
     } else {
-      html += `<div class="cm-card">${App._emptyState('📋', 'ยังไม่มีรายการ', 'แตะ + เพิ่มรายการแรก')}</div>`
+      html += `<div class="cm-card">${App._emptyState('clipboard', 'ยังไม่มีรายการ', 'แตะ + เพิ่มรายการแรก')}</div>`
     }
     html += `</section>`
     return html
@@ -5971,7 +5965,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
           wallet?.name,
         ].filter(Boolean).join(' · ')
         App.showConfirm?.({
-          title: '⚠️ รายการที่คล้ายกัน',
+          title: 'รายการที่คล้ายกัน',
           body: `พบรายการที่ตรงกัน:\n${duplicateDescription}\n\nต้องการบันทึกซ้ำหรือไม่?`,
           confirmLabel: 'บันทึกต่อไป',
           onConfirm: () => {
@@ -6823,7 +6817,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       const shownAssetRows = assetRows.filter(([key, , value]) => key === 'cash' || key === 'card' || Math.abs(Number(value) || 0) > 0)
       html += rptSection('แยกตามประเภท', ab.assets || ab.liabilities
         ? `<div class="cm-card rpt-list">${shownAssetRows.map(([key, label, value, sub]) => `<div class="cm-row rpt-asset-row">${I.tile(key, { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(label)}</div>${sub ? `<div class="cm-row-sub">${esc(sub)}</div>` : ''}</div><div class="cm-row-value">${money(value)}</div></div>`).join('')}</div>`
-        : rptEmpty('🏦', 'ยังไม่มีข้อมูลสินทรัพย์', 'เพิ่มกระเป๋าเงินหรือพอร์ตลงทุนเพื่อดูภาพรวมสินทรัพย์'))
+        : rptEmpty('bank', 'ยังไม่มีข้อมูลสินทรัพย์', 'เพิ่มกระเป๋าเงินหรือพอร์ตลงทุนเพื่อดูภาพรวมสินทรัพย์'))
     } else if (view === 'expense') {
       html += rptChart('รายจ่าย 6 เดือน', rptBars(series.map(({ m, s }) => ({ label: rptShortMonth(m), a: s.expense, active: m === month })), 'รายจ่าย 6 เดือนล่าสุด'))
       const count = d.expenseBreakdown.reduce((sum, r) => sum + Number(r.count || 0), 0)
@@ -6835,7 +6829,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         stats: [['เฉลี่ยต่อวัน', money(d.elapsedDays > 0 ? monthly.expense / d.elapsedDays : 0)], ['จำนวนรายการ', `${count}`]],
       })
       html += coach
-      html += rptSection('ตามหมวดหมู่', d.expenseBreakdown.length ? rptCatRows(d.expenseBreakdown, monthly.expense) : rptEmpty('📊', 'ไม่มีข้อมูลหมวดหมู่', 'เพิ่มรายการพร้อมหมวดหมู่เพื่อดูการกระจาย'))
+      html += rptSection('ตามหมวดหมู่', d.expenseBreakdown.length ? rptCatRows(d.expenseBreakdown, monthly.expense) : rptEmpty('summary', 'ไม่มีข้อมูลหมวดหมู่', 'เพิ่มรายการพร้อมหมวดหมู่เพื่อดูการกระจาย'))
       if (d.merchantBreakdown.length) {
         const total = Math.max(0, Number(monthly.expense || 0))
         html += rptSection('ร้านค้าที่ใช้เงินมากที่สุด', `<div class="cm-card rpt-list">${d.merchantBreakdown.slice(0, 6).map(row => `<div class="cm-row rpt-merchant-row">${I.tile('store', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(row.merchant)}</div><div class="cm-row-sub">${Number(row.count || 0)} รายการ · ${rptPct(total > 0 ? row.amount / total * 100 : 0)}</div></div><div class="cm-row-value">${money(row.amount)}</div></div>`).join('')}</div>`)
@@ -6858,7 +6852,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         stats: [['จำนวนรายการ', `${d.incomeTxCount}`], ['แหล่งรายได้', `${d.incomeBreakdown.length}`]],
       })
       html += coach
-      html += rptSection('ตามหมวดหมู่', d.incomeBreakdown.length ? rptCatRows(d.incomeBreakdown, monthly.income) : rptEmpty('💰', 'ยังไม่มีข้อมูลรายรับ', 'เพิ่มรายการรายรับเพื่อดูการกระจาย'))
+      html += rptSection('ตามหมวดหมู่', d.incomeBreakdown.length ? rptCatRows(d.incomeBreakdown, monthly.income) : rptEmpty('wallet', 'ยังไม่มีข้อมูลรายรับ', 'เพิ่มรายการรายรับเพื่อดูการกระจาย'))
     } else if (view === 'cashflow') {
       html += rptChart('เงินเข้า / ออก 6 เดือน', rptBars(series.map(({ m, s }) => ({ label: rptShortMonth(m), a: s.income, b: s.expense, active: m === month })), 'รายรับและรายจ่าย 6 เดือนล่าสุด'), '', rptLegend([['rpt-key-in', 'รายรับ'], ['rpt-key-out', 'รายจ่าย']]))
       heroFigure = signed(monthly.netCashflow)
@@ -6870,8 +6864,8 @@ Calc.getUsableMoney = function(wallets, state = null) {
         stats: [['รายรับ', money(monthly.income), 'cm-in'], ['เงินคืน', money(monthly.reimbursementInflow || 0)], ['รายจ่าย', out(monthly.expense), 'cm-out']],
       })
       html += coach
-      html += rptSection('รายจ่ายสูงสุด', d.expenseBreakdown.length ? rptCatRows(d.expenseBreakdown.slice(0, 5), monthly.expense) : rptEmpty('📊', 'ไม่มีข้อมูลหมวดหมู่', 'เพิ่มรายการพร้อมหมวดหมู่เพื่อดูการกระจาย'))
-      html += rptSection('รายรับ', d.incomeBreakdown.length ? rptCatRows(d.incomeBreakdown.slice(0, 5), monthly.income) : rptEmpty('💰', 'ยังไม่มีข้อมูลรายรับ', 'เพิ่มรายการรายรับเพื่อดูภาพรวม'))
+      html += rptSection('รายจ่ายสูงสุด', d.expenseBreakdown.length ? rptCatRows(d.expenseBreakdown.slice(0, 5), monthly.expense) : rptEmpty('summary', 'ไม่มีข้อมูลหมวดหมู่', 'เพิ่มรายการพร้อมหมวดหมู่เพื่อดูการกระจาย'))
+      html += rptSection('รายรับ', d.incomeBreakdown.length ? rptCatRows(d.incomeBreakdown.slice(0, 5), monthly.income) : rptEmpty('wallet', 'ยังไม่มีข้อมูลรายรับ', 'เพิ่มรายการรายรับเพื่อดูภาพรวม'))
     } else if (view === 'credit') {
       const cs = d.creditSummary
       html += rptChart('หนี้รวม 6 เดือน', snapshots.length ? snapLine(snapshotsSince(6), 'debt', 'กราฟหนี้รวม 6 เดือน') : '<p class="cm-caption rpt-chart-note">ยังไม่มีข้อมูลย้อนหลัง</p>')
@@ -6884,7 +6878,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       html += coach
       html += rptSection('แยกตามบัตร', cs.cards.length
         ? `<div class="cm-card rpt-list">${cs.cards.map(row => `<div class="cm-row rpt-card-row" role="button" tabindex="0" onclick="App.openCCDetail(${MTSafeRender.jsArg(row.card.id)})">${I.tile('card', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(row.card.name)}</div><div class="cm-row-sub">${row.nextDueLabel ? `ครบกำหนด ${esc(row.nextDueLabel)}` : 'ยังไม่มีวันครบกำหนด'}</div><div class="cm-row-sub">ใช้ในรอบ ${money(row.currentCycleSpending)} · วงเงินเหลือ ${money(row.availableLimit)}${Number(row.committedInstallments) ? ` · ผ่อน ${money(row.committedInstallments)}` : ''}</div></div><div class="cm-row-value">${money(row.statementDue)}</div></div>`).join('')}</div>`
-        : rptEmpty('💳', 'ยังไม่มีบัตรเครดิต', 'เพิ่มกระเป๋าประเภทบัตรเครดิตเพื่อดูรายงานหนี้'))
+        : rptEmpty('card', 'ยังไม่มีบัตรเครดิต', 'เพิ่มกระเป๋าประเภทบัตรเครดิตเพื่อดูรายงานหนี้'))
     } else if (view === 'budget') {
       if (d.budget.length) {
         const points = [{ x: 0, y: 0 }]
@@ -6910,7 +6904,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
           const tone = b.over ? 'over' : pct > 80 ? 'warn' : 'ok'
           return `<div class="rpt-budget-row"><div class="rpt-budget-head">${I.tile(I.iconFor(b, 'budget'), { size: 'sm' })}<span class="rpt-budget-name">${esc(b.label)}</span><span class="cm-num rpt-budget-amt">${money(b.spent)} / ${money(b.monthlyLimit)}</span></div><div class="cm-meter ${tone}" role="progressbar" aria-label="${esc(b.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="--v:${pct}%"></i></div><div class="rpt-budget-foot ${b.over ? 'cm-out' : ''}">${b.over ? `เกิน ${money(b.spent - b.monthlyLimit)} (${Math.round(b.rawPct ?? b.pct)}%)` : `เหลือ ${money(b.monthlyLimit - b.spent)}`}</div></div>`
         }).join('')}</div>`
-        : rptEmpty('💰', 'ยังไม่ได้ตั้งงบประมาณ', 'ตั้งงบรายเดือนเพื่อดูการใช้จ่ายเทียบงบ', '<button type="button" class="cm-btn sm" onclick="App.openBudgetScreen()">ตั้งงบประมาณ</button>'))
+        : rptEmpty('wallet', 'ยังไม่ได้ตั้งงบประมาณ', 'ตั้งงบรายเดือนเพื่อดูการใช้จ่ายเทียบงบ', '<button type="button" class="cm-btn sm" onclick="App.openBudgetScreen()">ตั้งงบประมาณ</button>'))
     }
 
     const content = document.getElementById('reports-content')
@@ -6932,19 +6926,17 @@ Calc.getUsableMoney = function(wallets, state = null) {
       ['cashflow','กระแสเงินสด'],
       ['credit','บัตร/หนี้'],
       ['budget','งบประมาณ'],
-      ['networth','📈 ความมั่งคั่ง'],
     ]
     const extensionReportViews = Object.entries(App._reportViewExtensions || {})
       .filter(([, extension]) => extension && typeof extension.render === 'function')
       .map(([value, extension]) => [value, extension.label || value])
     const reportViews = [...defaultReportViews, ...extensionReportViews]
-    const calmViews = reportViews.filter(([value]) => value !== 'networth')
     if (S.rptView === 'networth') S.rptView = 'assets'
     if (!reportViews.some(([value]) => value === S.rptView)) S.rptView = 'assets'
     const selectedExtension = App._reportViewExtensions?.[S.rptView]
     if (selectedExtension && typeof selectedExtension.render === 'function') {
       selectedExtension.render()
-      rptCalmMountHead(calmViews)
+      rptCalmMountHead(reportViews)
       return
     }
     const month = S.rptMonth
@@ -6957,7 +6949,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       wallets: S.wallets,
     })
     const expenseBreakdown = Calc.getCategoryBreakdown(S.transactions, month, { type: 'expense', categories: S.categories?.expense || [] })
-    const incomeBreakdown = Calc.getCategoryBreakdown(S.transactions, month, { type: 'income', categories: S.categories?.income || [], uncategorizedIcon: '💰' })
+    const incomeBreakdown = Calc.getCategoryBreakdown(S.transactions, month, { type: 'income', categories: S.categories?.income || [], uncategorizedIcon: 'wallet' })
     const merchantBreakdown = Calc.getMerchantBreakdown(S.transactions, month)
     const budget = Calc.getBudgetProgress(S.transactions, S.budgets, S.categories, month)
     const creditSummary = Calc.getCreditLiabilitySummary(S.wallets, { refDate: today() })
@@ -6977,7 +6969,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const avgDailySpend = elapsedDays > 0 ? totalBudgetSpent / elapsedDays : 0
     const suggestedDailyBudget = remainingDays > 0 ? budgetRemaining / remainingDays : null
     renderReportsCalm({
-      views: calmViews, month, monthly, previous, comparison, hasPrevData,
+      views: reportViews, month, monthly, previous, comparison, hasPrevData,
       expenseBreakdown, incomeBreakdown, merchantBreakdown, incomeTxCount,
       budget, creditSummary, assetBreakdown,
       isCurrentMonth, totalDays, elapsedDays, remainingDays,
@@ -11193,7 +11185,7 @@ App._pickMerchant = function(name, opts = {}) {
       return
     }
     const keepLegacyBNPL = w?.type === 'bnpl'
-    const TYPES  = [['bank','🏦','ธนาคาร'],['cash','💵','เงินสด'],['ewallet','📱','E-Wallet'],['credit','💳','บัตรเครดิต'],['bnpl','🛍️','BNPL'],['gold','🥇','ทอง'],['fcd','💱','FCD']]
+    const TYPES  = [['bank','ธนาคาร'],['cash','เงินสด'],['ewallet','E-Wallet'],['credit','บัตรเครดิต'],['bnpl','BNPL'],['gold','ทอง'],['fcd','FCD']]
       .filter(([value]) => BNPL_FEATURE_ENABLED || value !== 'bnpl' || keepLegacyBNPL)
     const walletFormTypes = new Set(TYPES.map(([value]) => value))
     const type   = walletFormTypes.has(w?.type) ? w.type : 'bank'
@@ -11381,7 +11373,7 @@ App._pickMerchant = function(name, opts = {}) {
         <div class="form-group"><label class="form-label">ชื่อกระเป๋า</label><input class="form-input" id="wf-name" value="${esc(w?.name||'')}"></div>
         <div class="form-group">
           <label class="form-label">ประเภท</label>
-          ${`<div class="wf-type-grid" id="wf-type-grid" role="group" aria-label="ประเภทกระเป๋า">${TYPES.map(([v,,lbl]) => `<button type="button" class="cat-btn wf-type-btn${type===v?' active':''}" aria-pressed="${type===v}" onclick="App._selectWalletType('${v}')" data-type="${v}">${window.MTIcons.tile(WF_TYPE_ICONS[v] || 'wallet', { size: 'sm' })}<small>${lbl}</small></button>`).join('')}</div>`}
+          ${`<div class="wf-type-grid" id="wf-type-grid" role="group" aria-label="ประเภทกระเป๋า">${TYPES.map(([v,lbl]) => `<button type="button" class="cat-btn wf-type-btn${type===v?' active':''}" aria-pressed="${type===v}" onclick="App._selectWalletType('${v}')" data-type="${v}">${window.MTIcons.tile(WF_TYPE_ICONS[v] || 'wallet', { size: 'sm' })}<small>${lbl}</small></button>`).join('')}</div>`}
           <input type="hidden" id="wf-type" value="${type}">
         </div>
         <div class="form-group">
@@ -13106,7 +13098,7 @@ App._pickMerchant = function(name, opts = {}) {
       walletId: r.walletId,
       categoryId: r.categoryId,
       merchant: r.name,
-      note: '🔁 รายการประจำ',
+      note: 'รายการประจำ',
       date: txDate,
       ...(isFuturePost ? { scheduled: true } : {}),
       isRecurring: true,
@@ -18207,7 +18199,7 @@ App._pickMerchant = function(name, opts = {}) {
       const total = Number(r.totalOccurrences || r.durationMonths || 0) || 0
       let guard = 0
       while (due && due <= end && guard++ < 1000 && (!total || occurrence <= total)) {
-        rows.push({ id:`rec-${r.id}:${occurrence}:${due}`, recurringId:r.id, date:due, icon:r.icon || '🔁', title:r.name || 'รายการประจำ', amount:Number(r.amount || 0), type:'recurring', cashflowKind, walletId:r.walletId || '', status:String(due) < t ? 'overdue' : 'upcoming', action: occurrence === Number(r.nextOccurrenceNo || 1) ? `App.postRecurringNow(${jsArg(r.id)})` : '', skip: occurrence === Number(r.nextOccurrenceNo || 1) ? `App.skipRecurringNow(${jsArg(r.id)})` : '' })
+        rows.push({ id:`rec-${r.id}:${occurrence}:${due}`, recurringId:r.id, date:due, icon:r.icon || 'recurring', title:r.name || 'รายการประจำ', amount:Number(r.amount || 0), type:'recurring', cashflowKind, walletId:r.walletId || '', status:String(due) < t ? 'overdue' : 'upcoming', action: occurrence === Number(r.nextOccurrenceNo || 1) ? `App.postRecurringNow(${jsArg(r.id)})` : '', skip: occurrence === Number(r.nextOccurrenceNo || 1) ? `App.skipRecurringNow(${jsArg(r.id)})` : '' })
         occurrence++
         if (type === 'monthly') {
           const [y,m,d] = due.split('-').map(Number)
@@ -18222,7 +18214,7 @@ App._pickMerchant = function(name, opts = {}) {
       }
     })
     ;(S.upcomingBills || []).filter(b => b && b.status === 'pending' && b.dueDate && String(b.dueDate) <= end).forEach(b => {
-      rows.push({ id:`bill-${b.id}`, date:b.dueDate, icon:'🧾', title:b.title || 'รายการรอจ่าย', amount:Number(b.amount || 0), type:'upcoming_bill', cashflowKind:'expense', walletId:b.walletId || '', status:String(b.dueDate) < t ? 'overdue' : 'upcoming', open:`App.openUpcomingBillsScreen('pending')` })
+      rows.push({ id:`bill-${b.id}`, date:b.dueDate, icon:'calendar', title:b.title || 'รายการรอจ่าย', amount:Number(b.amount || 0), type:'upcoming_bill', cashflowKind:'expense', walletId:b.walletId || '', status:String(b.dueDate) < t ? 'overdue' : 'upcoming', open:`App.openUpcomingBillsScreen('pending')` })
     })
     ;(S.transactions || []).forEach(tx => {
       const txDate = String(tx.date || '')
@@ -18237,7 +18229,7 @@ App._pickMerchant = function(name, opts = {}) {
             ? 'neutral'
             : ['credit','bnpl'].includes(wallet?.type) ? 'liability' : 'expense'
       const amount = tx.type === 'cc_payment' ? Number(tx.cashAmount || tx.amount || 0) : Number(tx.amount || 0)
-      rows.push({ id:`tx-${tx.id}`, date:tx.date, icon:tx.installmentGroupId ? '🧾' : '📅', title:tx.merchant || tx.note || App._txTypeLabel?.(tx.type) || 'รายการตามแผน', amount, type:tx.installmentGroupId ? 'installment' : 'scheduled', cashflowKind, walletId:tx.walletId || '', toWalletId:tx.toWalletId || '', status:'upcoming' })
+      rows.push({ id:`tx-${tx.id}`, date:tx.date, icon:tx.installmentGroupId ? 'installment' : 'calendar', title:tx.merchant || tx.note || App._txTypeLabel?.(tx.type) || 'รายการตามแผน', amount, type:tx.installmentGroupId ? 'installment' : 'scheduled', cashflowKind, walletId:tx.walletId || '', toWalletId:tx.toWalletId || '', status:'upcoming' })
     })
     const billingStates = (S.wallets || []).filter(w=>w.type==='credit').map(card=>({...App.getCreditCardBillingState(card),card}))
     rows.push(...MTUpcomingObligations.projectCreditObligations({billingStates,transactions:S.transactions || [],refDate:t,endDate:end}).map(row=>({...row,open:`App.openCCBillingStatement(${jsArg(row.toWalletId)},${jsArg(row.statementId || '')})`})))
@@ -18245,7 +18237,7 @@ App._pickMerchant = function(name, opts = {}) {
       if (!g.targetDate || g.status === 'archived') return
       const p = App.getGoalProgress(g)
       if (p.remaining <= 0 || g.targetDate > end) return
-      rows.push({ id:`goal-${g.id}`, date:g.targetDate, icon:g.icon || '🎯', title:`เป้าหมาย ${g.name}`, amount:p.remaining, type:'goal', status:String(g.targetDate) < t ? 'overdue' : 'upcoming', open:`App.openGoalForm(${jsArg(g.id)})` })
+      rows.push({ id:`goal-${g.id}`, date:g.targetDate, icon:g.icon || 'target', title:`เป้าหมาย ${g.name}`, amount:p.remaining, type:'goal', status:String(g.targetDate) < t ? 'overdue' : 'upcoming', open:`App.openGoalForm(${jsArg(g.id)})` })
     })
     // Existing BNPL plans remain visible and payable even while creation of
     // new BNPL entries is feature-gated off.
@@ -18254,7 +18246,7 @@ App._pickMerchant = function(name, opts = {}) {
         rows.push({
           id: `bnpl-${item.planId}:${item.no}`,
           date: item.dueDate,
-          icon: item.walletIcon || '🛍️',
+          icon: 'installment',
           title: `${item.merchant || 'BNPL'} (งวด ${item.no}/${item.installments})`,
           amount: item.amount,
           type: 'bnpl_due',
@@ -19232,15 +19224,16 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     return daysUntilDate(privilege.expiryDate, refDate) === 0
   }
 
+  // icon key for a privilege tile (platform first, then type)
   function privilegeTypeIcon(privilege) {
     const platform = String(privilege?.platform || '').trim().toLowerCase()
-    if (platform.includes('shopee')) return '🛍️'
-    if (platform.includes('lazada')) return '🎁'
-    if (platform.includes('line man')) return '🛵'
-    if (platform.includes('grab')) return '🚗'
-    if (privilege?.type === 'free_item') return '🍱'
-    if (privilege?.type === 'voucher') return '🎟️'
-    return '🏷️'
+    if (platform.includes('shopee')) return 'shopping'
+    if (platform.includes('lazada')) return 'gift'
+    if (platform.includes('line man')) return 'food'
+    if (platform.includes('grab')) return 'car'
+    if (privilege?.type === 'free_item') return 'food'
+    if (privilege?.type === 'voucher') return 'ticket'
+    return 'tag'
   }
 
   function privilegeStatusMeta(privilege, refDate = todayLocalISO()) {
@@ -19563,7 +19556,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   // row opens the detail sheet, whose "…" opens the shared row menu. Sheets
   // open and close through the overlay stack.
   const jsArgP = v => MTSafeRender.jsArg(String(v ?? ''))
-  const privTile = privilege => window.MTIcons.iconFor({ icon: privilegeTypeIcon(privilege) }, 'privilege')
+  const privTile = privilege => privilegeTypeIcon(privilege)
   const shortDateP = iso => (Calc.shortDate ? Calc.shortDate(iso) : iso)
   const longDateP = iso => (Calc.labelDate ? Calc.labelDate(iso) : iso)
 
@@ -19986,7 +19979,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       block.className = 'dashboard-privilege-alerts home-privileges'
       block.innerHTML = `<div class="home-sec-head"><h3>สิทธิ์ใกล้หมดอายุ</h3><button type="button" class="cm-btn text sm" onclick="App.openPrivilegesScreen('expiring')">ดูทั้งหมด ${summary.expiringCount.toLocaleString('en-US')}</button></div>
         <div class="cm-card">${summary.expiringRows.map(privilege => `<button type="button" class="cm-row dashboard-privilege-row" onclick="App.openPrivilegesScreen('expiring')">
-          ${I.tile(I.iconFor({ icon: privilegeTypeIcon(privilege) }, 'privilege'), { size: 'sm' })}
+          ${I.tile(privilegeTypeIcon(privilege), { size: 'sm' })}
           <span class="cm-row-main"><span class="cm-row-title">${esc(privilege.title)}</span><span class="cm-row-sub">${esc(privilege.platform || privilege.merchant || typeLabel(privilege.type))} · หมดอายุ ${esc(Calc.shortDate ? Calc.shortDate(privilege.expiryDate) : privilege.expiryDate)}</span></span>
           <span class="cm-row-value">${Number(privilege.estimatedSaving || 0) > 0 ? money(privilege.estimatedSaving) : ''}</span>
         </button>`).join('')}</div>`
@@ -21443,7 +21436,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     btn?.parentElement?.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'))
   }
 
-  // #ask-answer-box only exists inside the Ask screen, so outside it these do nothing
   App._finMemoryPresetCalm = function(title, type, direction) {
     App.prefillFinancialMemory(title, type, direction)
     document.querySelectorAll('#fin-memory-dir > button').forEach(b => b.setAttribute('aria-pressed', b.dataset.dir === direction ? 'true' : 'false'))
@@ -21641,6 +21633,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     return openAskMyMoneyCalm()
   }
 
+  // #ask-answer-box only exists inside the Ask screen, so outside it these do nothing
   App._askPreset = function(q) {
     if (document.querySelector('.ask-calm')) return submitAskCalm(q)
   }
@@ -24144,7 +24137,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       stats: [['เฉลี่ยต่อวัน', money(avgSpend)], ['ใช้มากสุด', maxDayStr ? `${parseInt(maxDayKey, 10)} ${TH_MONTHS[monthNo - 1]}` : '—']],
     })}${RC.section('วันที่ใช้มากที่สุด', topDays.length
       ? `<div class="cm-card rpt-list">${topDays.map(([dk, v]) => `<div class="cm-row rpt-day-row" role="button" tabindex="0" onclick="App.openDaySheet('${month}-${dk}')">${I.tile('calendar', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${parseInt(dk, 10)} ${TH_MONTHS[monthNo - 1]}</div><div class="cm-row-sub">${counts[dk] || 0} รายการ</div></div><div class="cm-row-value">${money(v)}</div></div>`).join('')}</div>`
-      : RC.empty('📅', 'ยังไม่มีรายจ่ายในเดือนนี้', 'แตะวันในปฏิทินเพื่อดูรายการของวันนั้น'))}</div>`
+      : RC.empty('calendar', 'ยังไม่มีรายจ่ายในเดือนนี้', 'แตะวันในปฏิทินเพื่อดูรายการของวันนั้น'))}</div>`
   }
 
   // ── Day bottom sheet ──────────────────────────────────────────
@@ -24172,7 +24165,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (!bodyc) return
     bodyc.innerHTML = `<div class="tx-detail-scroll day-sheet-calm">${stats ? `<div class="cm-stats day-sheet-stats">${stats}</div>` : ''}${txs.length
         ? `<div class="cm-card tx-group-card">${txs.map(t => App._txRow(t)).join('')}</div>`
-        : App._emptyState('📋', 'ไม่มีรายการวันนี้', 'แตะ + เพื่อเพิ่มรายการ')}</div>`
+        : App._emptyState('clipboard', 'ไม่มีรายการวันนี้', 'แตะ + เพื่อเพิ่มรายการ')}</div>`
     App.openOverlay('overlay-tx-detail')
     setTimeout(() => App._bindTxRows?.('tx-detail-content'), 0)
   }
@@ -24589,11 +24582,11 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     progress.forEach(b => {
       const sent = S.settings.budgetAlertSent[month][b.categoryId] || []
       if (b.pct >= 100 && !sent.includes(100)) {
-        toast(`⚠️ ${b.icon} ${b.label} เกินงบแล้ว! (${Math.round(b.pct)}%)`, 'error')
+        toast(`${b.label} เกินงบแล้ว (${Math.round(b.pct)}%)`, 'error')
         S.settings.budgetAlertSent[month][b.categoryId] = [...sent, 100]
         anyNew = true
       } else if (b.pct >= 80 && !sent.includes(80)) {
-        toast(`💛 ${b.icon} ${b.label} ใช้งบไปแล้ว ${Math.round(b.pct)}%`, 'warn')
+        toast(`${b.label} ใช้งบไปแล้ว ${Math.round(b.pct)}%`, 'warn')
         S.settings.budgetAlertSent[month][b.categoryId] = [...sent, 80]
         anyNew = true
       }

@@ -1506,6 +1506,9 @@ html.ui-v2.dark {
 .ui-v2 #add-tx-content .cat-strip-calm > .cat-btn.active { color: var(--text); font-weight: 700; }
 .ui-v2 #add-tx-content .cat-strip-calm > .cat-btn.active .cm-tile { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text); }
 .ui-v2 #add-tx-content .flag-pill { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.ui-v2 #add-tx-content .flag-pill.active { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.ui-v2 #add-tx-content .add-detail-actions-calm { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.ui-v2 #add-tx-content .add-detail-actions-calm .tx-save-btn:disabled { opacity: .45; cursor: not-allowed; }
 /* budget left after this amount (tone badge under the categories) */
 .ui-v2 #add-tx-content .ins-budget-chip { display: flex; width: fit-content; max-width: 100%; height: auto; min-height: 24px; margin: 0 0 8px; padding: 3px 10px; white-space: normal; font-weight: 600; }
 .ui-v2 #add-tx-content .ins-budget-chip svg { flex: none; }
@@ -1522,9 +1525,6 @@ html.ui-v2.dark {
 .ui-v2 #add-tx-content .cp-card.is-selected .cp-name { font-weight: 700; }
 .ui-v2 #add-tx-content .cp-reward { overflow: hidden; color: var(--income); font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .ui-v2 #add-tx-content .cp-none { color: var(--muted); font-size: 12px; }
-.ui-v2 #add-tx-content .flag-pill.active { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
-.ui-v2 #add-tx-content .add-detail-actions-calm { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
-.ui-v2 #add-tx-content .add-detail-actions-calm .tx-save-btn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ════════════════════════════════════════════════════════════════════════════
    Calm Minimal — CC payment sheet + day sheet
@@ -2652,12 +2652,12 @@ html.ui-v2.dark {
 .ui-v2 .ask-calm .ask-a-body { display: grid; gap: 4px; }
 .ui-v2 .ask-calm .ask-a-body .cm-chip { min-height: 32px; margin: 4px 4px 0 0; padding: 0 12px; font-size: 13px; }
 .ui-v2 .ask-calm .ask-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; vertical-align: middle; background: var(--muted); }
-.ui-v2 .ask-calm .ask-grade.income { color: var(--income); }
-.ui-v2 .ask-calm .ask-grade.amber { color: var(--amber); }
-.ui-v2 .ask-calm .ask-grade.expense { color: var(--expense); }
 .ui-v2 .ask-calm .ask-dot.over { background: var(--expense); }
 .ui-v2 .ask-calm .ask-dot.warn { background: var(--amber); }
 .ui-v2 .ask-calm .ask-dot.ok { background: var(--income); }
+.ui-v2 .ask-calm .ask-grade.income { color: var(--income); }
+.ui-v2 .ask-calm .ask-grade.amber { color: var(--amber); }
+.ui-v2 .ask-calm .ask-grade.expense { color: var(--expense); }
 .ui-v2 .ask-composer { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px max(var(--app-gutter), var(--safe-r)) calc(10px + var(--safe-b)) max(var(--app-gutter), var(--safe-l)); border-top: 1px solid var(--border); background: var(--bg); }
 .ui-v2 .ask-composer > .form-input { flex: 1 1 auto; min-width: 0; min-height: 46px; border-radius: 999px !important; }
 .ui-v2 .ask-composer > .ask-send { flex: none; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--on-ink); }

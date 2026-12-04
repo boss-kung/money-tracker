@@ -11,8 +11,8 @@ const css = fs.readFileSync(path.join(root, 'style_v2.css'), 'utf8')
 test('transaction rows use configured merchant emoji as the primary row icon when available', () => {
   assert.match(appSource, /function findMerchantForTx\(/)
   assert.match(appSource, /const merchant = findMerchantForTx\(tx\)/)
-  assert.match(appSource, /const merchantIcon = merchant\?\.emoji/)
-  assert.match(appSource, /const icon = merchantIcon \|\|/)
+  assert.match(appSource, /const showMerchant = merchant\?\.emoji/)
+  assert.match(appSource, /const key = \(v\.merchant && I\.keyForEmoji\(v\.merchant\.emoji\)\) \|\|/)
 })
 
 test('cloud auto-sync stays quiet on success but still warns on failures', () => {

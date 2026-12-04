@@ -22,10 +22,10 @@
           }
         }
         const cashRequired=cents(tx.cashAmount ?? tx.amount)/100
-        rows.push({id:`tx-${tx.id}`,date:tx.date,icon:'📅',title:tx.note || 'แผนชำระบัตร',type:'scheduled',cashflowKind:'settlement',amount:cashRequired,cashRequired,walletId:tx.walletId,toWalletId:cardId,statementId:tx.statementId,linkedAllocations:allocations,status:'upcoming'})
+        rows.push({id:`tx-${tx.id}`,date:tx.date,icon:'calendar',title:tx.note || 'แผนชำระบัตร',type:'scheduled',cashflowKind:'settlement',amount:cashRequired,cashRequired,walletId:tx.walletId,toWalletId:cardId,statementId:tx.statementId,linkedAllocations:allocations,status:'upcoming'})
       }
       for(const st of obligations.filter(s=>s.end<refDate && s.dueDate<=endDate)) {
-        rows.push({id:`cc-${cardId}:${st.id}`,date:st.dueDate,icon:card?.icon || '💳',title:`ชำระบัตร ${card?.name || ''}`,type:'credit_due',cashflowKind:'settlement',statementId:st.id,toWalletId:cardId,amount:st.balanceDue,plannedAmount:st.planned/100,unplannedAmount:st.remaining/100,cashRequired:st.remaining/100,plannedAfterDue:st.plannedAfterDue,status:st.dueDate<refDate?'overdue':'upcoming'})
+        rows.push({id:`cc-${cardId}:${st.id}`,date:st.dueDate,icon:card?.icon || 'card',title:`ชำระบัตร ${card?.name || ''}`,type:'credit_due',cashflowKind:'settlement',statementId:st.id,toWalletId:cardId,amount:st.balanceDue,plannedAmount:st.planned/100,unplannedAmount:st.remaining/100,cashRequired:st.remaining/100,plannedAfterDue:st.plannedAfterDue,status:st.dueDate<refDate?'overdue':'upcoming'})
       }
     }
     return rows

@@ -9,19 +9,14 @@ const path = require('node:path')
 // and push text (§5). When a count drops, lower its ceiling here; a new file
 // starts at 0.
 const CEILING = {
-  'app_v2.js': 251,
-  'bnpl.js': 3,
+  'app_v2.js': 98,
   'calculations.js': 2,
   'demo/demo_overrides.js': 29,
   'demo/sample-data_demo.js': 23,
   'icons_v2.js': 77,
-  'onboarding.js': 1,
-  'quick_capture.js': 2,
   'sample-data_v2.js': 23,
-  'shortcut_capture.js': 2,
   'split_bill.js': 2,
   'ui_v2_preview.html': 4,
-  'upcoming_obligations.js': 2,
 }
 
 const root = path.join(__dirname, '..')
