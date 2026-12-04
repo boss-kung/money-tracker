@@ -4425,22 +4425,6 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
 
   // ── P1: Merchant autocomplete in add-tx ──
 
-  // ── P2: getDueDate in local timezone ──
-  // Original uses toISOString() which is UTC; in UTC+7 an 11 PM local
-  // calculation shifts the due date to the next day.
-  Calc.getDueDate = function(dueDay) {
-    const now = new Date()
-    let m = now.getMonth(), y = now.getFullYear()
-    if (now.getDate() > dueDay) {
-      m++
-      if (m > 11) { m = 0; y++ }
-    }
-    const msLeft = new Date(y, m, dueDay) - now
-    const daysLeft = Math.max(0, Math.ceil(msLeft / 86400000))
-    const months = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.']
-    return { daysLeft, dueStr: `${dueDay} ${months[m]}` }
-  }
-
   // Apply FAB state immediately on script load
   try { _syncFab(S.page) } catch (_) {}
 
@@ -11099,26 +11083,19 @@ App._pickMerchant = function(name, opts = {}) {
     return (S.wallets || []).filter(w => w.type === 'credit' && w.creditLimitGroupId === groupId)
   }
 
-  // Sum of future installment rows for a wallet that are still scheduled (not yet posted).
-  // When a user buys ฿12,000 in 12 installments, the credit limit is fully committed from
-  // day 1 even though only ฿1,000/month flows through the ledger.  This function returns
-  // the "committed-but-not-yet-posted" portion so callers can show realistic credit usage.
+  // Committed-but-not-yet-posted installment debt for a card (or all cards).
+  // When a user buys ฿12,000 in 12 installments, the credit limit is fully
+  // committed from day 1 even though only ฿1,000/month flows through the
+  // ledger. This uses the same rule as net worth (MTLedger): every future-dated
+  // installment expense counts, whether or not it carries the scheduled flag,
+  // so available credit and net worth never disagree.
   App._getUnpostedInstallmentDebt = function(walletId) {
-    const todayStr = getTODAY()
-    return (S.transactions || []).reduce((sum, tx) => {
-      if (
-        tx.installmentGroupId &&
-        tx.scheduled === true &&
-        String(tx.date || '') > todayStr &&
-        (!walletId || tx.walletId === walletId)
-      ) {
-        const amount = tx.type === 'expense' && typeof App._expectedLedgerAmountForTx === 'function'
-          ? App._expectedLedgerAmountForTx(tx)
-          : (App.getLedgerAmountForTx?.(tx) || tx.amount || 0)
-        sum += Number(amount || 0)
-      }
-      return sum
-    }, 0)
+    return window.MTLedger.getCommittedInstallmentDebt({
+      transactions:S.transactions || [],
+      today:getTODAY(),
+      walletId:walletId || '',
+      amountForTx:tx => App._expectedLedgerAmountForTx(tx),
+    })
   }
 
   // Total credit usage for one card = posted balance + future committed installments.
@@ -23477,54 +23454,14 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     }
   }
 
-  // ── 5. Budget daily chip: exclude installment txns ────────────────────
+  // ── 5. Budget daily chip ──────────────────────────────────────────────
+  // The chip is computed in renderDashboard from the same budget progress as
+  // the budget screen and alerts (installments included), so all three show
+  // one number. It used to be recomputed here without installments.
 
-  function fixDailyChips () {
-    const content = document.getElementById('dashboard-content')
-    if (!content) return
-    const chips = content.querySelectorAll('.daily-budget-chip')
-    if (!chips.length) return
-
-    const dm = S.dashMonth || getTODAY().slice(0, 7)
-    const expBudgets = Calc.getBudgetProgress?.(S.transactions || [], S.budgets || [], S.categories || { expense: [], income: [] }, dm)
-    if (!expBudgets) return
-
-    const budgetRows = [...expBudgets]
-      .filter(b => Number(b.monthlyLimit || 0) > 0)
-      .sort((a, b) => Number(b.pct || 0) - Number(a.pct || 0))
-      .slice(0, 3)
-
-    if (budgetRows.length !== chips.length) return
-
-    const now = new Date()
-    const [dmY, dmM] = dm.split('-').map(Number)
-    const isCurrentMonth = dmY === now.getFullYear() && dmM === now.getMonth() + 1
-    const totalDays = new Date(dmY, dmM, 0).getDate()
-    const remainDays = isCurrentMonth ? Math.max(1, totalDays - now.getDate() + 1) : 1
-
-    chips.forEach((chip, i) => {
-      const b = budgetRows[i]
-      if (!b || !b.monthlyLimit) return
-      const spentNoInstall = (S.transactions || [])
-        .filter(t =>
-          t.type === 'expense' &&
-          (t.date || '').startsWith(dm) &&
-          t.categoryId === b.categoryId &&
-          Calc.isPostedTx(t) &&
-          !t.installmentGroupId
-        )
-        .reduce((s, t) => s + Calc.getExpenseLedgerAmount(t), 0)
-      const remaining = b.monthlyLimit - spentNoInstall
-      const daily = remaining > 0 ? Math.round(remaining / remainDays) : 0
-      chip.className = 'daily-budget-chip' + (remaining < 0 ? ' over' : '')
-      chip.textContent = '฿' + daily.toLocaleString('en-US') + '/วัน'
-    })
-  }
-
-  // Wrap renderDashboard for dedup + chip fix
+  // Wrap renderDashboard for dedup
   MTScreenHooks.register('dashboard', 'dashboard.deduplicate-alerts', function () {
     try { dedupDashboardAlerts() } catch (_) {}
-    try { fixDailyChips() } catch (_) {}
   }, { priority: 90 })
 
   // ── 6. Budget alert toasts ────────────────────────────────────────────

@@ -130,14 +130,6 @@ const Calc = {
     return months
   },
 
-  // Due date info for credit cards
-  getDueDate(dueDay) {
-    const now = new Date()
-    const due = new Date(now.getFullYear(), now.getMonth(), Number(dueDay || now.getDate()))
-    if (due < now) due.setMonth(due.getMonth() + 1)
-    return Calc.getDaysUntilDate(`${due.getFullYear()}-${String(due.getMonth()+1).padStart(2,'0')}-${String(due.getDate()).padStart(2,'0')}`)
-  },
-
   genId() {
     return Date.now().toString(36) + Math.random().toString(36).slice(2)
   },
@@ -592,12 +584,14 @@ const Calc = {
   },
 
   getBudgetProgress(transactions, budgets, categories, month) {
-    const txns = transactions.filter(t => t.date.startsWith(month) && t.type === 'expense' && Calc.isPostedTx(t))
-    return budgets.map(b => {
+    // A row without a date (old import, hand-edited backup) must not throw and
+    // blank the whole budget screen; it simply belongs to no month.
+    const txns = (transactions || []).filter(t => t && t.type === 'expense' && String(t.date || '').startsWith(month) && Calc.isPostedTx(t))
+    return (budgets || []).map(b => {
       const spent = Calc.roundMoney(txns
         .filter(t => t.categoryId === b.categoryId)
         .reduce((s, t) => s + Calc.getExpenseLedgerAmount(t), 0))
-      const cat   = categories.expense.find(c => c.id === b.categoryId)
+      const cat   = (categories?.expense || []).find(c => c.id === b.categoryId)
       const limitCents = Calc.toMoneyCents(b.monthlyLimit)
       const spentCents = Calc.toMoneyCents(spent)
       const rawPct = limitCents > 0 && spentCents !== null ? (spentCents / limitCents) * 100 : 0

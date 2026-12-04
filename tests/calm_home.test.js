@@ -82,7 +82,7 @@ test('ต้องจัดการ rows keep pay, record and skip, and the ded
 
 test('budgets keep the daily chip hook; insights keep dismiss, act and snooze', () => {
   assert.match(calm, /\$\{d\.dailyChip\(b\)\}/)
-  assert.match(dash, /daily-budget-chip/, 'fixDailyChips hook class')
+  assert.match(dash, /daily-budget-chip/, 'daily chip class (same budget progress as the budget screen)')
   assert.match(calm, /class="cm-meter \$\{tone\}" role="progressbar"/)
   assert.match(calm, /App\._dismissMonthlySummary\(/)
   assert.match(calm, /App\._showMonthlySummaryDetail\(/)
