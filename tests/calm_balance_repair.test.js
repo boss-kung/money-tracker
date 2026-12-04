@@ -17,11 +17,12 @@ function slice (src, startMarker, endMarker) {
 }
 
 const screen = slice(app, 'App.openBalanceRepairScreen = function() {', 'App.openStorageDiagnostics = function')
-const calm = slice(screen, "if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {", 'const rowsHtml = rows.map(')
+const calm = screen.slice(screen.indexOf('// Calm Minimal balance repair'))
 
-test('the Calm balance repair screen sits behind the flag and keeps the legacy screen', () => {
-  assert.match(calm, /\n\s*return\n\s*\}\s*$/)
-  assert.match(screen, /<h2>ตรวจสอบยอดคงเหลือ<\/h2>\n\s*\$\{anyGap \? `<button class="btn btn-primary btn-sm"/, 'flag-off header unchanged')
+test('the balance repair screen renders the Calm view only', () => {
+  assert.ok(calm.length > 0)
+  assert.doesNotMatch(screen, /<h2>ตรวจสอบยอดคงเหลือ<\/h2>\n\s*\$\{anyGap \? `<button class="btn btn-primary btn-sm"/, 'legacy header removed')
+  assert.doesNotMatch(screen, /const rowsHtml = rows\.map\(/, 'legacy rows removed')
 })
 
 test('rows reuse the repair handlers, list mismatches first and escape names', () => {

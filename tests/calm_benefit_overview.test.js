@@ -59,12 +59,12 @@ test('overview rows: one action (the row) and the menu returns to the overview',
 })
 
 test('cap sheet: hero against the cycle cap, rows per merchant/channel, link to items', () => {
-  const calm = slice(cap, '    const I = window.MTIcons', '    return\n  }')
+  const calm = slice(cap, '    const I = window.MTIcons', '\n  }\n')
   for (const text of ['จากเพดาน', 'ไม่จำกัดเพดานต่อรอบ', 'ครบแล้ว', 'ร้านค้า', 'ช่องทาง', 'ดูรายการที่นับ', 'ยังไม่มีร้านหรือช่องทางที่ใช้สิทธิ์ในรอบนี้']) assert.ok(calm.includes(text), text)
   assert.match(calm, /App\.closeOverlay\('overlay-benefit-cap-breakdown'\);App\.openRuleTransactionsSheet\(/)
   assert.match(calm, /App\._channelTileCalm\?\.\(ch\) \|\| 'tag'/)
   assert.match(app, /App\._channelTileCalm = value => CHANNEL_TILES\[String\(value \|\| ''\)\.toLowerCase\(\)\] \|\| 'tag'/)
-  assert.match(app, /App\.openOverlay\('overlay-benefit-cap-breakdown'\)\n\s*return\n  \}/)
+  assert.match(app, /App\.openOverlay\('overlay-benefit-cap-breakdown'\)\n  \}/)
 })
 
 test('import: link analysis in the shared sheet, draft rows with one action, closes through the overlay stack', () => {
@@ -111,7 +111,7 @@ test('forms link cards with chips; saves only touch cards when the chips exist',
 
 test('Calm slices: no emoji; CSS tokens only under .ui-v2', () => {
   const calmOverviewCode = slice(overview, '    // Calm Minimal (atlas "ภาพรวมสิทธิประโยชน์")', '    const contentHtml = overviewContentCalm()')
-  for (const [name, src] of [['overview', calmOverviewCode], ['menu', ovMenu], ['cap', slice(cap, '    const I = window.MTIcons', '    return\n  }')], ['import', importPreview], ['rewards', rewards]]) assert.doesNotMatch(src, EMOJI, name)
+  for (const [name, src] of [['overview', calmOverviewCode], ['menu', ovMenu], ['cap', slice(cap, '    const I = window.MTIcons', '\n  }\n')], ['import', importPreview], ['rewards', rewards]]) assert.doesNotMatch(src, EMOJI, name)
   assert.ok(cssBlock.length > 200)
   assert.doesNotMatch(cssBlock, /#[0-9a-fA-F]{3,8}\b/)
   const selectors = cssBlock.replace(/\/\*[\s\S]*?\*\//g, '').match(/(^|})\s*([^{}@]+)\{/g) || []

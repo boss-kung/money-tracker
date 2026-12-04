@@ -43,7 +43,7 @@ function runtime() {
   vm.runInContext(section('const MT_DERIVED_MEMO = ', 'function getStateCommit()'), context)
   vm.runInContext("App.invalidateDerivedState = reason => MT_DERIVED_MEMO.invalidate(reason)", context)
   vm.runInContext(section('  App.getTransactionRewardEstimate = function', '  App._toggleTxRewardRule = function'), context)
-  vm.runInContext(section('  App._creditCycleOptions = function', '  App._renderCCCyclePager = function'), context)
+  vm.runInContext(section('  App._creditCycleOptions = function', '  App._getCreditCarryTarget = function'), context)
   vm.runInContext(section('  App.recalculateWalletBalances = function', '  App.recordNetWorthSnapshot = function'), context)
   vm.runInContext(section('  App.refreshTransactionRewardEstimates = function', '  function normalizeSharedExpenseDraft'), context)
   Object.assign(context, {

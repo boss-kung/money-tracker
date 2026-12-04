@@ -128,8 +128,9 @@ test('no statement at this offset: empty state, older disabled, newer still work
   assert.match(html, /calendar\|ยังไม่มีข้อมูลรอบบิล\|ไม่มีรอบที่เก่ากว่านี้/)
 })
 
-test('wiring: Calm branch in _renderCCCycleContent, reward animation hook, styles use tokens only', () => {
-  assert.match(app, /if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons\) return App\._renderCCCycleCalm\(cardId, offset, st\)/)
+test('wiring: _renderCCCycleContent renders Calm directly, reward animation hook, styles use tokens only', () => {
+  assert.match(app, /return App\._renderCCCycleCalm\(cardId, offset, st\)/)
+  assert.doesNotMatch(app, /App\._renderCCCyclePager|App\._renderCCStatementPanel|App\._renderCCBenefitPanel/, 'legacy cycle panels removed')
   assert.match(app, /'\.cc-detail-screen \.reward-grid \.reward-tile strong, \.cc-detail-screen \.cc-benefit-value'/)
   const rules = css.slice(css.indexOf('/* Cycle section: pager'), css.indexOf('.ui-v2 .cc-benefit-value.mt-reward-replace'))
   assert.ok(rules.length > 500)

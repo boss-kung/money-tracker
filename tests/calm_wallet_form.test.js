@@ -19,11 +19,11 @@ function slice (src, startMarker, endMarker) {
 const form = slice(app, 'const WF_TYPE_ICONS', 'App._syncWalletFormSections = function')
 const select = slice(app, 'App._selectWalletType = function', 'App.saveWallet = function')
 
-test('the Calm wallet form sits behind the ui-v2 flag and keeps the legacy markup', () => {
-  assert.match(form, /const calm = document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
+test('the wallet form renders the Calm markup only', () => {
+  assert.doesNotMatch(form, /const calm = /, 'no Calm check left')
   assert.match(form, /class="cm-card wf-section"/)
-  assert.match(form, /class="card card-pad" style="margin-bottom:12px;\$\{extraStyle\}"/, 'flag-off sections unchanged')
-  assert.match(form, /\$\{TYPES\.map\(\(\[v,icon,lbl\]\) => `<button class="cat-btn/, 'flag-off emoji grid unchanged')
+  assert.doesNotMatch(form, /class="card card-pad" style="margin-bottom:12px;\$\{extraStyle\}"/, 'legacy sections removed')
+  assert.doesNotMatch(form, /\$\{TYPES\.map\(\(\[v,icon,lbl\]\) => `<button class="cat-btn/, 'legacy emoji grid removed')
 })
 
 test('every wallet type keeps its id, handler and an MTIcons tile', () => {
@@ -41,7 +41,7 @@ test('every wallet type keeps its id, handler and an MTIcons tile', () => {
 })
 
 test('no emoji reach the form under the flag', () => {
-  assert.match(form, /\$\{calm \? '' : '💡 '\}/)
+  assert.doesNotMatch(form, /💡/)
   assert.match(app, /hint\.innerHTML = mode !== 'shared' \? `<div class="form-hint v5-issuer-hint">\$\{document\.documentElement\.classList\.contains\('ui-v2'\) \? '' : '💡 '\}/)
   const previews = app.match(/previewEl\.innerHTML = `\$\{document\.documentElement\.classList\.contains\('ui-v2'\) \? '' : '📅 '\}/g) || []
   assert.equal(previews.length, 2)

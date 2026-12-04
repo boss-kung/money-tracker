@@ -978,12 +978,10 @@ function tryHideBootScreen(reason = 'ready') {
   if (bootScreenAuthHold && !bootScreenForceHide) return
   if (bootScreenForceHide || isMainCssReady()) {
     hideBootScreenNow(reason)
-    return
   }
   if (bootScreenHideRetry >= 24) {
     window.MTBoot?.mark?.('css.main.waitTimeout', { reason })
     hideBootScreenNow(`${reason}:css-timeout`)
-    return
   }
   const delay = bootScreenHideRetry < 10 ? 50 : 120
   bootScreenHideRetry += 1
@@ -1730,15 +1728,13 @@ const App = {
     const discountAmount = editingTx ? Number(editingTx.discountAmount || 0) : 0
     const title = editingTx ? 'แก้ไขการชำระบัตร' : 'ชำระบัตรเครดิต'
     // Calm Minimal (spec §3): same ids and handlers; no emoji, glyph icons, Calm hero.
-    const calm = !!document.documentElement?.classList.contains('ui-v2') && !!window.MTIcons
-    const I = calm ? window.MTIcons : null
-    const srcIcon = w => calm || !w.icon ? '' : `${esc(w.icon)} `
+    const I = window.MTIcons
 
     const calmStatementOptions = (billing?.statements || []).filter(st=>st.balanceDue>0 || st.id===selected?.id).map(st=>`<option value="${esc(st.id)}"${st.id===selected?.id?' selected':''}>${App._ccRangeLabel ? App._ccRangeLabel(st.start, st.end) : `${esc(st.start)} – ${esc(st.end)}`} · ${Calc.fmt(st.balanceDue)}</option>`).join('')
     const quickAmounts = [owed, Math.min(owed, 1000), Math.min(owed, 500)].filter((v,i,a) => a.indexOf(v)===i && v > 0)
     // Calm (r215): pick rows, amount with its quick chips, a plain switch row,
     // the summary as lines, and a button that names the amount. Same ids.
-    const calmHtml = calm ? `
+    const calmHtml = `
       <div class="cc-pay-hero">
         <div class="cm-caption">${esc(card.name)} · ยอดค้างชำระ</div>
         <div class="cm-hero md cc-pay-owed">${Calc.fmt(owed)}</div>
@@ -1763,55 +1759,9 @@ const App = {
         </div>
       </div>
       <div class="cc-pay-summary" id="cc-pay-preview" aria-live="polite"></div>
-      <button type="button" class="cm-btn cc-pay-submit" id="cc-pay-submit" data-editing="${editingTx ? '1' : ''}" onclick="App.saveCCPay()">${title}</button>` : ''
+      <button type="button" class="cm-btn cc-pay-submit" id="cc-pay-submit" data-editing="${editingTx ? '1' : ''}" onclick="App.saveCCPay()">${title}</button>`
 
-    document.getElementById('cc-pay-content').innerHTML = calmHtml || `
-      ${calm ? `<div class="cc-pay-hero">
-        <div class="cm-caption">${esc(card.name)} · ยอดค้างชำระ</div>
-        <div class="cm-hero md cc-pay-owed">${Calc.fmt(owed)}</div>
-      </div>` : `<div style="text-align:center;margin-bottom:20px">
-        <div style="font-size:14px;color:var(--muted)">${esc(card.icon)} ${esc(card.name)} · ยอดค้างชำระ</div>
-        <div style="font-size:40px;font-weight:800;color:var(--expense);margin-top:4px">${Calc.fmt(owed)}</div>
-      </div>`}
-      <div class="form-group"><label class="form-label">รอบที่ต้องการชำระ</label><select class="form-input" id="cc-pay-statement" onchange="App.selectCCPayStatement(this.value)">
-        ${(billing?.statements || []).filter(st=>st.balanceDue>0 || st.id===selected?.id).map(st=>`<option value="${esc(st.id)}"${st.id===selected?.id?' selected':''}>${esc(st.start)} – ${esc(st.end)} · ${Calc.fmt(st.balanceDue)}</option>`).join('')}
-      </select></div>
-      <div class="form-group">
-          <label class="form-label">จ่ายจากกระเป๋า</label>
-          <select class="form-input" id="cc-pay-wallet">
-            <option value="">เลือกกระเป๋า</option>
-          ${sources.map(w => `<option value="${esc(w.id)}"${editingTx?.walletId === w.id ? ' selected' : ''}>${srcIcon(w)}${esc(w.name)} (${Calc.fmt(w.balance)})</option>`).join('')}
-          </select>
-        </div>
-      <div class="form-group">
-        <label class="form-label">ยอดที่ต้องการตัดจากบัตร (฿)</label>
-        <div class="cc-pay-clearable-input">
-          <input class="form-input" type="text" inputmode="decimal" id="cc-pay-amount" placeholder="0" value="${owed}" oninput="App.updateCCPayPreview()">
-          <button type="button" class="cc-pay-clear-btn" aria-label="ล้างยอดที่ต้องการตัดจากบัตร" onclick="App.clearCCPayAmount()">${calm ? I.glyph('x', 16) : '×'}</button>
-        </div>
-      </div>
-      <label class="settings-row" style="margin:0 0 12px;padding:10px 0;border:0">
-        ${calm ? I.tile('tag', { size: 'sm' }) : '<div class="s-icon">🏷️</div>'}
-        <div class="s-label">มีส่วนลดตอนชำระ</div>
-        <button type="button" id="cc-pay-has-discount" class="toggle${hasDiscount ? ' on' : ''}" onclick="App.toggleCCPayDiscount()" aria-label="เปิดส่วนลดตอนชำระ" aria-pressed="${hasDiscount ? 'true' : 'false'}"></button>
-      </label>
-      <div id="cc-pay-discount-fields" style="display:${hasDiscount ? '' : 'none'}">
-        <div class="form-group">
-          <label class="form-label">ส่วนลด (฿)</label>
-          <input class="form-input" type="text" inputmode="decimal" id="cc-pay-discount" placeholder="0" value="${discountAmount}" oninput="App.updateCCPayPreview()">
-        </div>
-        <div class="form-group">
-          <label class="form-label">เงินที่จ่ายจริง (฿)</label>
-          <input class="form-input" type="text" inputmode="decimal" id="cc-pay-cash-amount" placeholder="0" value="${cashAmount}" oninput="App.updateCCPayPreview('cash')">
-        </div>
-      </div>
-      <div class="amount-summary-card" id="cc-pay-preview" style="margin-bottom:16px"></div>
-      <div style="display:flex;gap:8px;margin-bottom:16px">
-        ${[owed, Math.min(owed, 1000), Math.min(owed, 500)].filter((v,i,a) => a.indexOf(v)===i && v > 0).map(v =>
-          `<button class="chip" onclick="document.getElementById('cc-pay-amount').value='${v}';App.updateCCPayPreview()">${v===owed?'เต็มยอดรอบนี้':Calc.fmt(v)}</button>`
-        ).join('')}
-      </div>
-      <button class="btn btn-primary" onclick="App.saveCCPay()">${title}</button>`
+    document.getElementById('cc-pay-content').innerHTML = calmHtml
 
     App.updateCCPayPreview()
     App.openOverlay('overlay-cc-pay')
@@ -2152,7 +2102,6 @@ function setupServiceWorkerUpdates() {
     navigator.serviceWorker.getRegistrations()
       .then(regs => Promise.all(regs.map(reg => reg.unregister())))
       .catch(() => {})
-    return
   }
 
   let controllerReloading = false
@@ -3055,23 +3004,22 @@ App.pickEmoji=(p,e)=>{
     const unitPrice = inv ? App._investmentUnitPriceTHB(w) : 0
     const chips = [['all','ทั้งหมด'],['month','เดือนนี้'],['3m','3 เดือน'],['year','ปีนี้'],['custom','กำหนดเอง']].map(([k,l]) => `<button class="chip${S.walletTxRange === k ? ' active' : ''}" onclick="App.setWalletTxRange('${k}',${MTSafeRender.jsArg(id)})">${l}</button>`).join('')
     const custom = S.walletTxRange === 'custom' ? `<div class="wallet-filter-custom"><input class="form-input" type="date" id="wallet-filter-start" value="${esc(S.walletTxStart || '')}"><input class="form-input" type="date" id="wallet-filter-end" value="${esc(S.walletTxEnd || '')}"><button class="btn btn-primary btn-sm" onclick="App.setWalletTxCustom(${MTSafeRender.jsArg(id)})" style="width:auto;min-width:60px">ดู</button></div>` : ''
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
-      // Calm Minimal wallet detail (spec §4.5): ← name แก้ไข → balance → history.
-      // Keeps .wallet-detail-screen / .wallet-detail-hero so the availability
-      // block and the tx-row bindings still find their places.
-      const I = window.MTIcons
-      const value = walletValue(w)
-      const color = App._walletDotColor ? App._walletDotColor(w) : ''
-      const unit = w.type === 'gold' ? 'บาททอง' : (w.symbol || 'หน่วย')
-      const tradeable = (w.type === 'gold' || w.type === 'fcd') && typeof App.openInvestTrade === 'function'
-      const gp = w.type === 'gold' ? ((S.marketPrices || {}).thaiGold || (S.marketPrices || {}).auroraGold) : null
-      const goldCard = w.type === 'gold'
-        ? `<div class="cm-card wallet-gold-price"><div class="cm-stats"><div class="cm-stat"><span class="cm-stat-label">รับซื้อ</span><b>${gp?.jewelryBuy ? esc(Calc.fmt(gp.jewelryBuy)) : '-'}</b></div><div class="cm-stat"><span class="cm-stat-label">ขายออก</span><b>${gp?.jewelrySell ? esc(Calc.fmt(gp.jewelrySell)) : '-'}</b></div></div><div class="wallet-gold-price-foot"><span class="cm-caption">${gp?.fetchedAt ? `อัปเดต ${esc(new Date(gp.fetchedAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }))}` : 'ยังไม่ Sync ราคา'}</span><button type="button" class="cm-btn text sm" onclick="App.refreshMarketPrices()">อัปเดตราคา</button></div></div>`
-        : ''
-      const stats = inv
-        ? `<div class="cm-stats wallet-detail-stats"><div class="cm-stat"><span class="cm-stat-label">จำนวน</span><b class="cm-num">${S.settings.hideMoney ? '*****' : `${Number(w.units || 0).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${esc(unit)}`}</b></div><div class="cm-stat"><span class="cm-stat-label">ราคา/หน่วย</span><b class="cm-num">${unitPrice ? fmt(unitPrice) : 'ยังไม่ Sync'}</b></div></div>`
-        : ''
-      App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>${esc(w.name)}</h2><button type="button" class="cm-btn text sm wallet-detail-edit" onclick="App.openWalletForm(${MTSafeRender.jsArg(w.id)})">แก้ไข</button></div>
+    // Calm Minimal wallet detail (spec §4.5): ← name แก้ไข → balance → history.
+    // Keeps .wallet-detail-screen / .wallet-detail-hero so the availability
+    // block and the tx-row bindings still find their places.
+    const I = window.MTIcons
+    const value = walletValue(w)
+    const color = App._walletDotColor ? App._walletDotColor(w) : ''
+    const unit = w.type === 'gold' ? 'บาททอง' : (w.symbol || 'หน่วย')
+    const tradeable = (w.type === 'gold' || w.type === 'fcd') && typeof App.openInvestTrade === 'function'
+    const gp = w.type === 'gold' ? ((S.marketPrices || {}).thaiGold || (S.marketPrices || {}).auroraGold) : null
+    const goldCard = w.type === 'gold'
+      ? `<div class="cm-card wallet-gold-price"><div class="cm-stats"><div class="cm-stat"><span class="cm-stat-label">รับซื้อ</span><b>${gp?.jewelryBuy ? esc(Calc.fmt(gp.jewelryBuy)) : '-'}</b></div><div class="cm-stat"><span class="cm-stat-label">ขายออก</span><b>${gp?.jewelrySell ? esc(Calc.fmt(gp.jewelrySell)) : '-'}</b></div></div><div class="wallet-gold-price-foot"><span class="cm-caption">${gp?.fetchedAt ? `อัปเดต ${esc(new Date(gp.fetchedAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }))}` : 'ยังไม่ Sync ราคา'}</span><button type="button" class="cm-btn text sm" onclick="App.refreshMarketPrices()">อัปเดตราคา</button></div></div>`
+      : ''
+    const stats = inv
+      ? `<div class="cm-stats wallet-detail-stats"><div class="cm-stat"><span class="cm-stat-label">จำนวน</span><b class="cm-num">${S.settings.hideMoney ? '*****' : `${Number(w.units || 0).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${esc(unit)}`}</b></div><div class="cm-stat"><span class="cm-stat-label">ราคา/หน่วย</span><b class="cm-num">${unitPrice ? fmt(unitPrice) : 'ยังไม่ Sync'}</b></div></div>`
+      : ''
+    App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>${esc(w.name)}</h2><button type="button" class="cm-btn text sm wallet-detail-edit" onclick="App.openWalletForm(${MTSafeRender.jsArg(w.id)})">แก้ไข</button></div>
       <div class="sub-scroll wallet-detail-screen wallet-detail-calm" data-wallet-id="${esc(id)}">
         <div class="wallet-detail-hero">
           ${I.tile(I.iconFor(w, 'wallet'), { size: 'lg', dot: color })}
@@ -3086,21 +3034,6 @@ App.pickEmoji=(p,e)=>{
         <div class="chips wallet-detail-range" role="group" aria-label="ช่วงเวลา">${chips}</div>
         ${custom}
         <div class="cm-card wallet-detail-history"><div class="wallet-detail-history-inner">${tx.length ? tx.map(t => App._txRow(t, { showDate: true })).join('') : App._emptyState('clipboard', 'ไม่พบรายการ', 'ลองเปลี่ยนช่วงเวลา')}</div></div>
-      </div>`, { animate })
-      setTimeout(() => App._bindTxRows('sub-screen'), 0)
-      return
-    }
-    App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>${esc(w.icon)} ${esc(w.name)}</h2><button class="btn btn-secondary btn-sm" onclick="App.openWalletForm(${MTSafeRender.jsArg(w.id)})" style="width:auto">แก้ไข</button></div>
-      <div class="sub-scroll wallet-detail-screen" data-wallet-id="${esc(id)}">
-        <div class="wallet-detail-hero">
-          <div class="nw-label">${inv ? 'มูลค่าตามราคาปัจจุบัน/สำรอง' : 'ยอดคงเหลือ'}</div>
-          <div class="big ${walletValue(w) >= 0 ? 'c-income' : 'c-expense'}">${walletValue(w) < 0 && !S.settings.hideMoney ? '-' : ''}${fmt(Math.abs(walletValue(w)))}</div>
-          ${inv ? `<div class="nw-detail"><span class="nw-item">จำนวน <strong>${Number(w.units || 0).toLocaleString('en-US')} ${esc(w.symbol || '')}</strong></span><span class="nw-item">ราคา/หน่วย <strong>${fmt(unitPrice)}</strong></span></div>` : ''}
-        </div>
-        <div class="chips" style="padding:0 0 12px">${chips}</div>
-        ${custom}
-        ${App._sectionHeader('รายการในกระเป๋านี้')}
-        <div class="card"><div style="padding:0 16px">${tx.length ? tx.map(t => App._txRow(t, { showDate: true })).join('') : App._emptyState('📋','ไม่พบรายการ','ลองเปลี่ยนช่วงเวลา')}</div></div>
       </div>`, { animate })
     setTimeout(() => App._bindTxRows('sub-screen'), 0)
   }
@@ -6065,25 +5998,24 @@ Calc.getUsableMoney = function(wallets, state = null) {
       return { w, netFlow, baseline, expected, current, gap, unitGap, expectedUnits: expectedState.expectedUnits }
     })
     const anyGap = rows.some(r => r.gap > 0.01 || r.unitGap > 1e-8)
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
-      // Calm Minimal balance repair: summary → wallet rows (mismatches first)
-      // → fix all / reset baseline. Same repair handlers as the legacy screen.
-      const I = window.MTIcons
-      const off = r => r.gap > 0.01 || r.unitGap > 1e-8
-      const sorted = rows.slice().sort((a, b) => Number(off(b)) - Number(off(a)))
-      const offCount = rows.filter(off).length
-      const units = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 8 })
-      const rowHtml = r => {
-        const bad = off(r)
-        const sub = r.expected === null
-          ? 'ยังไม่มี baseline'
-          : `เก็บไว้ ${fmt(r.current)} · คำนวณ ${fmt(r.expected)}${r.expectedUnits !== null ? ` · ${units(r.expectedUnits)} หน่วย` : ''}`
-        const badge = bad
-          ? `<span class="cm-badge expense">ต่าง ${fmt(r.gap)}${r.unitGap > 1e-8 ? ` · ${units(r.unitGap)} หน่วย` : ''}</span>`
-          : '<span class="cm-badge income">ตรง</span>'
-        return `<div class="cm-row repair-row${bad ? ' is-off' : ''}" data-wallet-id="${esc(r.w.id)}">${I.tile(I.iconFor(r.w, 'wallet'), { size: 'sm' })}<div class="cm-row-main"><span class="cm-row-title">${esc(r.w.name)}</span><span class="cm-row-sub">${sub}</span><span>${badge}</span></div>${bad ? `<button type="button" class="cm-btn ghost mini" onclick="App._repairOneWallet(${MTSafeRender.jsArg(r.w.id)})">แก้ไข</button>` : ''}</div>`
-      }
-      App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>ตรวจสอบยอดคงเหลือ</h2></div>
+    // Calm Minimal balance repair: summary → wallet rows (mismatches first)
+    // → fix all / reset baseline. Same repair handlers as the legacy screen.
+    const I = window.MTIcons
+    const off = r => r.gap > 0.01 || r.unitGap > 1e-8
+    const sorted = rows.slice().sort((a, b) => Number(off(b)) - Number(off(a)))
+    const offCount = rows.filter(off).length
+    const units = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 8 })
+    const rowHtml = r => {
+      const bad = off(r)
+      const sub = r.expected === null
+        ? 'ยังไม่มี baseline'
+        : `เก็บไว้ ${fmt(r.current)} · คำนวณ ${fmt(r.expected)}${r.expectedUnits !== null ? ` · ${units(r.expectedUnits)} หน่วย` : ''}`
+      const badge = bad
+        ? `<span class="cm-badge expense">ต่าง ${fmt(r.gap)}${r.unitGap > 1e-8 ? ` · ${units(r.unitGap)} หน่วย` : ''}</span>`
+        : '<span class="cm-badge income">ตรง</span>'
+      return `<div class="cm-row repair-row${bad ? ' is-off' : ''}" data-wallet-id="${esc(r.w.id)}">${I.tile(I.iconFor(r.w, 'wallet'), { size: 'sm' })}<div class="cm-row-main"><span class="cm-row-title">${esc(r.w.name)}</span><span class="cm-row-sub">${sub}</span><span>${badge}</span></div>${bad ? `<button type="button" class="cm-btn ghost mini" onclick="App._repairOneWallet(${MTSafeRender.jsArg(r.w.id)})">แก้ไข</button>` : ''}</div>`
+    }
+    App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>ตรวจสอบยอดคงเหลือ</h2></div>
       <div class="sub-scroll repair-calm">
         <div class="cm-card repair-summary">${I.tile(anyGap ? 'warn' : 'success')}<div><b>${anyGap ? `${offCount} กระเป๋ายอดไม่ตรง` : 'ยอดทุกกระเป๋าตรงกัน'}</b><p class="cm-caption">เทียบยอดที่เก็บไว้กับยอดที่คำนวณจาก baseline + รายการทั้งหมด</p></div></div>
         <div class="cm-label"><span>กระเป๋า</span><span>${rows.length} รายการ</span></div>
@@ -6092,36 +6024,6 @@ Calc.getUsableMoney = function(wallets, state = null) {
           ${anyGap ? '<button type="button" class="cm-btn" onclick="App._rebuildWalletBalances();App.closeSubScreen()">แก้ทั้งหมด</button>' : ''}
           <button type="button" class="cm-btn outline" onclick="App._resetOpeningBalances()">รีเซ็ต Baseline ใหม่</button>
         </div>
-      </div>`)
-      return
-    }
-    const rowsHtml = rows.map(r => `
-      <div class="card card-pad" style="margin-bottom:10px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start">
-          <div style="flex:1">
-            <div style="font-weight:700;margin-bottom:4px">${esc(r.w.icon || '')} ${esc(r.w.name)}</div>
-            <div style="font-size:12px;color:var(--muted)">ยอดปัจจุบัน: <b>${fmt(r.current)}</b></div>
-            ${r.expectedUnits !== null ? `<div style="font-size:12px;color:var(--muted)">จำนวนหน่วยที่คำนวณได้: <b>${r.expectedUnits.toLocaleString('en-US',{maximumFractionDigits:8})}</b></div>` : ''}
-            ${r.expected !== null ? `<div style="font-size:12px;color:var(--muted)">คำนวณจาก transactions: <b>${fmt(r.expected)}</b></div>` : ''}
-            <div style="font-size:12px;font-weight:600;margin-top:4px;color:${(r.gap > 0.01 || r.unitGap > 1e-8) ? 'var(--expense)' : 'var(--income)'}">
-              ${(r.gap > 0.01 || r.unitGap > 1e-8) ? `⚠️ ต่างกัน ${fmt(r.gap)}${r.unitGap > 1e-8 ? ` · หน่วยต่าง ${r.unitGap.toLocaleString('en-US',{maximumFractionDigits:8})}` : ''}` : '✓ ถูกต้อง'}
-            </div>
-          </div>
-          ${(r.gap > 0.01 || r.unitGap > 1e-8) ? `<button class="btn btn-secondary btn-sm" onclick="App._repairOneWallet(${MTSafeRender.jsArg(r.w.id)})" style="width:auto;margin-left:10px">แก้ไข</button>` : ''}
-        </div>
-      </div>`).join('')
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>ตรวจสอบยอดคงเหลือ</h2>
-        ${anyGap ? `<button class="btn btn-primary btn-sm" onclick="App._rebuildWalletBalances();App.closeSubScreen()" style="width:auto">แก้ทั้งหมด</button>` : ''}
-      </div>
-      <div class="sub-scroll" style="padding:12px 16px 40px">
-        <div class="card card-pad" style="margin-bottom:14px;font-size:12px;color:var(--muted)">
-          เปรียบเทียบยอดที่เก็บกับยอดที่คำนวณจากรายการทั้งหมด + ยอดเปิดบัญชี
-        </div>
-        ${rowsHtml}
-        <button class="btn btn-secondary" style="margin-top:4px;width:100%" onclick="App._resetOpeningBalances()">รีเซ็ต Baseline ใหม่</button>
       </div>`)
   }
 
@@ -10057,7 +9959,6 @@ App._pickMerchant = function(name, opts = {}) {
           <div id="cc-benefit-import-result" aria-live="polite"></div>
         </div>`)
     setTimeout(() => document.getElementById('cc-benefit-import-url')?.focus(), 80)
-    return
   }
 
   function normalizeBenefitImportUrl(url = '') {
@@ -11600,7 +11501,6 @@ App._pickMerchant = function(name, opts = {}) {
         <button type="button" class="cm-btn ghost cap-calm-items" onclick="App.closeOverlay('overlay-benefit-cap-breakdown');App.openRuleTransactionsSheet(${jsArg(rule.id)},${jsArg(cardId)},${jsArg(refDate || '')})">${I.glyph('list', 18)}ดูรายการที่นับ</button>
       </div>`
     App.openOverlay('overlay-benefit-cap-breakdown')
-    return
   }
 
   App._openRuleTransactionsSheetImpl = function(ruleId, cardId, refDate = '') {
@@ -12465,10 +12365,7 @@ App._pickMerchant = function(name, opts = {}) {
     const isInv  = ['gold','fcd'].includes(type)
     // Calm Minimal (spec §3, wallet form): same ids and handlers, Calm cards,
     // an icon type grid and no emoji. Flag-off keeps the legacy markup.
-    const calm = document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
-    const formSection = calm
-      ? (id, title, body, extraStyle = '') => `<section id="${id}" class="cm-card wf-section"${extraStyle ? ` style="${extraStyle}"` : ''}><h3 class="wf-section-title">${title}</h3><div>${body}</div></section>`
-      : (id, title, body, extraStyle = '') => `<div id="${id}" class="card card-pad" style="margin-bottom:12px;${extraStyle}"><div style="font-size:14px;font-weight:800;margin-bottom:12px">${title}</div><div>${body}</div></div>`
+    const formSection = (id, title, body, extraStyle = '') => `<section id="${id}" class="cm-card wf-section"${extraStyle ? ` style="${extraStyle}"` : ''}><h3 class="wf-section-title">${title}</h3><div>${body}</div></section>`
 
     const creditLimitMode = w?.creditLimitMode || 'individual'
     const issuer          = w?.issuer || ''
@@ -12499,7 +12396,7 @@ App._pickMerchant = function(name, opts = {}) {
       const sameIssuerCards = (S.wallets||[]).filter(x => x.id !== walletId && x.type === 'credit' && x.issuer && x.issuer.toLowerCase() === issuer.toLowerCase())
       if (sameIssuerCards.length > 0 && creditLimitMode !== 'shared') {
         const names = sameIssuerCards.map(c => esc(c.name)).join(', ')
-        issuerSuggestion = `<div class="form-hint v5-issuer-hint">${calm ? '' : '💡 '}พบบัตรจากผู้ออกบัตรเดียวกัน: ${names} — ลองเลือก "ใช้วงเงินร่วม"</div>`
+        issuerSuggestion = `<div class="form-hint v5-issuer-hint">พบบัตรจากผู้ออกบัตรเดียวกัน: ${names} — ลองเลือก "ใช้วงเงินร่วม"</div>`
       }
     }
 
@@ -12630,8 +12527,8 @@ App._pickMerchant = function(name, opts = {}) {
       </div>`
 
     const investHtml = `
-      <div id="wf-invest-acc" class="${calm ? 'cm-card wf-section' : 'card card-pad'}" style="${calm ? '' : 'margin-bottom:12px;'}${isInv ? '' : 'display:none;'}">
-        ${calm ? '<h3 class="wf-section-title">ข้อมูลสินทรัพย์</h3>' : '<div style="font-size:14px;font-weight:800;margin-bottom:12px">ข้อมูลสินทรัพย์</div>'}
+      <div id="wf-invest-acc" class="cm-card wf-section"${isInv ? '' : ' style="display:none;"'}>
+        <h3 class="wf-section-title">ข้อมูลสินทรัพย์</h3>
         <div id="wf-invest-fields" style="${isInv?'':'display:none'}">
           <div class="form-group"><label class="form-label">Symbol / สกุลเงิน</label><input class="form-input" id="wf-symbol" placeholder="USD, JPY, บาททอง" value="${esc(w?.symbol||w?.currency||'')}"></div>
           <div class="form-group"><label class="form-label">จำนวน Asset</label><input class="form-input" type="number" step="0.00000001" id="wf-units" value="${w?.units||''}" placeholder="เช่น 1, 2.5, 1000"></div>
@@ -12647,11 +12544,7 @@ App._pickMerchant = function(name, opts = {}) {
         <div class="form-group"><label class="form-label">ชื่อกระเป๋า</label><input class="form-input" id="wf-name" value="${esc(w?.name||'')}"></div>
         <div class="form-group">
           <label class="form-label">ประเภท</label>
-          ${calm
-            ? `<div class="wf-type-grid" id="wf-type-grid" role="group" aria-label="ประเภทกระเป๋า">${TYPES.map(([v,,lbl]) => `<button type="button" class="cat-btn wf-type-btn${type===v?' active':''}" aria-pressed="${type===v}" onclick="App._selectWalletType('${v}')" data-type="${v}">${window.MTIcons.tile(WF_TYPE_ICONS[v] || 'wallet', { size: 'sm' })}<small>${lbl}</small></button>`).join('')}</div>`
-            : `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px" id="wf-type-grid">
-            ${TYPES.map(([v,icon,lbl]) => `<button class="cat-btn${type===v?' active':''}" onclick="App._selectWalletType('${v}')" data-type="${v}">${icon}<br><small>${lbl}</small></button>`).join('')}
-          </div>`}
+          ${`<div class="wf-type-grid" id="wf-type-grid" role="group" aria-label="ประเภทกระเป๋า">${TYPES.map(([v,,lbl]) => `<button type="button" class="cat-btn wf-type-btn${type===v?' active':''}" aria-pressed="${type===v}" onclick="App._selectWalletType('${v}')" data-type="${v}">${window.MTIcons.tile(WF_TYPE_ICONS[v] || 'wallet', { size: 'sm' })}<small>${lbl}</small></button>`).join('')}</div>`}
           <input type="hidden" id="wf-type" value="${type}">
         </div>
         <div class="form-group">
@@ -12692,9 +12585,7 @@ App._pickMerchant = function(name, opts = {}) {
         </div>
       `)}</div>
       ${investHtml}
-      ${w ? (calm
-        ? `<button type="button" class="cm-btn danger-soft wf-delete" onclick="App.deleteWallet(${MTSafeRender.jsArg(w.id)})">ลบกระเป๋านี้</button>`
-        : `<button class="btn btn-outline" onclick="App.deleteWallet(${MTSafeRender.jsArg(w.id)})" style="margin-top:12px">ลบ</button>`) : ''}`
+      ${w ? (`<button type="button" class="cm-btn danger-soft wf-delete" onclick="App.deleteWallet(${MTSafeRender.jsArg(w.id)})">ลบกระเป๋านี้</button>`) : ''}`
     App.openOverlay('overlay-wallet-form')
     App._syncWalletFormSections?.()
     if (isCC) try { App._refreshDueDatePreview?.() } catch (_) {}
@@ -15025,43 +14916,6 @@ App._pickMerchant = function(name, opts = {}) {
     return true
   }
 
-  function createHoldingRow(holding, { showEditButton = false, nested = false } = {}) {
-    const asset = App.getCryptoAsset(holding.assetId)
-    const value = App.getCryptoHoldingValueTHB(holding)
-    const unrealized = App.getCryptoHoldingUnrealizedPLTHB(holding)
-    const hidden = !!S.settings?.hideMoney
-    if (!showEditButton) {
-      return `<div class="card card-pad crypto-holding-row" onclick="App.openCryptoPortfolioDetail(${MTSafeRender.jsArg(holding.id)})">
-        <div style="display:flex;align-items:flex-start;gap:12px">
-          <div class="wallet-pill" style="background:${esc((asset?.color || '#F59E0B'))}33;color:${esc(asset?.color || '#F59E0B')};width:44px;height:44px;border-radius:14px;font-size:15px;flex:0 0 auto">${esc(asset?.icon || asset?.symbol || '?')}</div>
-          <div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px">
-            <div style="font-size:10px;line-height:1.15;color:var(--muted)">ถืออยู่</div>
-            <div style="font-size:13px;font-weight:700;line-height:1.2;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${hidden ? '*****' : `${unitFmt(holding.units, asset?.decimals || 8)} ${esc(asset?.symbol || '')}`}</div>
-            <div style="font-size:10px;line-height:1.15;color:var(--muted);margin-top:1px">มูลค่า</div>
-            <div style="font-size:13px;font-weight:700;line-height:1.2;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${hidden ? '฿*****' : plainMoney(value)}</div>
-          </div>
-        </div>
-      </div>`
-    }
-    return `<div class="card card-pad crypto-holding-row${nested ? ' crypto-holding-row-nested' : ''}" onclick="App.openCryptoPortfolioDetail(${MTSafeRender.jsArg(holding.id)})">
-      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
-        <div class="crypto-coin-main" style="min-width:0;flex:1">
-          <div class="wallet-pill" style="background:${esc((asset?.color || '#F59E0B'))}33;color:${esc(asset?.color || '#F59E0B')}">${esc(asset?.icon || asset?.symbol || '?')}</div>
-          <div style="min-width:0">
-            <div class="list-item-name">${esc(asset?.symbol || '?')} · ${esc(asset?.name || 'Unknown')}</div>
-            <div class="list-item-sub">${esc(holding.location || 'ไม่ระบุ Wallet')}</div>
-          </div>
-        </div>
-        ${showEditButton ? `<button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation();App.openCryptoHoldingForm(${MTSafeRender.jsArg(holding.id)})" style="width:auto;flex:0 0 auto;border-color:var(--line);color:var(--muted)">แก้ไข</button>` : ''}
-      </div>
-      <div class="crypto-row-metrics">
-        <div class="crypto-row-metric"><span>ถืออยู่</span><strong>${hidden ? '*****' : `${unitFmt(holding.units, asset?.decimals || 8)} ${esc(asset?.symbol || '')}`}</strong></div>
-        <div class="crypto-row-metric"><span>มูลค่า</span><strong>${hidden ? '฿*****' : plainMoney(value)}</strong></div>
-        <div class="crypto-row-metric"><span>Unrealized P/L</span><strong class="${unrealized >= 0 ? 'c-income' : 'c-expense'}">${hidden ? '฿*****' : `${unrealized < 0 ? '-' : ''}${plainMoney(Math.abs(unrealized))}`}</strong></div>
-      </div>
-    </div>`
-  }
-
   function syncCryptoAssetActiveFlags() {
     const referencedIds = new Set((S.cryptoHoldings || []).map(h => h.assetId))
     ;(S.cryptoAssets || []).forEach(asset => { asset.active = referencedIds.has(asset.id) })
@@ -16253,116 +16107,11 @@ App._pickMerchant = function(name, opts = {}) {
     const cryptoSummary = App.getCryptoPortfolioSummary()
     const walletPosition = App.getFinancialPosition()
     const summaryEl = document.getElementById('wallets-summary')
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
-      const content = document.getElementById('wallets-content')
-      if (!content) return
-      if (summaryEl) summaryEl.innerHTML = ''
-      App._renderWalletsCalm(content, { assets, credits, bnpls, invests, position: walletPosition, crypto: cryptoSummary })
-      App._headerB('page-wallets', { title: 'กระเป๋าเงิน', figure: () => money(App.getFinancialPosition().netWorth) })
-      return
-    }
-    document.querySelector('#page-wallets > .cm-collapsed-bar')?.remove()
-    if (summaryEl) summaryEl.innerHTML = `<div class="wallet-summary-grid wallet-summary-grid-fixed">
-      <div class="wallet-summary-card"><span>สินทรัพย์รวม</span><strong class="c-income">${S.settings?.hideMoney ? '฿*****' : plainMoney(walletPosition.assets)}</strong></div>
-      <div class="wallet-summary-card"><span>หนี้สินรวม</span><strong class="c-expense">${S.settings?.hideMoney ? '฿*****' : plainMoney(walletPosition.liabilities)}</strong></div>
-    </div>`
-
-    const pageHeader = document.querySelector('#page-wallets .page-header')
-    if (pageHeader && !pageHeader.querySelector('.wallets-header-add-btn')) {
-      const h1 = pageHeader.querySelector('h1')
-      if (h1) {
-        const row = document.createElement('div')
-        row.className = 'wallets-h1-row'
-        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center'
-        h1.replaceWith(row)
-        row.appendChild(h1)
-        const actions = document.createElement('div')
-        actions.style.cssText = 'display:flex;gap:8px;align-items:center'
-        const refreshBtn = document.createElement('button')
-        refreshBtn.className = 'btn btn-secondary btn-sm wallet-section-refresh-btn'
-        refreshBtn.innerHTML = '↻'
-        refreshBtn.onclick = e => { e.stopPropagation(); App.refreshMarketPrices() }
-        const reorderBtn = document.createElement('button')
-        reorderBtn.className = 'btn btn-secondary btn-sm wallets-header-reorder-btn'
-        reorderBtn.style.cssText = 'width:auto;padding:8px 12px;flex-shrink:0'
-        reorderBtn.textContent = S._walletReorderMode ? '✓ เสร็จ' : '⠿ จัดเรียง'
-        reorderBtn.onclick = () => App._toggleWalletReorder?.()
-        const addBtn = document.createElement('button')
-        addBtn.className = 'btn btn-primary btn-sm wallets-header-add-btn'
-        addBtn.style.cssText = 'width:auto;padding:8px 14px;flex-shrink:0'
-        addBtn.textContent = '+ เพิ่มกระเป๋า'
-        addBtn.onclick = () => App.openWalletForm(null)
-        if (!S._walletReorderMode) actions.appendChild(refreshBtn)
-        actions.appendChild(reorderBtn)
-        if (!S._walletReorderMode) actions.appendChild(addBtn)
-        row.appendChild(actions)
-      }
-    } else {
-      // Update reorder button text if header already rendered
-      const reorderBtn = pageHeader?.querySelector('.wallets-header-reorder-btn')
-      if (reorderBtn) reorderBtn.textContent = S._walletReorderMode ? '✓ เสร็จ' : '⠿ จัดเรียง'
-    }
-
     const content = document.getElementById('wallets-content')
     if (!content) return
-
-    // Inject wallet tab bar into page-header (rebuild each render to ensure visibility)
-    const walletPageHeader = document.querySelector('#page-wallets .page-header')
-    if (walletPageHeader) {
-      walletPageHeader.querySelector('.wallet-tab-bar')?.remove()
-      const tabBar = document.createElement('div')
-      tabBar.className = 'wallet-tab-bar'
-      tabBar.innerHTML = [
-        ['wallet-anchor-assets',  '🏦 สินทรัพย์'],
-        ['wallet-anchor-credits', '💳 บัตร'],
-        ...((BNPL_FEATURE_ENABLED || bnpls.length) ? [['wallet-anchor-bnpl', '🛍️ BNPL']] : []),
-        ['wallet-anchor-invest',  '📈 ลงทุน'],
-        ['wallet-anchor-crypto',  '🪙 Crypto'],
-      ].map(([id, label]) =>
-        `<button class="wallet-tab" data-target="${id}" onclick="App._scrollToWalletSection('${id}')">${label}</button>`
-      ).join('')
-      walletPageHeader.appendChild(tabBar)
-    }
-
-    const gold = (S.marketPrices || {}).thaiGold || (S.marketPrices || {}).auroraGold
-    const goldUpdated = gold?.fetchedAt ? new Date(gold.fetchedAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : ''
-    const goldNote = `<div class="wallet-market-note"><b>ราคาทอง:</b> ทองรูปพรรณรับซื้อ${gold?.jewelryBuy ? ` ${plainMoney(gold.jewelryBuy)}/บาททอง` : ' ยังไม่ Sync'}${goldUpdated ? ` · อัปเดต ${esc(goldUpdated)}` : ''}</div>`
-    const empty = txt => `<div class="card card-pad wallet-empty-card">${esc(txt)}</div>`
-    const section = (title, icon, list, emptyTxt, grid, extra = '', anchorId = '') =>
-      `<section class="wallet-section-block"${anchorId ? ` id="${anchorId}"` : ''}><div class="wallet-section-title wallet-section-title-row"><span>${icon} ${esc(title)}</span>${extra}</div>${list.length ? `<div class="${grid ? 'wallet-grid-2' : 'wallet-list-stack'}">${list.map(App._walletCard).join('')}</div>` : empty(emptyTxt)}</section>`
-    const cryptoUpdated = cryptoSummary.lastUpdatedAt ? new Date(cryptoSummary.lastUpdatedAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : 'ยังไม่อัปเดต'
-    const cryptoHoldingsHtml = cryptoSummary.holdings.length
-      ? `<div class="crypto-holdings-grid">${cryptoSummary.holdings.slice().sort((a, b) => App.getCryptoHoldingValueTHB(b) - App.getCryptoHoldingValueTHB(a)).map(createHoldingRow).join('')}</div>`
-      : `<div class="wallet-empty-card crypto-empty-state"><div><b>ยังไม่มี Crypto Holding</b><div class="list-item-sub">เพิ่ม BTC, ETH, USDT หรือเหรียญ custom ได้ที่นี่</div></div><button class="btn btn-primary" onclick="event.stopPropagation();App.openCryptoHoldingForm()" style="width:auto">เพิ่มเหรียญแรก</button></div>`
-    const cryptoSection = `<section class="wallet-section-block" id="wallet-anchor-crypto">
-      <div class="wallet-section-title wallet-section-title-row"><span>🪙 Crypto Portfolio</span></div>
-      <div class="wallet-card wallet-card-colored crypto-portfolio-card" style="--wallet-color:#F59E0B;--wallet-color-2:#D97706" onclick="App.openCryptoPortfolioDetail()">
-        <div class="crypto-portfolio-glow"></div>
-        <div class="wc-header">
-          <div>
-            <div class="wc-name">🪙 Crypto Portfolio</div>
-          </div>
-          <button class="wc-edit-btn" onclick="event.stopPropagation();App.openCryptoHoldingForm()" aria-label="เพิ่มเหรียญ">＋</button>
-        </div>
-        <div class="wc-balance">${S.settings?.hideMoney ? '฿*****' : plainMoney(cryptoSummary.totalValueTHB)}</div>
-        <div class="crypto-portfolio-strip">
-          <div class="crypto-portfolio-pill"><span>ต้นทุน</span><strong>${S.settings?.hideMoney ? '฿*****' : plainMoney(cryptoSummary.totalCostTHB)}</strong></div>
-          <div class="crypto-portfolio-pill"><span>จำนวนเหรียญที่ถือ</span><strong>${cryptoSummary.holdings.length}</strong></div>
-        </div>
-        <div class="wc-prog-info crypto-portfolio-meta">
-          <span>กำไร/ขาดทุนที่ยังไม่เกิดขึ้นจริง ${S.settings?.hideMoney ? '฿*****' : `${cryptoSummary.totalUnrealizedPLTHB < 0 ? '-' : ''}${plainMoney(Math.abs(cryptoSummary.totalUnrealizedPLTHB))}`}</span>
-          <span>อัปเดต ${esc(cryptoUpdated)}</span>
-        </div>
-      </div>
-      ${cryptoHoldingsHtml}
-    </section>`
-
-    content.innerHTML = goldNote
-      + section('สินทรัพย์', '🏦', assets, 'ยังไม่มีสินทรัพย์', true, '', 'wallet-anchor-assets')
-      + section('บัตรเครดิต', '💳', credits, 'ยังไม่มีบัตรเครดิต', false, '', 'wallet-anchor-credits')
-      + ((BNPL_FEATURE_ENABLED || bnpls.length) ? section('BNPL', '🛍️', bnpls, BNPL_FEATURE_ENABLED ? 'ยังไม่มีกระเป๋า BNPL' : 'พบข้อมูล BNPL เดิม', false, '', 'wallet-anchor-bnpl') : '')
-      + section('การลงทุน', '📈', invests, 'เพิ่มทอง / FCD เพื่อดูราคาอ้างอิง', true, '', 'wallet-anchor-invest')
-      + cryptoSection
+    if (summaryEl) summaryEl.innerHTML = ''
+    App._renderWalletsCalm(content, { assets, credits, bnpls, invests, position: walletPosition, crypto: cryptoSummary })
+    App._headerB('page-wallets', { title: 'กระเป๋าเงิน', figure: () => money(App.getFinancialPosition().netWorth) })
   }
 
   App._scrollToWalletSection = function(anchorId) {
@@ -18763,43 +18512,6 @@ App._pickMerchant = function(name, opts = {}) {
     return rows[Math.max(0, Number(offset || 0))] || null
   }
 
-  App._renderCCCyclePager = function(cardId, offset, st) {
-    const olderOffset = Number(offset || 0) + 1
-    const newerDisabled = offset <= 0
-    const newerOffset = Math.max(0, Number(offset || 0) - 1)
-    return `<div class="cc-cycle-pager" role="group" aria-label="เลือกรอบบัตรเครดิต">
-      <button class="icon-btn cc-cycle-nav" onclick="App._setCCDetailCycleOffset(${MTSafeRender.jsArg(cardId)}, ${olderOffset}, 'older')" aria-label="รอบเก่ากว่า">‹</button>
-      <div class="cc-cycle-current">
-        <strong>${st ? `${thaiDate(st.start)} – ${thaiDate(st.end)}` : 'ยังไม่มีรอบบิล'}</strong>
-        <span>${offset === 0 ? 'รอบล่าสุด' : `ย้อนหลัง ${offset} รอบ`}</span>
-      </div>
-      <button class="icon-btn cc-cycle-nav" ${newerDisabled ? 'disabled' : ''} onclick="App._setCCDetailCycleOffset(${MTSafeRender.jsArg(cardId)}, ${newerOffset}, 'newer')" aria-label="รอบใหม่กว่า">›</button>
-    </div>`
-  }
-
-  App._renderCCStatementPanel = function(cardId, st) {
-    if (!st) return `<div class="statement-compact statement-compact-th"><div class="empty-state">ยังไม่มีข้อมูลรอบบิล</div></div>`
-    const status = ({open:'รอบกำลังสะสม',partial:'ชำระบางส่วน',overdue:'เลยกำหนด',paid:'ชำระแล้ว',unpaid:'ค้างชำระ',carried:'ยกยอดแล้ว'})[st.status] || 'ไม่มียอดต้องจ่าย'
-    const carryTarget = st.status !== 'open' && Number(st.balanceDue || 0) > 0 ? App._getCreditCarryTarget(cardId, st.id) : null
-    return `<div class="statement-compact statement-compact-th">
-      <div class="statement-main">
-        <div><b>สรุปรอบบัตรเครดิต</b><span>รอบ ${thaiDate(st.start)} – ${thaiDate(st.end)}</span><span>วันกำหนดชำระ ${thaiDate(st.dueDate)}</span></div>
-        <em class="status-pill ${st.paid || Number(st.balanceDue || 0) <= 0 ? 'ok' : 'warn'}">${status}</em>
-      </div>
-      ${walletById(cardId)?.ccBilling?.opening?.statementId===st.id?`<div class="form-hint">${st.openingDebt>0?`หนี้ตั้งต้น ${money(st.openingDebt)}`:'รอบเริ่มต้นของบัตร'}${walletById(cardId)?.ccBilling?.opening?.provenance==='inferred'?' · วันครบกำหนดประมาณการ':''}</div><button class="btn btn-secondary btn-sm" onclick="App.openCreditOpeningForm(${MTSafeRender.jsArg(cardId)})">แก้หนี้ตั้งต้น</button>`:''}
-      ${st.carriedIn>0?`<div class="form-hint">รวมยอดยกมาจากรอบก่อน ${money(st.carriedIn)}</div>`:''}
-      ${st.carriedOut>0?`<div class="form-hint">ยกยอด ${money(st.carriedOut)} ไปรอบถัดไปแล้ว</div><button class="btn btn-secondary btn-sm" onclick="App.undoCreditCarryForward(${MTSafeRender.jsArg(cardId)},${MTSafeRender.jsArg(st.id)})">ยกเลิกการยกยอด</button>`:''}
-      ${st.balanceAdjustment ? `<div class="form-hint">ปรับยอดหนี้รอบนี้ ${st.balanceAdjustment > 0 ? '+' : ''}${money(st.balanceAdjustment)}</div>` : ''}
-      ${carryTarget?`<button class="btn btn-secondary btn-sm" onclick="App.carryForwardCreditStatement(${MTSafeRender.jsArg(cardId)},${MTSafeRender.jsArg(st.id)})">ยกยอดค้างไปรอบถัดไป</button>`:''}
-      <div class="statement-metrics">
-        <div><span>ยอดใช้ในรอบ</span><strong>${money(st.purchaseTotal)}</strong></div>
-        <div><span>ชำระแล้ว</span><strong>${money(st.paidTotal)}</strong></div>
-        <div><span>ค้างชำระ</span><strong>${money(st.balanceDue)}</strong></div>
-      </div>
-      <button class="btn btn-secondary btn-sm" onclick="App.openRewardLedgerScreen(${MTSafeRender.jsArg(cardId)})">บัญชีคะแนนบัตรเครดิต</button>
-    </div>`
-  }
-
   // Carry-forward relocates a closed statement's remainder into the next statement.
   // Total card debt and the ledger never change; only the bill it belongs to does.
   App._getCreditCarryTarget = function(cardId, statementId) {
@@ -18906,27 +18618,6 @@ App._pickMerchant = function(name, opts = {}) {
     }
     toast('บันทึกหนี้ตั้งต้นแล้ว', 'success')
     App.closeDynamicSheet('cc-opening-date');App.openCCDetail(cardId)
-  }
-
-  App._renderCCBenefitPanel = function(cardId, st, rewardAcctHtml) {
-    const rewards = st?.reward || { points:0, cashback:0, discount:0 }
-    const hasRewards = Number(rewards.points || 0) > 0 || Number(rewards.cashback || 0) > 0 || Number(rewards.discount || 0) > 0
-    const alreadyRecorded = st && statementRewardRecorded(st.id)
-    const recordBtn = hasRewards && st
-      ? `<button class="btn btn-primary btn-sm v5-record-btn" onclick="App.recordActualRewards(${MTSafeRender.jsArg(cardId)})" style="width:100%;margin-top:8px">${alreadyRecorded ? 'บันทึกแล้ว — เพิ่มอีกรายการ?' : 'บันทึกยอด'}</button>`
-      : ''
-    return `<div class="card card-pad cc-benefit-cycle-card" style="margin-bottom:12px">
-      <div class="cc-detail-header">
-        <div><div style="font-size:14px;font-weight:700">สิทธิประโยชน์รอบนี้</div><div style="font-size:12px;color:var(--muted)">${st ? `${thaiDate(st.start)} ถึง ${thaiDate(st.end)}` : 'ยังไม่มีข้อมูลรอบบิล'}</div></div>
-        <button class="btn btn-secondary btn-sm" onclick="App.openCCBenefitScreen(${MTSafeRender.jsArg(cardId)})" style="width:auto">ตั้งค่า</button>
-      </div>
-      <div class="reward-grid" style="margin-top:10px">
-        <div class="reward-tile"><span>คะแนน</span><strong>${Number(rewards.points || 0).toLocaleString('en-US')}</strong></div>
-        <div class="reward-tile"><span>เงินคืน</span><strong>${money(rewards.cashback || 0)}</strong></div>
-        <div class="reward-tile"><span>ส่วนลดทันที</span><strong>${money(rewards.discount || 0)}</strong></div>
-      </div>
-      ${rewardAcctHtml || ''}${recordBtn}
-    </div>`
   }
 
   // Calm Minimal cycle section (credit card detail, under the flag): the pager is
@@ -19071,11 +18762,7 @@ App._pickMerchant = function(name, opts = {}) {
     const card = walletById(cardId)
     const offset = App._getCCDetailCycleOffset(cardId)
     const st = App._getCCDetailStatementAtOffset(card, offset)
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) return App._renderCCCycleCalm(cardId, offset, st)
-    const rewardAcct = App.getRewardAccountForCard(cardId)
-    const star = document.documentElement.classList.contains('ui-v2') ? '' : '⭐ '
-    const rewardAcctHtml = rewardAcct ? `<div class="v5-reward-acct-info"><span>${star}${esc(rewardAcct.name)}</span><strong>${App.getRewardAccountBalance(rewardAcct.id).toLocaleString('en-US')} คะแนน</strong></div>` : ''
-    return `${App._renderCCCyclePager(cardId, offset, st)}${App._renderCCStatementPanel(cardId, st)}${App._renderCCBenefitPanel(cardId, st, rewardAcctHtml)}`
+    return App._renderCCCycleCalm(cardId, offset, st)
   }
 
   App._bindCCCycleSwipe = function(cardId, opts = {}) {
@@ -19126,42 +18813,38 @@ App._pickMerchant = function(name, opts = {}) {
     const cycleContentHtml = App._renderCCCycleContent(cardId)
     // Hero section: show total owed (posted + committed installments).
     // When there are committed installments, show a sub-line with breakdown.
-    const heroBreakdown = committedInstallments > 0
-      ? `<div style="display:flex;justify-content:space-between;font-size:11px;opacity:.75;margin-top:6px;margin-bottom:2px"><span>ค้างชำระปัจจุบัน ${money(postedOwed)}</span><span>ผ่อนกันวงเงิน ${money(committedInstallments)}</span></div>`
+    // Calm Minimal credit card detail (spec §4.6): ink card (due date, status
+    // badge, statement amount, 7-day strip, pay) → credit usage meter →
+    // statement cycles → installments → recent transactions. Keeps
+    // .cc-detail-screen and .cc-cycle-swipe-zone for the swipe pager,
+    // reward animation and tx-row bindings.
+    const I = window.MTIcons
+    const hide = Boolean(S.settings?.hideMoney)
+    const dueAmount = Math.max(0, Number(due?.amount || 0))
+    const days = Number(due?.daysLeft)
+    const paid = !due || dueAmount <= 0
+    const status = paid ? { cls: 'income', text: 'ชำระครบแล้ว' }
+      : days < 0 ? { cls: 'expense', text: `เลยกำหนด ${-days} วัน` }
+      : days === 0 ? { cls: 'amber', text: 'ครบกำหนดวันนี้' }
+      : { cls: days <= 3 ? 'amber' : '', text: `อีก ${days} วัน` }
+    const todayIso = today()
+    const dayCell = offsetDays => {
+      const [y, m, d] = todayIso.split('-').map(Number)
+      const dt = new Date(y, m - 1, d + offsetDays)
+      const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+      const isDue = !paid && iso === due?.dateStr
+      const cls = `${offsetDays === 0 ? ' is-today' : ''}${isDue ? ' is-due' : ''}`
+      return `<li class="cc-day${cls}"${isDue ? ' aria-label="วันครบกำหนด"' : ''}><span>${dt.toLocaleDateString('th-TH', { weekday: 'narrow' })}</span><b>${dt.getDate()}</b></li>`
+    }
+    const strip = paid ? '' : `<ol class="cc-day-strip" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6].map(dayCell).join('')}</ol>`
+    const meterCls = usedPct > 80 ? 'over' : usedPct > 50 ? 'warn' : 'ok'
+    const usage = limit
+      ? `<div class="cm-card cc-usage"><div class="cc-usage-head"><span class="cm-caption">ใช้วงเงิน</span><b class="cm-num">${hide ? '*****' : `${usedPct.toFixed(0)}%`}</b></div><div class="cm-meter ${meterCls}"><i style="--v:${hide ? 0 : usedPct.toFixed(1)}%"></i></div><div class="cm-stats"><div class="cm-stat"><span class="cm-stat-label">ใช้ไป</span><b class="cm-num">${money(owed)}</b></div><div class="cm-stat"><span class="cm-stat-label">คงเหลือ</span><b class="cm-num">${money(Math.max(0, limit - owed))}</b></div></div>${committedInstallments > 0 ? `<p class="cm-caption cc-usage-note">รวมผ่อนที่กันวงเงิน ${money(committedInstallments)}</p>` : ''}</div>`
       : ''
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
-      // Calm Minimal credit card detail (spec §4.6): ink card (due date, status
-      // badge, statement amount, 7-day strip, pay) → credit usage meter →
-      // statement cycles → installments → recent transactions. Keeps
-      // .cc-detail-screen and .cc-cycle-swipe-zone for the swipe pager,
-      // reward animation and tx-row bindings.
-      const I = window.MTIcons
-      const hide = Boolean(S.settings?.hideMoney)
-      const dueAmount = Math.max(0, Number(due?.amount || 0))
-      const days = Number(due?.daysLeft)
-      const paid = !due || dueAmount <= 0
-      const status = paid ? { cls: 'income', text: 'ชำระครบแล้ว' }
-        : days < 0 ? { cls: 'expense', text: `เลยกำหนด ${-days} วัน` }
-        : days === 0 ? { cls: 'amber', text: 'ครบกำหนดวันนี้' }
-        : { cls: days <= 3 ? 'amber' : '', text: `อีก ${days} วัน` }
-      const todayIso = today()
-      const dayCell = offsetDays => {
-        const [y, m, d] = todayIso.split('-').map(Number)
-        const dt = new Date(y, m - 1, d + offsetDays)
-        const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
-        const isDue = !paid && iso === due?.dateStr
-        const cls = `${offsetDays === 0 ? ' is-today' : ''}${isDue ? ' is-due' : ''}`
-        return `<li class="cc-day${cls}"${isDue ? ' aria-label="วันครบกำหนด"' : ''}><span>${dt.toLocaleDateString('th-TH', { weekday: 'narrow' })}</span><b>${dt.getDate()}</b></li>`
-      }
-      const strip = paid ? '' : `<ol class="cc-day-strip" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6].map(dayCell).join('')}</ol>`
-      const meterCls = usedPct > 80 ? 'over' : usedPct > 50 ? 'warn' : 'ok'
-      const usage = limit
-        ? `<div class="cm-card cc-usage"><div class="cc-usage-head"><span class="cm-caption">ใช้วงเงิน</span><b class="cm-num">${hide ? '*****' : `${usedPct.toFixed(0)}%`}</b></div><div class="cm-meter ${meterCls}"><i style="--v:${hide ? 0 : usedPct.toFixed(1)}%"></i></div><div class="cm-stats"><div class="cm-stat"><span class="cm-stat-label">ใช้ไป</span><b class="cm-num">${money(owed)}</b></div><div class="cm-stat"><span class="cm-stat-label">คงเหลือ</span><b class="cm-num">${money(Math.max(0, limit - owed))}</b></div></div>${committedInstallments > 0 ? `<p class="cm-caption cc-usage-note">รวมผ่อนที่กันวงเงิน ${money(committedInstallments)}</p>` : ''}</div>`
-        : ''
-      const instRows = installments.length
-        ? installments.map(g => `<div class="cm-row cc-inst-row" role="button" tabindex="0" onclick="App.openEditInstallmentGroup(${jsArg(g.id)}, ${jsArg(cardId)})"><div class="cm-row-main"><span class="cm-row-title">${esc(g.merchant)}</span><span class="cm-row-sub">${g.next ? `งวด ${g.next.installmentNo}/${g.next.installmentMonths} · ${thaiDate(g.next.date)}` : 'ครบแล้ว'}</span></div><b class="cm-num">${money(g.remaining || 0)}</b></div>`).join('')
-        : '<p class="cm-caption cc-inst-empty">ยังไม่มีรายการผ่อน</p>'
-      App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>${esc(card.name)}</h2><button type="button" class="cm-btn text sm" onclick="App.openWalletForm(${jsArg(cardId)})">แก้ไข</button></div>
+    const instRows = installments.length
+      ? installments.map(g => `<div class="cm-row cc-inst-row" role="button" tabindex="0" onclick="App.openEditInstallmentGroup(${jsArg(g.id)}, ${jsArg(cardId)})"><div class="cm-row-main"><span class="cm-row-title">${esc(g.merchant)}</span><span class="cm-row-sub">${g.next ? `งวด ${g.next.installmentNo}/${g.next.installmentMonths} · ${thaiDate(g.next.date)}` : 'ครบแล้ว'}</span></div><b class="cm-num">${money(g.remaining || 0)}</b></div>`).join('')
+      : '<p class="cm-caption cc-inst-empty">ยังไม่มีรายการผ่อน</p>'
+    App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>${esc(card.name)}</h2><button type="button" class="cm-btn text sm" onclick="App.openWalletForm(${jsArg(cardId)})">แก้ไข</button></div>
       <div class="sub-scroll cc-detail-screen cc-detail-calm" data-card-id="${esc(cardId)}">
         <section class="cc-ink" aria-label="ยอดที่ต้องชำระ">
           <div class="cc-ink-top"><span>${paid ? 'ไม่มียอดต้องชำระ' : `ครบกำหนด ${esc(thaiDate(due.dateStr))}`}</span><span class="cm-badge ${status.cls}">${status.text}</span></div>
@@ -19178,10 +18861,6 @@ App._pickMerchant = function(name, opts = {}) {
         <div class="cm-label"><span>รายการล่าสุด</span><span>${txns.length} รายการ</span></div>
         <div class="cm-card wallet-detail-history"><div class="wallet-detail-history-inner">${txns.length ? txns.map(tx => App._txRow(tx, { showDate: true })).join('') : App._emptyState('clipboard', 'ยังไม่มีรายการ', '')}</div></div>
       </div>`)
-      setTimeout(() => { App._bindTxRows?.('sub-screen'); App._bindCCCycleSwipe?.(cardId) }, 0)
-      return
-    }
-    App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>${esc(card.icon||'')} ${esc(card.name)}</h2><div style="display:flex;gap:6px"><button class="btn btn-secondary btn-sm" onclick="App.openWalletForm(${jsArg(cardId)})" style="width:auto">แก้ไข</button><button class="btn btn-primary btn-sm" onclick="App.closeSubScreen();App.openCCPay(${jsArg(cardId)}, '', ${jsArg(st?.id || '')})" style="width:auto">ชำระ</button></div></div><div class="sub-scroll cc-detail-screen" data-card-id="${esc(cardId)}"><div class="cc-hero" style="background:linear-gradient(135deg,${esc(card.color||'#DC2626')},${esc(card.color||'#DC2626')}BB);color:#fff;border:0"><div style="font-size:12px;opacity:.75;margin-bottom:14px">รอบบัญชีตัดวันที่ ${esc(statementText)}</div><div style="font-size:13px;opacity:.72;margin-bottom:4px">วงเงินที่ใช้ทั้งหมด</div><div class="big">${money(owed)}</div>${heroBreakdown}${limit ? `<div style="background:rgba(255,255,255,.2);border-radius:999px;height:8px;overflow:hidden;margin:14px 0 8px"><div style="height:100%;width:${usedPct}%;background:${usedPct>80?'#FCA5A5':'rgba(255,255,255,.88)'};border-radius:999px"></div></div><div style="font-size:12px;opacity:.78">ใช้ ${usedPct.toFixed(0)}%${due?` · ครบ ${esc(due.dueStr)} (${due.daysLeft} วัน)`:''}</div>` : ''}</div><div class="cc-cycle-swipe-zone" data-card-id="${esc(cardId)}">${cycleContentHtml}</div>${App._sectionHeader ? App._sectionHeader('ผ่อนชำระ', 'ดูทั้งหมด', `App.openInstallmentCenter(${jsArg(cardId)})`) : ''}<div class="card" style="margin-bottom:14px"><div style="padding:0 12px">${installments.length ? installments.map(g => `<div class="installment-mini-row"><div><b>${esc(g.merchant)}</b><span>${g.next?`งวด ${g.next.installmentNo}/${g.next.installmentMonths} · ${thaiDate(g.next.date)}`:'ครบแล้ว'}</span></div><strong>${money(g.remaining||0)}</strong></div>`).join('') : App._emptyState?.('🧾','ยังไม่มีรายการผ่อน','') || ''}</div></div>${App._sectionHeader ? App._sectionHeader('รายการล่าสุดของบัตรนี้') : ''}<div class="card"><div style="padding:0 16px">${txns.length ? txns.map(tx => App._txRow(tx, { showDate: true })).join('') : App._emptyState?.('📋','ยังไม่มีรายการ','') || ''}</div></div></div>`)
     setTimeout(() => { App._bindTxRows?.('sub-screen'); App._bindCCCycleSwipe?.(cardId) }, 0)
   }
 

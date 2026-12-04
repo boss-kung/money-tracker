@@ -17,12 +17,11 @@ function slice (src, startMarker, endMarker) {
 }
 
 const detail = slice(app, 'App.openCCDetail = function(cardId) {', 'App.getMarketFreshnessText = function')
-const calm = slice(detail, "if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {", '    App.openSubScreen(`<div class="sub-header"><button class="btn-icon"')
+const calm = detail.slice(detail.indexOf('// Calm Minimal credit card detail'))
 
-test('the Calm credit card screen sits behind the ui-v2 flag and keeps the legacy screen', () => {
+test('the credit card screen renders the Calm view only', () => {
   assert.ok(calm.length > 0)
-  assert.match(detail, /<div class="cc-hero" style="background:linear-gradient/, 'flag-off hero unchanged')
-  assert.match(calm, /\n\s*return\n\s*\}\s*$/, 'Calm branch returns before the legacy screen')
+  assert.doesNotMatch(detail, /<div class="cc-hero" style="background:linear-gradient/, 'legacy hero removed')
 })
 
 test('ink card: due date, status badge, statement amount, 7-day strip and pay', () => {
@@ -50,7 +49,6 @@ test('no emoji under the flag; only tokens in the new CSS', () => {
   for (const name of [...calm.matchAll(/I\.glyph\('([a-zA-Z]+)'/g)].map(m => m[1])) {
     assert.ok(icons.names.glyphs.includes(name), `${name} is an MTIcons glyph`)
   }
-  assert.match(app, /const star = document\.documentElement\.classList\.contains\('ui-v2'\) \? '' : '⭐ '/)
   const css = read('ui_v2.css')
   const start = css.indexOf('Calm Minimal — Credit card detail')
   const next = css.indexOf('Calm Minimal —', start + 10)

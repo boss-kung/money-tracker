@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..')
 const app = fs.readFileSync(path.join(root, 'app_v2.js'), 'utf8')
 const profiles = fs.readFileSync(path.join(root, 'shortcut_profiles.js'), 'utf8')
 const css = fs.readFileSync(path.join(root, 'ui_v2.css'), 'utf8')
-const calmPay = app.slice(app.indexOf('    const calmHtml = calm ? `'), app.indexOf("    document.getElementById('cc-pay-content').innerHTML = calmHtml || `"))
+const calmPay = app.slice(app.indexOf('    const calmHtml = `'), app.indexOf("    document.getElementById('cc-pay-content').innerHTML = calmHtml"))
 
 test('CC pay (Calm): pick rows keep the select ids, amount chips sit under the amount, no legacy pieces', () => {
   assert.ok(calmPay.length > 500, 'Calm CC pay template found')
