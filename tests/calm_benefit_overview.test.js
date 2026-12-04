@@ -34,12 +34,12 @@ const saveGroup = slice(app, '  App.saveCreditLimitGroup = function(id) {', '  A
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Benefit overview, cap sheet')))
 const EMOJI = /\p{Extended_Pictographic}/u
 
-test('overview: Calm content and shell under the flag, legacy kept, in-page updates shared', () => {
-  assert.match(overview, /const calmOverview = isCalmBenefits\(\)/)
-  assert.match(overview, /const contentHtml = calmOverview \? overviewContentCalm\(\) : `/)
-  assert.match(overview, /if \(calmOverview\) \{\n\s*App\.openSubScreen\(`<div class="sub-header cm-subhead">/)
+test('overview: Calm content and shell, no legacy header, in-page updates shared', () => {
+  assert.ok(!/calmOverview|isCalmBenefits/.test(overview), 'no Calm/legacy fork')
+  assert.match(overview, /const contentHtml = overviewContentCalm\(\)/)
+  assert.match(overview, /App\.openSubScreen\(`<div class="sub-header cm-subhead">/)
   assert.match(overview, /<div class="sub-scroll benefit-ov-calm"><div id="cc-benefit-overview-body">\$\{contentHtml\}<\/div><\/div>/, 'same body id, so month/filter changes update in place')
-  assert.ok(overview.includes('<h2>สิทธิประโยชน์บัตรเครดิต</h2>'), 'flag-off header unchanged')
+  assert.ok(!overview.includes('<h2>สิทธิประโยชน์บัตรเครดิต</h2>'), 'no legacy header')
   for (const text of ['ติดตามได้', 'ทั้งหมด', 'ใช้ได้', 'ยังไม่ปลด', 'เต็มแล้ว', 'ไม่จำกัดเพดาน', 'จึงได้สิทธิ์', 'ยังไม่มีบัตรเครดิต', 'ไม่มีกฎในกลุ่มนี้', 'ยังไม่มีกฎที่ติดตามได้']) assert.ok(overview.includes(text), text)
   assert.match(overview, /aria-label="เดือนถัดไป"[^>]*\$\{refMonth >= todayMonth \? ' disabled' : ''\}/, 'no future months')
 })
@@ -59,16 +59,16 @@ test('overview rows: one action (the row) and the menu returns to the overview',
 })
 
 test('cap sheet: hero against the cycle cap, rows per merchant/channel, link to items', () => {
-  const calm = slice(cap, '    if (isCalmBenefits()) {', '    const titleEl = document.getElementById(\'benefit-cap-breakdown-title\')')
+  const calm = slice(cap, '    const I = window.MTIcons', '    return\n  }')
   for (const text of ['จากเพดาน', 'ไม่จำกัดเพดานต่อรอบ', 'ครบแล้ว', 'ร้านค้า', 'ช่องทาง', 'ดูรายการที่นับ', 'ยังไม่มีร้านหรือช่องทางที่ใช้สิทธิ์ในรอบนี้']) assert.ok(calm.includes(text), text)
   assert.match(calm, /App\.closeOverlay\('overlay-benefit-cap-breakdown'\);App\.openRuleTransactionsSheet\(/)
   assert.match(calm, /App\._channelTileCalm\?\.\(ch\) \|\| 'tag'/)
   assert.match(app, /App\._channelTileCalm = value => CHANNEL_TILES\[String\(value \|\| ''\)\.toLowerCase\(\)\] \|\| 'tag'/)
-  assert.match(calm, /App\.openOverlay\('overlay-benefit-cap-breakdown'\)\n\s*return/)
+  assert.match(app, /App\.openOverlay\('overlay-benefit-cap-breakdown'\)\n\s*return\n  \}/)
 })
 
 test('import: link analysis in the shared sheet, draft rows with one action, closes through the overlay stack', () => {
-  assert.match(importOpen, /if \(isCalmBenefits\(\)\) \{[\s\S]*App\.openDynamicSheet\(dialogId, 'นำเข้ากฎจากลิงก์'/)
+  assert.match(importOpen, /\{[\s\S]*App\.openDynamicSheet\(dialogId, 'นำเข้ากฎจากลิงก์'/)
   assert.match(importOpen, /id="cc-benefit-import-url"/)
   assert.match(importOpen, /<div id="cc-benefit-import-result" aria-live="polite"><\/div>/)
   const rows = slice(importPreview, 'const rows = drafts.map(', '}).join(\'\')')
@@ -77,16 +77,16 @@ test('import: link analysis in the shared sheet, draft rows with one action, clo
   assert.match(importPreview, /existingKeys\.has\(buildImportedRuleKey\(cardId, normalized\)\) \? '<span class="cm-badge">มีอยู่แล้ว · จะอัปเดต<\/span>'/, 'same key the save uses')
   assert.match(importPreview, /conf < 0\.7 \?/)
   assert.match(importPreview, /onclick="App\.saveImportedCCBenefitRules\(\$\{jc\}\)"\$\{selectedCount \? '' : ' disabled'\}/)
-  assert.match(reopen, /if \(isCalmBenefits\(\)\) \{\n\s*App\.openDynamicSheet\(dialogId, 'นำเข้ากฎจากลิงก์'/)
+  assert.match(reopen, /App\.openDynamicSheet\(dialogId, 'นำเข้ากฎจากลิงก์'/)
   assert.match(saveImport, /App\.closeDynamicSheet\('cc-benefit-import-dialog'\)/)
   assert.doesNotMatch(saveImport, /getElementById\('cc-benefit-import-dialog'\)\?\.remove\(\)/)
   assert.match(app, /\/\/ Close the import dialog \(z-index 780\) before opening sub-screen \(z-index 600\)\n\s*App\.closeDynamicSheet\('cc-benefit-import-dialog'\)/)
 })
 
 test('reward points: Calm screen, form and redeem under the flag only', () => {
-  assert.match(rewards, /const isCalmRewards = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
-  assert.match(app, /S\.rewardLedgerTab = \['accounts', 'pending', 'history'\]\.includes\(tab\) \? tab : 'accounts'\n\s*if \(isCalmRewards\(\)\) return openRewardLedgerCalm\(cardId, animate\)/)
-  assert.match(app, /if \(isCalmRewards\(\)\) return openRewardAccountFormCalm\(accountId, a\)/)
+  assert.ok(!/isCalmRewards/.test(app), 'no Calm/legacy fork')
+  assert.match(app, /S\.rewardLedgerTab = \['accounts', 'pending', 'history'\]\.includes\(tab\) \? tab : 'accounts'\n\s*return openRewardLedgerCalm\(cardId, animate\)/)
+  assert.match(app, /return openRewardAccountFormCalm\(accountId, a\)/)
   for (const text of ['บัญชีคะแนน', 'สิทธิ์รอรับ', 'ประวัติ', 'มูลค่าประมาณ', 'ล่าสุด', 'บันทึกการแลกคะแนน', 'ทุกบัตร', 'ยังไม่มีประวัติ', 'ไม่มีสิทธิ์รอรับ']) assert.ok(rewards.includes(text), text)
   const redeem = slice(rewards, 'App._saveRewardRedeemCalm = function(accountId) {', '\n  }\n')
   assert.match(redeem, /if \(points > balance\)/)
@@ -105,13 +105,13 @@ test('forms link cards with chips; saves only touch cards when the chips exist',
   assert.match(saveAccount, /\(linkedChipIds\('reward-account-form-overlay', 'ra-card-link'\) \|\| \[\]\)\.forEach/)
   assert.match(saveAccount, /if \(on\) w\.rewardAccountId = accountKey\n\s*else if \(w\.rewardAccountId === accountKey\) w\.rewardAccountId = null/)
   assert.match(saveGroup, /if \(on\) \{ w\.creditLimitMode = 'shared'; w\.creditLimitGroupId = groupKey \}\n\s*else if \(w\.creditLimitGroupId === groupKey\) \{ w\.creditLimitMode = 'individual'; w\.creditLimitGroupId = null \}/)
-  assert.match(app, /if \(isCalmRewards\(\)\) return openCreditLimitGroupCalm\(\)/)
-  assert.match(app, /if \(isCalmRewards\(\)\) return openCreditLimitGroupFormCalm\(groupId, g\)/)
+  assert.match(app, /return openCreditLimitGroupCalm\(\)/)
+  assert.match(app, /return openCreditLimitGroupFormCalm\(groupId, g\)/)
 })
 
 test('Calm slices: no emoji; CSS tokens only under .ui-v2', () => {
-  const calmOverviewCode = slice(overview, '    // Calm Minimal (atlas "ภาพรวมสิทธิประโยชน์")', '    const contentHtml = calmOverview')
-  for (const [name, src] of [['overview', calmOverviewCode], ['menu', ovMenu], ['cap', slice(cap, '    if (isCalmBenefits()) {', 'const titleEl')], ['import', importPreview], ['rewards', rewards]]) assert.doesNotMatch(src, EMOJI, name)
+  const calmOverviewCode = slice(overview, '    // Calm Minimal (atlas "ภาพรวมสิทธิประโยชน์")', '    const contentHtml = overviewContentCalm()')
+  for (const [name, src] of [['overview', calmOverviewCode], ['menu', ovMenu], ['cap', slice(cap, '    const I = window.MTIcons', '    return\n  }')], ['import', importPreview], ['rewards', rewards]]) assert.doesNotMatch(src, EMOJI, name)
   assert.ok(cssBlock.length > 200)
   assert.doesNotMatch(cssBlock, /#[0-9a-fA-F]{3,8}\b/)
   const selectors = cssBlock.replace(/\/\*[\s\S]*?\*\//g, '').match(/(^|})\s*([^{}@]+)\{/g) || []

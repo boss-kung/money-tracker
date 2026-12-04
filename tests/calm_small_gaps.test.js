@@ -38,7 +38,7 @@ test('Add tx (Calm): cycle shift is a switch row', () => {
   const block = app.slice(app.indexOf('  function injectBenefitCycleShiftControl() {'), app.indexOf("  MTScreenHooks.register('addTransactionDetail', 'benefits.cycle-shift'"))
   assert.match(block, /<div class="cm-card benefit-cycle-shift-calm"><div class="cm-row">/)
   assert.match(block, /<button type="button" class="cm-toggle" role="switch" aria-checked="\$\{active \? 'true' : 'false'\}" aria-labelledby="benefit-cycle-shift-label" onclick="App\.setBenefitCycleShiftNext/)
-  assert.ok(block.indexOf('benefit-cycle-shift-calm') < block.indexOf('class="card card-pad"'), 'Calm returns before the legacy card')
+  assert.ok(!block.includes('class="card card-pad"'), 'no legacy card')
 })
 
 test('CSS: r215 rules are scoped and use tokens only', () => {

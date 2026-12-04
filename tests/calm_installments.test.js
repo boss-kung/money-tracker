@@ -19,18 +19,18 @@ function slice (src, startMarker, endMarker) {
 }
 
 const center = slice(app, '  // ── Calm Minimal installment center', '  // Override installment center to show progress bar')
-const centerEntry = slice(app, '  App.openInstallmentCenter = function(cardId = \'\') {\n    const groups = (App.getInstallmentGroups?.() || []).filter(g => !cardId || g.walletId === cardId)\n', '    if (!groups.length) {')
+const centerEntry = slice(app, '  App.openInstallmentCenter = function(cardId = \'\') {\n    const groups = (App.getInstallmentGroups?.() || []).filter(g => !cardId || g.walletId === cardId)\n', '\n  }\n')
 const edit = slice(app, '  // ── Calm Minimal edit sheet (atlas "แก้แผนผ่อน")', '  App.openEditInstallmentGroup = function(groupId, cardId = \'\') {')
 const editEntry = slice(app, '  App.openEditInstallmentGroup = function(groupId, cardId = \'\') {', '    const walletOpts = ')
 const save = slice(app, '  App.saveInstallmentGroupEdit = function(groupId, cardId = \'\') {', '\n  }\n\n})();')
 const del = slice(app, '  App.deleteInstallmentGroup = function(groupId) {', '  // ── Calm Minimal recurring form')
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Installments')))
 
-test('installment center and edit sheet dispatch to Calm under the flag only', () => {
-  assert.match(center, /const isCalmInst = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
-  assert.match(centerEntry, /App\._installmentCenterCardId = cardId \|\| ''\n\s*if \(isCalmInst\(\)\) return openInstallmentCenterCalm\(cardId, groups\)/)
-  assert.match(editEntry, /if \(isCalmInstEdit\(\)\) return openEditInstallmentGroupCalm\(g, groupId, cardId, rows, past, first, total, paidKept\)/)
-  assert.ok(app.includes('class="installment-compact-row installment-compact-row-edit"'), 'flag-off rows unchanged')
+test('installment center and edit sheet open Calm directly, with no legacy rows', () => {
+  assert.ok(!/isCalmInst/.test(app), 'no Calm/legacy fork')
+  assert.match(centerEntry, /App\._installmentCenterCardId = cardId \|\| ''\n\s*return openInstallmentCenterCalm\(cardId, groups\)/)
+  assert.match(editEntry, /return openEditInstallmentGroupCalm\(g, groupId, cardId, rows, past, first, total, paidKept\)/)
+  assert.ok(!app.includes('class="installment-compact-row installment-compact-row-edit"'), 'no legacy rows')
 })
 
 test('center: totals, one row per plan with no buttons, card filter, finished group', () => {

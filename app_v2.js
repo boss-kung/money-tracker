@@ -9063,7 +9063,6 @@ App._pickMerchant = function(name, opts = {}) {
   // Same ieg-* ids as the legacy sheet, so saveInstallmentGroupEdit is
   // unchanged; the scope segmented control writes the hidden ieg-scope.
   // A live summary shows ต่องวด / รวมทั้งหมด / คงเหลือ as numbers change.
-  const isCalmInstEdit = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
 
   App._installmentEditPreviewCalm = function() {
     const box = document.getElementById('ieg-preview')
@@ -9146,35 +9145,7 @@ App._pickMerchant = function(name, opts = {}) {
     const first = rows[0] || {}
     const total = Number(g.total || rows.reduce((s,t)=>s+Number(t.amount||0),0))
     const paidKept = past.reduce((s,t)=>s+Number(t.amount||0),0)
-    if (isCalmInstEdit()) return openEditInstallmentGroupCalm(g, groupId, cardId, rows, past, first, total, paidKept)
-    const walletOpts = (S.wallets || []).filter(w => !isInvestWallet(w)).map(w => `<option value="${esc(w.id)}"${first.walletId===w.id?' selected':''}>${esc(w.icon || '')} ${esc(w.name)}</option>`).join('')
-    const catOpts = (S.categories.expense || []).map(c => `<option value="${esc(c.id)}"${first.categoryId===c.id?' selected':''}>${esc(c.icon || '')} ${esc(c.label)}</option>`).join('')
-    const overlayId = 'installment-edit-overlay'
-    document.getElementById(overlayId)?.remove()
-    document.getElementById('app')?.insertAdjacentHTML('beforeend', `
-      <div id="${overlayId}" class="overlay open" role="dialog" aria-modal="true">
-        <div class="overlay-backdrop" onclick="document.getElementById('${overlayId}')?.remove()"></div>
-        <div class="sheet" style="max-height:85dvh">
-          <div class="sheet-handle"></div>
-          <div class="sheet-header">
-            <h2>แก้ไขชุดผ่อน</h2>
-            <button class="btn-icon" onclick="document.getElementById('${overlayId}')?.remove()">✕</button>
-          </div>
-          <div class="sheet-body" style="overflow-y:auto">
-            <div class="installment-edit-note"><b>${esc(g.merchant || 'ผ่อนชำระ')}</b><span>บันทึกแล้ว ${past.length} งวด · ยอดที่ถือว่าเกิดขึ้นแล้ว ${money(paidKept)}</span></div>
-            <div class="form-group"><label class="form-label">ขอบเขตการแก้ไข</label><select class="form-input" id="ieg-scope"><option value="future">แก้งวดอนาคตเท่านั้น (แนะนำ)</option><option value="all">แก้ทั้งชุด รวมงวดที่ผ่านมา</option></select><div class="form-hint">ถ้าแก้ทั้งชุด ยอดย้อนหลังในรายงานและกระเป๋าจะถูกคำนวณใหม่ด้วย</div></div>
-            <div class="form-group"><label class="form-label">ชื่อร้านค้า / รายการ</label><input class="form-input" id="ieg-merchant" value="${esc(first.merchant || g.merchant || '')}"></div>
-            <div class="form-split-row"><div><label class="form-label">ยอดรวมทั้งชุด</label><input class="form-input" type="number" min="0" step="0.01" id="ieg-total" value="${esc(total)}"></div><div><label class="form-label">จำนวนงวดทั้งหมด</label><input class="form-input" type="number" min="2" max="600" step="1" id="ieg-months" value="${esc(rows.length || first.installmentMonths || 2)}"></div></div>
-            <div class="form-split-row"><div><label class="form-label">วันที่งวดแรก</label><input class="form-input" type="date" id="ieg-start" value="${esc(rows[0]?.date || today())}"></div><div><label class="form-label">กระเป๋า / บัตร</label><select class="form-input" id="ieg-wallet">${walletOpts}</select></div></div>
-            <div class="form-group"><label class="form-label">หมวดหมู่</label><select class="form-input" id="ieg-category">${catOpts}</select></div>
-            <div class="form-group"><label class="form-label">หมายเหตุ</label><input class="form-input" id="ieg-note" value="${esc(first.note || '')}"></div>
-            <div class="flex-row" style="margin-top:4px">
-              <button class="btn btn-secondary" onclick="document.getElementById('${overlayId}')?.remove()">ยกเลิก</button>
-              <button class="btn btn-primary" onclick="App.saveInstallmentGroupEdit(${MTSafeRender.jsArg(groupId)},${MTSafeRender.jsArg(cardId)})">บันทึก</button>
-            </div>
-          </div>
-        </div>
-      </div>`)
+    return openEditInstallmentGroupCalm(g, groupId, cardId, rows, past, first, total, paidKept)
   }
 
   App.saveInstallmentGroupEdit = function(groupId, cardId = '') {
@@ -9239,7 +9210,7 @@ App._pickMerchant = function(name, opts = {}) {
       S.transactions.sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')))
       App.refreshTransactionRewardEstimates?.()
       App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
-      persist(); App.closeDynamicSheet('installment-edit-overlay'); App.openInstallmentCenter(cardId); toast(isCalmInstEdit() ? 'บันทึกแผนผ่อนแล้ว' : 'แก้ไขชุดผ่อนแล้ว', 'success')
+      persist(); App.closeDynamicSheet('installment-edit-overlay'); App.openInstallmentCenter(cardId); toast('บันทึกแผนผ่อนแล้ว', 'success')
     }
 
     if (scope === 'all') {
@@ -9387,7 +9358,6 @@ App._pickMerchant = function(name, opts = {}) {
   // opens the rule menu (edit, copy, matching items, caps, pause, delete).
   // The billing-cycle accordion becomes the card row, which opens a sheet with
   // the same ccb-* fields that App.saveCCBenefit reads.
-  const isCalmBenefits = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
   const BENEFIT_TILE = { cashback: 'cashback', points: 'star', both: 'gift', discount: 'tag' }
   const plainNum = n => Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 })
 
@@ -9538,56 +9508,10 @@ App._pickMerchant = function(name, opts = {}) {
     const w = walletById(cardId) || {}
     const rules = App.getCreditCardBenefitRules(cardId)
     const { cycleSummary, fieldsHtml: cycleFields } = ccCycleInfo(w)
-    const statementCard = `<details class="card card-pad cc-stmt-accordion" style="margin-bottom:12px"${w.cycleDay ? '' : ' open'}>
-      <summary class="cc-stmt-summary">
-        <span><span style="font-size:14px;font-weight:700">📅 รอบบัญชีบัตร</span><span class="cc-stmt-summary-sub">${esc(cycleSummary)}</span></span>
-        <span class="cc-stmt-chevron" aria-hidden="true">›</span>
-      </summary>
-      <div style="padding-top:12px">
-        ${cycleFields}
-        <div class="flex-row" style="margin-top:10px"><button class="btn btn-primary" onclick="App.saveCCBenefit(${MTSafeRender.jsArg(cardId)})">บันทึกรอบบัญชี</button></div>
-      </div>
-    </details>`
-    const rulesHtml = rules.length
-      ? rules.map(rule => `<div class="card card-pad" style="margin-bottom:10px">
-          <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start">
-            <div style="min-width:0">
-              <div class="list-item-name">${esc(rule.name)}</div>
-              <div class="list-item-sub">${esc(rule.type === 'cashback' ? 'เงินคืน' : rule.type === 'points' ? 'คะแนน' : rule.type === 'both' ? 'เงินคืน + คะแนน' : 'ส่วนลดทันที')}${rule.isBaseRule ? ' · สิทธิ์พื้นฐาน' : ''}${rule.active ? '' : ' · ปิดใช้งาน'}</div>
-              ${rule.description ? `<div class="list-item-sub">${esc(rule.description)}</div>` : ''}
-              ${rule.source ? `<div class="list-item-sub">ที่มา: ${esc(rule.source)}</div>` : ''}
-            </div>
-            <button class="toggle${rule.active ? ' on' : ''}" onclick="event.stopPropagation();App.toggleCCBenefitRule(${MTSafeRender.jsArg(rule.id)})"></button>
-          </div>
-          <div class="list-item-sub" style="margin-top:8px">
-            ${rule.suggestedConditions?.categories?.length ? `หมวด: ${esc(rule.suggestedConditions.categories.join(', '))} · ` : ''}${rule.suggestedConditions?.merchants?.length ? `ร้าน: ${esc(rule.suggestedConditions.merchants.join(', '))} · ` : ''}${rule.suggestedConditions?.excludedMerchants?.length ? `ยกเว้น: ${esc(rule.suggestedConditions.excludedMerchants.join(', '))} · ` : ''}${rule.suggestedConditions?.channels?.length ? `ช่องทาง: ${esc(rule.suggestedConditions.channels.join(', '))} · ` : ''}${rule.suggestedConditions?.minSpend ? `ขั้นต่ำ ${money(rule.suggestedConditions.minSpend)}` : ''}${rule.suggestedConditions?.merchantChannelMatchMode === 'any' && rule.suggestedConditions?.merchants?.length && rule.suggestedConditions?.channels?.length ? ' · ร้านหรือช่องทาง' : ''}${rule.validity?.mode === 'range' && (rule.validity?.startDate || rule.validity?.endDate) ? `${rule.suggestedConditions?.minSpend ? ' · ' : ''}ช่วงใช้: ${esc(rule.validity.startDate || 'ไม่ระบุ')} ถึง ${esc(rule.validity.endDate || 'ไม่ระบุ')}` : ''}
-          </div>
-          <div class="list-item-sub" style="margin-top:4px">
-            ${rule.cashback?.rate ? `เงินคืน ${rule.cashback.rate}% ` : ''}${rule.cashback?.everyBaht ? `คืนทุก ${money(rule.cashback.everyBaht)} ` : ''}${rule.cashback?.fixedAmount ? `เงินคืนคงที่ ${money(rule.cashback.fixedAmount)} ` : ''}${rule.discount?.rate ? `ส่วนลด ${rule.discount.rate}% ` : ''}${rule.discount?.fixedAmount ? `ส่วนลดคงที่ ${money(rule.discount.fixedAmount)} ` : ''}${rule.points?.bahtPerPoint ? `· ${rule.points.bahtPerPoint} บาท = 1 คะแนน x${rule.points.multiplier || 1}` : ''}
-          </div>
-          ${rule.rewardTrigger?.mode === 'cycle_spend_threshold' ? (() => {
-            const chLabel = formatTrackChannelLabel(getTriggerTrackChannels(rule.rewardTrigger))
-            const grantLabel = rule.rewardTrigger.grantMode === 'every_threshold' ? `ทุก ${money(rule.rewardTrigger.thresholdAmount)}` : `ครบ ${money(rule.rewardTrigger.thresholdAmount)} ต่อรอบ`
-            return `<div class="list-item-sub" style="margin-top:4px">🔒 ${chLabel ? `สะสมผ่าน${esc(chLabel)} ` : 'สะสม'}${esc(grantLabel)} → ได้รับสิทธิ์</div>`
-          })() : ''}
-          <div class="flex-row" style="margin-top:10px">
-            <button class="btn btn-secondary" onclick="App.openCCBenefitRuleForm(${MTSafeRender.jsArg(cardId)},${MTSafeRender.jsArg(rule.id)})">แก้ไข</button>
-            <button class="btn btn-secondary" onclick="App.openCCBenefitRuleCopyDialog(${MTSafeRender.jsArg(cardId)},${MTSafeRender.jsArg(rule.id)})">คัดลอก</button>
-            <button class="btn btn-outline" onclick="App.deleteCCBenefitRule(${MTSafeRender.jsArg(rule.id)})">ลบ</button>
-          </div>
-        </div>`).join('')
-      : App._emptyState?.('🎁', 'ยังไม่มีกฎสิทธิประโยชน์', 'เพิ่มสิทธิ์พื้นฐานหรือแคมเปญของบัตรใบนี้') || ''
     const _ccBenefitBack = App._ccBenefitScreenReturn === 'overview'
       ? `App._ccBenefitScreenReturn=null;App.openCCBenefitOverviewScreen()`
       : `App.openCCDetail(${jsArg(cardId)})`
-    if (isCalmBenefits()) return openCCBenefitScreenCalm(cardId, w, rules, cycleSummary, _ccBenefitBack)
-    App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="${_ccBenefitBack}">←</button><h2>สิทธิประโยชน์บัตร</h2><div style="display:flex;gap:6px"><button class="btn btn-secondary btn-sm" onclick="App.openCCBenefitImportDialog(${MTSafeRender.jsArg(cardId)})" style="width:auto">วางลิงก์</button><button class="btn btn-primary btn-sm" onclick="App.openCCBenefitRuleForm(${MTSafeRender.jsArg(cardId)})" style="width:auto">+ เพิ่มกฎ</button></div></div>
-      <div class="sub-scroll" style="padding:12px 16px 40px">
-        ${statementCard}
-        <div class="sec-title">กฎของบัตรใบนี้</div>
-        ${rulesHtml}
-      </div>`)
-    try { App._refreshCCBDueDatePreview?.() } catch (_) {}
+    return openCCBenefitScreenCalm(cardId, w, rules, cycleSummary, _ccBenefitBack)
   }
 
   App._benefitRuleTemplate = function(template = 'base_cashback', cardId = '') {
@@ -9627,13 +9551,6 @@ App._pickMerchant = function(name, opts = {}) {
     else if (displayType === 'both')      { d.type = 'both'; d._cashbackMode = 'percent' }
     else if (displayType === 'discount')  { d.type = 'discount'; d._cashbackMode = 'percent' }
     App._ccbrRenderStep(1, false)
-  }
-  App._ccbrToggleChip = function(field, value, btn) {
-    const d = App._ccbrDraft; if (!d) return
-    if (!Array.isArray(d[field])) d[field] = []
-    const idx = d[field].indexOf(value)
-    if (idx >= 0) { d[field].splice(idx, 1); btn?.classList.remove('active') }
-    else          { d[field].push(value);    btn?.classList.add('active') }
   }
   App._ccbrLoadTemplate = function(tplId) {
     const d = App._ccbrDraft; if (!d) return
@@ -9721,70 +9638,14 @@ App._pickMerchant = function(name, opts = {}) {
     }
   }
   App._ccbrStep1Html = function(d) {
-    const jsArg = typeof MTSafeRender !== 'undefined' && MTSafeRender.jsArg
-      ? MTSafeRender.jsArg
-      : value => JSON.stringify(String(value ?? ''))
-    const v = n => n ?? ''
     const dt = d.type === 'cashback' && d._cashbackMode === 'fixed' ? 'cashback_fixed' : d.type === 'cashback' ? 'cashback' : d.type
-    if (App._ccbrIsCalm?.()) return App._ccbrStep1Calm(d, dt)
-    const types = [
-      { id: 'cashback',       icon: '💰', tile: 'cashback', label: 'เงินคืน %' },
-      { id: 'cashback_fixed', icon: '💵', tile: 'cash',     label: 'เงินคืนคงที่' },
-      { id: 'points',         icon: '⭐', tile: 'star',     label: 'คะแนน' },
-      { id: 'both',           icon: '🎁', tile: 'gift',     label: 'เงินคืน + คะแนน' },
-      { id: 'discount',       icon: '🏷️', tile: 'tag',      label: 'ส่วนลดทันที' },
-    ]
-    // Calm Minimal: 2.5D tiles in place of the emoji, same buttons and handlers.
-    const calmIcons = document.documentElement.classList.contains('ui-v2') && window.MTIcons
-    const typeGrid = types.map(t => `<button type="button" class="ccbr-type-card${dt===t.id?' active':''}" aria-pressed="${dt===t.id}" onclick="App._ccbrSetType(${jsArg(t.id)})"><span class="ccbr-type-icon">${calmIcons ? window.MTIcons.tile(t.tile, { size: 'sm' }) : t.icon}</span><span>${esc(t.label)}</span></button>`).join('')
-    let rewardInput = ''
-    if (dt === 'cashback') {
-      rewardInput = `<div class="form-group"><label class="form-label">อัตราเงินคืน</label><div class="ccbr-inline-input"><input class="form-input" type="number" step="0.01" id="ccbr-val-rate" value="${esc(v(d.cashback?.rate))}" placeholder="เช่น 5"><span class="ccbr-input-unit">%</span></div></div><div class="form-group"><label class="form-label">คืนทุกๆ <span style="color:var(--muted);font-size:12px;font-weight:400">ว่าง = คำนวณจากยอดเต็ม</span></label><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-val-every" value="${esc(v(d.cashback?.everyBaht))}" placeholder="เช่น 500"><span class="ccbr-input-unit">บาท</span></div></div>`
-    } else if (dt === 'cashback_fixed') {
-      rewardInput = `<div class="form-group"><label class="form-label">เงินคืนคงที่</label><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-val-fixed" value="${esc(v(d.cashback?.fixedAmount))}" placeholder="เช่น 100"><span class="ccbr-input-unit">บาท เมื่อครบเงื่อนไข</span></div></div>`
-    } else if (dt === 'points') {
-      rewardInput = `<div class="ccbr-2col" style="margin-bottom:2px"><div class="form-group" style="margin-bottom:0"><label class="form-label" style="font-size:12px">บาทต่อ 1 คะแนน</label><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-val-baht" value="${esc(v(d.points?.bahtPerPoint))}" placeholder="25"></div></div><div class="form-group" style="margin-bottom:0"><label class="form-label" style="font-size:12px">ตัวคูณ</label><div class="ccbr-inline-input"><span class="ccbr-input-unit">×</span><input class="form-input" type="number" step="0.5" id="ccbr-val-multi" value="${esc(v(d.points?.multiplier||1))}" placeholder="1"></div></div></div>`
-    } else if (dt === 'both') {
-      rewardInput = `<div class="form-group"><label class="form-label">อัตราเงินคืน</label><div class="ccbr-inline-input"><input class="form-input" type="number" step="0.01" id="ccbr-val-rate" value="${esc(v(d.cashback?.rate))}" placeholder="เช่น 5"><span class="ccbr-input-unit">%</span></div></div><div class="form-group"><label class="form-label">คืนทุกๆ <span style="color:var(--muted);font-size:12px;font-weight:400">ว่าง = คำนวณจากยอดเต็ม</span></label><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-val-every" value="${esc(v(d.cashback?.everyBaht))}" placeholder="เช่น 500"><span class="ccbr-input-unit">บาท</span></div></div><div class="ccbr-2col" style="margin-bottom:2px"><div class="form-group" style="margin-bottom:0"><label class="form-label" style="font-size:12px">บาทต่อ 1 คะแนน</label><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-val-baht" value="${esc(v(d.points?.bahtPerPoint))}" placeholder="25"></div></div><div class="form-group" style="margin-bottom:0"><label class="form-label" style="font-size:12px">ตัวคูณ</label><div class="ccbr-inline-input"><span class="ccbr-input-unit">×</span><input class="form-input" type="number" step="0.5" id="ccbr-val-multi" value="${esc(v(d.points?.multiplier||1))}" placeholder="1"></div></div></div>`
-    } else if (dt === 'discount') {
-      const isFixed = d.discount?.mode === 'fixed'
-      rewardInput = `<div class="form-group"><label class="form-label">ส่วนลด</label><div style="display:flex;gap:8px;margin-bottom:10px"><button type="button" class="chip mini${!isFixed?' active':''}" id="ccbr-disc-pct" onclick="this.classList.add('active');document.getElementById('ccbr-disc-fix').classList.remove('active');document.getElementById('ccbr-disc-pct-row').style.display='';document.getElementById('ccbr-disc-fix-row').style.display='none'">เปอร์เซ็นต์</button><button type="button" class="chip mini${isFixed?' active':''}" id="ccbr-disc-fix" onclick="this.classList.add('active');document.getElementById('ccbr-disc-pct').classList.remove('active');document.getElementById('ccbr-disc-fix-row').style.display='';document.getElementById('ccbr-disc-pct-row').style.display='none'">คงที่</button></div><div id="ccbr-disc-pct-row"${isFixed?' style="display:none"':''}><div class="ccbr-inline-input"><input class="form-input" type="number" step="0.01" id="ccbr-val-disc-rate" value="${esc(v(d.discount?.rate))}" placeholder="เช่น 5"><span class="ccbr-input-unit">%</span></div></div><div id="ccbr-disc-fix-row"${!isFixed?' style="display:none"':''}><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-val-disc-fixed" value="${esc(v(d.discount?.fixedAmount))}" placeholder="เช่น 50"><span class="ccbr-input-unit">บาท</span></div></div></div>`
-    }
-    const tpls = [['base_cashback','เงินคืนพื้นฐาน'],['base_points','คะแนนพื้นฐาน'],['cashback_targeted','เงินคืนตามเงื่อนไข'],['cashback_per_merchant','เงินคืนต่อร้าน/เดือน'],['cycle_cashback','เงินคืนยอดสะสม'],['instant_discount','ส่วนลดทันที']]
-    const tplRow = `<div style="margin-bottom:16px"><div class="form-label" style="margin-bottom:6px;font-size:12px;color:var(--muted)">เริ่มจาก template</div><div style="display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px">${tpls.map(([id,lbl])=>`<button type="button" class="chip mini" style="white-space:nowrap;flex-shrink:0" onclick="App._ccbrLoadTemplate(${jsArg(id)})">${esc(lbl)}</button>`).join('')}</div></div>`
-    return `${tplRow}<div class="card card-pad" style="margin-bottom:12px"><div class="form-group"><label class="form-label">ชื่อกฎ</label><input class="form-input" id="ccbr-name" value="${esc(d.name)}" placeholder="เช่น TrueMoney 3%, คะแนนพื้นฐาน"></div><div class="form-group"><label class="form-label">ประเภทรางวัล</label><div class="ccbr-type-grid">${typeGrid}</div></div>${rewardInput}<div class="tx-reward-toggle-row" style="margin-top:4px"><span class="form-label" style="margin:0">ใช้งานกฎนี้</span><button type="button" id="ccbr-active" class="toggle${d.active!==false?' on':''}" onclick="this.classList.toggle('on')"></button></div></div>`
+    return App._ccbrStep1Calm(d, dt)
   }
   App._ccbrStep2Html = function(d) {
-    if (App._ccbrIsCalm?.()) return App._ccbrStep2Calm(d)
-    const jsArg = typeof MTSafeRender !== 'undefined' && MTSafeRender.jsArg
-      ? MTSafeRender.jsArg
-      : value => JSON.stringify(String(value ?? ''))
-    const v = n => n ?? ''
-    const validity = d.validity || {}
-    const isCal = (validity.statementCycleHint || '') === 'calendar_month'
-    const merchantChannelMatchMode = d.suggestedConditions?.merchantChannelMatchMode === 'any' ? 'any' : 'all'
-    const channelOpts = (App.getBenefitChannelOptions?.() || []).filter(([val]) => val !== '')
-    const selectedChs = d._channels || []
-    const chChips = channelOpts.map(([val,lbl]) => `<button type="button" class="chip mini${selectedChs.includes(val)?' active':''}" onclick="App._ccbrToggleChip('_channels',${jsArg(val)},this)">${esc(lbl)}</button>`).join('')
-    const cats = S.categories?.expense || []
-    const selectedCats = d._categories || []
-    const catChips = cats.length ? cats.map(c => `<button type="button" class="chip mini${selectedCats.includes(c.id)?' active':''}" onclick="App._ccbrToggleChip('_categories',${MTSafeRender.jsArg(c.id)},this)">${esc(c.label)}</button>`).join('') : '<span style="color:var(--muted);font-size:13px">ยังไม่มีหมวดหมู่</span>'
-    return `<div class="card card-pad" style="margin-bottom:12px"><div class="ccbr-section-label">ช่วงเวลา <span class="ccbr-section-hint">ว่าง = ไม่จำกัด</span></div><div class="ccbr-date-row"><div><label class="form-label" style="font-size:12px;margin-bottom:4px">วันเริ่ม</label><input class="form-input" type="date" id="ccbr-validity-start" value="${esc(validity.startDate||'')}"></div><div><label class="form-label" style="font-size:12px;margin-bottom:4px">วันสิ้นสุด</label><input class="form-input" type="date" id="ccbr-validity-end" value="${esc(validity.endDate||'')}"></div></div><div style="margin-top:10px"><label class="form-label" style="font-size:12px;margin-bottom:6px">นับรอบแบบ</label><div style="display:flex;gap:8px"><button type="button" class="chip mini${!isCal?' active':''}" id="ccbr-cycle-stmt" onclick="this.classList.add('active');document.getElementById('ccbr-cycle-cal').classList.remove('active')">รอบบิลบัตร</button><button type="button" class="chip mini${isCal?' active':''}" id="ccbr-cycle-cal" onclick="this.classList.add('active');document.getElementById('ccbr-cycle-stmt').classList.remove('active')">เดือนปฏิทิน</button></div></div></div><div class="card card-pad" style="margin-bottom:12px"><div class="ccbr-section-label">ช่องทาง <span class="ccbr-section-hint">ไม่เลือก = ทุกช่องทาง</span></div><div class="ccbr-chip-scroll">${chChips}</div></div><div class="card card-pad" style="margin-bottom:12px"><div class="ccbr-section-label">ความสัมพันธ์ร้าน/ช่องทาง <span class="ccbr-section-hint">ใช้เมื่อเลือกทั้งร้านและช่องทาง</span></div><div style="display:flex;gap:8px"><button type="button" class="chip mini${merchantChannelMatchMode==='all'?' active':''}" id="ccbr-merchant-channel-all" onclick="this.classList.add('active');document.getElementById('ccbr-merchant-channel-any').classList.remove('active')">ต้องตรงทั้งคู่</button><button type="button" class="chip mini${merchantChannelMatchMode==='any'?' active':''}" id="ccbr-merchant-channel-any" onclick="this.classList.add('active');document.getElementById('ccbr-merchant-channel-all').classList.remove('active')">ตรงร้านหรือช่องทาง</button></div><div class="form-hint">ถ้าตรงทั้งร้านและช่องทางพร้อมกัน จะใช้โควตาช่องทาง</div></div><div class="card card-pad" style="margin-bottom:12px"><div class="ccbr-section-label">หมวดหมู่ <span class="ccbr-section-hint">ไม่เลือก = ทุกหมวด</span></div><div class="ccbr-chip-wrap">${catChips}</div></div><div class="card card-pad" style="margin-bottom:12px"><div class="form-group" style="margin-bottom:10px"><div class="ccbr-section-label">ร้านค้า <span class="ccbr-section-hint">คั่นด้วย comma, ว่าง = ทุกร้าน</span></div><input class="form-input" id="ccbr-merchants" value="${esc((d.suggestedConditions?.merchants||[]).join(', '))}" placeholder="เช่น Shopee, Grab, Netflix"></div><div class="form-group" style="margin-bottom:10px"><div class="ccbr-section-label">ร้านค้าที่ไม่ร่วม <span class="ccbr-section-hint">ยกเว้น · คั่นด้วย comma</span></div><input class="form-input" id="ccbr-excluded-merchants" value="${esc((d.suggestedConditions?.excludedMerchants||[]).join(', '))}" placeholder="เช่น Tops, Big C"></div><div class="form-group" style="margin-bottom:0"><div class="ccbr-section-label">ยอดขั้นต่ำต่อรายการ <span class="ccbr-section-hint">ว่าง = ไม่กำหนด</span></div><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-minSpend" value="${esc(v(d.suggestedConditions?.minSpend))}" placeholder="บาท"><span class="ccbr-input-unit">บาท</span></div></div></div>`
+    return App._ccbrStep2Calm(d)
   }
   App._ccbrStep3Html = function(d) {
-    if (App._ccbrIsCalm?.()) return App._ccbrStep3Calm(d)
-    const jsArg = typeof MTSafeRender !== 'undefined' && MTSafeRender.jsArg
-      ? MTSafeRender.jsArg
-      : value => JSON.stringify(String(value ?? ''))
-    const v = n => n ?? ''
-    const limits = d.limits || {}
-    const trigger = d.rewardTrigger || {}
-    const hasTrigger = trigger.mode === 'cycle_spend_threshold'
-    const isEvery = trigger.grantMode === 'every_threshold'
-    const selectedTrackChannels = d._trackChannels || getTriggerTrackChannels(trigger)
-    const channelOpts = (App.getBenefitChannelOptions?.() || []).filter(([val]) => val !== '')
-    const trackChannelChips = channelOpts.map(([val,lbl]) => `<button type="button" class="chip mini${selectedTrackChannels.includes(val)?' active':''}" onclick="App._ccbrToggleChip('_trackChannels',${jsArg(val)},this)">${esc(lbl)}</button>`).join('')
-    return `<div class="card card-pad" style="margin-bottom:12px"><div style="display:flex;align-items:center;justify-content:space-between${hasTrigger?';margin-bottom:14px':''}"><div class="ccbr-section-label" style="margin:0">ยอดสะสมเพื่อปลดล็อก</div><button type="button" id="ccbr-trigger-toggle" class="toggle${hasTrigger?' on':''}" onclick="App._ccbrToggleTrigger()"></button></div><div id="ccbr-trigger-body"${hasTrigger?'':' style="display:none"'}><div class="form-group"><label class="form-label">ช่องทางที่นับสะสม</label><div class="ccbr-chip-scroll ccbr-track-channel-scroll">${trackChannelChips}</div><div class="form-hint">เลือกได้หลายช่องทาง · ไม่เลือก = นับทุก tx บนบัตร ไม่จำกัดเฉพาะรายการที่เลือกกฎนี้</div></div><div class="form-group"><label class="form-label">สะสมครบกี่บาทต่อรอบ</label><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-trigger-threshold" value="${esc(v(trigger.thresholdAmount))}" placeholder="เช่น 2000"><span class="ccbr-input-unit">บาท</span></div></div><div class="form-group" style="margin-bottom:0"><label class="form-label">วิธีให้รางวัล</label><div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="chip mini${!isEvery?' active':''}" id="ccbr-grant-once" onclick="this.classList.add('active');document.getElementById('ccbr-grant-every').classList.remove('active')">ครั้งเดียวต่อรอบ</button><button type="button" class="chip mini${isEvery?' active':''}" id="ccbr-grant-every" onclick="this.classList.add('active');document.getElementById('ccbr-grant-once').classList.remove('active')" style="white-space:nowrap">ทุกครั้งที่ครบยอด</button></div></div></div></div><div class="card card-pad" style="margin-bottom:12px"><div class="ccbr-section-label">เพดานรางวัล <span class="ccbr-section-hint">ว่าง = ไม่จำกัด</span></div><div class="ccbr-2col"><div class="form-group" style="margin-bottom:0"><label class="form-label" style="font-size:12px">ต่อรายการ</label><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-limit-reward-tx" value="${esc(v(limits.maxRewardAmountPerTx))}" placeholder="—"><span class="ccbr-input-unit">฿</span></div></div><div class="form-group" style="margin-bottom:0"><label class="form-label" style="font-size:12px">ต่อรอบบิล</label><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-limit-reward-cycle" value="${esc(v(limits.maxRewardAmountPerCycle))}" placeholder="—"><span class="ccbr-input-unit">฿</span></div></div></div></div><div class="card card-pad" style="margin-bottom:12px"><div class="ccbr-section-label">ยอดที่นำมาคำนวณ <span class="ccbr-section-hint">ว่าง = ไม่จำกัด</span></div><div class="ccbr-2col"><div class="form-group" style="margin-bottom:0"><label class="form-label" style="font-size:12px">ต่อรายการ</label><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-limit-eligible-tx" value="${esc(v(limits.maxEligibleSpendPerTx))}" placeholder="—"><span class="ccbr-input-unit">฿</span></div></div><div class="form-group" style="margin-bottom:0"><label class="form-label" style="font-size:12px">ต่อรอบบิล</label><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-limit-eligible-cycle" value="${esc(v(limits.maxEligibleSpendPerCycle))}" placeholder="—"><span class="ccbr-input-unit">฿</span></div></div></div></div><div class="card card-pad" style="margin-bottom:12px"><div class="ccbr-section-label">เพดานต่อร้านค้า/เดือน <span class="ccbr-section-hint">จำกัดแยกอิสระตามแต่ละร้านค้า · ว่าง = ไม่จำกัด</span></div><div class="ccbr-2col"><div class="form-group" style="margin-bottom:0"><label class="form-label" style="font-size:12px">ยอดคำนวณสูงสุด/ร้าน</label><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-limit-eligible-merchant" value="${esc(v(limits.maxEligibleSpendPerMerchantPerCycle))}" placeholder="—"><span class="ccbr-input-unit">฿/ร้าน</span></div></div><div class="form-group" style="margin-bottom:0"><label class="form-label" style="font-size:12px">เงินคืนสูงสุด/ร้าน</label><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-limit-reward-merchant" value="${esc(v(limits.maxRewardAmountPerMerchantPerCycle))}" placeholder="—"><span class="ccbr-input-unit">฿/ร้าน</span></div></div></div></div><div class="card card-pad" style="margin-bottom:12px"><div class="ccbr-section-label">เพดานต่อช่องทาง/เดือน <span class="ccbr-section-hint">จำกัดแยกอิสระตามแต่ละช่องทางชำระเงิน · ว่าง = ไม่จำกัด</span></div><div class="ccbr-2col"><div class="form-group" style="margin-bottom:0"><label class="form-label" style="font-size:12px">ยอดคำนวณสูงสุด/ช่องทาง</label><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-limit-eligible-channel" value="${esc(v(limits.maxEligibleSpendPerChannelPerCycle))}" placeholder="—"><span class="ccbr-input-unit">฿/ช่องทาง</span></div></div><div class="form-group" style="margin-bottom:0"><label class="form-label" style="font-size:12px">เงินคืนสูงสุด/ช่องทาง</label><div class="ccbr-inline-input"><input class="form-input" type="number" step="1" id="ccbr-limit-reward-channel" value="${esc(v(limits.maxRewardAmountPerChannelPerCycle))}" placeholder="—"><span class="ccbr-input-unit">฿/ช่องทาง</span></div></div></div></div><div class="card card-pad" style="margin-bottom:12px"><div class="ccbr-section-label">ตั้งค่าเพิ่มเติม</div><div class="tx-reward-toggle-row"><span>ใช้ร่วมกับสิทธิ์อื่นได้</span><button type="button" id="ccbr-stacking" class="toggle${d.allowStacking!==false?' on':''}" onclick="this.classList.toggle('on')"></button></div><div class="tx-reward-toggle-row"><span>เป็นสิทธิ์พื้นฐานของบัตร</span><button type="button" id="ccbr-base" class="toggle${d.isBaseRule?' on':''}" onclick="this.classList.toggle('on')"></button></div><div class="form-group" style="margin-top:10px;margin-bottom:0"><label class="form-label">ลำดับความสำคัญ</label><input class="form-input" type="number" step="1" id="ccbr-priority" value="${esc(v(d.priority||0))}"></div></div>`
+    return App._ccbrStep3Calm(d)
   }
   // Reward caps are denominated in points for point-only rules. Keep the existing
   // shared markup, but correct only the reward-cap unit/label without changing
@@ -9806,9 +9667,6 @@ App._pickMerchant = function(name, opts = {}) {
   // list, channels/categories/merchants are summary rows that open a
   // picker sheet, and the rarely used caps sit in <details> rows so every
   // limit input stays in the DOM for the save.
-  App._ccbrIsCalm = function() {
-    return typeof document !== 'undefined' && !!document.documentElement?.classList.contains('ui-v2') && typeof window !== 'undefined' && !!window.MTIcons
-  }
   App._ccbrCalmJs = function(value) {
     return typeof MTSafeRender !== 'undefined' && MTSafeRender.jsArg ? MTSafeRender.jsArg(value) : JSON.stringify(String(value ?? ''))
   }
@@ -10033,23 +9891,11 @@ App._pickMerchant = function(name, opts = {}) {
   App._ccbrRenderStep = function(step, animate = true) {
     const d = App._ccbrDraft; if (!d) return
     const cardId = d._cardId, ruleId = d._ruleId, isEdit = !!ruleId
-    const jsArg = typeof MTSafeRender !== 'undefined' && MTSafeRender.jsArg
-      ? MTSafeRender.jsArg
-      : value => JSON.stringify(String(value ?? ''))
-    const stepTitles = ['รางวัลคืออะไร?', 'ใช้ได้เมื่อไหร่?', 'เพดาน & เงื่อนไขพิเศษ']
-    const dots = [1,2,3].map(n => `<div class="ccbr-step-dot${n===step?' active':n<step?' done':''}"></div>`).join('')
-    const backFn = step > 1 ? 'App._ccbrBack()' : `App._onCCBenefitRuleFormBack(${jsArg(cardId)})`
-    const calm = document.documentElement.classList.contains('ui-v2') && window.MTIcons
-    const nextHtml = step < 3
-      ? `<button class="btn btn-primary btn-sm ccbr-nav-btn" onclick="App._ccbrNext()">${calm ? 'ถัดไป' : 'ถัดไป →'}</button>`
-      : `<button class="btn btn-primary btn-sm ccbr-nav-btn" onclick="App.saveCCBenefitRule(${jsArg(cardId)},${jsArg(ruleId)})">บันทึก</button>`
-    const backHtml = `<button class="btn btn-secondary btn-sm ccbr-nav-btn" onclick="${backFn}">${step > 1 ? (calm ? 'ย้อนกลับ' : '← ย้อนกลับ') : 'ยกเลิก'}</button>`
     let body = ''
     if (step === 1) body = App._ccbrStep1Html(d)
     else if (step === 2) body = App._ccbrStep2Html(d)
     else body = App._ccbrStep3Html(d)
-    if (calm) return App._ccbrRenderCalm(step, body, animate)
-    App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="${backFn}">←</button><div style="flex:1;min-width:0"><div style="font-size:11px;color:var(--muted);font-weight:600;letter-spacing:.4px;text-transform:uppercase">${isEdit?'แก้ไขกฎ':'เพิ่มกฎ'} · ขั้น ${step}/3</div><div style="font-size:16px;font-weight:800;margin-top:1px">${esc(stepTitles[step-1])}</div></div><div></div></div><div class="sub-scroll" style="padding:12px 16px 40px"><div class="ccbr-steps">${dots}</div>${body}<div class="ccbr-nav-row">${backHtml}${nextHtml}</div></div>`, { animate })
+    return App._ccbrRenderCalm(step, body, animate)
   }
 
   App.openCCBenefitRuleForm = function(cardId, ruleId = '', template = 'base_cashback') {
@@ -10163,43 +10009,7 @@ App._pickMerchant = function(name, opts = {}) {
       return
     }
     const targetCards = (S.wallets || []).filter(w => w.type === 'credit' && !w.archived && w.id !== cardId)
-    if (isCalmBenefits()) return openCCBenefitRuleCopyCalm(cardId, sourceCard, sourceRules, targetCards)
-    const dialogId = 'cc-benefit-rule-copy-dialog'
-    document.getElementById(dialogId)?.remove()
-    const ruleSummary = sourceRules.length === 1
-      ? `<strong>${esc(sourceRules[0].name || 'ไม่ระบุชื่อ')}</strong>`
-      : `<strong>${sourceRules.length} กฎทั้งหมดของบัตรนี้</strong>`
-    const targetHtml = targetCards.length
-      ? targetCards.map(card => `<label class="tx-reward-toggle-row" style="cursor:pointer">
-          <span>${esc(card.icon || '💳')} ${esc(card.name || 'บัตรเครดิต')}</span>
-          <input type="checkbox" class="ccbr-copy-target" value="${esc(card.id)}">
-        </label>`).join('')
-      : `<div class="empty"><div class="empty-title">ยังไม่มีบัตรปลายทาง</div><div class="empty-sub">เพิ่มบัตรเครดิตอีกใบก่อน แล้วค่อยคัดลอกกฎไปใช้ร่วมกัน</div></div>`
-    document.getElementById('app')?.insertAdjacentHTML('beforeend', `
-      <div id="${dialogId}" class="overlay open" role="dialog" aria-modal="true">
-        <div class="overlay-backdrop" onclick="document.getElementById('${dialogId}')?.remove()"></div>
-        <div class="sheet">
-          <div class="sheet-header">
-            <h2>คัดลอกกฎสิทธิประโยชน์</h2>
-            <button class="btn-icon" onclick="document.getElementById('${dialogId}')?.remove()">×</button>
-          </div>
-          <div class="sheet-body">
-            <div class="card card-pad" style="margin-bottom:12px">
-              <div class="form-label">ต้นทาง</div>
-              <div class="list-item-name">${esc(sourceCard.icon || '💳')} ${esc(sourceCard.name || 'บัตรต้นทาง')}</div>
-              <div class="list-item-sub">จะคัดลอก ${ruleSummary} โดยสร้างกฎใหม่บนบัตรปลายทาง ไม่ทับกฎเดิม</div>
-            </div>
-            <div class="form-group">
-              <label class="form-label">เลือกบัตรปลายทาง</label>
-              <div class="card card-pad" style="display:grid;gap:8px">${targetHtml}</div>
-            </div>
-            <div class="flex-row" style="margin-top:12px">
-              <button class="btn btn-secondary" onclick="document.getElementById('${dialogId}')?.remove()">ยกเลิก</button>
-              <button class="btn btn-primary" ${targetCards.length ? '' : 'disabled'} onclick="App.copyCCBenefitRulesToCards(${MTSafeRender.jsArg(cardId)},${MTSafeRender.jsArg(sourceRules.map(rule => rule.id).join(','))})">คัดลอก</button>
-            </div>
-          </div>
-        </div>
-      </div>`)
+    return openCCBenefitRuleCopyCalm(cardId, sourceCard, sourceRules, targetCards)
   }
 
   App.copyCCBenefitRulesToCards = function(sourceCardId, ruleIdsCsv = '') {
@@ -10250,9 +10060,8 @@ App._pickMerchant = function(name, opts = {}) {
     const dialogId = 'cc-benefit-import-dialog'
     document.getElementById(dialogId)?.remove()
     App._ccBenefitImportPreview = null
-    if (isCalmBenefits()) {
-      const jc = jsArg(cardId)
-      App.openDynamicSheet(dialogId, 'นำเข้ากฎจากลิงก์', `<div class="import-calm">
+    const jc = jsArg(cardId)
+    App.openDynamicSheet(dialogId, 'นำเข้ากฎจากลิงก์', `<div class="import-calm">
           <div class="cm-field">
             <label for="cc-benefit-import-url">ลิงก์หน้าโปรโมชันของบัตร</label>
             <input class="cm-input" id="cc-benefit-import-url" type="url" inputmode="url" autocomplete="off" placeholder="https://" onkeydown="if(event.key==='Enter'){event.preventDefault();App.analyzeCCBenefitLink(${jc})}">
@@ -10261,31 +10070,8 @@ App._pickMerchant = function(name, opts = {}) {
           <button type="button" class="cm-btn import-calm-analyze" onclick="App.analyzeCCBenefitLink(${jc})">วิเคราะห์ลิงก์</button>
           <div id="cc-benefit-import-result" aria-live="polite"></div>
         </div>`)
-      setTimeout(() => document.getElementById('cc-benefit-import-url')?.focus(), 80)
-      return
-    }
-    document.getElementById('app')?.insertAdjacentHTML('beforeend', `
-      <div id="${dialogId}" class="overlay open" role="dialog" aria-modal="true">
-        <div class="overlay-backdrop" onclick="document.getElementById('${dialogId}')?.remove()"></div>
-        <div class="sheet" style="max-height:85dvh">
-          <div class="sheet-handle"></div>
-          <div class="sheet-header">
-            <h2>วิเคราะห์สิทธิประโยชน์จากลิงก์</h2>
-            <button class="btn-icon" onclick="document.getElementById('${dialogId}')?.remove()">✕</button>
-          </div>
-          <div class="sheet-body" style="overflow-y:auto">
-            <div class="form-group">
-              <input class="form-input" id="cc-benefit-import-url" placeholder="วางลิงก์เว็บไซต์..." onkeydown="if(event.key==='Enter'){event.preventDefault();App.analyzeCCBenefitLink(${MTSafeRender.jsArg(cardId)})}">
-            </div>
-            <div style="display:grid; grid-template-columns: 1fr 1fr;gap:10px;margin-bottom:12px">
-              <button class="btn btn-secondary" onclick="document.getElementById('${dialogId}')?.remove()">ยกเลิก</button>
-              <button class="btn btn-primary" onclick="App.analyzeCCBenefitLink(${MTSafeRender.jsArg(cardId)})">วิเคราะห์ลิงก์</button>
-            </div>
-            <div id="cc-benefit-import-result"></div>
-          </div>
-        </div>
-      </div>`)
     setTimeout(() => document.getElementById('cc-benefit-import-url')?.focus(), 80)
+    return
   }
 
   function normalizeBenefitImportUrl(url = '') {
@@ -11185,72 +10971,12 @@ App._pickMerchant = function(name, opts = {}) {
       resultEl.innerHTML = `<div class="card card-pad"><div class="list-item-name">ไม่พบผลวิเคราะห์</div></div>`
       return
     }
-    const doc = preview.sourceDocument || {}
-    const cardId = preview.cardId || ''
     const sel = preview.selectedIndices instanceof Set ? preview.selectedIndices : new Set((preview.ruleDrafts || []).map((_, i) => i))
     preview.selectedIndices = sel
     const drafts = preview.ruleDrafts || []
     const selectedCount = drafts.filter((_, i) => sel.has(i)).length
     const allSelected = selectedCount === drafts.length
-    if (isCalmBenefits()) { resultEl.innerHTML = importPreviewCalm(preview, drafts, sel, selectedCount, allSelected); return }
-    const ruleRows = drafts.map((draft, idx) => {
-      const rule = draft.rule || {}
-      const cond = rule.suggestedConditions || {}
-      const conf = Number(draft.confidence || 0)
-      const isLowConf = conf < 0.7
-      const isChecked = sel.has(idx)
-      const reviewText = (draft.reviewFields || []).join(', ')
-      const diagnosticsText = [...new Set((draft.diagnostics || []).filter(Boolean))].join(' · ')
-      const cardStyle = isLowConf
-        ? `margin-top:10px;border-color:rgba(217,119,6,.45)!important;background:color-mix(in srgb,#F59E0B 8%,var(--surface))!important;opacity:${isChecked ? '1' : '0.55'}`
-        : `margin-top:10px;opacity:${isChecked ? '1' : '0.55'}`
-      const confBadge = isLowConf
-        ? `<span style="color:#D97706;font-size:11px;font-weight:700">⚠ ตรวจสอบ (${(conf * 100).toFixed(0)}%)</span>`
-        : `<span style="color:var(--ok,#16a34a);font-size:11px;font-weight:700">✓ ${(conf * 100).toFixed(0)}%</span>`
-      return `<div class="card card-pad" style="${cardStyle}">
-        <div style="display:flex;align-items:flex-start;gap:8px">
-          <input type="checkbox" ${isChecked ? 'checked' : ''} onclick="App._toggleBenefitDraftSelection(${idx})"
-            style="width:18px;height:18px;margin-top:3px;flex-shrink:0;cursor:pointer;accent-color:var(--primary)">
-          <div style="min-width:0;flex:1">
-            <div class="list-item-name">${idx + 1}. ${esc(draft.campaignTitle || rule.name || 'Draft rule')}</div>
-            <div class="list-item-sub">${confBadge} · ${esc(rule.type || '-')}</div>
-            ${humanizeRuleReward(rule) ? `<div class="list-item-sub">${esc(humanizeRuleReward(rule))}</div>` : ''}
-            ${(cond.merchants || []).length ? `<div class="list-item-sub">ร้าน: ${esc(cond.merchants.slice(0, 12).join(', '))}</div>` : ''}
-            ${(cond.channels || []).length || cond.minSpend || rule.validity?.startDate || rule.validity?.endDate ? `<div class="list-item-sub">${esc([
-              (cond.channels || []).length ? `ช่องทาง ${cond.channels.join(', ')}` : '',
-              cond.minSpend ? `ขั้นต่ำ ${money(cond.minSpend)}` : '',
-              rule.validity?.startDate || rule.validity?.endDate ? `ช่วง ${rule.validity.startDate || '-'} ถึง ${rule.validity.endDate || '-'}` : '',
-            ].filter(Boolean).join(' · '))}</div>` : ''}
-            ${(draft.warnings || []).length ? `<div class="form-hint" style="color:var(--expense);margin-top:4px">${esc(draft.warnings.join(' · '))}</div>` : ''}
-            ${diagnosticsText ? `<div class="form-hint">${esc(diagnosticsText)}</div>` : ''}
-            ${reviewText ? `<div class="form-hint" style="color:#D97706">⚠ ควรตรวจ: ${esc(reviewText)}</div>` : ''}
-          </div>
-          <button class="btn btn-secondary btn-sm" style="flex-shrink:0;width:auto" onclick="App._editCCBenefitDraftAtIndex(${MTSafeRender.jsArg(cardId)},${idx})">แก้ไข</button>
-        </div>
-      </div>`
-    }).join('')
-    const selectionBar = drafts.length > 1 ? `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:8px 0">
-        <span style="font-size:13px;color:var(--muted)">เลือก ${selectedCount} / ${drafts.length} กฎ</span>
-        <button class="btn btn-secondary btn-sm" style="width:auto" onclick="App._toggleAllBenefitDrafts()">
-          ${allSelected ? 'ยกเลิกทั้งหมด' : 'เลือกทั้งหมด'}
-        </button>
-      </div>` : ''
-    const saveBtn = drafts.length
-      ? `<button class="btn btn-primary" onclick="App.saveImportedCCBenefitRules(${MTSafeRender.jsArg(cardId)})" ${selectedCount === 0 ? 'disabled style="opacity:0.5"' : ''}>
-           บันทึก ${selectedCount} กฎที่เลือก
-         </button>`
-      : ''
-    resultEl.innerHTML = `
-      <div class="card card-pad">
-        ${doc.description ? `<div class="list-item-sub" style="margin-top:4px">${esc(doc.description)}</div>` : ''}
-      </div>
-      ${ruleRows || `<div class="card card-pad" style="margin-top:10px"><div class="list-item-name">ยังไม่พร้อมสร้างกฎอัตโนมัติ</div><div class="list-item-sub">ระบบดึงหน้าเว็บได้ แต่ยังไม่สามารถแปลงเป็น draft rule ที่มั่นใจพอ</div></div>`}
-      ${selectionBar}
-      <div style="display:flex;gap:10px;margin-top:10px">
-        <button class="btn btn-secondary" onclick="App.openCCBenefitRuleForm(${MTSafeRender.jsArg(cardId)})">เพิ่มเอง</button>
-        ${saveBtn}
-      </div>`
+    resultEl.innerHTML = importPreviewCalm(preview, drafts, sel, selectedCount, allSelected); return 
   }
 
   function importPreviewCalm(preview, drafts, sel, selectedCount, allSelected) {
@@ -11309,25 +11035,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (!preview || String(preview.cardId || '') !== String(cardId || '')) return
     const dialogId = 'cc-benefit-import-dialog'
     document.getElementById(dialogId)?.remove()
-    if (isCalmBenefits()) {
-      App.openDynamicSheet(dialogId, 'นำเข้ากฎจากลิงก์', '<div class="import-calm"><div id="cc-benefit-import-result" aria-live="polite"></div></div>')
-      App._renderBenefitImportPreview(preview)
-      return
-    }
-    document.getElementById('app')?.insertAdjacentHTML('beforeend', `
-      <div id="${dialogId}" class="overlay open" role="dialog" aria-modal="true">
-        <div class="overlay-backdrop" onclick="document.getElementById('${dialogId}')?.remove()"></div>
-        <div class="sheet" style="max-height:85dvh">
-          <div class="sheet-handle"></div>
-          <div class="sheet-header">
-            <h2>เลือกสิทธิประโยชน์</h2>
-            <button class="btn-icon" onclick="document.getElementById('${dialogId}')?.remove()">✕</button>
-          </div>
-          <div class="sheet-body" style="overflow-y:auto">
-            <div id="cc-benefit-import-result"></div>
-          </div>
-        </div>
-      </div>`)
+    App.openDynamicSheet(dialogId, 'นำเข้ากฎจากลิงก์', '<div class="import-calm"><div id="cc-benefit-import-result" aria-live="polite"></div></div>')
     App._renderBenefitImportPreview(preview)
   }
 
@@ -11371,11 +11079,10 @@ App._pickMerchant = function(name, opts = {}) {
     const url = String(document.getElementById('cc-benefit-import-url')?.value || '').trim()
     const resultEl = document.getElementById('cc-benefit-import-result')
     if (!url) { notify('กรุณาใส่ลิงก์ก่อน', 'error'); return }
-    const calmImport = isCalmBenefits()
-    if (resultEl) resultEl.innerHTML = calmImport ? importStatusCalm('import', 'กำลังวิเคราะห์ลิงก์…') : `<div class="card card-pad">กำลังวิเคราะห์ลิงก์...</div>`
+    if (resultEl) resultEl.innerHTML = importStatusCalm('import', 'กำลังวิเคราะห์ลิงก์…')
     try {
       const sourceDocument = await App._fetchBenefitSourceDocument(url)
-      if (resultEl) resultEl.innerHTML = calmImport ? importStatusCalm('import', 'กำลังอ่านเงื่อนไขในเครื่อง…') : `<div class="card card-pad">กำลังวิเคราะห์ข้อมูลสิทธิประโยชน์ในเครื่อง...</div>`
+      if (resultEl) resultEl.innerHTML = importStatusCalm('import', 'กำลังอ่านเงื่อนไขในเครื่อง…')
 
       const mainLen = String(sourceDocument.mainContentText || '').trim().length
       const rawLen = String(sourceDocument.rawText || '').trim().length
@@ -11403,7 +11110,7 @@ App._pickMerchant = function(name, opts = {}) {
       }
       App._renderBenefitImportPreview(App._ccBenefitImportPreview)
     } catch (err) {
-      if (resultEl) resultEl.innerHTML = calmImport ? importStatusCalm('warn', 'วิเคราะห์ไม่สำเร็จ', humanizeFetchError(err?.message)) : `<div class="card card-pad"><div class="list-item-name">วิเคราะห์ไม่สำเร็จ</div><div class="list-item-sub">${esc(humanizeFetchError(err?.message))}</div></div>`
+      if (resultEl) resultEl.innerHTML = importStatusCalm('warn', 'วิเคราะห์ไม่สำเร็จ', humanizeFetchError(err?.message))
     }
   }
 
@@ -11540,25 +11247,12 @@ App._pickMerchant = function(name, opts = {}) {
       return isPoints ? `${Math.floor(Number(n || 0)).toLocaleString('en-US')} คะแนน` : money(n)
     }
 
-    function progressBar(pct, color) {
-      return `<div style="height:5px;background:var(--border,#e5e7eb);border-radius:3px;overflow:hidden;margin:4px 0 2px">
-        <div style="height:100%;width:${Math.min(100, pct).toFixed(1)}%;background:${color};border-radius:3px"></div>
-      </div>`
-    }
-
     // inline button style (override .btn's display:block width:100%)
     const SHORT_MONTHS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.']
     function fmtDateShort(iso) {
       const [, m, d] = String(iso || '').split('-').map(Number)
       return `${d} ${SHORT_MONTHS[m - 1] || ''}`
     }
-    function cyclePeriodLabel(cardId, rule) {
-      const hint  = String(rule?.validity?.statementCycleHint || 'statement_cycle')
-      const cycle = getCyclePeriod(cardId, rule)
-      if (hint === 'calendar_month') return null
-      return `รอบบัตร: ${fmtDateShort(cycle.start)} – ${fmtDateShort(cycle.end)}`
-    }
-
     const jsArg = typeof MTSafeRender !== 'undefined' && MTSafeRender.jsArg
       ? MTSafeRender.jsArg
       : value => JSON.stringify(String(value ?? ''))
@@ -11594,106 +11288,6 @@ App._pickMerchant = function(name, opts = {}) {
       )
       const rewardName = rule.type === 'points' ? 'คะแนนที่ได้รับ' : rule.type === 'discount' ? 'ส่วนลดที่ได้รับ' : rule.type === 'both' ? 'เงินคืนที่ได้รับ' : 'เงินคืนที่ได้รับ'
       return { usage, isPoints, hasTrigger, triggerAmt, trackSpent, rewardCap, spendCap, rewardUsed, potentialRewardUsed, pointsUsed, potentialPointsUsed, eligUsed, potentialEligUsed, locked, full, rewardName }
-    }
-
-    function ruleCardHtml(cardId, rule) {
-      const s         = getRuleStatus(cardId, rule)
-      const typeLabel = { cashback: 'เงินคืน', points: 'คะแนน', both: 'เงินคืน + คะแนน', discount: 'ส่วนลด' }[rule.type] || rule.type
-      const cycleLabel = cyclePeriodLabel(cardId, rule)
-      const sections  = []
-
-      if (s.hasTrigger && s.triggerAmt > 0) {
-        const pct     = Math.min(100, (s.trackSpent / s.triggerAmt) * 100)
-        const remain  = Math.max(0, s.triggerAmt - s.trackSpent)
-        const color   = s.locked ? 'var(--primary,#2563EB)' : 'var(--success,#059669)'
-        const hint    = s.locked
-          ? `<span style="color:var(--text-secondary,#6b7280);font-size:11px">ขาดอีก ${money(remain)}</span>`
-          : `<span style="color:var(--success,#059669);font-size:11px">✓ ปลดล็อกแล้ว</span>`
-        sections.push(`<div style="margin-top:8px">
-          <div style="display:flex;justify-content:space-between">
-            <span style="font-size:11px;color:var(--text-secondary,#6b7280)">ยอดสะสมปลดล็อก</span>
-            <span style="font-size:11px;color:var(--text-secondary,#6b7280)">${money(s.trackSpent)} / ${money(s.triggerAmt)}</span>
-          </div>
-          ${progressBar(pct, color)}${hint}</div>`)
-      }
-
-      if (s.rewardCap > 0) {
-        const shownReward = s.locked ? s.potentialRewardUsed : s.rewardUsed
-        const pct    = Math.min(100, (shownReward / s.rewardCap) * 100)
-        const remain = Math.max(0, s.rewardCap - shownReward)
-        const color  = s.locked && shownReward > 0 ? 'var(--warning,#D97706)' : (s.full ? 'var(--success,#059669)' : 'var(--primary,#2563EB)')
-        const hint   = s.locked && shownReward > 0
-          ? `<span style="color:var(--warning,#D97706);font-size:11px">รอปลดล็อกสิทธิ์</span>`
-          : s.full
-          ? `<span style="color:var(--success,#059669);font-size:11px">✓ เต็มโควต้าแล้ว</span>`
-          : `<span style="color:var(--text-secondary,#6b7280);font-size:11px">เหลือ ${fmtNum(remain, s.isPoints)}</span>`
-        sections.push(`<div style="margin-top:8px">
-          <div style="display:flex;justify-content:space-between">
-            <span style="font-size:11px;color:var(--text-secondary,#6b7280)">${s.locked && shownReward > 0 ? 'คาดว่าจะได้รับ' : s.rewardName}</span>
-            <span style="font-size:11px;color:${color}">${fmtNum(shownReward, s.isPoints)} / ${fmtNum(s.rewardCap, s.isPoints)}</span>
-          </div>
-          ${progressBar(pct, color)}${hint}</div>`)
-      } else if (s.hasTrigger && (s.locked ? s.potentialRewardUsed : s.rewardUsed) > 0) {
-        const shownReward = s.locked ? s.potentialRewardUsed : s.rewardUsed
-        const color = s.locked ? 'var(--warning,#D97706)' : 'var(--success,#059669)'
-        const hint = s.locked
-          ? `<span style="color:var(--warning,#D97706);font-size:11px">รอปลดล็อกสิทธิ์</span>`
-          : `<span style="color:var(--success,#059669);font-size:11px">✓ ปลดล็อกแล้ว</span>`
-        sections.push(`<div style="margin-top:8px">
-          <div style="display:flex;justify-content:space-between">
-            <span style="font-size:11px;color:var(--text-secondary,#6b7280)">${s.locked ? 'คาดว่าจะได้รับ' : s.rewardName}</span>
-            <span style="font-size:11px;color:${color};font-weight:600">${fmtNum(shownReward, s.isPoints)}</span>
-          </div>
-          ${hint}</div>`)
-      } else if (s.spendCap > 0) {
-        const shownElig = s.locked ? s.potentialEligUsed : s.eligUsed
-        const pct    = Math.min(100, (shownElig / s.spendCap) * 100)
-        const remain = Math.max(0, s.spendCap - shownElig)
-        const color  = s.locked && shownElig > 0 ? 'var(--warning,#D97706)' : (s.full ? 'var(--success,#059669)' : 'var(--primary,#2563EB)')
-        const hint   = s.locked && shownElig > 0
-          ? `<span style="color:var(--warning,#D97706);font-size:11px">รอปลดล็อกสิทธิ์</span>`
-          : s.full
-          ? `<span style="color:var(--success,#059669);font-size:11px">✓ เต็มยอดใช้จ่ายที่นับ</span>`
-          : `<span style="color:var(--text-secondary,#6b7280);font-size:11px">เหลือ ${money(remain)}</span>`
-        sections.push(`<div style="margin-top:8px">
-          <div style="display:flex;justify-content:space-between">
-            <span style="font-size:11px;color:var(--text-secondary,#6b7280)">${s.locked && shownElig > 0 ? 'ยอดที่รอปลดล็อก' : 'ยอดใช้จ่ายที่นับ'}</span>
-            <span style="font-size:11px;color:${color}">${money(shownElig)} / ${money(s.spendCap)}</span>
-          </div>
-          ${progressBar(pct, color)}${hint}</div>`)
-      }
-
-      if (rule.type === 'both' && (s.pointsUsed > 0 || s.potentialPointsUsed > 0)) {
-        const shownPoints = s.locked ? s.potentialPointsUsed : s.pointsUsed
-        const pointHint = s.locked
-          ? '<span style="color:var(--warning,#D97706);font-size:11px">รอปลดล็อกสิทธิ์</span>'
-          : '<span style="color:var(--success,#059669);font-size:11px">✓ คะแนนที่ได้รับ</span>'
-        sections.push(`<div style="margin-top:8px"><div style="display:flex;justify-content:space-between"><span style="font-size:11px;color:var(--text-secondary,#6b7280)">${s.locked ? 'คะแนนคาดการณ์' : 'คะแนนที่ได้รับ'}</span><span style="font-size:11px;color:${s.locked ? 'var(--warning,#D97706)' : 'var(--success,#059669)'};font-weight:600">${fmtNum(shownPoints, true)}</span></div>${pointHint}</div>`)
-      }
-
-      const dimmed = rule.active === false ? 'opacity:0.45;' : ''
-      const hasCapBreakdown = Number(rule.limits?.maxRewardAmountPerMerchantPerCycle || 0) > 0 || Number(rule.limits?.maxEligibleSpendPerMerchantPerCycle || 0) > 0 || Number(rule.limits?.maxRewardAmountPerChannelPerCycle || 0) > 0 || Number(rule.limits?.maxEligibleSpendPerChannelPerCycle || 0) > 0
-      const refDate = overviewRefDate
-      const openTxCall = `App.openRuleTransactionsSheet(${jsArg(rule.id)},${jsArg(cardId)},${jsArg(refDate)})`
-      return `<div class="card card-pad" style="margin-bottom:8px;${dimmed}cursor:pointer" onclick="${openTxCall}">
-        <div style="display:flex;align-items:flex-start;gap:6px">
-          <div style="flex:1;min-width:0">
-            <div style="font-weight:600;font-size:14px;line-height:1.3">${esc(rule.name)}${rule.active === false ? '<span style="font-size:11px;color:var(--text-secondary,#6b7280)"> · ปิด</span>' : ''}</div>
-            <div style="font-size:12px;color:var(--text-secondary,#6b7280);margin-top:1px">${typeLabel}${rule.isBaseRule ? ' · พื้นฐาน' : ''}${cycleLabel ? ` · ${esc(cycleLabel)}` : ''}</div>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
-            <button class="btn-icon" style="font-size:15px;width:30px;height:30px"
-              onclick="event.stopPropagation();App._ccBenefitRuleFormReturn='overview';App.openCCBenefitRuleForm(${jsArg(cardId)},${jsArg(rule.id)})" aria-label="แก้ไขกฎ">✏️</button>
-            <button class="toggle${rule.active !== false ? ' on' : ''}" onclick="event.stopPropagation();App.toggleCCBenefitRule(${jsArg(rule.id)},'overview',${jsArg(refMonth)},${jsArg(filter)},${sa})" aria-label="${rule.active !== false ? 'ปิดใช้งานกฎ' : 'เปิดใช้งานกฎ'}" aria-pressed="${rule.active !== false ? 'true' : 'false'}"></button>
-          </div>
-        </div>
-        ${sections.length === 0
-          ? `<div style="font-size:12px;color:var(--text-secondary,#6b7280);margin-top:6px">ใช้ได้ไม่จำกัด</div>`
-          : sections.join('')}
-        ${hasCapBreakdown
-          ? `<button onclick="event.stopPropagation();App.openBenefitCapBreakdownSheet(${jsArg(rule.id)},${jsArg(cardId)},${jsArg(refDate)})" style="margin-top:10px;font-size:12px;color:var(--primary,#2563EB);background:none;border:none;padding:0;cursor:pointer;text-align:left">ดูสิทธิ์รายร้าน/ช่องทาง ›</button>`
-          : ''}
-      </div>`
     }
 
     // rules with measurable progress (cap or threshold)
@@ -11732,17 +11326,6 @@ App._pickMerchant = function(name, opts = {}) {
       </div>`
     }
 
-    const toggleHtml = `
-      <div style="display:flex;background:var(--elevated,#1e2a3a);border-radius:10px;padding:3px;margin-bottom:12px">
-        <button onclick="App.openCCBenefitOverviewScreen(${MTSafeRender.jsArg(refMonth)},${MTSafeRender.jsArg(filter)},'',false)"
-          style="flex:1;border:none;cursor:pointer;border-radius:8px;padding:7px 0;font-size:13px;font-weight:600;transition:background .15s,color .15s;
-                 background:${!showAll ? 'var(--primary,#2563EB)' : 'transparent'};
-                 color:${!showAll ? '#fff' : 'var(--text-secondary,#6b7280)'}">ติดตามได้</button>
-        <button onclick="App.openCCBenefitOverviewScreen(${MTSafeRender.jsArg(refMonth)},${MTSafeRender.jsArg(filter)},'',true)"
-          style="flex:1;border:none;cursor:pointer;border-radius:8px;padding:7px 0;font-size:13px;font-weight:600;transition:background .15s,color .15s;
-                 background:${showAll ? 'var(--primary,#2563EB)' : 'transparent'};
-                 color:${showAll ? '#fff' : 'var(--text-secondary,#6b7280)'}">ทั้งหมด</button>
-      </div>`
 
     const summaryHtml = `
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:16px">
@@ -11751,43 +11334,12 @@ App._pickMerchant = function(name, opts = {}) {
         ${tileHtml('full',     cntFull,   'เต็มแล้ว',  'var(--success,#059669)')}
       </div>`
 
-    const cardsHtml = creditCards.length === 0
-      ? `<div style="text-align:center;padding:40px 16px;color:var(--text-secondary,#6b7280)">ยังไม่มีบัตรเครดิต<br><small>เพิ่มบัตรในหน้ากระเป๋า</small></div>`
-      : creditCards.map(card => {
-          const allRulesForCard = App.getCreditCardBenefitRules(card.id)
-          if (!allRulesForCard.length) return ''
-
-          const basePool = showAll ? allRulesForCard : allRulesForCard.filter(isTrackable)
-          const filteredRules = filter === 'all' ? basePool : basePool.filter(r => {
-            if (r.active === false) return false
-            const s = getRuleStatus(card.id, r)
-            if (filter === 'locked')    return s.locked
-            if (filter === 'full')      return s.full
-            if (filter === 'available') return !s.locked && !s.full
-            return true
-          })
-          if (!filteredRules.length) return ''
-
-          return `<div style="margin-bottom:20px">
-            <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
-              <div style="width:34px;height:34px;border-radius:10px;background:${esc(card.color || '#2563EB')}33;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0">${esc(card.icon || '💳')}</div>
-              <div style="flex:1;min-width:0">
-                <div style="font-weight:700;font-size:16px;color:var(--text)">${esc(card.name)}</div>
-                <div style="font-size:11px;color:var(--text-secondary,#6b7280)">${allRulesForCard.length} สิทธิ์</div>
-              </div>
-              <button class="btn-icon" style="font-size:16px;width:32px;height:32px;flex-shrink:0"
-                onclick="App._ccBenefitScreenReturn='overview';App.openCCBenefitScreen(${MTSafeRender.jsArg(card.id)})">⚙️</button>
-            </div>
-            ${filteredRules.map(r => ruleCardHtml(card.id, r)).join('')}
-          </div>`
-        }).join('')
 
     // Calm Minimal (atlas "ภาพรวมสิทธิประโยชน์"): month stepper, tracked/all
     // segmented control, three filter stats, then one list card per credit
     // card with a row per rule: tile · name · what is left · earned this
     // cycle. The row opens a menu (matching items, edit, caps, pause, card
     // settings) so each row keeps one action.
-    const calmOverview = isCalmBenefits()
     App._ccOverviewRefDate = overviewRefDate
     function overviewRowCalm(cardId, rule) {
       const I = window.MTIcons
@@ -11861,15 +11413,7 @@ App._pickMerchant = function(name, opts = {}) {
         ${sections || empty}`
     }
 
-    const contentHtml = calmOverview ? overviewContentCalm() : `
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-        <button class="btn-icon" style="font-size:20px" onclick="App.openCCBenefitOverviewScreen(${MTSafeRender.jsArg(prevStr)},${MTSafeRender.jsArg(filter)},'prev',${sa})">‹</button>
-        <span style="font-weight:700;font-size:15px">${esc(monthLabel)}</span>
-        <button class="btn-icon" style="font-size:20px" onclick="App.openCCBenefitOverviewScreen(${MTSafeRender.jsArg(nextStr)},${MTSafeRender.jsArg(filter)},'next',${sa})"${refMonth >= todayMonth ? ' disabled style="opacity:.3"' : ''}>›</button>
-      </div>
-      ${toggleHtml}
-      ${summaryHtml}
-      ${cardsHtml}`
+    const contentHtml = overviewContentCalm()
 
     // In-page update (month nav or filter change) — no full openSubScreen
     if (_direction !== undefined) {
@@ -11890,23 +11434,11 @@ App._pickMerchant = function(name, opts = {}) {
       // body missing (came back from sub-screen) — fall through to full render
     }
 
-    if (calmOverview) {
-      App.openSubScreen(`<div class="sub-header cm-subhead">
-          <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${window.MTIcons.glyph('chevL', 22)}</button>
-          <h2>ภาพรวมสิทธิประโยชน์</h2>
-        </div>
-        <div class="sub-scroll benefit-ov-calm"><div id="cc-benefit-overview-body">${contentHtml}</div></div>`)
-      return
-    }
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>สิทธิประโยชน์บัตรเครดิต</h2>
+    App.openSubScreen(`<div class="sub-header cm-subhead">
+        <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${window.MTIcons.glyph('chevL', 22)}</button>
+        <h2>ภาพรวมสิทธิประโยชน์</h2>
       </div>
-      <div class="sub-scroll" style="padding:12px 16px 40px">
-        <div id="cc-benefit-overview-body">${contentHtml}</div>
-      </div>
-    `)
+      <div class="sub-scroll benefit-ov-calm"><div id="cc-benefit-overview-body">${contentHtml}</div></div>`)
   }
 
   // Rule menu on the overview: same items as the card screen, but every path
@@ -12031,54 +11563,50 @@ App._pickMerchant = function(name, opts = {}) {
       </div>`
     }
 
-    const empty = !merchantSection && !channelSection
-      ? `<div style="text-align:center;padding:32px 0;color:var(--text-secondary,#6b7280);font-size:14px">ยังไม่มีรายการให้แสดงในรอบนี้</div>`
-      : ''
 
     // Calm Minimal (atlas "เพดานเงินคืน"): what this rule gave this cycle
     // against its cycle cap, then one row per merchant/channel cap with a
     // meter and what is left, and a way to the items that counted.
-    if (isCalmBenefits()) {
-      const I = window.MTIcons
-      const MON = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.']
-      const shortDate = iso => { const [, m, d] = String(iso || '').split('-').map(Number); return d ? `${d} ${MON[m - 1] || ''}` : '' }
-      const used = isPoints
-        ? Number((pendingUnlock ? usage.potentialPointsUsedBefore : usage.pointsUsedBefore) || 0)
-        : rule.type === 'discount'
-          ? Number((pendingUnlock ? usage.potentialDiscountUsedBefore : usage.discountUsedBefore) || 0)
-          : Number((pendingUnlock ? usage.potentialCashbackUsedBefore : usage.cashbackUsedBefore) || 0)
-      const cycleCap = Number(limits.maxRewardAmountPerCycle || 0)
-      const pctOf = (u, c) => Math.min(100, c > 0 ? (u / c) * 100 : 0).toFixed(1)
-      const heroValue = isPoints ? `${Math.floor(used).toLocaleString('th-TH')} <small>คะแนน</small>` : `<span class="cm-baht">฿</span>${Number(used).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-      const heroSub = cycleCap > 0
-        ? `จากเพดาน ${rewardValue(cycleCap)}/รอบ · ${used >= cycleCap ? 'เต็มแล้ว' : `เหลือ ${rewardValue(Math.max(0, cycleCap - used))}`}`
-        : `${rewardLabel}รอบนี้ · ไม่จำกัดเพดานต่อรอบ`
-      const capRow = (tile, label, rewardUsed, eligUsed, rCap, eCap) => {
-        const primaryUsed = rCap > 0 ? rewardUsed : eligUsed
-        const primaryCap = rCap > 0 ? rCap : eCap
-        const fmt = n => rCap > 0 ? rewardValue(n) : money(n)
-        const full = primaryCap > 0 && primaryUsed >= primaryCap
-        const tone = pendingUnlock && primaryUsed > 0 ? 'warn' : 'ok'
-        const lines = [
-          full ? 'ครบแล้ว' : `เหลือ ${fmt(Math.max(0, primaryCap - primaryUsed))}`,
-          rCap > 0 && eCap > 0 ? `ยอดที่นับ ${money(eligUsed)} / ${money(eCap)}` : '',
-        ].filter(Boolean).join(' · ')
-        return `<div class="cm-row cap-calm-row">
+    const I = window.MTIcons
+    const MON = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.']
+    const shortDate = iso => { const [, m, d] = String(iso || '').split('-').map(Number); return d ? `${d} ${MON[m - 1] || ''}` : '' }
+    const used = isPoints
+      ? Number((pendingUnlock ? usage.potentialPointsUsedBefore : usage.pointsUsedBefore) || 0)
+      : rule.type === 'discount'
+        ? Number((pendingUnlock ? usage.potentialDiscountUsedBefore : usage.discountUsedBefore) || 0)
+        : Number((pendingUnlock ? usage.potentialCashbackUsedBefore : usage.cashbackUsedBefore) || 0)
+    const cycleCap = Number(limits.maxRewardAmountPerCycle || 0)
+    const pctOf = (u, c) => Math.min(100, c > 0 ? (u / c) * 100 : 0).toFixed(1)
+    const heroValue = isPoints ? `${Math.floor(used).toLocaleString('th-TH')} <small>คะแนน</small>` : `<span class="cm-baht">฿</span>${Number(used).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    const heroSub = cycleCap > 0
+      ? `จากเพดาน ${rewardValue(cycleCap)}/รอบ · ${used >= cycleCap ? 'เต็มแล้ว' : `เหลือ ${rewardValue(Math.max(0, cycleCap - used))}`}`
+      : `${rewardLabel}รอบนี้ · ไม่จำกัดเพดานต่อรอบ`
+    const capRow = (tile, label, rewardUsed, eligUsed, rCap, eCap) => {
+      const primaryUsed = rCap > 0 ? rewardUsed : eligUsed
+      const primaryCap = rCap > 0 ? rCap : eCap
+      const fmt = n => rCap > 0 ? rewardValue(n) : money(n)
+      const full = primaryCap > 0 && primaryUsed >= primaryCap
+      const tone = pendingUnlock && primaryUsed > 0 ? 'warn' : 'ok'
+      const lines = [
+        full ? 'ครบแล้ว' : `เหลือ ${fmt(Math.max(0, primaryCap - primaryUsed))}`,
+        rCap > 0 && eCap > 0 ? `ยอดที่นับ ${money(eligUsed)} / ${money(eCap)}` : '',
+      ].filter(Boolean).join(' · ')
+      return `<div class="cm-row cap-calm-row">
           ${I.tile(tile)}
           <div class="cm-row-main"><div class="cm-row-title">${esc(label)}</div><div class="cm-row-sub">${esc(lines)}</div><div class="cm-meter ${tone}" role="progressbar" aria-valuemin="0" aria-valuemax="${primaryCap}" aria-valuenow="${Math.min(primaryUsed, primaryCap)}" aria-label="${esc(label)}"><i style="--v:${pctOf(primaryUsed, primaryCap)}%"></i></div></div>
           <div class="cm-row-value">${fmt(primaryUsed)}<small>จาก ${fmt(primaryCap)}</small></div>
         </div>`
-      }
-      const round2 = n => Math.round((Number(n) || 0) * 100) / 100
-      const merchantRows = hasMerchantCap ? displayMerchants.map(m => capRow('store', m, round2(breakdown.merchantCashback[m]), round2(breakdown.merchantEligible[m]), rewardCap, eligCap)).join('') : ''
-      const channelRows = hasChannelCap ? displayChannels.map(ch => {
-        const key = String(ch || '').trim().toLowerCase()
-        return capRow(App._channelTileCalm?.(ch) || 'tag', channelLabel(ch), round2(breakdown.channelCashback[key]), round2(breakdown.channelEligible[key]), chRewardCap, chEligCap)
-      }).join('') : ''
-      const titleCalm = document.getElementById('benefit-cap-breakdown-title')
-      if (titleCalm) titleCalm.textContent = rule.name
-      const bodyCalm = document.getElementById('benefit-cap-breakdown-content')
-      if (bodyCalm) bodyCalm.innerHTML = `<div class="cap-calm">
+    }
+    const round2 = n => Math.round((Number(n) || 0) * 100) / 100
+    const merchantRows = hasMerchantCap ? displayMerchants.map(m => capRow('store', m, round2(breakdown.merchantCashback[m]), round2(breakdown.merchantEligible[m]), rewardCap, eligCap)).join('') : ''
+    const channelRows = hasChannelCap ? displayChannels.map(ch => {
+      const key = String(ch || '').trim().toLowerCase()
+      return capRow(App._channelTileCalm?.(ch) || 'tag', channelLabel(ch), round2(breakdown.channelCashback[key]), round2(breakdown.channelEligible[key]), chRewardCap, chEligCap)
+    }).join('') : ''
+    const titleCalm = document.getElementById('benefit-cap-breakdown-title')
+    if (titleCalm) titleCalm.textContent = rule.name
+    const bodyCalm = document.getElementById('benefit-cap-breakdown-content')
+    if (bodyCalm) bodyCalm.innerHTML = `<div class="cap-calm">
         <p class="cm-caption cap-calm-cycle">รอบ ${esc(shortDate(cycle.start))} – ${esc(shortDate(cycle.end))}</p>
         <div class="cm-hero md">${heroValue}</div>
         <p class="cap-calm-sub">${esc(heroSub)}</p>
@@ -12089,17 +11617,8 @@ App._pickMerchant = function(name, opts = {}) {
         ${!merchantRows && !channelRows ? '<p class="cm-caption cap-calm-none">ยังไม่มีร้านหรือช่องทางที่ใช้สิทธิ์ในรอบนี้</p>' : ''}
         <button type="button" class="cm-btn ghost cap-calm-items" onclick="App.closeOverlay('overlay-benefit-cap-breakdown');App.openRuleTransactionsSheet(${jsArg(rule.id)},${jsArg(cardId)},${jsArg(refDate || '')})">${I.glyph('list', 18)}ดูรายการที่นับ</button>
       </div>`
-      App.openOverlay('overlay-benefit-cap-breakdown')
-      return
-    }
-
-    const titleEl = document.getElementById('benefit-cap-breakdown-title')
-    if (titleEl) titleEl.textContent = rule.name
-
-    const body = document.getElementById('benefit-cap-breakdown-content')
-    if (body) body.innerHTML = `<div style="padding:0 0 24px">${merchantSection}${channelSection}${empty}</div>`
-
     App.openOverlay('overlay-benefit-cap-breakdown')
+    return
   }
 
   App._openRuleTransactionsSheetImpl = function(ruleId, cardId, refDate = '') {
@@ -12499,14 +12018,11 @@ App._pickMerchant = function(name, opts = {}) {
       return App._openRuleTransactionsSheetImpl(ruleId, cardId, refDate)
     } catch (err) {
       console.error('[Benefits] open rule transactions sheet failed', err)
-      const esc = MTSafeRender.escapeHtml
       const rule = (S.ccBenefitRules || []).find(r => String(r.id || '') === String(ruleId || ''))
       const titleEl = document.getElementById('rule-transactions-title')
       if (titleEl) titleEl.textContent = rule?.name || 'รายการที่นับยอด'
       const body = document.getElementById('rule-transactions-content')
       if (body) {
-        const message = esc(err?.message || err || 'unknown error')
-        const stack = esc(err?.stack || '')
         App._lastRuleTransactionsDebug = {
           openedAt: new Date().toISOString(),
           ruleId: String(ruleId || ''),
@@ -12516,19 +12032,10 @@ App._pickMerchant = function(name, opts = {}) {
         }
         // Calm Minimal: a plain message with a way on, not the stack trace;
         // the details stay in App._lastRuleTransactionsDebug for "คัดลอก".
-        if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
-          const I = window.MTIcons
-          body.innerHTML = `<div class="cm-empty rule-tx-error">${I.tile('warn', { size: 'xl' })}<b>เปิดรายการไม่สำเร็จ</b><p>ลองเปิดอีกครั้ง ถ้ายังไม่ได้ คัดลอกรายละเอียดไว้แจ้งปัญหา</p><div class="rule-tx-error-actions"><button type="button" class="cm-btn ghost sm" onclick="App._copyRuleTransactionsDebug()">${I.glyph('copy', 18)}คัดลอกรายละเอียด</button><button type="button" class="cm-btn sm" onclick="App.openRuleTransactionsSheet(${MTSafeRender.jsArg(String(ruleId || ''))},${MTSafeRender.jsArg(String(cardId || ''))},${MTSafeRender.jsArg(String(refDate || ''))})">ลองใหม่</button></div></div>`
-          App.openOverlay('overlay-rule-transactions')
-          return
-        }
-        body.innerHTML = `<div style="padding:16px 0 32px">
-          <div style="text-align:center;padding:20px 0;color:var(--text-secondary,#6b7280);font-size:14px">เปิด sheet ไม่สำเร็จ</div>
-          <details open style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;background:rgba(248,113,113,.08)">
-            <summary style="cursor:pointer;font-size:12px;font-weight:600;color:var(--expense,#DC2626)">รายละเอียดข้อผิดพลาดตอนเปิดรายการ rule</summary>
-            <div style="padding-top:10px;font-size:11px;color:var(--text-secondary,#6b7280);line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere">${message}${stack ? `\n\n${stack}` : ''}</div>
-          </details>
-        </div>`
+        const I = window.MTIcons
+        body.innerHTML = `<div class="cm-empty rule-tx-error">${I.tile('warn', { size: 'xl' })}<b>เปิดรายการไม่สำเร็จ</b><p>ลองเปิดอีกครั้ง ถ้ายังไม่ได้ คัดลอกรายละเอียดไว้แจ้งปัญหา</p><div class="rule-tx-error-actions"><button type="button" class="cm-btn ghost sm" onclick="App._copyRuleTransactionsDebug()">${I.glyph('copy', 18)}คัดลอกรายละเอียด</button><button type="button" class="cm-btn sm" onclick="App.openRuleTransactionsSheet(${MTSafeRender.jsArg(String(ruleId || ''))},${MTSafeRender.jsArg(String(cardId || ''))},${MTSafeRender.jsArg(String(refDate || ''))})">ลองใหม่</button></div></div>`
+        App.openOverlay('overlay-rule-transactions')
+        return
       }
       App.openOverlay('overlay-rule-transactions')
     }
@@ -13668,81 +13175,7 @@ App._pickMerchant = function(name, opts = {}) {
 
     const alreadyRecorded = statementRewardRecorded(st.id)
     const otherWallets    = (S.wallets||[]).filter(w => w.id !== cardId && w.type !== 'credit')
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) return recordActualRewardsCalm(card, st, calcPoints, calcCashback, alreadyRecorded, otherWallets)
-
-    // Wallet dropdown for "income" destination
-    const walletOpts = otherWallets.map(w =>
-      `<option value="${esc(w.id)}">${esc(w.icon||'')} ${esc(w.name)} (${money(w.balance||0)})</option>`
-    ).join('')
-
-    const dlgId = 'v50-record-rewards-dlg'
-    document.getElementById(dlgId)?.remove()
-    document.getElementById('app')?.insertAdjacentHTML('beforeend', `
-      <div id="${dlgId}" class="overlay open" role="dialog" aria-modal="true">
-        <div class="overlay-backdrop" onclick="document.getElementById('${dlgId}').remove()"></div>
-        <div class="sheet" style="max-height:85dvh">
-          <div class="sheet-handle"></div>
-          <div class="sheet-header">
-            <h2>บันทึกยอด</h2>
-            <button class="btn-icon" onclick="document.getElementById('${dlgId}').remove()">✕</button>
-          </div>
-          <div class="sheet-body" style="overflow-y:auto">
-            ${alreadyRecorded ? '<div class="v5-already-recorded-banner">⚠️ รอบนี้บันทึกแล้ว — บันทึกอีกครั้งจะสร้างรายการเพิ่ม</div>' : ''}
-            <div class="v5-rr-section">
-              <div class="v5-rr-label">บัตร / รอบบัญชี</div>
-              <div class="v5-rr-row"><span>${esc(card.icon||'💳')} ${esc(card.name)}</span><span style="color:var(--muted);font-size:13px">${thaiDate(st.start)} – ${thaiDate(st.end)}</span></div>
-            </div>
-            <div class="v5-rr-section">
-              <div class="v5-rr-label">ระบบคำนวณ</div>
-              ${calcPoints ? `<div class="v5-rr-row"><span>⭐ คะแนน</span><strong>${calcPoints.toLocaleString('en-US')} pt</strong></div>` : ''}
-              ${calcCashback ? `<div class="v5-rr-row"><span>💰 เงินคืน</span><strong>${money(calcCashback)}</strong></div>` : ''}
-            </div>
-            <div class="v5-rr-section">
-              <div class="v5-rr-label">ยอดที่ได้รับจริง</div>
-              ${calcPoints ? `<div class="form-group"><label class="form-label">⭐ คะแนนที่ได้รับจริง</label><input class="form-input" type="number" min="0" step="1" id="v50-actual-points" value="${calcPoints}"><div class="form-hint">คำนวณโดยระบบ: ${calcPoints.toLocaleString('en-US')} คะแนน</div></div>` : ''}
-              ${calcCashback ? `<div class="form-group"><label class="form-label">💰 เงินคืนที่ได้รับจริง (฿)</label><input class="form-input" type="number" min="0" step="0.01" id="v50-actual-cashback" value="${calcCashback.toFixed(2)}"><div class="form-hint">คำนวณโดยระบบ: ${money(calcCashback)}</div></div>` : ''}
-              <div class="form-group"><label class="form-label">📅 วันที่ได้รับ</label><input class="form-input" type="date" id="v50-actual-date" value="${today()}"></div>
-            </div>
-            ${calcCashback ? `<div class="v5-rr-section">
-              <div class="v5-rr-label">เงินคืนบันทึกเป็น</div>
-              <div class="v5-destination-options">
-                <label class="v5-dest-option">
-                  <input type="radio" name="v50-dest" value="income" checked>
-                  <div class="v5-dest-content"><strong>รับเป็นรายรับ</strong><span>สร้างรายรับเข้ากระเป๋าที่เลือก</span></div>
-                </label>
-                <label class="v5-dest-option">
-                  <input type="radio" name="v50-dest" value="statement_credit">
-                  <div class="v5-dest-content"><strong>เครดิตคืนลดหนี้บัตร</strong><span>ลดยอดค้างชำระของบัตร ไม่นับเป็นรายรับ</span></div>
-                </label>
-                <label class="v5-dest-option">
-                  <input type="radio" name="v50-dest" value="history_only">
-                  <div class="v5-dest-content"><strong>บันทึกเฉพาะประวัติ</strong><span>ไม่กระทบยอดเงินใด</span></div>
-                </label>
-              </div>
-              <div id="v50-income-wallet-row" style="margin-top:10px">
-                <div class="form-group">
-                  <label class="form-label">กระเป๋าที่รับเงินคืน</label>
-                  <select class="form-input" id="v50-income-wallet">${walletOpts}</select>
-                </div>
-              </div>
-            </div>` : ''}
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px;padding-bottom:8px">
-              <button class="btn btn-secondary" onclick="document.getElementById('${dlgId}').remove()">ยกเลิก</button>
-              <button class="btn btn-primary" onclick="App._confirmRecordRewards(${MTSafeRender.jsArg(cardId)},${MTSafeRender.jsArg(st.id)})">✓ บันทึก</button>
-            </div>
-          </div>
-        </div>
-      </div>`)
-
-    // Wire up destination radio → show/hide wallet selector
-    setTimeout(() => {
-      document.querySelectorAll('input[name="v50-dest"]').forEach(radio => {
-        radio.addEventListener('change', () => {
-          const incRow = document.getElementById('v50-income-wallet-row')
-          if (incRow) incRow.style.display = radio.value === 'income' ? '' : 'none'
-        })
-      })
-    }, 80)
+    return recordActualRewardsCalm(card, st, calcPoints, calcCashback, alreadyRecorded, otherWallets)
   }
 
   // Calm Minimal record sheet: same field ids as the legacy dialog so
@@ -14102,7 +13535,6 @@ App._pickMerchant = function(name, opts = {}) {
   // Points accounts are cards with the balance and its baht value; the recent
   // and history lists share one row (tile · what happened · when · +/- points).
   // Both forms can link credit cards directly with chips.
-  const isCalmRewards = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
   const jsArgR = v => MTSafeRender.jsArg(String(v ?? ''))
   const REWARD_KIND = {
     cashback_received: ['รับเงินคืน', 'cashback'],
@@ -14336,113 +13768,7 @@ App._pickMerchant = function(name, opts = {}) {
   App.openRewardLedgerScreen = function(cardId = '', tab = S.rewardLedgerTab || 'accounts', animate = true) {
     migrateToV5()
     S.rewardLedgerTab = ['accounts', 'pending', 'history'].includes(tab) ? tab : 'accounts'
-    if (isCalmRewards()) return openRewardLedgerCalm(cardId, animate)
-    const cards    = (S.wallets||[]).filter(w => w.type === 'credit')
-    const accounts = S.rewardAccounts || []
-
-    // Account summary section
-    const acctSummaryHtml = accounts.length ? accounts.map(acct => {
-      const balance  = App.getRewardAccountBalance(acct.id)
-      const linked   = App.getLinkedCardsForAccount(acct.id)
-      const pointValueCfg = App.normalizePointValueConfig?.(acct.pointsValue || null)
-      const pointValueText = pointValueCfg
-        ? ` · ${pointValueCfg.avgPoints.toLocaleString('en-US')} แต้ม = ${money(pointValueCfg.avgBaht)}`
-        : ' · ใช้ค่าเริ่มต้น'
-      return `<div class="v5-acct-row">
-        <div>
-          <div class="v5-acct-name">${esc(acct.name)}</div>
-          <div class="v5-acct-meta">${esc(acct.issuer||'')}${linked.length ? ` · ${linked.length} บัตร` : ''}${pointValueText}</div>
-        </div>
-        <div style="text-align:right;flex-shrink:0">
-          <div class="v5-acct-pts">${balance.toLocaleString('en-US')}</div>
-          <div style="font-size:11px;color:var(--muted)">คะแนน</div>
-        </div>
-        <button class="btn btn-secondary btn-sm" onclick="App.openRewardAccountForm(${MTSafeRender.jsArg(acct.id)})" style="width:auto;flex-shrink:0">จัดการ</button>
-      </div>`
-    }).join('') : `<div style="font-size:13px;color:var(--muted);padding:12px 0">ยังไม่มีบัญชีคะแนน <button class="btn btn-secondary btn-sm" onclick="App.openRewardAccountForm()" style="width:auto;margin-left:8px">+ เพิ่มบัญชี</button></div>`
-
-    // Pending/receivable rewards per card
-    const pendingHtml = cards.map(c => {
-      const st  = App.getCardStatement?.(c.id)
-      if (!st) return ''
-      const hasReward = st.reward?.points > 0 || st.reward?.cashback > 0
-      if (!hasReward) return ''
-      const recorded = statementRewardRecorded(st.id)
-      return `<div class="v5-pending-row">
-        <div>
-          <div style="font-size:13px;font-weight:700">${esc(c.icon||'💳')} ${esc(c.name)}</div>
-          <div style="font-size:12px;color:var(--muted)">รอบ ${thaiDate(st.start)} – ${thaiDate(st.end)}</div>
-        </div>
-        <div style="text-align:right">
-          ${st.reward.points ? `<div style="font-size:12px">⭐ ${st.reward.points.toLocaleString('en-US')} pt</div>` : ''}
-          ${st.reward.cashback ? `<div style="font-size:12px">💰 ${money(st.reward.cashback)}</div>` : ''}
-        </div>
-        <button class="btn ${recorded?'btn-secondary':'btn-primary'} btn-sm" onclick="App.recordActualRewards(${MTSafeRender.jsArg(c.id)})" style="width:auto;flex-shrink:0;font-size:12px">${recorded?'✓ บันทึกแล้ว':'บันทึกยอด'}</button>
-      </div>`
-    }).filter(Boolean).join('')
-
-    // History ledger
-    const selected  = cardId || cards[0]?.id || ''
-    const histRows  = (S.rewardLedger||[])
-      .filter(r => !selected || r.cardId === selected || (r.accountId && App.getLinkedCardsForAccount(r.accountId).some(c => c.id === selected)))
-      .slice().reverse()
-    function rTypeLabel(r) {
-      if (r.type === 'cashback_received')       return '💰 รับเงินคืน'
-      if (r.type === 'cashback_statement_credit') return '💳 เครดิตคืนลดหนี้'
-      if (r.type === 'points_earned')            return '⭐ รับคะแนน'
-      if (r.type === 'points_received')          return '⭐ รับคะแนน'
-      if (r.type === 'points_adjustment')        return '🔧 ปรับคะแนน'
-      if (r.type === 'points_redeemed')          return '🎁 ใช้คะแนน'
-      if (r.type === 'history_only')             return '📋 ประวัติ'
-      return esc(r.type)
-    }
-    function rDetail(r) {
-      const pts = Number(r.points||0)
-      const amt = Number(r.amount||0)
-      const parts = []
-      if (amt > 0) parts.push(money(amt))
-      if (pts !== 0) parts.push(`${pts >= 0 ? '+' : ''}${pts.toLocaleString('en-US')} pt`)
-      return parts.join(' · ') || '–'
-    }
-    const histHtml = histRows.length ? histRows.map(r => {
-      const c = r.cardId ? walletById(r.cardId) : null
-      return `<div class="detail-row" style="flex-wrap:wrap">
-        <div>
-          <div style="font-size:13px;font-weight:700">${rTypeLabel(r)}</div>
-          <div style="font-size:11px;color:var(--muted)">${thaiDate(r.date||'')}${c ? ` · ${esc(c.name)}` : ''}</div>
-          ${r.note ? `<div style="font-size:11px;color:var(--muted)">${esc(r.note)}</div>` : ''}
-        </div>
-        <strong style="color:${Number(r.points||0)<0||r.type==='points_redeemed'?'var(--expense)':'var(--income)'}">${rDetail(r)}</strong>
-      </div>`
-    }).join('') : '<div style="font-size:13px;color:var(--muted)">ยังไม่มีประวัติ</div>'
-
-    const filterOpts = `<option value="">ทุกบัตร</option>` + cards.map(c => `<option value="${esc(c.id)}"${c.id===selected?' selected':''}>${esc(c.icon||'')} ${esc(c.name)}</option>`).join('')
-
-    const tabContent = {
-      accounts: `<div class="card card-pad" style="margin-bottom:12px">${acctSummaryHtml}</div>`,
-      pending: `<div class="card card-pad" style="margin-bottom:12px">${pendingHtml || '<div style="font-size:13px;color:var(--muted)">ไม่มีสิทธิประโยชน์รอรับในขณะนี้</div>'}</div>`,
-      history: `<div class="card card-pad" style="margin-bottom:12px">
-        <div style="display:flex;justify-content:flex-end;margin-bottom:10px">
-          <select style="font-size:12px;padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--elevated);color:var(--text)" onchange="App.openRewardLedgerScreen(this.value, 'history', false)">${filterOpts}</select>
-        </div>
-        ${histHtml}
-      </div>`,
-    }[S.rewardLedgerTab]
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>บัญชีคะแนนบัตรเครดิต</h2>
-        <button class="btn btn-secondary btn-sm" onclick="App.openRewardAccountForm()" style="width:auto">+ บัญชีคะแนน</button>
-      </div>
-      <div class="sub-scroll" style="padding:12px 16px 40px">
-        <div class="segmented-tabs segmented-tabs-3">
-          <button class="segmented-tab ${S.rewardLedgerTab === 'accounts' ? 'active' : ''}" onclick="App.openRewardLedgerScreen(${MTSafeRender.jsArg(selected)}, 'accounts', false)">บัญชีคะแนนสะสม</button>
-          <button class="segmented-tab ${S.rewardLedgerTab === 'pending' ? 'active' : ''}" onclick="App.openRewardLedgerScreen(${MTSafeRender.jsArg(selected)}, 'pending', false)">สิทธิ์รอรับ</button>
-          <button class="segmented-tab ${S.rewardLedgerTab === 'history' ? 'active' : ''}" onclick="App.openRewardLedgerScreen(${MTSafeRender.jsArg(selected)}, 'history', false)">ประวัติรับสิทธิ์</button>
-        </div>
-        ${tabContent}
-      </div>`, { animate })
-    setTimeout(() => App._bindTxRows?.('sub-screen'), 0)
+    return openRewardLedgerCalm(cardId, animate)
   }
 
   // ── ═══════════════════════════════════════════════════════
@@ -14485,41 +13811,8 @@ App._pickMerchant = function(name, opts = {}) {
   App.openRewardAccountForm = function(accountId) {
     const a = accountId ? (S.rewardAccounts||[]).find(x => x.id === accountId) : null
     const pointValueCfg = App.normalizePointValueConfig?.(a?.pointsValue || null)
-    const fallbackPts = App.DEFAULT_POINT_VALUE_POINTS || 1000
-    const fallbackBaht = App.DEFAULT_POINT_VALUE_BAHT || 100
     const balance = a ? App.getRewardAccountBalance(a.id) : 0
-    if (isCalmRewards()) return openRewardAccountFormCalm(accountId, a)
-    App.openDynamicSheet('reward-account-form-overlay', `${a ? 'จัดการ' : 'เพิ่ม'}บัญชีคะแนน`, `
-      <div style="padding:0 16px calc(12px + var(--safe-b))">
-        ${a ? `<div class="card card-pad" style="margin-bottom:12px;text-align:center">
-          <div style="font-size:13px;color:var(--muted)">คะแนนปัจจุบัน</div>
-          <div style="font-size:28px;font-weight:800">${balance.toLocaleString('en-US')}</div>
-          <div style="font-size:12px;color:var(--muted)">${esc(a.name)}</div>
-        </div>` : ''}
-        <div class="form-group"><label class="form-label">ชื่อบัญชีคะแนน</label><input class="form-input" id="ra-name" value="${esc(a?.name||'')}" placeholder="เช่น KTC Forever Points"></div>
-        <div class="form-group">
-          <label class="form-label">ผู้ออกบัตร / ธนาคาร</label>
-          <input class="form-input" id="ra-issuer" list="ra-issuer-list" value="${esc(a?.issuer||'')}" placeholder="เช่น KTC">
-          <datalist id="ra-issuer-list">${KNOWN_ISSUERS.map(i=>`<option value="${i}">`).join('')}</datalist>
-        </div>
-        <div class="form-group"><label class="form-label">คะแนนเริ่มต้น / ยอดคงเหลือปัจจุบัน</label><input class="form-input" type="number" min="0" id="ra-opening" value="${a?.openingBalance||0}"><div class="form-hint">ใส่ยอดคะแนนที่มีอยู่แล้ว ก่อนเริ่มใช้งานระบบนี้</div></div>
-        <div class="form-group">
-          <label class="form-label">มูลค่าแต้มเฉลี่ย</label>
-          <div class="benefit-form-grid">
-            <div><input class="form-input" type="number" step="1" min="1" id="ra-point-value-points" value="${pointValueCfg?.avgPoints || ''}" placeholder="${fallbackPts}"><div class="form-hint">แต้ม</div></div>
-            <div><input class="form-input" type="number" step="0.01" min="0.01" id="ra-point-value-baht" value="${pointValueCfg?.avgBaht || ''}" placeholder="${fallbackBaht}"><div class="form-hint">บาท</div></div>
-          </div>
-          <div class="form-hint">ใช้กับทุกบัตรที่ผูกบัญชีคะแนนนี้ ถ้าเว้นว่างจะใช้ ${fallbackPts.toLocaleString('en-US')} แต้ม = ${money(fallbackBaht)}</div>
-        </div>
-        ${a ? `<div class="form-group">
-          <label class="form-label">ปรับคะแนน (+ เพิ่ม / - ลด)</label>
-          <input class="form-input" type="number" id="ra-adjust-points" placeholder="เช่น 500 หรือ -200">
-          <div class="form-hint">เว้นว่างไว้ถ้าต้องการแก้เฉพาะข้อมูลบัญชีหรือมูลค่าแต้ม</div>
-        </div>
-        <div class="form-group"><label class="form-label">หมายเหตุการปรับคะแนน</label><input class="form-input" id="ra-adjust-note" placeholder="เช่น คะแนนจากโปรโมชั่น, แก้ไขยอดผิด"></div>` : ''}
-        ${a ? `<button class="btn btn-outline" style="margin-top:8px" onclick="App.deleteRewardAccount(${MTSafeRender.jsArg(a.id)})">ลบบัญชีคะแนนนี้</button>` : ''}
-      </div>`,
-      `<button class="btn btn-primary btn-sm" onclick="App.saveRewardAccount(${MTSafeRender.jsArg(accountId||'')})" style="width:auto">บันทึก</button>`)
+    return openRewardAccountFormCalm(accountId, a)
   }
 
   App.saveRewardAccount = function(id) {
@@ -14589,59 +13882,12 @@ App._pickMerchant = function(name, opts = {}) {
   // ══════════════════════════════════════════════════════════
 
   App.openCreditLimitGroupScreen = function() {
-    if (isCalmRewards()) return openCreditLimitGroupCalm()
-    const groups = S.creditLimitGroups || []
-    const rows = groups.map(g => {
-      const cards = App.getCreditCardsInLimitGroup(g.id)
-      const used  = App.getCreditUsageForLimitGroup(g.id)
-      const avail = Math.max(0, g.limit - used)
-      const pct   = g.limit ? Math.min(100, used/g.limit*100) : 0
-      return `<div class="card card-pad" style="margin-bottom:10px">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start">
-          <div style="flex:1">
-            <div style="font-weight:700;font-size:15px;margin-bottom:2px">${esc(g.name)}</div>
-            ${g.issuer ? `<div style="font-size:12px;color:var(--muted)">${esc(g.issuer)}</div>` : ''}
-            <div style="font-size:12px;color:var(--muted);margin-top:4px">บัตรในกลุ่ม: ${cards.map(c => esc(c.name)).join(', ') || 'ยังไม่มีบัตร'}</div>
-          </div>
-          <button class="icon-btn" onclick="App.openCreditLimitGroupForm(${MTSafeRender.jsArg(g.id)})">✏️</button>
-        </div>
-        <div class="v5-limit-metrics" style="margin-top:10px">
-          <div class="v5-lm"><span>วงเงินรวม</span><strong>${money(g.limit)}</strong></div>
-          <div class="v5-lm"><span>ใช้ไป</span><strong style="color:var(--expense)">${money(used)}</strong></div>
-          <div class="v5-lm"><span>คงเหลือ</span><strong style="color:var(--income)">${money(avail)}</strong></div>
-        </div>
-        <div style="background:var(--elevated);border-radius:999px;height:6px;overflow:hidden;margin-top:8px">
-          <div style="height:100%;width:${pct}%;background:${pct>80?'var(--expense)':'var(--primary)'};border-radius:999px"></div>
-        </div>
-      </div>`
-    }).join('')
-
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>กลุ่มวงเงินร่วม</h2>
-        <button class="btn btn-primary btn-sm" onclick="App.openCreditLimitGroupForm()" style="width:auto">+ เพิ่ม</button>
-      </div>
-      <div class="sub-scroll" style="padding:12px 16px 40px">
-        ${rows || App._emptyState?.('💳','ยังไม่มีกลุ่มวงเงินร่วม','สร้างกลุ่มเพื่อใช้วงเงินร่วมระหว่างบัตรหลายใบ') || ''}
-      </div>`)
+    return openCreditLimitGroupCalm()
   }
 
   App.openCreditLimitGroupForm = function(groupId) {
     const g = groupId ? (S.creditLimitGroups||[]).find(x => x.id === groupId) : null
-    if (isCalmRewards()) return openCreditLimitGroupFormCalm(groupId, g)
-    App.openDynamicSheet('credit-limit-group-form-overlay', `${g ? 'แก้ไข' : 'เพิ่ม'}กลุ่มวงเงินร่วม`, `
-      <div style="padding:0 16px calc(12px + var(--safe-b))">
-        <div class="form-group"><label class="form-label">ชื่อกลุ่ม</label><input class="form-input" id="clg-name" value="${esc(g?.name||'')}" placeholder="เช่น KTC วงเงินรวม"></div>
-        <div class="form-group">
-          <label class="form-label">ผู้ออกบัตร / ธนาคาร</label>
-          <input class="form-input" id="clg-issuer" list="clg-issuer-list" value="${esc(g?.issuer||'')}" placeholder="เช่น KTC">
-          <datalist id="clg-issuer-list">${KNOWN_ISSUERS.map(i=>`<option value="${i}">`).join('')}</datalist>
-        </div>
-        <div class="form-group"><label class="form-label">วงเงินรวมของกลุ่ม (฿)</label><input class="form-input" type="number" min="0" id="clg-limit" value="${g?.limit||''}"></div>
-        ${g ? `<button class="btn btn-outline" style="margin-top:8px" onclick="App.deleteCreditLimitGroup(${MTSafeRender.jsArg(g.id)})">ลบกลุ่มนี้</button>` : ''}
-      </div>`,
-      `<button class="btn btn-primary btn-sm" onclick="App.saveCreditLimitGroup(${MTSafeRender.jsArg(groupId||'')})" style="width:auto">บันทึก</button>`)
+    return openCreditLimitGroupFormCalm(groupId, g)
   }
 
   App.saveCreditLimitGroup = function(id) {
@@ -18325,24 +17571,11 @@ App._pickMerchant = function(name, opts = {}) {
       const active = String(S.tx.benefitDateOverride || '') === String(option.nextCycleStart || '')
       const panel = document.createElement('div')
       panel.className = 'benefit-cycle-shift-panel'
-      if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
-        // Calm (r215): a switch row like the form's others; the sub-line says
-        // which cycle the benefit lands in once it is on.
-        panel.innerHTML = `<div class="cm-card benefit-cycle-shift-calm"><div class="cm-row"><span class="cm-row-main"><span class="cm-row-title" id="benefit-cycle-shift-label">${esc(option.label || 'นับสิทธิ์ในรอบบิลถัดไป')}</span><span class="cm-row-sub">${active ? `ใช้จ่าย ${esc(option.spendDateLabel)} · นับสิทธิ์ ${esc(option.benefitDateLabel)}` : 'ใช้เมื่อรายการใกล้วันตัดรอบและธนาคารอาจโพสต์เข้ารอบถัดไป'}</span></span><button type="button" class="cm-toggle" role="switch" aria-checked="${active ? 'true' : 'false'}" aria-labelledby="benefit-cycle-shift-label" onclick="App.setBenefitCycleShiftNext(${active ? 'false' : 'true'})"></button></div></div>`
-        box.querySelector('.form-split-row')?.insertAdjacentElement('afterend', panel)
-        return
-      }
-      panel.innerHTML = `<div class="card card-pad" style="margin:8px 0 12px;padding:12px;border-radius:12px!important">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-          <div style="min-width:0;flex:1">
-            <div style="font-size:13px;font-weight:700">${esc(option.label || 'นับสิทธิ์ในรอบบิลถัดไป')}</div>
-            <div style="font-size:11px;color:var(--text-secondary,#6b7280);margin-top:2px">${active ? `ใช้จ่าย ${esc(option.spendDateLabel)} · นับสิทธิ์ ${esc(option.benefitDateLabel)}` : 'ใช้เมื่อรายการใกล้วันตัดรอบและธนาคารอาจโพสต์เข้ารอบถัดไป'}</div>
-          </div>
-          <button type="button" class="toggle${active ? ' on' : ''}" onclick="App.setBenefitCycleShiftNext(${active ? 'false' : 'true'})" aria-label="นับสิทธิ์ในรอบบิลถัดไป" aria-pressed="${active ? 'true' : 'false'}"></button>
-        </div>
-      </div>`
-      const target = box.querySelector('.form-split-row')
-      target?.insertAdjacentElement('afterend', panel)
+      // Calm (r215): a switch row like the form's others; the sub-line says
+      // which cycle the benefit lands in once it is on.
+      panel.innerHTML = `<div class="cm-card benefit-cycle-shift-calm"><div class="cm-row"><span class="cm-row-main"><span class="cm-row-title" id="benefit-cycle-shift-label">${esc(option.label || 'นับสิทธิ์ในรอบบิลถัดไป')}</span><span class="cm-row-sub">${active ? `ใช้จ่าย ${esc(option.spendDateLabel)} · นับสิทธิ์ ${esc(option.benefitDateLabel)}` : 'ใช้เมื่อรายการใกล้วันตัดรอบและธนาคารอาจโพสต์เข้ารอบถัดไป'}</span></span><button type="button" class="cm-toggle" role="switch" aria-checked="${active ? 'true' : 'false'}" aria-labelledby="benefit-cycle-shift-label" onclick="App.setBenefitCycleShiftNext(${active ? 'false' : 'true'})"></button></div></div>`
+      box.querySelector('.form-split-row')?.insertAdjacentElement('afterend', panel)
+      return
     } catch (err) {
       console.warn('[Benefits] inject cycle shift toggle failed', err)
     }
@@ -21500,7 +20733,6 @@ App._pickMerchant = function(name, opts = {}) {
   // Totals on top (ยอดผ่อนคงเหลือ / ต่อเดือน), one row per plan with a
   // progress meter; the row opens the edit sheet (which also deletes).
   // A card filter in the header when plans sit on more than one card.
-  const isCalmInst = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
   const jsArgI = v => MTSafeRender.jsArg(String(v ?? ''))
 
   function instRowCalm(g, cardId) {
@@ -21567,51 +20799,7 @@ App._pickMerchant = function(name, opts = {}) {
   App.openInstallmentCenter = function(cardId = '') {
     const groups = (App.getInstallmentGroups?.() || []).filter(g => !cardId || g.walletId === cardId)
     App._installmentCenterCardId = cardId || ''
-    if (isCalmInst()) return openInstallmentCenterCalm(cardId, groups)
-    const back   = cardId ? `App.openCCDetail(${MTSafeRender.jsArg(cardId)})` : 'App.closeSubScreen()'
-
-    if (!groups.length) {
-      App.openSubScreen(
-        `<div class="sub-header"><button class="btn-icon" onclick="${back}">←</button><h2>ศูนย์ผ่อนชำระ</h2></div>` +
-        `<div class="sub-scroll installment-compact-screen">` +
-          (App._emptyState?.('🧾','ยังไม่มีรายการผ่อน','เพิ่มรายการจ่ายแล้วเลือก "ผ่อนชำระ"') || '') +
-        `</div>`)
-      return
-    }
-
-    const rowsHtml = groups.map(g => {
-      const w           = walletById(g.walletId)
-      const next        = g.next
-      const posted      = g.postedCount ?? g.rows.filter(t => String(t.date||'') <= today()).length
-      const total       = g.totalCount ?? g.rows.length
-      const pct         = total > 0 ? Math.round(posted / total * 100) : 0
-      const progressBar = `<div style="height:3px;background:var(--border);border-radius:99px;overflow:hidden;margin-top:5px">` +
-                          `<div style="height:100%;width:${pct}%;background:var(--income);border-radius:99px;transition:width .3s"></div></div>`
-      const walletName  = esc(w?.name || '')
-      const statusLabel = next
-        ? `${walletName} · ชำระแล้ว ${posted}/${total} งวด · ถัดไป ${thaiDateP2(next.date)}`
-        : `${walletName} · ครบแล้ว (${total} งวด)`
-      const amtLabel    = next ? money(g.remaining || 0) : '✓'
-      const amtSub      = next ? 'เหลือ' : 'ครบ'
-
-      return `<div class="installment-compact-row installment-compact-row-edit">
-        <div class="icr-main">
-          <b>${esc(g.merchant)}</b>
-          <span style="text-wrap: auto;">${statusLabel}</span>
-          ${progressBar}
-        </div>
-        <div class="icr-amount">
-          <strong>${amtLabel}</strong>
-          <span>${amtSub}</span>
-        </div>
-        <button class="icon-btn" onclick="App.openEditInstallmentGroup(${MTSafeRender.jsArg(g.id)},${MTSafeRender.jsArg(cardId)})">✏️</button>
-        <button class="icon-btn icon-btn-danger" onclick="App.deleteInstallmentGroup(${MTSafeRender.jsArg(g.id)})">🗑</button>
-      </div>`
-    }).join('')
-
-    App.openSubScreen(
-      `<div class="sub-header"><button class="btn-icon" onclick="${back}">←</button><h2>ศูนย์ผ่อนชำระ</h2></div>` +
-      `<div class="sub-scroll installment-compact-screen"><div class="compact-card-list">${rowsHtml}</div></div>`)
+    return openInstallmentCenterCalm(cardId, groups)
   }
 
   // ════════════════════════════════════════════════════════════
@@ -22047,9 +21235,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   function privilegeCodeInputsHtml(draft) {
     if (!privilegeSupportsCode(draft.type)) return ''
     const codes = draft.codes?.length ? [...draft.codes] : (draft.code ? [draft.code] : [''])
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
-      const I = window.MTIcons
-      return `<div class="form-group priv-codes-field" id="privilege-code-section">
+    const I = window.MTIcons
+    return `<div class="form-group priv-codes-field" id="privilege-code-section">
         <span class="form-label">โค้ด</span>
         <div class="privilege-code-inputs">
           ${codes.map((code, index) => `<div class="privilege-code-input-row">
@@ -22060,20 +21247,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         <button type="button" class="cm-btn text sm priv-code-add" onclick="App.addPrivilegeDraftCodeInline()">${I.glyph('plus', 16)}เพิ่มโค้ด</button>
         <span class="cm-hint">หลายโค้ดอยู่ในสิทธิ์เดียวกันได้</span>
       </div>`
-    }
-    return `<div class="form-group" id="privilege-code-section">
-      <div class="privilege-code-label-row">
-        <label class="form-label">โค้ด</label>
-        <button type="button" class="btn btn-secondary btn-sm" style="width:auto" onclick="App.addPrivilegeDraftCodeInline()">เพิ่มโค้ด</button>
-      </div>
-      <div class="privilege-code-inputs">
-        ${codes.map((code, index) => `<div class="privilege-code-input-row">
-          <input class="form-input" value="${esc(code)}" placeholder="เช่น PAYDAY10" oninput="App.updatePrivilegeDraftCode(${index}, this.value)">
-          ${codes.length > 1 ? `<button type="button" class="btn btn-outline btn-sm privilege-code-remove" onclick="App.removePrivilegeDraftCodeInline(${index})">ลบ</button>` : ''}
-        </div>`).join('')}
-      </div>
-      <div class="form-hint">เพิ่มได้หลายโค้ด และทุกโค้ดอยู่ในสิทธิพิเศษเดียวกัน</div>
-    </div>`
   }
 
   function refreshPrivilegeCodeSection() {
@@ -22149,73 +21322,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     } catch (_) {}
   }
 
-  function renderPrivilegeNoteHtml(note) {
-    const text = String(note || '')
-    if (!text.trim()) return ''
-    const urlPattern = /https?:\/\/[^\s<>"']+/gi
-    let html = ''
-    let lastIndex = 0
-    text.replace(urlPattern, (match, offset) => {
-      html += esc(text.slice(lastIndex, offset))
-      let url = match
-      let trailing = ''
-      while (/[.,!?;:)\]}]+$/.test(url)) {
-        trailing = url.slice(-1) + trailing
-        url = url.slice(0, -1)
-      }
-      if (url) {
-        html += `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" onclick="App.openPrivilegeNoteUrl(event, this.href)">${esc(url)}</a>`
-      }
-      html += esc(trailing)
-      lastIndex = offset + match.length
-      return match
-    })
-    html += esc(text.slice(lastIndex))
-    return `<div class="privilege-detail-row privilege-detail-row-note"><span>หมายเหตุ</span><div class="privilege-detail-note-value">${html}</div></div>`
-  }
-
   function openPrivilegeUsedDialog(privilegeId) {
     ensurePrivilegesState()
     const privilege = (S.privileges || []).find(row => row.id === privilegeId)
     if (!privilege || privilege.status !== 'active') return
     document.getElementById('privilege-used-overlay')?.remove()
-    if (isCalmPriv()) return openPrivilegeUsedCalm(privilege)
-    const currentQty = Math.max(1, Number(privilege.quantity || 1))
-    const defaultSaving = Math.max(0, Number(privilege.estimatedSaving || 0))
-    const defaultDate = todayLocalISO()
-    const el = document.createElement('div')
-    el.id = 'privilege-used-overlay'
-    el.className = 'overlay open'
-    el.innerHTML = `
-      <div class="overlay-backdrop" onclick="document.getElementById('privilege-used-overlay')?.remove()"></div>
-      <div class="sheet privilege-sheet privilege-used-sheet">
-        <div class="sheet-handle"></div>
-        <div class="sheet-header">
-          <h2>ใช้สิทธิ์แล้ว</h2>
-          <button class="btn-icon" onclick="document.getElementById('privilege-used-overlay')?.remove()">✕</button>
-        </div>
-        <div class="sheet-body">
-          ${currentQty > 1 ? `<div class="form-group">
-            <label class="form-label">ใช้กี่สิทธิ์</label>
-            <input class="form-input" id="privilege-used-qty" type="number" min="1" max="${esc(currentQty)}" step="1" value="1" inputmode="numeric">
-            <div class="form-hint">เหลืออยู่ ${currentQty.toLocaleString('en-US')} สิทธิ์</div>
-          </div>` : ''}
-          <div class="form-group">
-            <label class="form-label">ประหยัดต่อ 1 สิทธิ์</label>
-            <input class="form-input" id="privilege-used-saving" type="number" min="0" step="0.01" value="${esc(defaultSaving)}" inputmode="decimal">
-            <div class="form-hint">${currentQty > 1 ? 'ระบบจะคูณจำนวนสิทธิ์ที่ใช้ให้อัตโนมัติ' : 'บันทึกเป็นยอดประหยัดของสิทธิ์นี้'}</div>
-          </div>
-          <div class="form-group">
-            <label class="form-label">วันที่ใช้</label>
-            <input class="form-input" id="privilege-used-date" type="date" value="${esc(defaultDate)}">
-          </div>
-          <div class="privilege-sheet-actions">
-            <button class="btn btn-secondary" onclick="document.getElementById('privilege-used-overlay')?.remove()">ยกเลิก</button>
-            <button class="btn btn-primary" onclick="App.confirmPrivilegeUsed(${MTSafeRender.jsArg(privilege.id)})">บันทึกการใช้</button>
-          </div>
-        </div>
-      </div>`
-    document.body.appendChild(el)
+    return openPrivilegeUsedCalm(privilege)
   }
 
   function openPrivilegeActionsSheet(privilegeId) {
@@ -22223,37 +21335,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const privilege = (S.privileges || []).find(row => row.id === privilegeId)
     if (!privilege) return
     document.getElementById('privilege-actions-overlay')?.remove()
-    if (isCalmPriv()) return openPrivilegeActionsCalm(privilege)
-    const actions = []
-    actions.push(`<button class="btn btn-secondary" onclick="document.getElementById('privilege-actions-overlay')?.remove(); App.openPrivilegeForm(${MTSafeRender.jsArg(privilege.id)})">แก้ไข</button>`)
-    actions.push(`<button class="btn btn-secondary" onclick="App.duplicatePrivilege(${MTSafeRender.jsArg(privilege.id)})">ทำสำเนา</button>`)
-    if (privilegeSupportsCopy(privilege)) {
-      actions.push(`<button class="btn btn-secondary" onclick="document.getElementById('privilege-actions-overlay')?.remove(); App.copyPrivilegeCode(${MTSafeRender.jsArg(privilege.id)})">คัดลอกโค้ด</button>`)
-    }
-    if (privilege.status !== 'used') {
-      if (privilege.status !== 'archived') actions.push(`<button class="btn btn-outline" onclick="document.getElementById('privilege-actions-overlay')?.remove(); App.archivePrivilege(${MTSafeRender.jsArg(privilege.id)})">เก็บถาวร</button>`)
-      else actions.push(`<button class="btn btn-outline" onclick="document.getElementById('privilege-actions-overlay')?.remove(); App.deletePrivilege(${MTSafeRender.jsArg(privilege.id)})">ลบ</button>`)
-    } else {
-      actions.push(`<button class="btn btn-outline" onclick="document.getElementById('privilege-actions-overlay')?.remove(); App.deletePrivilege(${MTSafeRender.jsArg(privilege.id)})">ลบ</button>`)
-    }
-    const el = document.createElement('div')
-    el.id = 'privilege-actions-overlay'
-    el.className = 'overlay open'
-    el.innerHTML = `
-      <div class="overlay-backdrop" onclick="document.getElementById('privilege-actions-overlay')?.remove()"></div>
-      <div class="sheet privilege-sheet privilege-actions-sheet">
-        <div class="sheet-handle"></div>
-        <div class="sheet-header">
-          <h2>${esc(privilege.title || 'สิทธิพิเศษ')}</h2>
-          <button class="btn-icon" onclick="document.getElementById('privilege-actions-overlay')?.remove()">✕</button>
-        </div>
-        <div class="sheet-body">
-          <div class="privilege-sheet-actions-stack">
-            ${actions.join('')}
-          </div>
-        </div>
-      </div>`
-    document.body.appendChild(el)
+    return openPrivilegeActionsCalm(privilege)
   }
 
   function openPrivilegeDetailSheet(privilegeId) {
@@ -22261,71 +21343,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const privilege = (S.privileges || []).find(row => row.id === privilegeId)
     if (!privilege) return
     document.getElementById('privilege-detail-overlay')?.remove()
-    if (isCalmPriv()) return openPrivilegeDetailCalm(privilege)
-    const meta = privilegeStatusMeta(privilege)
-    const sourceLabel = privilege.platform || typeLabel(privilege.type)
-    const expiryLabel = privilege.expiryDate ? (Calc.labelDate ? Calc.labelDate(privilege.expiryDate) : privilege.expiryDate) : ''
-    const usedLabel = privilege.usedAt ? (Calc.labelDate ? Calc.labelDate(privilege.usedAt) : privilege.usedAt) : ''
-    const summaryItems = [
-      ['คาดว่าประหยัดได้', money(privilege.estimatedSaving || 0)],
-      ['ประหยัดแล้ว', money(privilege.actualSaving || 0)],
-      ['คงเหลือ', `${Number(privilege.quantity || 0).toLocaleString('en-US')} สิทธิ์`],
-    ]
-    const codes = getPrivilegeCodes(privilege)
-    const rows = [
-      ['ประเภท', typeLabel(privilege.type)],
-      ['Platform / Source', sourceLabel],
-      privilege.type === 'free_item' && privilege.freeItemName ? ['ชื่อของฟรี', privilege.freeItemName] : null,
-      expiryLabel ? ['วันหมดอายุ', expiryLabel] : null,
-      usedLabel ? ['ใช้ล่าสุด', usedLabel] : null,
-    ].filter(Boolean)
-    const el = document.createElement('div')
-    el.id = 'privilege-detail-overlay'
-    el.className = 'overlay open'
-    el.innerHTML = `
-      <div class="overlay-backdrop" onclick="document.getElementById('privilege-detail-overlay')?.remove()"></div>
-      <div class="sheet privilege-sheet privilege-detail-sheet">
-        <div class="sheet-handle"></div>
-        <div class="sheet-header">
-          <h2>${esc(privilege.title || 'สิทธิพิเศษ')}</h2>
-          <button class="btn-icon" onclick="document.getElementById('privilege-detail-overlay')?.remove()">✕</button>
-        </div>
-        <div class="sheet-body">
-          <div class="privilege-detail-hero">
-            <div class="privilege-detail-hero-top">
-              <div class="privilege-detail-icon">${esc(privilegeTypeIcon(privilege))}</div>
-              <div class="privilege-detail-hero-copy">
-                <div class="privilege-detail-source">${esc(sourceLabel)}</div>
-                <div class="privilege-detail-date">${esc(privilege.status === 'used' && usedLabel ? `ใช้เมื่อ ${usedLabel}` : expiryLabel ? `หมดอายุ ${expiryLabel}` : '')}</div>
-              </div>
-              <span class="${meta.className}">${meta.label}</span>
-            </div>
-            <div class="privilege-detail-summary">
-              ${summaryItems.map(([label, value]) => `<div class="privilege-detail-summary-item"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}
-            </div>
-          </div>
-          <div class="privilege-detail-list">
-            ${privilegeSupportsCode(privilege.type) && codes.length ? `<div class="privilege-detail-row privilege-detail-row-codes">
-              <span>โค้ด</span>
-              <div class="privilege-code-list">
-                ${codes.map((code, index) => `<div class="privilege-code-chip-row">
-                  <strong>${esc(code)}</strong>
-                  <button class="btn btn-secondary btn-sm" onclick="App.copyPrivilegeCode(${MTSafeRender.jsArg(privilege.id)}, ${index})">คัดลอก</button>
-                </div>`).join('')}
-              </div>
-            </div>` : ''}
-            ${rows.map(([label, value]) => `<div class="privilege-detail-row"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join('')}
-            ${renderPrivilegeNoteHtml(privilege.note)}
-          </div>
-          <div class="privilege-sheet-actions-stack" style="margin-top:12px">
-            ${privilegeSupportsCopy(privilege) ? `<button class="btn btn-secondary" onclick="document.getElementById('privilege-detail-overlay')?.remove(); App.copyPrivilegeCode(${MTSafeRender.jsArg(privilege.id)})">คัดลอกโค้ด</button>` : ''}
-            ${privilege.status === 'active' ? `<button class="btn btn-primary" onclick="document.getElementById('privilege-detail-overlay')?.remove(); App.openPrivilegeUsedDialog(${MTSafeRender.jsArg(privilege.id)})">ใช้แล้ว</button>` : ''}
-            <button class="btn btn-secondary" onclick="document.getElementById('privilege-detail-overlay')?.remove(); App.openPrivilegeForm(${MTSafeRender.jsArg(privilege.id)})">แก้ไข</button>
-            <button class="btn btn-secondary" onclick="App.duplicatePrivilege(${MTSafeRender.jsArg(privilege.id)})">ทำสำเนา</button>
-          </div>
-        </div>
-      </div>`
-    document.body.appendChild(el)
+    return openPrivilegeDetailCalm(privilege)
   }
 
   App.todayLocalISO = todayLocalISO
@@ -22368,7 +21386,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   // Rows keep one action ("ใช้แล้ว" while the privilege is usable); tapping a
   // row opens the detail sheet, whose "…" opens the shared row menu. Sheets
   // open and close through the overlay stack.
-  const isCalmPriv = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
   const jsArgP = v => MTSafeRender.jsArg(String(v ?? ''))
   const privTile = privilege => window.MTIcons.iconFor({ icon: privilegeTypeIcon(privilege) }, 'privilege')
   const shortDateP = iso => (Calc.shortDate ? Calc.shortDate(iso) : iso)
@@ -22565,91 +21582,14 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     S.privilegesFilter = nextFilter
     S.privilegeSearch = nextQuery
     const rows = getPrivilegeRows(S.privilegesFilter, S.privilegeSearch)
-    if (isCalmPriv()) {
-      // Typing in search swaps only the list (keeps focus); any other refresh
-      // re-renders the screen so the counts and totals stay right.
-      if (canRefreshListOnly && queryChanged) {
-        existingList.innerHTML = privListCalm(rows)
-        App._syncSearchClear(document.getElementById('privilege-search'))
-        return
-      }
-      return openPrivilegesScreenCalm(rows, animate)
-    }
-    const listHtml = rows.length ? rows.map(privilege => App._renderPrivilegeCard(privilege)).join('') : App._emptyState?.(
-      S.privileges?.length ? '🔎' : '🎟️',
-      S.privileges?.length ? 'ไม่พบสิทธิ์ที่ตรงกัน' : 'ยังไม่มีสิทธิพิเศษ',
-      S.privileges?.length ? 'ลองเปลี่ยนตัวกรองหรือคำค้นหา' : 'แตะ เพิ่ม เพื่อบันทึกโค้ดส่วนลดหรือสิทธิ์ที่อยากเตือนตัวเอง'
-    ) || ''
-    if (canRefreshListOnly) {
-      existingList.innerHTML = listHtml
+    // Typing in search swaps only the list (keeps focus); any other refresh
+    // re-renders the screen so the counts and totals stay right.
+    if (canRefreshListOnly && queryChanged) {
+      existingList.innerHTML = privListCalm(rows)
       App._syncSearchClear(document.getElementById('privilege-search'))
       return
     }
-    const summary = getPrivilegesSummary()
-    const chips = PRIVILEGE_FILTERS.map(([key, label]) => `<button class="chip${S.privilegesFilter === key ? ' active' : ''}" onclick="App.openPrivilegesScreen('${key}', document.getElementById('privilege-search')?.value || '', false)">${label}</button>`).join('')
-    const html = `
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>สิทธิพิเศษ</h2>
-        <button class="btn btn-primary btn-sm" ห onclick="App.openPrivilegeForm()" style="width:50px">เพิ่ม</button>
-      </div>
-      <div class="sub-scroll privilege-screen">
-        <div class="card card-pad privilege-summary-card">
-          <div class="privilege-summary-grid">
-            <div class="privilege-summary-item"><span>ใช้ได้ตอนนี้</span><strong>${summary.activeCount.toLocaleString('en-US')}</strong></div>
-            <div class="privilege-summary-item privilege-summary-item-amber"><span>ใกล้หมดอายุ</span><strong>${summary.expiringCount.toLocaleString('en-US')}</strong></div>
-            <div class="privilege-summary-item privilege-summary-item-income"><span>ประหยัดแล้ว</span><strong>${money(summary.totalActualSaving)}</strong></div>
-            <div class="privilege-summary-item privilege-summary-item-primary"><span>อาจประหยัดได้</span><strong>${money(summary.totalPotentialSaving)}</strong></div>
-          </div>
-        </div>
-        <div class="chips privilege-filter-row">${chips}</div>
-        ${S.privilegesFilter === 'expired' && rows.length ? `<div style="padding:0 0 8px;text-align:right"><button class="btn btn-outline btn-sm" style="color:var(--expense);border-color:var(--expense)" onclick="App.archiveExpiredPrivileges()">เก็บถาวรทั้งหมด (${rows.length})</button></div>` : ''}
-        <div class="privilege-search-wrap">
-          <div class="search-field-wrap">
-            <input class="form-input search-input" id="privilege-search" placeholder="ค้นหาชื่อ Platform ร้านค้า โค้ด หรือโน้ต" value="${esc(S.privilegeSearch || '')}" oninput="App._syncSearchClear(this); App.openPrivilegesScreen(${MTSafeRender.jsArg(S.privilegesFilter || 'active')}, this.value, false)">
-            <button type="button" class="search-clear-btn" aria-label="ล้างการค้นหา"${S.privilegeSearch ? '' : ' hidden'} onclick="const input=this.parentElement.querySelector('input'); input.value=''; App.openPrivilegesScreen(${MTSafeRender.jsArg(S.privilegesFilter || 'active')}, '', false); App._syncSearchClear(input); input.focus()">×</button>
-          </div>
-        </div>
-        <div class="privilege-list" id="privilege-list-items">${listHtml}</div>
-      </div>`
-    App.openSubScreen(html, { animate })
-  }
-
-  App._renderPrivilegeCard = function(privilege) {
-    const meta = privilegeStatusMeta(privilege)
-    const sourceLabel = privilege.platform || privilege.merchant || typeLabel(privilege.type)
-    const dateLabel = privilege.status === 'used' && privilege.usedAt
-      ? `ใช้เมื่อ ${esc(Calc.shortDate ? Calc.shortDate(privilege.usedAt) : privilege.usedAt)}`
-      : `หมดอายุ ${esc(Calc.shortDate ? Calc.shortDate(privilege.expiryDate) : privilege.expiryDate)}`
-    const qtyLabel = privilege.status === 'active' && Number(privilege.quantity || 0) > 1
-      ? ` · ${Number(privilege.quantity || 0).toLocaleString('en-US')} สิทธิ์`
-      : ''
-    const metaLine = `${esc(sourceLabel)} · ${dateLabel}${qtyLabel}`
-    const leadingAction = privilegeSupportsCopy(privilege)
-      ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); App.copyPrivilegeCode(${MTSafeRender.jsArg(privilege.id)})">คัดลอก</button>`
-      : privilege.status === 'active'
-        ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); App.openPrivilegeForm(${MTSafeRender.jsArg(privilege.id)})">แก้ไข</button>`
-        : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); App.openPrivilegeDetail(${MTSafeRender.jsArg(privilege.id)})">ดูรายละเอียด</button>`
-    const primaryAction = privilege.status === 'active'
-      ? `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); App.openPrivilegeUsedDialog(${MTSafeRender.jsArg(privilege.id)})">ใช้แล้ว</button>`
-      : `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); App.openPrivilegeForm(${MTSafeRender.jsArg(privilege.id)})">แก้ไข</button>`
-    return `<div class="card privilege-card" onclick="App.openPrivilegeDetail(${MTSafeRender.jsArg(privilege.id)})">
-      <div class="privilege-card-head">
-        <div class="privilege-card-icon">${esc(privilegeTypeIcon(privilege))}</div>
-        <div class="privilege-card-main">
-          <div class="privilege-card-title-row">
-            <div class="privilege-card-title">${esc(privilege.title || typeLabel(privilege.type))}</div>
-            <span class="${meta.className}">${meta.label}</span>
-          </div>
-          <div class="privilege-card-sub">${metaLine}</div>
-        </div>
-      </div>
-      <div class="privilege-card-actions">
-        ${leadingAction}
-        ${primaryAction}
-        <button class="btn btn-secondary btn-sm privilege-more-btn" aria-label="ตัวเลือกเพิ่มเติม" onclick="event.stopPropagation(); App.openPrivilegeActions(${MTSafeRender.jsArg(privilege.id)})">⋯</button>
-      </div>
-    </div>`
+    return openPrivilegesScreenCalm(rows, animate)
   }
 
   App.openPrivilegeForm = function(privilegeId = '', preserveDraft = false, animate = true) {
@@ -22666,29 +21606,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     }
     const draft = S.privilegeDraft
     const template = privilegeTemplateMeta(draft.type)
-    const showFreeItemName = draft.type === 'free_item'
-    const bodyHtml = isCalmPriv() ? privilegeFormBodyCalm(privilegeId, existing, draft, template) : `
-        <div class="form-group">
-          <label class="form-label">Template สิทธิพิเศษ</label>
-          <div class="chips privilege-template-row">
-            ${PRIVILEGE_TYPES.map(([key, label]) => `<button class="chip${draft.type === key ? ' active' : ''}" onclick="App._updatePrivilegeDraft('type', '${key}'); App.openPrivilegeForm(${MTSafeRender.jsArg(privilegeId)}, true, false)">${label}</button>`).join('')}
-          </div>
-          <div class="form-hint">${esc(template.hint)}</div>
-        </div>
-        <div class="form-group"><label class="form-label">ชื่อสิทธิ์</label><input id="priv-form-title" class="form-input" value="${esc(draft.title)}" placeholder="${esc(template.titlePlaceholder)}" oninput="App._updatePrivilegeDraft('title', this.value)"></div>
-        <div class="form-group"><label class="form-label">Platform / Source</label><input class="form-input" value="${esc(draft.platform)}" placeholder="${esc(template.platformPlaceholder)}" oninput="App._updatePrivilegeDraft('platform', this.value)"></div>
-        ${template.showCodeQuick ? privilegeCodeInputsHtml(draft) : ''}
-        ${template.showFreeItemQuick && showFreeItemName ? `<div class="form-group"><label class="form-label">ชื่อของฟรี</label><input class="form-input" value="${esc(draft.freeItemName)}" placeholder="เช่น อเมริกาโน่เย็น" oninput="App._updatePrivilegeDraft('freeItemName', this.value)"></div>` : ''}
-        <div class="form-split-row">
-          <div><label class="form-label">วันหมดอายุ</label><input id="priv-form-expiry" class="form-input" type="date" value="${esc(draft.expiryDate)}" oninput="App._updatePrivilegeDraft('expiryDate', this.value)"></div>
-          <div><label class="form-label">คาดว่าประหยัดได้</label><input class="form-input" type="number" min="0" step="0.01" value="${esc(draft.estimatedSaving)}" oninput="App._updatePrivilegeDraft('estimatedSaving', this.value)"></div>
-        </div>
-        ${draft.type === 'discount_code' && !template.showCodeQuick ? privilegeCodeInputsHtml(draft) : ''}
-        ${template.showFreeItemQuick || !showFreeItemName ? '' : `<div class="form-group"><label class="form-label">ชื่อของฟรี</label><input class="form-input" value="${esc(draft.freeItemName)}" placeholder="เช่น เฟรนช์ฟรายส์" oninput="App._updatePrivilegeDraft('freeItemName', this.value)"></div>`}
-        <div class="form-group"><label class="form-label">จำนวนสิทธิ์</label><input id="priv-form-qty" class="form-input" type="number" min="${draft.status === 'used' ? 0 : 1}" step="1" value="${esc(draft.quantity)}" oninput="App._updatePrivilegeDraft('quantity', this.value)"></div>
-        <div class="form-group"><label class="form-label">หมายเหตุ</label><textarea class="form-input" rows="4" placeholder="เงื่อนไขเพิ่มเติม" oninput="App._updatePrivilegeDraft('note', this.value)">${esc(draft.note)}</textarea></div>
-        ${existing ? `<button class="btn btn-outline privilege-delete-btn" onclick="App.deletePrivilege(${MTSafeRender.jsArg(existing.id)})">ลบสิทธิพิเศษ</button>` : ''}
-      `
+    const bodyHtml = privilegeFormBodyCalm(privilegeId, existing, draft, template)
     let overlay = document.getElementById('privilege-form-overlay')
     if (!overlay) {
       overlay = document.createElement('div')
@@ -22885,7 +21803,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     container.querySelector('.dashboard-privilege-alerts')?.remove()
     const summary = getPrivilegesSummary()
     if (!summary.expiringCount) return
-    const calmTop = document.documentElement.classList.contains('ui-v2') && window.MTIcons ? container.querySelector('.home-calm-top') : null
+    const calmTop = container.querySelector('.home-calm-top')
     if (calmTop) {
       const I = window.MTIcons
       const block = document.createElement('section')

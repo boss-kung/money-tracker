@@ -179,5 +179,5 @@ test('record sheet (Calm): same field ids, destination segment, Calm duplicate d
   assert.match(confirm, /App\.showConfirm\(\{\n\s*title: 'บันทึกซ้ำ\?',[\s\S]*?onConfirm: \(\) => App\._forceRecordRewards\(cardId, statementId\),/)
   assert.match(confirm, /closeRecordRewardsSheet\(\)/)
   assert.doesNotMatch(confirm, /getElementById\('v50-record-rewards-dlg'\)\?\.remove\(\)/)
-  assert.match(app, /if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons\) return recordActualRewardsCalm\(card, st, calcPoints, calcCashback, alreadyRecorded, otherWallets\)/)
+  assert.match(app, /return recordActualRewardsCalm\(card, st, calcPoints, calcCashback, alreadyRecorded, otherWallets\)/)
 })

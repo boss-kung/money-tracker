@@ -18,11 +18,11 @@ function namedFunctionSource(name) {
 }
 
 test('privilege detail note uses a dedicated linkified renderer', () => {
-  const detailBody = namedFunctionSource('openPrivilegeDetailSheet')
-  const noteRenderer = namedFunctionSource('renderPrivilegeNoteHtml')
+  const detailBody = namedFunctionSource('openPrivilegeDetailCalm')
+  const noteRenderer = namedFunctionSource('privNoteCalm')
 
   assert.doesNotMatch(detailBody, /privilege\.note\s*\?\s*\['หมายเหตุ',\s*privilege\.note\]/)
-  assert.match(detailBody, /renderPrivilegeNoteHtml\s*\(\s*privilege\.note\s*\)/)
+  assert.match(detailBody, /privNoteCalm\s*\(\s*privilege\.note\s*\)/)
   assert.match(noteRenderer, /https\?:\\\/\\\//)
   assert.match(noteRenderer, /target="_blank"/)
   assert.match(noteRenderer, /rel="noopener noreferrer"/)
@@ -30,7 +30,7 @@ test('privilege detail note uses a dedicated linkified renderer', () => {
 })
 
 test('privilege note links force an external browser window from the tap handler', () => {
-  const noteRenderer = namedFunctionSource('renderPrivilegeNoteHtml')
+  const noteRenderer = namedFunctionSource('privNoteCalm')
   const openHandler = namedFunctionSource('openPrivilegeNoteUrl')
 
   assert.match(noteRenderer, /onclick="App\.openPrivilegeNoteUrl\(event,\s*this\.href\)"/)

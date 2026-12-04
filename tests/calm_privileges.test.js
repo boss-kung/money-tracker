@@ -20,7 +20,7 @@ function slice (src, startMarker, endMarker) {
 }
 
 const calm = slice(app, '  // ── Calm Minimal privileges', '  App.openPrivilegesScreen = function(')
-const screen = slice(app, '  App.openPrivilegesScreen = function(', '  App._renderPrivilegeCard = function(')
+const screen = slice(app, '  App.openPrivilegesScreen = function(', '  App.savePrivilege = function(')
 const form = slice(app, '  App.openPrivilegeForm = function(', '  App.closePrivilegeForm = function()')
 const codes = slice(app, '  function privilegeCodeInputsHtml(draft) {', '  function refreshPrivilegeCodeSection() {')
 const confirmUsed = slice(app, '  App.confirmPrivilegeUsed = function(privilegeId) {', '  App.copyPrivilegeCode = ')
@@ -28,14 +28,14 @@ const del = slice(app, '  App.deletePrivilege = function(privilegeId) {', '  App
 const dup = slice(app, '  App.duplicatePrivilege = function(privilegeId) {', '  function injectDashboardPrivilegeAlerts()')
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Privileges')))
 
-test('privileges: Calm screen, detail, menu, used sheet and form dispatch under the flag only', () => {
-  assert.match(calm, /const isCalmPriv = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
-  assert.match(screen, /if \(isCalmPriv\(\)\) \{[\s\S]*return openPrivilegesScreenCalm\(rows, animate\)/)
-  assert.match(app, /document\.getElementById\('privilege-used-overlay'\)\?\.remove\(\)\n\s*if \(isCalmPriv\(\)\) return openPrivilegeUsedCalm\(privilege\)/)
-  assert.match(app, /document\.getElementById\('privilege-actions-overlay'\)\?\.remove\(\)\n\s*if \(isCalmPriv\(\)\) return openPrivilegeActionsCalm\(privilege\)/)
-  assert.match(app, /document\.getElementById\('privilege-detail-overlay'\)\?\.remove\(\)\n\s*if \(isCalmPriv\(\)\) return openPrivilegeDetailCalm\(privilege\)/)
-  assert.match(form, /const bodyHtml = isCalmPriv\(\) \? privilegeFormBodyCalm\(privilegeId, existing, draft, template\) : `/)
-  assert.ok(screen.includes('class="card card-pad privilege-summary-card"'), 'flag-off summary unchanged')
+test('privileges: the screen, detail, menu, used sheet and form open Calm directly', () => {
+  assert.ok(!/isCalmPriv/.test(app), 'no Calm/legacy fork')
+  assert.match(screen, /return openPrivilegesScreenCalm\(rows, animate\)/)
+  assert.match(app, /document\.getElementById\('privilege-used-overlay'\)\?\.remove\(\)\n\s*return openPrivilegeUsedCalm\(privilege\)/)
+  assert.match(app, /document\.getElementById\('privilege-actions-overlay'\)\?\.remove\(\)\n\s*return openPrivilegeActionsCalm\(privilege\)/)
+  assert.match(app, /document\.getElementById\('privilege-detail-overlay'\)\?\.remove\(\)\n\s*return openPrivilegeDetailCalm\(privilege\)/)
+  assert.match(form, /const bodyHtml = privilegeFormBodyCalm\(privilegeId, existing, draft, template\)/)
+  assert.ok(!screen.includes('privilege-summary-card'), 'no legacy summary card')
 })
 
 test('list: search swaps only the list, other refreshes re-render so totals stay right', () => {
