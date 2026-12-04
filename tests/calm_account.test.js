@@ -156,7 +156,7 @@ test('sign-out with everything saved is a plain two-button dialog', async () => 
 })
 
 test('the shared dialog gains a stacked third action and a radio group', () => {
-  assert.match(app, /choices = null, choice = '', note = '', extraLabel = '', extraDanger = false, onExtra, onConfirm, onCancel \} = \{\}\) \{/)
+  assert.match(app, /choices = null, choice = '', note = '', extraLabel = '', extraDanger = false, hideCancel = false, onExtra, onConfirm, onCancel \} = \{\}\) \{/)
   assert.match(app, /class="v23-confirm-choices" role="radiogroup"/)
   assert.match(app, /<div class="v23-confirm-actions\$\{extraLabel \? ' is-stacked' : ''\}">/)
   assert.match(app, /App\.askAction = function \(opts = \{\}\) \{\s*return new Promise\(resolve => App\.showConfirm\(\{ \.\.\.opts, onConfirm: \(\) => resolve\('confirm'\), onExtra: \(\) => resolve\('extra'\), onCancel: \(\) => resolve\(null\) \}\)\)/)
