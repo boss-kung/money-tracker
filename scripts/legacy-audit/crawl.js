@@ -1,9 +1,8 @@
 // Opens every screen in screens.js on the demo, then presses one button per App.* onclick function.
 // Collects page errors, optionally CSS coverage and screenshots. This is the gate for Phase 3 and 5.
 //
-// usage: node scripts/legacy-audit/crawl.js [--look calm|legacy] [--theme light|dark] [--text 130]
+// usage: node scripts/legacy-audit/crawl.js [--theme light|dark] [--text 130]
 //          [--width 440 --height 956] [--base http://localhost:8765] [--coverage] [--shots DIR] [--tag NAME]
-//   --look legacy   adds ?uiv2=0 (only works until Phase 2 removes the switch)
 //   --text 130      emulates 130% text: a 338px-wide viewport at devicePixelRatio 1.3
 //   --coverage      writes <OUT>/cov/<look>_<theme>.json (used by liveness.js)
 //   --shots DIR     writes one PNG per screen (s_<key>.png) and per action (a_<fn>_<k>.png); compare with shot_diff.js
@@ -14,7 +13,7 @@ const { OUT } = require('./lib/paths')
 const { ID, SCREENS } = require('./screens')
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : (process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true) }
-const look = arg('look', 'calm')
+const look = 'calm' // the retired look (?uiv2=0) was removed in Phase 2
 const theme = arg('theme', 'light')
 const text130 = arg('text', '') === '130'
 const width = text130 ? 338 : +arg('width', 440)
@@ -24,7 +23,7 @@ const base = arg('base', 'http://localhost:8765')
 const withCov = !!arg('coverage', false)
 const shots = arg('shots', '')
 const tag = arg('tag', `${look}_${theme}${text130 ? '_130' : ''}`)
-const URL = base + '/demo/index.html' + (look === 'legacy' ? '?uiv2=0' : '')
+const URL = base + '/demo/index.html'
 if (shots) fs.mkdirSync(shots, { recursive: true })
 
 const used = {}

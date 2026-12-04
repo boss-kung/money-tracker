@@ -1403,12 +1403,6 @@ function writeAppHashRoute(page) {
 }
 
 // ── Apply theme ───────────────────────────────────────────────
-// Dev/QA override for the v2 redesign flag: ?uiv2=1 (force on) / ?uiv2=0 (off)
-let _uiV2Force = null
-try {
-  const _p = new URLSearchParams(location.search)
-  if (_p.has('uiv2')) { const v = _p.get('uiv2'); _uiV2Force = !(v === '0' || v === 'false') }
-} catch (_) {}
 // Theme mode (docs/UI_DESIGN_SPEC.md §4.10): 'light' | 'dark' | 'system'.
 // Older data only has S.settings.darkMode, which still decides the mode until
 // the person picks one. 'system' follows prefers-color-scheme live.
@@ -1442,16 +1436,11 @@ function bindSystemThemeListener() {
 function applyTheme() {
   bindSystemThemeListener()
   document.documentElement.classList.toggle('dark', effectiveDarkMode())
-  // Calm Minimal is the default look (plan G3). Only an explicit
-  // S.settings.uiV2 === false (App.setUIV2(false)) or ?uiv2=0 keeps the old look.
-  document.documentElement.classList.toggle('ui-v2', _uiV2Force !== null ? _uiV2Force : S.settings?.uiV2 !== false)
-  // Calm Minimal has one --primary token; the legacy accent picker only applies outside the flag.
-  if (document.documentElement.classList.contains('ui-v2')) document.documentElement.style.removeProperty('--primary')
-  else document.documentElement.style.setProperty('--primary', S.settings?.accentColor || '#2563EB')
+  // Calm Minimal is the only look. index.html already paints it from the first frame; this keeps it on
+  // if something removed the class.
+  document.documentElement.classList.add('ui-v2')
   // Calm Minimal paints the browser bar with the page background token.
-  const calmBg = document.documentElement.classList.contains('ui-v2')
-    ? getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
-    : ''
+  const calmBg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
   document.getElementById('meta-theme')?.setAttribute('content', calmBg || (effectiveDarkMode() ? '#0F172A' : '#1E293B'))
 }
 
@@ -1758,11 +1747,6 @@ const App = {
     S.settings.darkMode = effectiveDarkMode()
     persist(); applyTheme(); App.renderMore()
     App._refreshAppearanceScreen?.()
-  },
-
-  setAccent(color) {
-    S.settings.accentColor = color
-    persist(); applyTheme(); App.renderMore()
   },
 
   // Data backup/import helpers are defined in later storage-sync blocks.
@@ -2619,6 +2603,24 @@ function init() {
   // register their adapters without rebuilding the same screen repeatedly.
   App.requestRender('initial')
 
+  // The old look is gone, so without the icon module no screen can draw. A stale or partial cache is the
+  // usual cause: clear it and reload once; if the module is still missing, go to the rescue page.
+  // Only the app shell (it defines MTBoot) is guarded, not tests or tools that load this file alone.
+  if (window.MTBoot) {
+    let recovering = false
+    try { recovering = sessionStorage.getItem('mt_icons_recover') === '1' } catch (_) {}
+    if (window.MTIcons) {
+      try { sessionStorage.removeItem('mt_icons_recover') } catch (_) {}
+    } else {
+      window.MTBoot.mark('icons.missing', { recovering })
+      try { sessionStorage.setItem('mt_icons_recover', '1') } catch (_) {}
+      setTimeout(() => {
+        if (recovering) location.replace(new URL('rescue.html', location.href).href)
+        else App.forceResetAppCache({ quiet: true })
+      }, 0)
+    }
+  }
+
   // If opened via notification with an open= param (e.g. #more?open=upcomingBills),
   // trigger the sub-screen after the initial render completes. Read it from the
   // route parsed before showPage(), which rewrites the hash to the bare page.
@@ -2733,19 +2735,6 @@ setTimeout(() => {
     field.addEventListener('input', () => { field.classList.remove('input-error'); errEl.remove() }, { once: true })
   }
 })()
-
-// v2 redesign feature flag (gate-then-flip): flipped ON for everyone in r209
-// once every screen had its Calm Minimal version. Dev/QA escape hatch back to
-// the old look: App.setUIV2(false) (saved) or ?uiv2=0 (this load only).
-App.setUIV2 = function(on) {
-  S.settings = S.settings || {}
-  S.settings.uiV2 = !!on
-  _uiV2Force = null
-  try { persist() } catch (_) {}
-  applyTheme()
-  try { App.render?.() } catch (_) {}
-  return S.settings.uiV2
-}
 
 /* Core finance primitives */
 ;(function(){
@@ -20484,7 +20473,7 @@ App._pickMerchant = function(name, opts = {}) {
     })
   }
 
-  App.forceResetAppCache = async function() {
+  App.forceResetAppCache = async function({ quiet = false } = {}) {
     try {
       const keys = 'caches' in window ? await caches.keys() : []
       await Promise.all(keys.filter(key => key.startsWith('money-tracker')).map(key => caches.delete(key)))
@@ -20495,14 +20484,15 @@ App._pickMerchant = function(name, opts = {}) {
           .filter(reg => String(reg.scope || '').startsWith(appDir) || String(reg.active?.scriptURL || reg.waiting?.scriptURL || reg.installing?.scriptURL || '').includes('service-worker_v2.js'))
           .map(reg => reg.unregister()))
       }
-      toast('ล้างแคชแล้ว กำลังโหลดไฟล์ล่าสุด', 'success')
+      if (!quiet) toast('ล้างแคชแล้ว กำลังโหลดไฟล์ล่าสุด', 'success')
       setTimeout(() => {
         const url = new URL(location.href)
         url.searchParams.set('mt_cache_bust', String(Date.now()))
         location.replace(url.href)
       }, 500)
     } catch (_) {
-      toast('ล้างแคชไม่สำเร็จ กรุณาปิดและเปิดแอปใหม่', 'error')
+      if (!quiet) toast('ล้างแคชไม่สำเร็จ กรุณาปิดและเปิดแอปใหม่', 'error')
+      else location.replace(new URL('rescue.html', location.href).href)
     }
   }
 

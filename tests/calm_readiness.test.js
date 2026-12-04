@@ -66,13 +66,49 @@ test('rows whose action is a chevron keep it beside the amount (recurring, bill 
   assert.match(css, /\.ui-v2 \.bill-row-end\.is-chev \.cm-row-value \{ white-space: nowrap; \}/)
 })
 
-// G3b: Calm Minimal is the default look for everyone.
-test('Calm is on by default; only an explicit uiV2 false or ?uiv2=0 keeps the old look', () => {
-  assert.match(app, /document\.documentElement\.classList\.toggle\('ui-v2', _uiV2Force !== null \? _uiV2Force : S\.settings\?\.uiV2 !== false\)/)
-  assert.doesNotMatch(app, /Boolean\(S\.settings\?\.uiV2\)/)
-  assert.match(app, /if \(_p\.has\('uiv2'\)\) \{ const v = _p\.get\('uiv2'\); _uiV2Force = !\(v === '0' \|\| v === 'false'\) \}/)
-  assert.match(app, /App\.setUIV2 = function\(on\) \{\n\s*S\.settings = S\.settings \|\| \{\}\n\s*S\.settings\.uiV2 = !!on/)
+// Legacy cleanup Phase 2: Calm Minimal is the only look. The flag, ?uiv2= and the accent picker are gone.
+test('Calm is always on: no uiV2 flag, ?uiv2= override, setUIV2 or accent colour any more', () => {
+  const applyTheme = app.slice(app.indexOf('function applyTheme() {'), app.indexOf('// ── Toast'))
+  assert.match(applyTheme, /document\.documentElement\.classList\.add\('ui-v2'\)/)
+  assert.doesNotMatch(applyTheme, /uiV2|accentColor|--primary/)
+  assert.doesNotMatch(app, /_uiV2Force|setUIV2|S\.settings\?*\.uiV2|uiv2/)
+  assert.doesNotMatch(app, /setAccent\(color\)|S\.settings\.accentColor = [^=]/)
   for (const file of ['index.html', 'demo/index.html']) assert.match(read(file), /^<!DOCTYPE html>\n<html lang="th" class="ui-v2">/, `${file} paints Calm from the first frame`)
+})
+
+// Without the icon module no Calm screen can draw. Reload once with a clean cache, then the rescue page.
+test('boot guard: missing icon module clears the cache once, then goes to the rescue page', async () => {
+  const vm = require('node:vm')
+  const start = app.indexOf('  if (window.MTBoot) {\n    let recovering')
+  const block = app.slice(start, app.indexOf('\n  }\n', app.indexOf('else App.forceResetAppCache({ quiet: true })')) + 5)
+  assert.ok(block.includes('icons.missing'), 'guard block found')
+  const run = ({ icons, flag, shell = true }) => {
+    const store = new Map(flag ? [['mt_icons_recover', '1']] : [])
+    const calls = { marks: [], reset: [], replaced: [] }
+    const timers = []
+    const ctx = vm.createContext({
+      window: { MTBoot: shell ? { mark: (n, x) => calls.marks.push([n, x]) } : undefined, MTIcons: icons ? {} : undefined },
+      sessionStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) },
+      location: { href: 'https://app.example/index.html', replace: u => calls.replaced.push(u) },
+      App: { forceResetAppCache: o => calls.reset.push(o) },
+      URL, setTimeout: fn => timers.push(fn),
+    })
+    vm.runInContext(block, ctx)
+    timers.forEach(fn => fn())
+    return { calls, store }
+  }
+  const ok = run({ icons: true, flag: true })
+  assert.equal(ok.store.has('mt_icons_recover'), false, 'a healthy boot clears the recovery flag')
+  assert.equal(ok.calls.reset.length + ok.calls.replaced.length, 0)
+  const first = run({ icons: false, flag: false })
+  assert.equal(JSON.stringify(first.calls.reset), '[{"quiet":true}]')
+  assert.equal(first.calls.replaced.length, 0)
+  assert.equal(first.store.get('mt_icons_recover'), '1')
+  const second = run({ icons: false, flag: true })
+  assert.equal(second.calls.reset.length, 0)
+  assert.equal(JSON.stringify(second.calls.replaced), '["https://app.example/rescue.html"]')
+  const tool = run({ icons: false, flag: false, shell: false })
+  assert.equal(tool.calls.reset.length + tool.calls.replaced.length, 0, 'not the app shell: no guard')
 })
 
 test('launch colours match the Calm --bg: pre-paint, theme-color, manifest and splash images', () => {
