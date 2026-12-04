@@ -23,12 +23,12 @@ const save = slice(src, '  App._loanSave = function () {', '  App._loanDeleteCon
 const repay = slice(src, '  App._repaySave = function () {', '  App._loanDeleteRepayment = function (loanId, repId) {')
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Loans')))
 
-test('loans dispatch to Calm under the flag only', () => {
-  assert.match(calm, /const isCalmLoans = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
-  assert.match(src, /if \(isCalmLoans\(\)\) \{ App\.openSubScreen\(renderLoanListCalm\(\)\); return \}/)
-  assert.match(src, /App\.openSubScreen\(isCalmLoans\(\) \? renderLoanDetailCalm\(loan\) : _renderLoanDetail\(loan\)\)/)
-  assert.match(src, /if \(isCalmLoans\(\)\) return openLoanFormCalm\(\)\n\s*App\.openSubScreen\(_renderLoanForm\(\)\)/)
-  assert.match(src, /if \(isCalmLoans\(\)\) return openRepaymentFormCalm\(loan\)\n\s*App\.openSubScreen\(_renderRepaymentForm\(loan\)\)/)
+test('loans open the Calm screens directly, with no legacy fork', () => {
+  assert.ok(!/isCalmLoans|_renderLoan(List|Detail|Form)|_renderRepaymentForm/.test(src), 'no Calm/legacy fork')
+  assert.match(src, /App\.openSubScreen\(renderLoanListCalm\(\)\)/)
+  assert.match(src, /App\.openSubScreen\(renderLoanDetailCalm\(loan\)\)/)
+  assert.match(src, /return openLoanFormCalm\(\)/)
+  assert.match(src, /return openRepaymentFormCalm\(loan\)/)
 })
 
 test('list: hero total, rows with no buttons that open the detail, settled group, empty state', () => {

@@ -33,20 +33,19 @@ const ITEMS = [
   { capture_id: 'r2', parse_status: 'complete', amount: 25000, currency: 'THB', direction: 'credit', merchant: '<b>Payroll</b>', bank: 'KBank', account_last4: '0042', capture_method: 'slip_image', captured_at: '2026-12-01T01:00:00Z' },
 ]
 
-test('screens dispatch to Calm under the flag only, keeping the legacy markup otherwise', () => {
-  assert.match(calm, /const isCalmSc = \(\) => !!\(root\.document\?\.documentElement\?\.classList\?\.contains\('ui-v2'\) && root\.MTIcons\)/)
+test('screens render the Calm markup directly, with no legacy fork', () => {
+  assert.ok(!/isCalmSc/.test(src), 'no Calm/legacy fork')
   for (const [fn, call] of [
-    ['function renderNeedsReviewMarkup(payload, id) {', 'if (isCalmSc()) return renderNeedsReviewCalm(payload, id)'],
-    ['function renderInboxMarkup(state = snapshot(), view = inboxView, error = inboxError) {', 'if (isCalmSc()) return renderInboxCalm(state, view, error)'],
-    ['function renderTokenMarkup(result = {}, issue = null) {', 'if (isCalmSc()) return renderTokenCalm(result, issue)'],
-    ['function injectReviewDisclosure() {', 'if (isCalmSc()) return injectReviewCalm()'],
+    ['function renderNeedsReviewMarkup(payload, id) {', 'return renderNeedsReviewCalm(payload, id)'],
+    ['function renderInboxMarkup(state = snapshot(), view = inboxView, error = inboxError) {', 'return renderInboxCalm(state, view, error)'],
+    ['function renderTokenMarkup(result = {}, issue = null) {', 'return renderTokenCalm(result, issue)'],
+    ['function injectReviewDisclosure() {', 'return injectReviewCalm()'],
   ]) {
     const at = src.indexOf(fn)
     assert.ok(at >= 0, fn)
     assert.ok(src.slice(at, at + fn.length + 70).includes(call), call)
   }
-  // Without a document (flag off) the legacy renderers still run.
-  assert.match(t.renderInboxMarkup({ summaries: ITEMS, loaded: true }, 'pending', ''), /shortcut-inbox-item/)
+  assert.match(t.renderInboxMarkup({ summaries: ITEMS, loaded: true }, 'pending', ''), /sc-calm/)
 })
 
 test('inbox: ต้องตรวจเอง first, then พร้อมบันทึก; each pending row is one tap target with the same hook', () => {
@@ -124,9 +123,6 @@ test('review sheet: source header, guess note for manual review, highlighted sou
   assert.match(marked, /<mark>1,500\.00<\/mark>/)
   assert.match(marked, /<mark>&lt;นาย ก&gt;<\/mark>/)
   assert.doesNotMatch(marked, /<นาย/)
-  // Legacy review: the source text goes inside the sheet, not after the overlay.
-  assert.match(src, /const host = doc\.querySelector\?\.\('#overlay-add-tx \.add-detail-scroll'\) \|\| /)
-  assert.doesNotMatch(src, /'#overlay-add-tx \.add-detail-actions, #overlay-add-tx \.sub-scroll, #overlay-add-tx'/)
   // Reversible hide never uses the red confirm, discard (ทิ้ง) still does.
   assert.doesNotMatch(src, /title: 'ซ่อนรายการนี้\?', body: '[^']*', danger: true/)
   assert.match(src, /title: 'ทิ้งรายการนี้\?', body: '[^']*', danger: true/)
@@ -191,14 +187,15 @@ test('entry: a row in ต้องจัดการ on the Calm home, the float
   assert.match(row, /needs\.hidden = !list\.querySelector\('\.home-need-row'\)/)
   assert.match(src, /root\.MTScreenHooks\?\.register\?\.\('dashboard', 'shortcut-capture\.home-needs', injectHomeInboxRow/)
   assert.match(src, /try \{ injectHomeInboxRow\(\) \} catch \(_\) \{\}/, 'count updates after refresh')
-  assert.match(src, /if \(isCalmSc\(\)\) \{ doc\.getElementById\('fab-shortcut'\)\?\.remove\(\); updateInboxBadge\(\); return \}/)
+  assert.match(src, /doc\.getElementById\('fab-shortcut'\)\?\.remove\(\)\n\s*updateInboxBadge\(\)\n/)
   assert.match(app, /\{ icon: 'review', label: 'รายการจาก Shortcut'[^\n]*onclick: "App\.ensureFeatureAndCall\('capture','openShortcutInbox'\)" \}/)
 })
 
 test('bank profiles: Calm icons instead of emoji, same data-profile hooks', () => {
-  assert.match(profiles, /const isCalm = \(\) => !!\(root\.document\?\.documentElement\?\.classList\?\.contains\('ui-v2'\) && root\.MTIcons\)/)
-  // Every emoji left in the file sits on the legacy side of an isCalm() choice.
-  for (const line of profiles.split('\n').filter(l => /[🏦🔒]|'✓'|'←'|'›'/u.test(l))) assert.match(line, /isCalm\(\)|const backIcon|const bankIcon/, line.trim().slice(0, 80))
+  assert.ok(!/isCalm\b/.test(profiles), 'no Calm/legacy fork')
+  assert.match(profiles, /const backIcon = \(\) => root\.MTIcons\.glyph\('chevL', 22\)/)
+  assert.match(profiles, /const bankIcon = \(size = 'sm'\) => root\.MTIcons\.tile\('bank', \{ size \}\)/)
+  assert.doesNotMatch(profiles, /[🏦🔒]|'←'/u)
   assert.equal((profiles.match(/class="sub-header shortcut-profile-header\$\{calmHead\(\)\}"/g) || []).length, 5)
   assert.ok(icons.has('bank') && icons.has('success'))
 })

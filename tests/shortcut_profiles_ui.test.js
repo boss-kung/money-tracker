@@ -7,6 +7,7 @@ const source = fs.readFileSync(path.join(__dirname, '../shortcut_profiles.js'), 
 const productionHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8')
 const demoHtml = fs.readFileSync(path.join(__dirname, '../demo/index.html'), 'utf8')
 const release = require('../release_manifest.js')
+globalThis.MTIcons = require('../icons_v2.js')
 const api = require('../shortcut_profiles.js').__test
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/shortcut_profile_cases.json'), 'utf8'))
 

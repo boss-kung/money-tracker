@@ -11,6 +11,7 @@ function load() {
   global.MTAuthSync = { state: { user: { id: 'user-1' }, session: { access_token: 'access-1' } } }
   global.MTShortcutCaptureCore = require('../shortcut_capture_core.js')
   global.MTScreenHooks = { register: () => {} }
+  global.MTIcons = require('../icons_v2.js')
   global.addEventListener = () => {}
   global.document = { addEventListener: () => {}, visibilityState: 'hidden' }
   delete require.cache[require.resolve(modulePath)]
@@ -26,7 +27,7 @@ test('token screen shows when the Shortcut last delivered and what happened, esc
   ] })
   assert.match(html, /&lt;b&gt;iPhone&lt;\/b&gt;/)
   assert.doesNotMatch(html, /<b>iPhone/)
-  assert.match(html, /ได้รับล่าสุด [^<]+ · ข้าม: รหัส OTP/)
+  assert.match(html, /ได้รับล่าสุด [^<]+<\/span><span class="cm-row-badges"><span class="cm-badge">ข้าม: รหัส OTP/)
   assert.match(html, /เข้า Inbox ล่าสุด /)
   assert.match(html, /ยังไม่เคยได้รับข้อมูลจาก Shortcut นี้/)
   assert.equal((html.match(/shortcut-token-activity/g) || []).length, 3, 'revoked tokens show no activity line')
@@ -37,7 +38,7 @@ test('unrecognized notifications are titled, explained and never show a guessed 
   const html = renderInboxMarkup({ loaded: true, summaries: [{ capture_id: 'c1', parse_status: 'needs_review', source: 'unrecognized', reason: 'unrecognized_format', captured_at: '2026-12-03T03:00:00Z' }] }, 'pending', '')
   assert.match(html, /แจ้งเตือนที่ยังอ่านไม่ได้/)
   assert.match(html, /ยังไม่รู้จักรูปแบบแจ้งเตือนนี้/)
-  assert.match(html, /shortcut-inbox-item-amount">—/)
+  assert.doesNotMatch(html, /cm-row-value/, 'no amount column for a capture the parser could not read')
   assert.doesNotMatch(html, /unrecognized ·|>unrecognized</)
 })
 
@@ -113,10 +114,9 @@ test('Inbox marks possible duplicates with an amber pill and names the channel; 
     { capture_id: 's1', parse_status: 'parsed', source: 'scb_easy_slip', bank: 'SCB', amount: '1250.00', direction: 'debit', capture_method: 'slip_image', transaction_datetime: '2026-12-03T14:09:00+07:00' },
   ]
   const html = renderInboxMarkup({ loaded: true, summaries }, 'pending', '')
-  assert.equal((html.match(/shortcut-inbox-possible-duplicate/g) || []).length, 2)
-  assert.equal((html.match(/class="status-pill amber">อาจซ้ำ</g) || []).length, 2)
-  assert.match(html, /SCB · สลิป · อาจซ้ำกับรายการจากแจ้งเตือน/)
-  assert.match(html, /SCB · แจ้งเตือน · อาจซ้ำกับรายการจากสลิป/)
+  assert.equal((html.match(/class="cm-badge amber">อาจซ้ำ</g) || []).length, 2)
+  assert.match(html, /แจ้งเตือน [^<]+ · SCB<\/span><div class="cm-row-badges"><span class="cm-badge amber">อาจซ้ำ<\/span><span class="cm-caption">กับรายการจากสลิป/)
+  assert.match(html, /สลิป [^<]+ · SCB<\/span><div class="cm-row-badges"><span class="cm-badge amber">อาจซ้ำ<\/span><span class="cm-caption">กับรายการจากแจ้งเตือน/)
   const dismissed = renderInboxMarkup({ loaded: true, summaries }, 'dismissed', '')
   assert.doesNotMatch(dismissed, /อาจซ้ำ/)
   assert.equal(duplicateHint({ kind: 'saved' }), 'อาจซ้ำกับรายการที่บันทึกแล้ว')

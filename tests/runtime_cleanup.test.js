@@ -201,7 +201,7 @@ test('onboarding first-save nudge follows the durable Transaction result', () =>
   // Load just the onboarding save integration, with an actual wrapped save seam.
   vm.createContext(context)
   const start = source.indexOf('  const _prevSaveTxOB') >= 0 ? source.indexOf('  const _prevSaveTxOB') : source.indexOf("  MTScreenHooks.register('transactionSave'")
-  const end = source.indexOf('  // ════════════════════════════════════════════════════════════\n  // PRIORITY 3:', start)
+  const end = source.indexOf('  // ════════════════════════════════════════════════════════════\n  // PRIORITY 4:', start)
   vm.runInContext(source.slice(start, end), context)
   Hooks.install(app, { transactionSave:'saveTx' })
   assert.equal(app.saveTx(false), false)

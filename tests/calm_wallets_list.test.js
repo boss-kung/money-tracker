@@ -64,6 +64,6 @@ test('money follows hide-money and the list has no emoji', () => {
   assert.match(calm, /days < 0 \? `เลยมา \$\{-days\} วัน`/, 'overdue cards never say "อีก -N วัน"')
 })
 
-test('the onboarding wallet hint steps aside for the Calm empty rows', () => {
-  assert.match(read('onboarding.js'), /'onboarding\.empty-wallets', function \(\) \{\s*if \(_obDismissed\(\)\) return\s*\/\/[^\n]*\n\s*if \(document\.documentElement\?\.classList\?\.contains\('ui-v2'\)\) return/)
+test('onboarding adds no wallet hint of its own: the Calm empty rows carry the add action', () => {
+  assert.ok(!/ob-wallet-hint|onboarding\.empty-wallets/.test(read('onboarding.js')))
 })

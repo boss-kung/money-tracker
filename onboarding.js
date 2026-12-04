@@ -63,7 +63,7 @@
 
     const netCard = document.querySelector('#dashboard-content .home-calm-top') || document.querySelector('#dashboard-content .mt-net-card')
     if (!netCard) return
-    const calmIcons = document.documentElement.classList.contains('ui-v2') && window.MTIcons ? window.MTIcons : null
+    const calmIcons = window.MTIcons
 
     const doneCount = [hasWallet, hasTx, reportVisited].filter(Boolean).length
     const pct       = Math.round(doneCount / 3 * 100)
@@ -169,40 +169,12 @@
       _obPatch({ firstTxNudgeSeen:true })
       setTimeout(function () {
         try {
-          const calm = typeof document !== 'undefined' && document.documentElement?.classList?.contains('ui-v2') && globalThis.MTIcons
+          const calm = (typeof document !== 'undefined') && globalThis.MTIcons
           toast(calm ? 'บันทึกรายการแรกแล้ว ดูสรุปได้ที่หน้ารายงาน' : 'บันทึกรายการแรกแล้ว 🎉 ดูสรุปได้ที่ Reports', 'success')
         } catch (_) {}
       }, 600)
     }
   }, { priority:60 })
-
-  // ════════════════════════════════════════════════════════════
-  // PRIORITY 3: Smart Empty State — Wallets Tab
-  // Shows a welcome card with CTA when there are no wallets yet
-  // ════════════════════════════════════════════════════════════
-
-  MTScreenHooks.register('wallets', 'onboarding.empty-wallets', function () {
-    if (_obDismissed()) return
-    // The Calm Minimal wallets list has its own empty rows with an add action.
-    if (document.documentElement?.classList?.contains('ui-v2')) return
-
-    const hasWallet = (S.wallets || []).filter(w => !w.hiddenFromWalletList).length > 0
-    if (hasWallet) return
-
-    const content = document.getElementById('wallets-content')
-    if (!content || content.querySelector('.ob-wallet-hint')) return
-
-    const hint = document.createElement('div')
-    hint.className = 'ob-wallet-hint'
-    hint.style.cssText = 'text-align:center;padding:20px 16px;background:var(--card);border-radius:var(--radius,12px);border:1px solid var(--border);margin-bottom:12px'
-    hint.innerHTML = `
-      <div style="font-size:32px;margin-bottom:6px">👛</div>
-      <div style="font-size:14px;font-weight:600;margin-bottom:4px;color:var(--text)">ยังไม่มีกระเป๋าเงิน</div>
-      <div style="font-size:12px;color:var(--muted);margin-bottom:12px">เพิ่มบัญชีธนาคาร เงินสด หรือบัตรเครดิต</div>
-      <button class="btn btn-primary btn-sm" style="width:auto" onclick="App.openWalletForm(null)">+ เพิ่มกระเป๋าแรก</button>
-    `
-    content.insertAdjacentElement('afterbegin', hint)
-  }, { priority: 100 })
 
   // ════════════════════════════════════════════════════════════
   // PRIORITY 4: Smart Empty State — Reports Tab
@@ -219,7 +191,7 @@
     const hint = document.createElement('div')
     hint.className = 'ob-reports-hint'
     hint.style.cssText = 'display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;padding:14px 16px;background:var(--card);border-radius:var(--radius,12px);border:1px solid var(--border);margin-bottom:12px;font-size:13px;color:var(--muted)'
-    const calmHead = document.documentElement.classList.contains('ui-v2') ? content.querySelector(':scope > .rpt-head') : null
+    const calmHead = content.querySelector(':scope > .rpt-head')
     hint.innerHTML = calmHead
       ? `<span>รายงานจะแสดงทันทีหลังบันทึกรายการแรก</span>
       <button type="button" class="cm-btn sm" onclick="App.openAddTx()">บันทึกรายการ</button>`
@@ -260,19 +232,9 @@
 
     const hint = document.createElement('div')
     hint.className = 'ob-more-hint'
-    if (document.documentElement?.classList?.contains('ui-v2') && window.MTIcons) {
-      // Calm Minimal: info banner with a line glyph instead of the emoji hint.
-      hint.className = 'ob-more-hint cm-banner info'
-      hint.innerHTML = `${window.MTIcons.glyph('info', 20)}<span>มีรายการจ่ายซ้ำทุกเดือน? ตั้ง "รายการประจำ" ให้บันทึกเองอัตโนมัติ</span><button type="button" onclick="App._dismissMoreHint()" aria-label="ปิดคำแนะนำ">ปิด</button>`
-      targetSec.insertAdjacentElement('beforebegin', hint)
-      return
-    }
-    hint.style.cssText = 'display:flex;align-items:flex-start;gap:10px;background:var(--card);border-radius:var(--radius,12px);border:1px solid var(--border);padding:12px 14px;margin-bottom:8px'
-    hint.innerHTML = `
-      <span style="font-size:16px;margin-top:1px">💡</span>
-      <span style="flex:1;font-size:13px;color:var(--muted)">มีรายการจ่ายซ้ำทุกเดือน? ตั้ง "รายการประจำ" ให้บันทึกเองอัตโนมัติ</span>
-      <button class="btn-icon" style="font-size:13px;flex-shrink:0;padding:0 4px;line-height:1;color:var(--muted)" onclick="App._dismissMoreHint()" aria-label="ปิด">✕</button>
-    `
+    // Calm Minimal: info banner with a line glyph instead of the emoji hint.
+    hint.className = 'ob-more-hint cm-banner info'
+    hint.innerHTML = `${window.MTIcons.glyph('info', 20)}<span>มีรายการจ่ายซ้ำทุกเดือน? ตั้ง "รายการประจำ" ให้บันทึกเองอัตโนมัติ</span><button type="button" onclick="App._dismissMoreHint()" aria-label="ปิดคำแนะนำ">ปิด</button>`
     targetSec.insertAdjacentElement('beforebegin', hint)
   }, { priority: 200 })
 

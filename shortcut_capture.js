@@ -262,13 +262,7 @@
   }
 
   function renderNeedsReviewMarkup(payload, id) {
-    if (isCalmSc()) return renderNeedsReviewCalm(payload, id)
-    const reason = reviewReasonLabel(payload.reason)
-    const raw = escapeHtml(payload.raw_text || payload.relevant_text || '')
-    const unrecognized = isUnrecognized(payload)
-    const hint = unrecognized ? '<p class="form-hint">ตรวจข้อความแล้วสร้างรายการเอง หรือสอนรูปแบบนี้เพื่อให้ครั้งต่อไปอ่านได้อัตโนมัติ</p>' : ''
-    const teachLabel = unrecognized ? 'สอนรูปแบบนี้' : 'ปรับรูปแบบ'
-    return `<section class="shortcut-needs-review" data-shortcut-needs-review-id="${escapeHtml(id)}"><div class="sub-header"><button type="button" class="btn-icon" data-needs-review-action="back" aria-label="ย้อนกลับ">←</button><h2>ต้องตรวจเอง</h2><div></div></div><div class="card card-pad"><h3>${escapeHtml(unrecognized ? needsReviewTitle(payload) : (payload.profile_name || 'โปรไฟล์แจ้งเตือน'))}</h3><p role="status">${escapeHtml(reason)}</p>${hint}<details class="shortcut-inbox-raw"${unrecognized ? ' open' : ''}><summary>ดูข้อความต้นฉบับ</summary><pre>${raw}</pre></details><div class="shortcut-needs-review-actions"><button type="button" class="btn btn-primary" data-needs-review-action="manual">สร้างรายการเอง</button><button type="button" class="btn btn-secondary" data-needs-review-action="edit-profile">${teachLabel}</button><button type="button" class="btn btn-danger" data-needs-review-action="dismiss">ทิ้งรายการ</button></div></div></section>`
+    return renderNeedsReviewCalm(payload, id)
   }
 
   function manualReviewSeed(payload, currentType) {
@@ -387,38 +381,7 @@
   }
 
   function renderInboxMarkup(state = snapshot(), view = inboxView, error = inboxError) {
-    if (isCalmSc()) return renderInboxCalm(state, view, error)
-    const items = Array.isArray(state.summaries) ? state.summaries : []
-    const dismissed = view === 'dismissed'
-    const duplicates = !dismissed && core?.findPossibleDuplicates ? core.findPossibleDuplicates(items, appState()?.transactions || []) : new Map()
-    const rows = items.map(item => {
-      const id = escapeHtml(item.capture_id)
-      const needsReview = item.parse_status === 'needs_review'
-      const title = escapeHtml(needsReview ? needsReviewTitle(item) : (item.merchant || item.description || item.bank || item.source || 'รายการจาก Shortcut'))
-      const duplicate = duplicates.get(String(item.capture_id))
-      const detail = escapeHtml(needsReview ? reviewReasonLabel(item.reason) : [item.bank || SOURCE_LABELS[item.source] || item.source, item.account_last4 ? `บัญชี ••••${item.account_last4}` : '', item.card_last4 ? `บัตร ••••${item.card_last4}` : '', CHANNEL_LABELS[item.capture_method] || '', duplicateHint(duplicate)].filter(Boolean).join(' · '))
-      const date = escapeHtml(dateLabel(item.transaction_date || item.transaction_datetime || item.captured_at || item.accepted_at))
-      const amount = needsReview ? '—' : escapeHtml(amountLabel(item))
-      const status = escapeHtml(needsReview ? 'ต้องตรวจเอง' : duplicate ? 'อาจซ้ำ' : (item.status || (dismissed ? 'dismissed' : 'pending')))
-      return `<article class="shortcut-inbox-item${needsReview ? ' shortcut-inbox-needs-review' : ''}${duplicate ? ' shortcut-inbox-possible-duplicate' : ''}" data-shortcut-inbox-id="${id}">
-        <button type="button" class="shortcut-inbox-open" data-shortcut-inbox-action="${dismissed ? 'restore' : 'open'}" data-shortcut-inbox-id="${id}" aria-label="${dismissed ? 'กู้คืนรายการ' : 'ตรวจสอบรายการ'} ${title}">
-          <span class="shortcut-inbox-item-main"><strong>${title}</strong><span>${detail || 'ไม่พบข้อมูลบัญชีหรือบัตร'}${date ? ` · ${date}` : ''}</span></span>
-          <span class="shortcut-inbox-item-amount">${amount || '—'}<small${duplicate ? ' class="status-pill amber"' : ''}>${status}</small></span>
-        </button>
-        <button type="button" class="shortcut-inbox-dismiss" data-shortcut-inbox-action="${dismissed ? 'restore' : 'dismiss'}" data-shortcut-inbox-id="${id}">${dismissed ? 'กู้คืน' : 'ซ่อน'}</button>
-      </article>`
-    }).join('')
-    const body = error
-      ? `<div class="shortcut-inbox-state shortcut-inbox-error" role="alert">เชื่อมต่อ Inbox ไม่สำเร็จ · ${escapeHtml(error.message || error.code || 'ลองใหม่อีกครั้ง')}</div>`
-      : rows || `<div class="shortcut-inbox-state">${dismissed ? 'ยังไม่มีรายการที่ซ่อน' : (state.loaded ? 'ยังไม่มีรายการรอตรวจสอบ' : 'กำลังโหลดรายการ…')}</div>`
-    return `<section class="shortcut-inbox-screen" aria-label="Shortcut Inbox">
-      <div class="sub-header shortcut-inbox-sub-header"><button type="button" class="btn-icon" data-shortcut-inbox-action="close" aria-label="ย้อนกลับ">←</button><h2>รายการจาก Shortcut</h2><div></div></div>
-      <div class="shortcut-inbox-header"><div><h2>รายการจาก Shortcut</h2><p>${dismissed ? 'รายการที่ซ่อนไว้ กู้คืนกลับมารีวิวได้' : 'ตรวจสอบและแก้ไขก่อนกดบันทึกจริง'}</p></div>
-        <div class="shortcut-inbox-header-actions"><button type="button" class="shortcut-inbox-nav" data-shortcut-inbox-action="toggle-view">${dismissed ? 'กลับ Inbox' : 'รายการที่ซ่อน'}</button><button type="button" class="shortcut-inbox-nav" data-shortcut-inbox-action="refresh">รีเฟรช</button></div>
-      </div>
-      <div class="shortcut-inbox-list">${body}</div>
-      <p class="shortcut-inbox-footnote">ข้อมูลต้นฉบับจะเปิดดูได้ในหน้าตรวจสอบเท่านั้น และจะไม่ถูกบันทึกจนกว่าคุณจะกดบันทึก</p>
-    </section>`
+    return renderInboxCalm(state, view, error)
   }
 
   function rerenderInbox(error = null) {
@@ -486,27 +449,8 @@
     server_error: 'ระบบขัดข้องชั่วคราว',
   })
 
-  function tokenActivityMarkup(item) {
-    if (item.revoked_at) return ''
-    if (!item.last_used_at && !item.last_outcome_at) return '<small class="shortcut-token-activity">ยังไม่เคยได้รับข้อมูลจาก Shortcut นี้</small>'
-    const parts = []
-    const lastSeen = item.last_outcome_at || item.last_used_at
-    if (lastSeen) parts.push(`ได้รับล่าสุด ${dateLabel(lastSeen)}`)
-    if (item.last_outcome) parts.push(OUTCOME_LABELS[item.last_outcome] || String(item.last_outcome))
-    const queued = item.last_queued_at ? `<small class="shortcut-token-activity">เข้า Inbox ล่าสุด ${escapeHtml(dateLabel(item.last_queued_at))}</small>` : ''
-    return `<small class="shortcut-token-activity">${escapeHtml(parts.join(' · '))}</small>${queued}`
-  }
-
   function renderTokenMarkup(result = {}, issue = null) {
-    if (isCalmSc()) return renderTokenCalm(result, issue)
-    const tokens = Array.isArray(result?.tokens) ? result.tokens : []
-    const rows = tokens.map(item => `<div class="shortcut-token-row"><div><strong>${escapeHtml(item.label || 'iOS Shortcut')}</strong><small>${escapeHtml(item.secret_prefix || '')} · ${item.revoked_at ? 'ถูกยกเลิก' : 'ใช้งานอยู่'}</small>${tokenActivityMarkup(item)}</div>${item.revoked_at ? '' : `<button type="button" class="shortcut-token-revoke" data-shortcut-token-id="${escapeHtml(item.id)}">ยกเลิก</button>`}</div>`).join('')
-    const issued = tokenResult?.token ? `<div class="shortcut-token-issued" role="status"><strong>คัดลอก Token นี้ตอนนี้</strong><p>Token จะแสดงครั้งเดียวและจะไม่สามารถดูซ้ำได้</p><code>${escapeHtml(tokenResult.token)}</code><button type="button" class="btn btn-primary shortcut-token-copy" data-shortcut-token-copy="${escapeHtml(tokenResult.token)}">คัดลอก Token</button></div>` : ''
-    return `<section class="shortcut-token-screen"><div class="sub-header shortcut-token-sub-header"><button type="button" class="btn-icon" data-shortcut-token-action="close" aria-label="ย้อนกลับ">←</button><h2>เชื่อมต่อ iOS Shortcut</h2><div></div></div><div class="shortcut-inbox-header"><div><h2>เชื่อมต่อ iOS Shortcut</h2><p>สร้าง Token สำหรับส่งแจ้งเตือนเข้า Money Tracker</p></div></div>
-      ${issue ? `<div class="shortcut-inbox-state shortcut-inbox-error" role="alert">${escapeHtml(issue.message || issue.code || 'โหลด Token ไม่สำเร็จ')}</div>` : ''}
-      ${issued}<form class="shortcut-token-form" data-shortcut-token-form><label for="shortcut-token-label">ชื่ออุปกรณ์หรือ Shortcut</label><div><input id="shortcut-token-label" class="form-input" maxlength="64" required placeholder="เช่น iPhone ส่วนตัว"><button type="submit" class="btn btn-primary">สร้าง Token</button></div></form>
-      <div class="shortcut-token-list">${rows || '<div class="shortcut-inbox-state">ยังไม่มี Token</div>'}</div>
-    </section>`
+    return renderTokenCalm(result, issue)
   }
 
   function bindTokenActions() {
@@ -563,18 +507,7 @@
     const fab = doc?.getElementById?.('fab')
     if (!fab) return
     // Calm: the entry is the row in ต้องจัดการ, not a floating button above +.
-    if (isCalmSc()) { doc.getElementById('fab-shortcut')?.remove(); updateInboxBadge(); return }
-    let button = doc.getElementById('fab-shortcut')
-    if (!button) {
-      button = doc.createElement('button')
-      button.id = 'fab-shortcut'
-      button.type = 'button'
-      button.setAttribute('aria-label', 'รายการจาก Shortcut')
-      button.title = 'รายการจาก Shortcut'
-      button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v10m-4-4 4 4 4-4M5 10l-2 5v5h18v-5l-2-5M3 15h5l2 3h4l2-3h5"/></svg><span class="shortcut-inbox-badge" hidden>0</span>'
-      button.addEventListener('click', () => openInbox())
-      fab.insertAdjacentElement('beforebegin', button)
-    }
+    doc.getElementById('fab-shortcut')?.remove()
     updateInboxBadge()
   }
 
@@ -593,18 +526,7 @@
   }
 
   function injectReviewDisclosure() {
-    if (isCalmSc()) return injectReviewCalm()
-    const raw = claims.get(activeCaptureId)?.capture?.raw_text || claims.get(activeCaptureId)?.capture?.relevant_text
-    const doc = root.document
-    if (!raw || !doc) return
-    // One selector list would return #overlay-add-tx itself (document order) and
-    // put the details outside the sheet, so try each host in turn.
-    const host = doc.querySelector?.('#overlay-add-tx .add-detail-scroll') || doc.querySelector?.('#overlay-add-tx .sub-scroll') || doc.querySelector?.('#add-tx-content')
-    if (!host || host.querySelector('.shortcut-inbox-raw')) return
-    const details = doc.createElement('details')
-    details.className = 'shortcut-inbox-raw'
-    details.innerHTML = `<summary>ดูข้อความต้นฉบับ</summary><pre>${escapeHtml(raw)}</pre>`
-    host.appendChild(details)
+    return injectReviewCalm()
   }
 
   function injectDateFallbackWarning() {
@@ -628,7 +550,6 @@
   // ── Calm Minimal (spec §4.13: Inbox, ต้องตรวจเอง, Token, คู่มือในแอป) ──
   // Same data-* hooks and root classes as the legacy markup so the existing
   // bind* functions keep working; only the look and grouping change.
-  const isCalmSc = () => !!(root.document?.documentElement?.classList?.contains('ui-v2') && root.MTIcons)
   const CHANNEL_TILE_CALM = Object.freeze({ line_notification: 'bell', slip_image: 'qr', whats_on_screen: 'phone' })
   const OUTCOME_TONE_CALM = Object.freeze({ queued: 'income', needs_review: 'amber', unreadable: 'expense', invalid_capture: 'expense', rate_limited: 'expense', server_error: 'expense' })
   let reviewRawOpen = false
@@ -870,16 +791,11 @@
   }
 
   function openGuide(key = 'notify', back = '') {
-    if (!isCalmSc()) {
-      try { root.open?.(String(root.location?.pathname || '').includes('/demo/') ? '../outputs/money-tracker-shortcut-simple-setup-th.md' : 'outputs/money-tracker-shortcut-simple-setup-th.md', '_blank', 'noopener') } catch (_) {}
-      return
-    }
     root.App?.openSubScreen?.(renderGuideCalm(key, back), { animate: false })
   }
 
   // ต้องจัดการ on the Calm home replaces the floating Inbox button (spec §4.13 ทางเข้า).
   function injectHomeInboxRow() {
-    if (!isCalmSc()) return
     const needs = root.document?.querySelector?.('#home-needs')
     const list = needs?.querySelector?.('.home-needs-list')
     if (!list) return

@@ -192,7 +192,6 @@
   // Rows are initial · name · ยืม/นัดคืน · meter · ค้าง; the row opens the
   // detail. Forms are sheets on the same ids and drafts, so _loanSave and
   // _repaySave are unchanged apart from closing the sheet on success.
-  const isCalmLoans = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
 
   function fmtShortCalm(d) {
     const full = fmtDate(d)
@@ -367,151 +366,14 @@
 
   // ── List Screen ───────────────────────────────────────────────
   App.openLoansScreen = function () {
-    if (isCalmLoans()) { App.openSubScreen(renderLoanListCalm()); return }
-    App.openSubScreen(_renderLoanList())
-    document.getElementById('sub-screen')?.querySelectorAll('[data-loan-id]').forEach(el => {
-      el.addEventListener('click', () => App.openLoanDetail(el.dataset.loanId))
-    })
-  }
-
-  function _renderLoanList() {
-    const outstanding = LoanStore.outstanding().sort((a, b) => b.date.localeCompare(a.date))
-    const settled = LoanStore.settled().sort((a, b) => b.date.localeCompare(a.date))
-    const total = LoanStore.totalOutstanding()
-
-    const loanCard = (l) => {
-      const rem = LoanStore.remaining(l)
-      const isSettled = LoanStore.isSettled(l)
-      const overdue = isOverdue(l)
-      const dueSoon = isDueSoon(l)
-      const dueLine = l.dueDate
-        ? `<span style="font-size:12px;color:${overdue ? 'var(--expense)' : dueSoon ? '#D97706' : 'var(--muted)'}">
-            ${overdue ? '⚠️ เกินกำหนด' : dueSoon ? '⏰' : '📅'} ${fmtDate(l.dueDate)}
-           </span>`
-        : ''
-      const paidPct = l.amount > 0 ? Math.min(100, Math.round(((l.amount - rem) / l.amount) * 100)) : 100
-      const progressBar = !isSettled && l.repayments?.length
-        ? `<div style="margin-top:6px;height:4px;background:var(--border);border-radius:2px;overflow:hidden"><div style="width:${paidPct}%;height:100%;background:var(--income);border-radius:2px"></div></div>`
-        : ''
-      return `<div class="settings-row" style="align-items:flex-start;padding:12px 16px;cursor:pointer" data-loan-id="${esc(l.id)}">
-        <div style="font-size:20px;margin-right:12px;margin-top:2px">👤</div>
-        <div style="flex:1;min-width:0">
-          <div style="font-weight:600;font-size:15px">${esc(l.borrowerName)}</div>
-          <div style="font-size:13px;color:var(--muted);margin-top:2px">${fmt(l.amount)} · ${fmtDate(l.date)}</div>
-          ${dueLine}
-          ${!isSettled ? `<div style="font-size:13px;font-weight:600;color:var(--expense);margin-top:2px">คงค้าง ${fmt(rem)}</div>` : ''}
-          ${progressBar}
-        </div>
-        <div style="color:var(--muted);font-size:18px;margin-left:8px;margin-top:4px">›</div>
-      </div>`
-    }
-
-    const outstandingHtml = outstanding.length
-      ? outstanding.map(loanCard).join('<div style="height:1px;background:var(--border);margin:0 16px"></div>')
-      : `<div style="padding:24px 16px;text-align:center;color:var(--muted);font-size:14px">ไม่มีรายการค้างอยู่</div>`
-
-    const settledHtml = settled.length
-      ? `<details style="margin-top:8px">
-           <summary style="padding:12px 16px;cursor:pointer;font-size:14px;color:var(--muted);list-style:none;display:flex;align-items:center;justify-content:space-between">
-             <span>คืนครบแล้ว (${settled.length})</span><span>›</span>
-           </summary>
-           <div class="card" style="margin:0 0 8px">
-             ${settled.map(loanCard).join('<div style="height:1px;background:var(--border);margin:0 16px"></div>')}
-           </div>
-         </details>`
-      : ''
-
-    return `
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>ให้ยืมเงิน</h2>
-        <button class="btn btn-primary btn-sm" onclick="App.openLoanForm()" style="width:auto;padding:8px 14px">+ ให้ยืมใหม่</button>
-      </div>
-      <div class="sub-scroll" style="padding:12px 16px 40px">
-        ${outstanding.length || !settled.length ? `
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
-            <div style="font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">ยังค้างอยู่</div>
-            <div style="font-size:15px;font-weight:700;color:var(--expense)">${fmt(total)}</div>
-          </div>
-          <div class="card" style="margin-bottom:8px" id="loans-outstanding-list">
-            ${outstandingHtml}
-          </div>` : ''}
-        ${settledHtml}
-      </div>`
+    App.openSubScreen(renderLoanListCalm())
   }
 
   // ── Detail Screen ─────────────────────────────────────────────
   App.openLoanDetail = function (id) {
     const loan = LoanStore.getById(id)
     if (!loan) return
-    App.openSubScreen(isCalmLoans() ? renderLoanDetailCalm(loan) : _renderLoanDetail(loan))
-  }
-
-  function _renderLoanDetail(loan) {
-    const rem = LoanStore.remaining(loan)
-    const isSettled = LoanStore.isSettled(loan)
-    const overdue = isOverdue(loan)
-    const dueSoon = isDueSoon(loan)
-
-    const repRows = (loan.repayments || [])
-      .slice()
-      .sort((a, b) => b.date.localeCompare(a.date))
-      .map(r => `
-        <div style="display:flex;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)">
-          <div style="flex:1">
-            <div style="font-size:14px;font-weight:600;color:var(--income)">+${fmt(r.amount)}</div>
-            <div style="font-size:12px;color:var(--muted)">${fmtDate(r.date)}${r.walletId ? ' · ' + _walletName(r.walletId) : ''}${r.note ? ' · ' + esc(r.note) : ''}</div>
-          </div>
-          <button class="btn-icon" style="color:var(--muted);font-size:16px" onclick="App._loanDeleteRepayment(${jsArg(loan.id)},${jsArg(r.id)})">🗑</button>
-        </div>`).join('')
-
-    const progressPct = loan.amount > 0 ? Math.min(100, Math.round(((loan.amount - rem) / loan.amount) * 100)) : 100
-
-    return `
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.openLoansScreen()">←</button>
-        <h2>${esc(loan.borrowerName)}</h2>
-        <div style="display:flex;gap:4px">
-          <button class="btn-icon" onclick="App.openLoanForm(${jsArg(loan.id)})" title="แก้ไข">✏️</button>
-          <button class="btn-icon" onclick="App._loanDeleteConfirm(${jsArg(loan.id)})" title="ลบ">🗑</button>
-        </div>
-      </div>
-      <div class="sub-scroll" style="padding:16px 16px 48px">
-        <div class="card card-pad" style="margin-bottom:12px">
-          <div style="font-size:28px;font-weight:700;margin-bottom:4px">${fmt(loan.amount)}</div>
-          <div style="font-size:13px;color:var(--muted)">ให้ยืมเมื่อ ${fmtDate(loan.date)} · ${_walletName(loan.walletId)}</div>
-          ${loan.dueDate ? `<div style="font-size:13px;margin-top:4px;color:${overdue ? 'var(--expense)' : dueSoon ? '#D97706' : 'var(--muted)'}">
-            ${overdue ? '⚠️ เกินกำหนดแล้ว' : dueSoon ? '⏰ ใกล้ครบกำหนด'  : '📅 ครบกำหนด'} ${fmtDate(loan.dueDate)}
-          </div>` : ''}
-          ${loan.borrowerContact ? `<div style="font-size:13px;color:var(--muted);margin-top:4px">📞 ${esc(loan.borrowerContact)}</div>` : ''}
-          ${loan.note ? `<div style="font-size:13px;color:var(--muted);margin-top:4px">📝 ${esc(loan.note)}</div>` : ''}
-        </div>
-
-        ${!isSettled ? `
-        <div class="card card-pad" style="margin-bottom:12px">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-            <div style="font-size:13px;color:var(--muted)">คงค้าง</div>
-            <div style="font-size:18px;font-weight:700;color:var(--expense)">${fmt(rem)}</div>
-          </div>
-          <div style="height:6px;background:var(--border);border-radius:3px;overflow:hidden">
-            <div style="width:${progressPct}%;height:100%;background:var(--income);border-radius:3px;transition:width .3s"></div>
-          </div>
-          <div style="font-size:12px;color:var(--muted);margin-top:4px">คืนมาแล้ว ${progressPct}%</div>
-        </div>` : `
-        <div style="text-align:center;padding:12px;background:var(--income-bg,#d1fae5);border-radius:12px;margin-bottom:12px">
-          <div style="font-size:16px;font-weight:700;color:var(--income)">✅ คืนครบแล้ว</div>
-        </div>`}
-
-        <div class="card card-pad" style="margin-bottom:12px">
-          <div style="font-size:13px;font-weight:600;color:var(--muted);margin-bottom:8px">ประวัติการรับคืน</div>
-          ${repRows || `<div style="font-size:13px;color:var(--muted);text-align:center;padding:8px 0">ยังไม่มีรายการรับคืน</div>`}
-        </div>
-
-        ${!isSettled ? `
-        <button class="btn btn-primary" onclick="App.openRepaymentForm(${jsArg(loan.id)})" style="width:100%;margin-bottom:8px">
-          + บันทึกรับคืน
-        </button>` : ''}
-      </div>`
+    App.openSubScreen(renderLoanDetailCalm(loan))
   }
 
   // ── Loan Form ─────────────────────────────────────────────────
@@ -535,61 +397,7 @@
       dueDate: '',
       note: '',
     }
-    if (isCalmLoans()) return openLoanFormCalm()
-    App.openSubScreen(_renderLoanForm())
-  }
-
-  function _renderLoanForm() {
-    const isEdit = !!_editLoanId
-    const d = _draft
-    return `
-      <div class="sub-header">
-        <button class="btn-icon" onclick="${isEdit ? `App.openLoanDetail(${jsArg(_editLoanId)})` : 'App.openLoansScreen()'}">←</button>
-        <h2>${isEdit ? 'แก้ไขรายการ' : 'ให้ยืมเงิน'}</h2>
-        <div></div>
-      </div>
-      <div class="sub-scroll" style="padding:16px 16px 48px">
-        <div class="card card-pad" style="margin-bottom:12px">
-          <div class="form-group">
-            <label class="form-label">ชื่อคนยืม <span style="color:var(--expense)">*</span></label>
-            <input class="form-input" id="loan-borrower-name" type="text" placeholder="เช่น สมชาย, น้องบิ๊ก" value="${esc(d.borrowerName)}" maxlength="100" oninput="window._loanDraft('borrowerName',this.value)">
-          </div>
-          <div class="form-group">
-            <label class="form-label">ข้อมูลติดต่อ (ไม่บังคับ)</label>
-            <input class="form-input" id="loan-borrower-contact" type="text" placeholder="เบอร์โทร / Line ID" value="${esc(d.borrowerContact)}" maxlength="100" oninput="window._loanDraft('borrowerContact',this.value)">
-          </div>
-        </div>
-        <div class="card card-pad" style="margin-bottom:12px">
-          <div class="form-group">
-            <label class="form-label">จำนวนเงินที่ให้ยืม <span style="color:var(--expense)">*</span></label>
-            <input class="form-input" id="loan-amount" type="number" min="0" step="any" placeholder="0.00" value="${esc(d.amount)}" oninput="window._loanDraft('amount',this.value)" style="font-size:20px;font-weight:700">
-          </div>
-          <div class="form-group">
-            <label class="form-label">กระเป๋าที่จ่ายออก <span style="color:var(--expense)">*</span></label>
-            <select class="form-input" id="loan-wallet" onchange="window._loanDraft('walletId',this.value)">
-              <option value="">เลือกกระเป๋า</option>
-              ${_walletOptions(d.walletId)}
-            </select>
-          </div>
-        </div>
-        <div class="card card-pad" style="margin-bottom:12px">
-          <div class="form-group">
-            <label class="form-label">วันที่ให้ยืม</label>
-            <input class="form-input" id="loan-date" type="date" max="${today()}" value="${esc(d.date)}" oninput="window._loanDraft('date',this.value)">
-          </div>
-          <div class="form-group">
-            <label class="form-label">วันนัดคืน (ไม่บังคับ)</label>
-            <input class="form-input" id="loan-due-date" type="date" value="${esc(d.dueDate)}" oninput="window._loanDraft('dueDate',this.value)">
-          </div>
-          <div class="form-group">
-            <label class="form-label">หมายเหตุ</label>
-            <input class="form-input" id="loan-note" type="text" placeholder="เช่น ค่าเช่า, ฉุกเฉิน" value="${esc(d.note)}" maxlength="200" oninput="window._loanDraft('note',this.value)">
-          </div>
-        </div>
-        <button class="btn btn-primary" onclick="App._loanSave()" style="width:100%">
-          ${isEdit ? 'บันทึกการแก้ไข' : '💸 บันทึกการให้ยืม'}
-        </button>
-      </div>`
+    return openLoanFormCalm()
   }
 
   window._loanDraft = function (key, val) {
@@ -654,47 +462,7 @@
       date: today(),
       note: '',
     }
-    if (isCalmLoans()) return openRepaymentFormCalm(loan)
-    App.openSubScreen(_renderRepaymentForm(loan))
-  }
-
-  function _renderRepaymentForm(loan) {
-    const d = _repDraft
-    return `
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.openLoanDetail(${jsArg(loan.id)})">←</button>
-        <h2>บันทึกรับคืน</h2>
-        <div></div>
-      </div>
-      <div class="sub-scroll" style="padding:16px 16px 48px">
-        <div class="card card-pad" style="margin-bottom:12px">
-          <div style="font-size:13px;color:var(--muted)">รับคืนจาก</div>
-          <div style="font-size:18px;font-weight:700;margin-top:2px">${esc(loan.borrowerName)}</div>
-          <div style="font-size:13px;color:var(--expense);margin-top:2px">คงค้าง ${fmt(LoanStore.remaining(loan))}</div>
-        </div>
-        <div class="card card-pad" style="margin-bottom:12px">
-          <div class="form-group">
-            <label class="form-label">จำนวนเงินที่รับคืน <span style="color:var(--expense)">*</span></label>
-            <input class="form-input" id="rep-amount" type="number" min="0" step="any" placeholder="0.00" value="${esc(d.amount)}" oninput="window._repDraft('amount',this.value)" style="font-size:20px;font-weight:700">
-          </div>
-          <div class="form-group">
-            <label class="form-label">รับเข้ากระเป๋า <span style="color:var(--expense)">*</span></label>
-            <select class="form-input" id="rep-wallet" onchange="window._repDraft('walletId',this.value)">
-              <option value="">เลือกกระเป๋า</option>
-              ${_walletOptions(d.walletId)}
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label">วันที่รับคืน</label>
-            <input class="form-input" id="rep-date" type="date" min="${esc(loan.date || '')}" max="${today()}" value="${esc(d.date)}" oninput="window._repDraft('date',this.value)">
-          </div>
-          <div class="form-group">
-            <label class="form-label">หมายเหตุ</label>
-            <input class="form-input" id="rep-note" type="text" placeholder="ไม่บังคับ" value="${esc(d.note)}" maxlength="200" oninput="window._repDraft('note',this.value)">
-          </div>
-        </div>
-        <button class="btn btn-primary" onclick="App._repaySave()" style="width:100%">✅ บันทึกรับคืน</button>
-      </div>`
+    return openRepaymentFormCalm(loan)
   }
 
   window._repDraft = function (key, val) {

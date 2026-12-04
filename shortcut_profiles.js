@@ -28,10 +28,9 @@
   }
 
   // Calm Minimal (spec §4.13): same markup and data-profile-* hooks, icons instead of emoji.
-  const isCalm = () => !!(root.document?.documentElement?.classList?.contains('ui-v2') && root.MTIcons)
-  const calmHead = () => isCalm() ? ' cm-subhead' : ''
-  const backIcon = () => isCalm() ? root.MTIcons.glyph('chevL', 22) : '←'
-  const bankIcon = (size = 'sm') => isCalm() ? root.MTIcons.tile('bank', { size }) : '🏦'
+  const calmHead = () => ' cm-subhead'
+  const backIcon = () => root.MTIcons.glyph('chevL', 22)
+  const bankIcon = (size = 'sm') => root.MTIcons.tile('bank', { size })
 
   function directionLabel(direction) { return direction === 'credit' ? 'เงินเข้า/คืนเงิน' : direction === 'debit' ? 'เงินออก' : '' }
   function stepHeading(step) { return `ขั้น ${STEP_ORDER.indexOf(step) + 1} จาก 3` }
@@ -188,13 +187,13 @@
 
   function renderStepper(step) {
     const current = STEP_ORDER.indexOf(step)
-    return `<div class="shortcut-profile-stepper" role="list" aria-label="ขั้นตอนการเพิ่มโปรไฟล์">${STEP_LABELS.map((label, index) => `<div class="shortcut-profile-step${index === current ? ' is-current' : index < current ? ' is-done' : ''}" role="listitem"><span>${index < current ? (isCalm() ? root.MTIcons.glyph('check', 14) : '✓') : index + 1}</span><small>${escape(label)}</small></div>${index < STEP_LABELS.length - 1 ? '<i aria-hidden="true"></i>' : ''}`).join('')}</div>`
+    return `<div class="shortcut-profile-stepper" role="list" aria-label="ขั้นตอนการเพิ่มโปรไฟล์">${STEP_LABELS.map((label, index) => `<div class="shortcut-profile-step${index === current ? ' is-current' : index < current ? ' is-done' : ''}" role="listitem"><span>${index < current ? (root.MTIcons.glyph('check', 14)) : index + 1}</span><small>${escape(label)}</small></div>${index < STEP_LABELS.length - 1 ? '<i aria-hidden="true"></i>' : ''}`).join('')}</div>`
   }
 
   function renderSamples() {
     const nameValue = state.nameTouched ? state.name : getDefaultProfileName(state)
     return `<div class="shortcut-profile-copy"><h3>วางตัวอย่างแจ้งเตือน</h3><p>ใช้ข้อความแจ้งเตือน 2 รายการจากแอปเดียวกัน ระบบจะเรียนรู้รูปแบบบนเครื่องนี้</p></div>
-      <div class="shortcut-profile-privacy" role="note"><span aria-hidden="true">${isCalm() ? root.MTIcons.glyph('lock', 16) : '🔒'}</span><span>ตัวอย่างอยู่ในหน้านี้ชั่วคราว ไม่ถูกบันทึกหรือส่งขึ้นเซิร์ฟเวอร์</span></div>
+      <div class="shortcut-profile-privacy" role="note"><span aria-hidden="true">${root.MTIcons.glyph('lock', 16)}</span><span>ตัวอย่างอยู่ในหน้านี้ชั่วคราว ไม่ถูกบันทึกหรือส่งขึ้นเซิร์ฟเวอร์</span></div>
       <div class="shortcut-profile-field"><label class="form-label" for="profile-app-label">ชื่อแอป <span aria-hidden="true">*</span></label><input id="profile-app-label" class="form-input" data-profile-field="app_label" maxlength="64" autocomplete="off" value="${escape(state.appLabel)}" placeholder="เช่น UCHOOSE" aria-describedby="profile-error-appLabel" aria-invalid="${state.errors.appLabel ? 'true' : 'false'}">${errorLabel('appLabel')}</div>
       <div class="shortcut-profile-field"><label class="form-label" for="profile-name">ชื่อโปรไฟล์ <span class="shortcut-profile-optional">(แก้ได้)</span></label><input id="profile-name" class="form-input" data-profile-field="name" maxlength="64" autocomplete="off" value="${escape(nameValue)}" placeholder="ชื่อที่จะแสดงในรายการ"></div>
       <div class="shortcut-profile-sample-grid">
@@ -246,11 +245,9 @@
     const body = result.loading
       ? '<div class="shortcut-profile-skeleton-list"><div></div><div></div></div>'
       : error
-        ? isCalm()
-          ? `<div class="cm-card shortcut-profile-state is-error is-calm" role="alert">${root.MTIcons.tile('warn', { size: 'lg' })}<strong>โหลดโปรไฟล์เดิมไม่สำเร็จ</strong><p>${escape(errorMessage(error))} เพิ่มแอปธนาคารใหม่ได้เลย</p><button type="button" class="cm-btn outline sm" data-profile-action="retry">ลองอีกครั้ง</button></div>`
-          : `<div class="shortcut-profile-state is-error" role="alert"><strong>โหลดโปรไฟล์เดิมไม่สำเร็จ</strong><p>${escape(errorMessage(error))} คุณยังเพิ่มแอปธนาคารใหม่และวางตัวอย่างได้</p><button type="button" class="btn btn-secondary" data-profile-action="retry">ลองอีกครั้ง</button></div>`
+        ? `<div class="cm-card shortcut-profile-state is-error is-calm" role="alert">${root.MTIcons.tile('warn', { size: 'lg' })}<strong>โหลดโปรไฟล์เดิมไม่สำเร็จ</strong><p>${escape(errorMessage(error))} เพิ่มแอปธนาคารใหม่ได้เลย</p><button type="button" class="cm-btn outline sm" data-profile-action="retry">ลองอีกครั้ง</button></div>`
         : profiles.length
-          ? `<div class="shortcut-profile-list">${profiles.map(profile => `<button type="button" class="shortcut-profile-row" data-profile-open="${escape(profile.id)}"><span class="shortcut-profile-row-icon" aria-hidden="true">${bankIcon()}</span><span class="shortcut-profile-row-main"><strong>${escape(profile.name)}</strong><small>${escape(profile.app_label || profile.short_code || '')}</small></span><span class="shortcut-profile-row-status${profile.enabled ? ' is-enabled' : ''}">${profile.enabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span><span aria-hidden="true">${isCalm() ? root.MTIcons.glyph('chevR', 18) : '›'}</span></button>`).join('')}</div>`
+          ? `<div class="shortcut-profile-list">${profiles.map(profile => `<button type="button" class="shortcut-profile-row" data-profile-open="${escape(profile.id)}"><span class="shortcut-profile-row-icon" aria-hidden="true">${bankIcon()}</span><span class="shortcut-profile-row-main"><strong>${escape(profile.name)}</strong><small>${escape(profile.app_label || profile.short_code || '')}</small></span><span class="shortcut-profile-row-status${profile.enabled ? ' is-enabled' : ''}">${profile.enabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span><span aria-hidden="true">${root.MTIcons.glyph('chevR', 18)}</span></button>`).join('')}</div>`
           : `<div class="shortcut-profile-empty"><div aria-hidden="true">${bankIcon('xl')}</div><strong>ยังไม่มีแอปธนาคาร</strong><p>เพิ่มตัวอย่างแจ้งเตือน 2 รายการ แล้วให้ Money Tracker เรียนรู้รูปแบบ</p></div>`
     return `<section class="shortcut-profile-shell shortcut-profile-screen"><div class="sub-header shortcut-profile-header${calmHead()}"><button type="button" class="btn-icon" data-profile-action="close" aria-label="ย้อนกลับ">${backIcon()}</button><h2>รูปแบบแจ้งเตือนธนาคาร</h2><div></div></div><div class="sub-scroll shortcut-profile-scroll"><div class="shortcut-profile-intro"><h3>เพิ่มการตรวจจับแอปธนาคาร</h3><p>คัดลอกตัวอย่างแจ้งเตือน 2 รายการจากแอปเดียวกัน ตัวอย่างจะอยู่ในเครื่องนี้เท่านั้น</p></div>${body}</div>${!result.loading ? '<div class="shortcut-profile-footer"><button type="button" class="btn btn-primary" data-profile-action="new">เพิ่มแอปธนาคาร</button></div>' : ''}</section>`
   }
@@ -270,7 +267,7 @@
 
   function renderCompletion(profile) {
     const direction = profile.direction || profile.compiled_rule?.variants?.[0]?.direction
-    return `<section class="shortcut-profile-shell shortcut-profile-complete"><div class="sub-header shortcut-profile-header${calmHead()}"><div></div><h2>โปรไฟล์พร้อมใช้งาน</h2><div></div></div><div class="sub-scroll shortcut-profile-scroll"><div class="shortcut-profile-success-icon" aria-hidden="true">${isCalm() ? root.MTIcons.tile('success', { size: 'xl' }) : '✓'}</div><div class="shortcut-profile-copy is-centered"><h3>${escape(profile.name || 'โปรไฟล์ใหม่')}</h3><p>${escape(profile.app_label || '')} · ${escape(directionLabel(direction) || 'รูปแบบที่ยืนยันแล้ว')} · ${profile.enabled === false ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}</p></div><div class="shortcut-profile-marker"><span>ใส่รหัสนี้ใน Text action ของ Automation</span><code>MT-PROFILE:${escape(profile.short_code || '')}</code><button type="button" class="btn btn-secondary" data-profile-action="copy-marker">คัดลอก</button></div><div class="shortcut-profile-instructions"><strong>ตั้ง Automation บน iPhone</strong><ol><li>เปิด Shortcuts → Automation → Notification</li><li>เพิ่ม Text action เป็น <code>MT-PROFILE:${escape(profile.short_code || '')}</code></li><li>ต่อด้วย Title, Subtitle และ Message/Body แล้ว Run Shortcut</li></ol><a class="btn btn-secondary shortcut-profile-guide" href="${escape(guideHref())}" target="_blank" rel="noopener">เปิดคู่มือการตั้ง Automation</a></div></div><div class="shortcut-profile-footer"><button type="button" class="btn btn-primary" data-profile-action="done">เสร็จแล้ว</button></div></section>`
+    return `<section class="shortcut-profile-shell shortcut-profile-complete"><div class="sub-header shortcut-profile-header${calmHead()}"><div></div><h2>โปรไฟล์พร้อมใช้งาน</h2><div></div></div><div class="sub-scroll shortcut-profile-scroll"><div class="shortcut-profile-success-icon" aria-hidden="true">${root.MTIcons.tile('success', { size: 'xl' })}</div><div class="shortcut-profile-copy is-centered"><h3>${escape(profile.name || 'โปรไฟล์ใหม่')}</h3><p>${escape(profile.app_label || '')} · ${escape(directionLabel(direction) || 'รูปแบบที่ยืนยันแล้ว')} · ${profile.enabled === false ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}</p></div><div class="shortcut-profile-marker"><span>ใส่รหัสนี้ใน Text action ของ Automation</span><code>MT-PROFILE:${escape(profile.short_code || '')}</code><button type="button" class="btn btn-secondary" data-profile-action="copy-marker">คัดลอก</button></div><div class="shortcut-profile-instructions"><strong>ตั้ง Automation บน iPhone</strong><ol><li>เปิด Shortcuts → Automation → Notification</li><li>เพิ่ม Text action เป็น <code>MT-PROFILE:${escape(profile.short_code || '')}</code></li><li>ต่อด้วย Title, Subtitle และ Message/Body แล้ว Run Shortcut</li></ol><a class="btn btn-secondary shortcut-profile-guide" href="${escape(guideHref())}" target="_blank" rel="noopener">เปิดคู่มือการตั้ง Automation</a></div></div><div class="shortcut-profile-footer"><button type="button" class="btn btn-primary" data-profile-action="done">เสร็จแล้ว</button></div></section>`
   }
 
   function renderConflict() {
