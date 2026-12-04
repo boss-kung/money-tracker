@@ -821,32 +821,14 @@
     const syncNote = `${App.notificationSnapshotStatus?.dirty?'มีข้อมูลรอซิงค์':App.notificationSnapshotStatus?.lastSuccess?`ซิงค์ล่าสุด ${esc(new Date(App.notificationSnapshotStatus.lastSuccess).toLocaleString('th-TH'))}`:'ยังไม่มีข้อมูลซิงค์'} · การชำระออฟไลน์จะอัปเดตการเตือนเมื่อซิงค์สำเร็จ`
 
     // Calm Minimal (docs/UI_DESIGN_SPEC.md §4.8): same actions, cm- rows and 2.5D icons.
-    if (document.documentElement?.classList?.contains('ui-v2') && window.MTIcons) {
-      const I = window.MTIcons
-      return `
-      <div class="cm-label more-sec-label"><span>การแจ้งเตือน</span></div>
-      <div class="cm-card more-card">
-        <div class="cm-row more-row" data-keywords="notification แจ้งเตือน">${I.tile('bell')}<span class="cm-row-main"><span class="cm-row-title">เปิดการแจ้งเตือน</span><span class="cm-row-sub">${esc(statusLabel())}</span></span><button type="button" class="cm-toggle" role="switch" aria-checked="${prefs.enabled ? 'true' : 'false'}" aria-label="เปิดการแจ้งเตือน" onclick="App.toggleNotificationsMaster()"></button></div>
-        <button type="button" class="cm-row more-row" onclick="App.openCustomNotificationRulesScreen()">${I.tile('sliders')}<span class="cm-row-main"><span class="cm-row-title">กฎการแจ้งเตือน</span><span class="cm-row-sub">เพิ่มและแก้ไขกฎการแจ้งเตือนของคุณ</span></span><span class="cm-row-value meta">${customCount} กฎ</span><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>
-      </div>
-      <p class="cm-caption more-data-status">${syncNote}</p>`
-    }
-
+    const I = window.MTIcons
     return `
-      <div class="sec-title">การแจ้งเตือน</div>
-      <p class="form-hint">${syncNote}</p>
-      <div class="card card-pad">
-        <div class="settings-row" onclick="App.toggleNotificationsMaster()">
-          <div class="s-icon">🔔</div>
-          <div class="s-label">เปิดการแจ้งเตือน<br><div class="s-value" style="font-weight:400;text-align:left !important">${esc(statusLabel())}</div></div>
-          <button class="toggle${prefs.enabled ? ' on' : ''}" onclick="event.stopPropagation();App.toggleNotificationsMaster()" aria-label="เปิดการแจ้งเตือน" aria-pressed="${prefs.enabled ? 'true' : 'false'}"></button>
-        </div>
-        <div class="settings-row" onclick="App.openCustomNotificationRulesScreen()">
-          <div class="s-icon">⚙️</div>
-          <div class="s-label">กฎการแจ้งเตือน<br><div class="s-value" style="font-weight:400;text-align:left !important">เพิ่มและแก้ไขกฎการแจ้งเตือนของคุณ</div></div>
-          <div class="s-value">${customCount} กฎ</div>
-        </div>
-      </div>`
+    <div class="cm-label more-sec-label"><span>การแจ้งเตือน</span></div>
+    <div class="cm-card more-card">
+      <div class="cm-row more-row" data-keywords="notification แจ้งเตือน">${I.tile('bell')}<span class="cm-row-main"><span class="cm-row-title">เปิดการแจ้งเตือน</span><span class="cm-row-sub">${esc(statusLabel())}</span></span><button type="button" class="cm-toggle" role="switch" aria-checked="${prefs.enabled ? 'true' : 'false'}" aria-label="เปิดการแจ้งเตือน" onclick="App.toggleNotificationsMaster()"></button></div>
+      <button type="button" class="cm-row more-row" onclick="App.openCustomNotificationRulesScreen()">${I.tile('sliders')}<span class="cm-row-main"><span class="cm-row-title">กฎการแจ้งเตือน</span><span class="cm-row-sub">เพิ่มและแก้ไขกฎการแจ้งเตือนของคุณ</span></span><span class="cm-row-value meta">${customCount} กฎ</span><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>
+    </div>
+    <p class="cm-caption more-data-status">${syncNote}</p>`
   }
 
   function refreshNotificationSettings() {
@@ -885,7 +867,6 @@
 
   // ── Calm Minimal (atlas "กฎแจ้งเตือน" / "เพิ่มกฎแจ้งเตือน"): same rules,
   // ids and save handlers as the legacy screens, behind the .ui-v2 flag.
-  const isCalmNotif = () => !!(document.documentElement?.classList?.contains('ui-v2') && window.MTIcons)
   const RULE_TILE_CALM = {
     daily_time: 'bell', weekday_only_time: 'bell', weekly_time: 'calendar', monthly_time: 'calendar', one_time: 'clock',
     no_transaction_today: 'clipboard', no_tx_streak: 'clipboard', budget_over: 'budget', recurring_due_today: 'recurring',
@@ -964,32 +945,7 @@
   App.openCustomNotificationRulesScreen = function(animate = true) {
     S.notificationRuleDraft = null
     const rules = sortNotificationRulesForSummary(getCustomRules())
-    if (isCalmNotif()) return openRulesScreenCalm(rules, animate)
-    const rows = rules.map(rule => `
-      <div class="list-item" onclick="App.openNotificationRuleForm(${jsArg(rule.id)})">
-        <div class="list-item-icon" style="background:${rule.enabled ? 'rgba(37,99,235,.12)' : 'rgba(148,163,184,.18)'}">${rule.enabled ? '🔔' : '🔕'}</div>
-        <div class="list-item-info">
-          <div class="list-item-name">${esc(rule.title || 'ยังไม่ตั้งชื่อ')}</div>
-          <div class="list-item-sub">${esc(triggerLabel(rule))} · ไปที่ ${esc(routeLabel(rule.route))}</div>
-        </div>
-        <div class="recurring-actions">
-          <button class="icon-btn" onclick="event.stopPropagation();App.toggleNotificationRule(${jsArg(rule.id)})">${rule.enabled ? 'ปิด' : 'เปิด'}</button>
-          <button class="icon-btn" onclick="event.stopPropagation();App.testCustomNotificationRule(${jsArg(rule.id)})" style="width:auto">ทดสอบ</button>
-        </div>
-      </div>`).join('')
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>กฎการแจ้งเตือน</h2>
-        <button class="btn btn-primary btn-sm" onclick="App.openNotificationRuleForm()" style="width:auto">+ เพิ่ม</button>
-      </div>
-      <div class="sub-scroll">
-        <div class="card card-pad" style="margin-bottom:12px;display:flex;gap:8px">
-          <button class="btn btn-secondary btn-sm" onclick="App.syncAllNotificationData()" style="width:auto">ซิงค์การแจ้งเตือน</button>
-          <button class="btn btn-secondary btn-sm" onclick="App.testLocalNotification()" style="width:auto">ทดสอบในเครื่อง</button>
-        </div>
-        <div class="card"><div style="padding:0 16px">${rows || App._emptyState?.('🔔','ยังไม่มีกฎแจ้งเตือน','สร้างกฎเพื่อกำหนดข้อความ เงื่อนไข และปลายทางเอง') || ''}</div></div>
-      </div>`, { animate })
+    return openRulesScreenCalm(rules, animate)
   }
 
   App.openNotificationRuleForm = function(ruleId = '', nextTriggerType = '', animate = true) {
@@ -1039,95 +995,10 @@
       privilege_expiry:     'ส่งเมื่อสิทธิพิเศษ/voucher ที่ active เหลืออายุตามจำนวนวันที่กำหนด',
     }
 
-    if (isCalmNotif()) {
-      openRuleFormCalm({
-        rule, existing, cfg, hint: triggerHints[rule.triggerType],
-        show: { date: showDate, dayOfMonth: showDayOfMonth, weekdays: showWeekdays, dueMode: ['credit_card_due','upcoming_bill_due'].includes(rule.triggerType), daysBefore: showDaysBefore, staleDays: showStaleDays, streakDays: showStreakDays, threshold: showBudgetThreshold },
-      }, animate)
-      setNotificationRuleFormState(rule)
-      return
-    }
-
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.openCustomNotificationRulesScreen()">←</button>
-        <h2>${existing ? 'แก้ไขกฎ' : 'เพิ่มกฎแจ้งเตือน'}</h2>
-        <button class="btn btn-primary btn-sm" onclick="App.saveNotificationRule(${jsArg(rule.id)})" style="width:auto">บันทึก</button>
-      </div>
-      <div class="sub-scroll">
-        <div class="card card-pad">
-          <div class="form-group">
-            <label class="form-label">Trigger</label>
-            <select class="form-input" id="nr-trigger" onchange="App.changeNotificationRuleTrigger(${MTSafeRender.jsArg(rule.id)}, this.value)">
-              <optgroup label="⏰ ตามเวลา">
-                <option value="daily_time"${selected('daily_time', rule.triggerType)}>ทุกวัน</option>
-                <option value="weekday_only_time"${selected('weekday_only_time', rule.triggerType)}>จันทร์–ศุกร์ เท่านั้น</option>
-                <option value="weekly_time"${selected('weekly_time', rule.triggerType)}>ทุกสัปดาห์ (เลือกวัน)</option>
-                <option value="monthly_time"${selected('monthly_time', rule.triggerType)}>ทุกเดือน (วันที่ X)</option>
-                <option value="one_time"${selected('one_time', rule.triggerType)}>ครั้งเดียว</option>
-              </optgroup>
-              <optgroup label="📊 ตามเงื่อนไข">
-                <option value="no_transaction_today"${selected('no_transaction_today', rule.triggerType)}>วันนี้ยังไม่มีรายการ</option>
-                <option value="no_tx_streak"${selected('no_tx_streak', rule.triggerType)}>ไม่มีรายการติดต่อกัน X วัน</option>
-                <option value="budget_over"${selected('budget_over', rule.triggerType)}>งบหมวดหมู่ถึง X%</option>
-                <option value="recurring_due_today"${selected('recurring_due_today', rule.triggerType)}>รายการประจำถึงกำหนดวันนี้</option>
-                <option value="upcoming_bill_due"${selected('upcoming_bill_due', rule.triggerType)}>บิลใกล้ครบกำหนด</option>
-                <option value="credit_card_due"${selected('credit_card_due', rule.triggerType)}>บัตรเครดิตใกล้ครบกำหนด</option>
-                <option value="privilege_expiry"${selected('privilege_expiry', rule.triggerType)}>สิทธิพิเศษใกล้หมดอายุ</option>
-                <option value="backup_stale"${selected('backup_stale', rule.triggerType)}>ไม่ได้ backup นานเกินกำหนด</option>
-              </optgroup>
-            </select>
-            <p class="form-hint" style="margin-top:4px">${esc(triggerHints[rule.triggerType] || '')}</p>
-          </div>
-          ${showDate      ? `<div class="form-group"><label class="form-label">วันที่</label><input class="form-input" type="date" id="nr-date" value="${esc(cfg.date || todayStr())}"></div>` : ''}
-          ${showDayOfMonth ? `<div class="form-group"><label class="form-label">วันที่ของเดือน (1–28)</label><input class="form-input" type="number" min="1" max="28" id="nr-day-of-month" value="${esc(cfg.dayOfMonth ?? 1)}"><p class="form-hint">วันที่ 29–31 อาจไม่มีในบางเดือน แนะนำใช้ 1–28</p></div>` : ''}
-          ${showTime      ? `<div class="form-group"><label class="form-label">เวลา</label><input class="form-input" type="time" id="nr-time" value="${esc(cfg.time || '09:00')}" style="width:100%;max-width:100%;min-width:0;box-sizing:border-box;-webkit-appearance:none;appearance:none"></div>` : ''}
-          ${showWeekdays  ? `<div class="form-group"><label class="form-label">วันในสัปดาห์</label><div class="chips">${[
-            ['mon','จ'],['tue','อ'],['wed','พ'],['thu','พฤ'],['fri','ศ'],['sat','ส'],['sun','อา'],
-          ].map(([value, label]) => `<label class="chip" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" name="nr-weekday" value="${value}"${checked(value)}> ${label}</label>`).join('')}</div></div>` : ''}
-          ${['credit_card_due','upcoming_bill_due'].includes(rule.triggerType)?`<div class="form-group"><label class="form-label">ช่วงที่ต้องการเตือน</label><select class="form-input" id="nr-due-mode"><option value="due"${cfg.mode!=='overdue'?' selected':''}>ก่อนหรือในวันครบกำหนด</option><option value="overdue"${cfg.mode==='overdue'?' selected':''}>เมื่อเลยกำหนด</option></select></div>`:''}
-          ${showDaysBefore ? `<div class="form-group"><label class="form-label">เตือนก่อนครบกำหนดกี่วัน</label><input class="form-input" type="number" min="0" max="30" id="nr-days-before" value="${esc(cfg.daysBefore ?? 1)}"><p class="form-hint">0 = วันเดียวกับครบกำหนด, 1 = วันก่อน</p></div>` : ''}
-          ${showStaleDays  ? `<div class="form-group"><label class="form-label">ไม่ได้ backup กี่วันแล้วให้เตือน</label><input class="form-input" type="number" min="1" max="365" id="nr-stale-days" value="${esc(cfg.staleDays ?? 30)}"></div>` : ''}
-          ${showStreakDays  ? `<div class="form-group"><label class="form-label">ไม่มีรายการติดกันกี่วัน</label><input class="form-input" type="number" min="1" max="90" id="nr-streak-days" value="${esc(cfg.streakDays ?? 3)}"><p class="form-hint">แนะนำ 3–7 วัน นับจากรายการล่าสุดในแอป</p></div>` : ''}
-          ${showBudgetThreshold ? `<div class="form-group"><label class="form-label">เมื่องบถึง (%)</label><select class="form-input" id="nr-threshold">
-            <option value="50"${cfg.threshold == 50 ? ' selected' : ''}>50% ขึ้นไป</option>
-            <option value="75"${cfg.threshold == 75 ? ' selected' : ''}>75% ขึ้นไป</option>
-            <option value="90"${!cfg.threshold || cfg.threshold == 90 ? ' selected' : ''}>90% ขึ้นไป</option>
-            <option value="100"${cfg.threshold == 100 ? ' selected' : ''}>100% (เกินงบ)</option>
-          </select><p class="form-hint">ส่งได้ 1 ครั้ง/เดือน/ระดับ เมื่อยอดรวมทุกหมวดถึง threshold</p></div>` : ''}
-          <div class="form-group"><label class="form-label">Title</label><input class="form-input" id="nr-title" value="${esc(rule.title)}" placeholder="เช่น อย่าลืมจดค่าอาหาร"></div>
-          <div class="form-group"><label class="form-label">Description</label><textarea class="form-input" id="nr-body" rows="2" placeholder="ข้อความรองใน notification">${esc(rule.body)}</textarea></div>
-          <div class="form-group">
-            <label class="form-label">เปิดหน้า</label>
-            <select class="form-input" id="nr-route">
-              <optgroup label="บันทึก">
-                <option value="addTx"${selected('addTx', rule.route)}>เพิ่มรายการ</option>
-                <option value="transactions"${selected('transactions', rule.route)}>รายการทั้งหมด</option>
-              </optgroup>
-              <optgroup label="การเงิน">
-                <option value="wallets"${selected('wallets', rule.route)}>กระเป๋าเงิน</option>
-                <option value="creditCards"${selected('creditCards', rule.route)}>บัตรเครดิต</option>
-                <option value="budgets"${selected('budgets', rule.route)}>งบประมาณ</option>
-                <option value="goals"${selected('goals', rule.route)}>เป้าหมาย</option>
-              </optgroup>
-              <optgroup label="รายการ">
-                <option value="upcomingBills"${selected('upcomingBills', rule.route)}>รายการรอจ่าย</option>
-                <option value="recurring"${selected('recurring', rule.route)}>รายการประจำ</option>
-                <option value="privileges"${selected('privileges', rule.route)}>สิทธิพิเศษ</option>
-              </optgroup>
-              <optgroup label="อื่นๆ">
-                <option value="reports"${selected('reports', rule.route)}>รายงาน</option>
-                <option value="dashboard"${selected('dashboard', rule.route)}>หน้าหลัก</option>
-                <option value="more"${selected('more', rule.route)}>เมนูเพิ่มเติม</option>
-              </optgroup>
-            </select>
-            <p class="form-hint" style="margin-top:4px">ค่าเริ่มต้นของ Trigger นี้คือ “${esc(routeLabel(defaultRouteForTrigger(rule.triggerType)))}” และจะ sync ไป Supabase ตามค่านี้เมื่อไม่ได้เลือกหน้าเอง</p>
-          </div>
-          <div class="form-group"><label class="form-label">ป้ายปุ่ม Action</label><input class="form-input" id="nr-action-label" value="${esc(rule.actionLabel || 'เปิดดู')}" placeholder="เช่น เปิดดู, เพิ่มรายการ"></div>
-          <button class="btn btn-secondary" onclick="App.testNotificationRuleFromForm(${jsArg(rule.id)})">ทดสอบกฎนี้ในเครื่อง</button>
-          ${existing ? `<button class="btn btn-outline mt-8" onclick="App.deleteNotificationRule(${jsArg(rule.id)})">ลบกฎนี้</button>` : ''}
-        </div>
-      </div>`, { animate })
+    openRuleFormCalm({
+      rule, existing, cfg, hint: triggerHints[rule.triggerType],
+      show: { date: showDate, dayOfMonth: showDayOfMonth, weekdays: showWeekdays, dueMode: ['credit_card_due','upcoming_bill_due'].includes(rule.triggerType), daysBefore: showDaysBefore, staleDays: showStaleDays, streakDays: showStreakDays, threshold: showBudgetThreshold },
+    }, animate)
     setNotificationRuleFormState(rule)
   }
 
@@ -1267,12 +1138,6 @@
       if (isCurrentNotificationScope(scope)) notify(err.message || 'ซิงค์ไม่สำเร็จ', 'error')
       return false
     }
-  }
-
-  App.testCustomNotificationRule = async function(ruleId) {
-    const rule = getCustomRules().find(item => item.id === ruleId)
-    if (!rule) return notify('ไม่พบกฎแจ้งเตือน', 'error')
-    await App._showCustomNotificationRule(rule)
   }
 
   App.testNotificationRuleFromForm = async function(ruleId) {

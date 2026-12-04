@@ -140,14 +140,6 @@ test('demo data on the cloud: one dialog, reset only on confirm', async () => {
   assert.equal(h.elements.get('mt-demo-vault-warning'), undefined, 'no legacy sheet under the flag')
 })
 
-test('flag off keeps the legacy sheets', () => {
-  const h = harness({ calm: false })
-  h.api.showRecoveryKeySheet(KEY)
-  assert.match(h.sheet().innerHTML, /id="mt-recovery-key-code">K7QM-4XTR-9BNF-W2HD-P6CJ-R3VZ</)
-  h.api.showVaultLockedSheet()
-  assert.match(h.sheet().innerHTML, /id="mt-recovery-key-input"/)
-})
-
 test('no emoji; glyphs exist; CSS uses tokens only', () => {
   const calm = source.slice(source.indexOf('// ── Calm Minimal recovery key (spec §4.11)'), source.indexOf('  function showRecoveryKeySheet(recoveryKey, { mode'))
   assert.ok(calm.length > 500)

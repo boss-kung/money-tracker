@@ -693,7 +693,7 @@
   }
 
   async function confirmSignOut() {
-    if (isCalmAccount() && typeof root.App?.askAction === 'function') return confirmSignOutCalm()
+    if ((typeof root.App?.askAction === 'function')) return confirmSignOutCalm()
     const ok = await askConfirm({
       title: state.dirty ? 'มีข้อมูลที่ยังไม่ขึ้น cloud' : 'ออกจากระบบ?',
       body: state.dirty
@@ -1267,29 +1267,7 @@
   }
 
   function showDeleteAccountSheet() {
-    if (isCalmGate()) return showDeleteAccountCalm()
-    document.getElementById('mt-delete-account-sheet')?.remove()
-    const el = document.createElement('div')
-    el.id = 'mt-delete-account-sheet'
-    el.className = 'mt-recovery-key-overlay'
-    el.innerHTML = `
-      <div class="mt-recovery-key-sheet" role="alertdialog" aria-modal="true" aria-labelledby="mt-delete-account-title">
-        <div class="mt-recovery-key-header">
-          <h2 id="mt-delete-account-title" style="color:var(--expense)">ลบบัญชีถาวร</h2>
-        </div>
-        <p>การดำเนินการนี้<strong>ไม่สามารถย้อนกลับได้</strong> และจะ:</p>
-        <ul style="text-align:left;padding-left:20px;margin:8px 0;line-height:1.8">
-          <li>ลบข้อมูลการเงินทั้งหมดออกจาก cloud ถาวร</li>
-          <li>ยกเลิกบัญชี — login ด้วย Google account นี้ไม่ได้อีก</li>
-          <li>ล้างข้อมูลทั้งหมดในเครื่องนี้</li>
-        </ul>
-        <p style="font-size:13px;color:var(--text-secondary)">ระบบจะส่งรหัส OTP ไปยังอีเมล <strong>${esc(state.user?.email || '')}</strong> เพื่อยืนยัน</p>
-        <div class="mt-recovery-key-actions" style="flex-direction:column;gap:8px">
-          <button class="btn" style="background:var(--expense);color:#fff" type="button" data-mt-auth-action="delete-account-step2">ดำเนินการต่อ — ส่ง OTP</button>
-          <button class="btn btn-secondary" type="button" data-mt-auth-action="delete-account-cancel">ยกเลิก</button>
-        </div>
-      </div>`
-    document.body.appendChild(el)
+    return showDeleteAccountCalm()
   }
 
   function showDeleteAccountOtpSheet() {
@@ -1335,39 +1313,11 @@
   // Shown when a vault exists on cloud but couldn't be unlocked automatically —
   // either a new device (no key saved here) or a key mismatch (stale/wrong key).
   function showVaultLockedSheet() {
-    if (isCalmGate()) return showRecoveryEntryCalm({ mode: 'locked' })
-    document.getElementById('mt-recovery-key-sheet')?.remove()
-    const el = document.createElement('div')
-    el.id = 'mt-recovery-key-sheet'
-    el.className = 'mt-recovery-key-overlay'
-    el.innerHTML = `
-      <div class="mt-recovery-key-sheet" role="dialog" aria-modal="true" aria-labelledby="mt-recovery-key-title">
-        <div class="mt-recovery-key-header">
-          <h2 id="mt-recovery-key-title">พบข้อมูลของคุณบน Cloud</h2>
-        </div>
-        <p>กรอกรหัสกู้ข้อมูลที่จดไว้เมื่อ login ครั้งแรก เพื่อดึงข้อมูลกลับมายังเครื่องนี้</p>
-        <input
-          id="mt-recovery-key-input"
-          class="mt-recovery-key-input form-input"
-          type="text"
-          placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-          autocomplete="off"
-          autocapitalize="characters"
-          spellcheck="false"
-          style="font-family:monospace;letter-spacing:2px;text-align:center;margin:12px 0"
-        />
-        <div class="mt-recovery-key-note">รหัสนี้แสดงครั้งแรกเมื่อ login — ถ้าไม่มีรหัสสามารถลบข้อมูลเก่าและเริ่มต้นใหม่ได้</div>
-        <div class="mt-recovery-key-actions" style="flex-direction:column;gap:8px">
-          <button class="btn btn-primary" type="button" data-mt-auth-action="enter-recovery-key-submit">ดึงข้อมูลกลับมา</button>
-          <button class="btn btn-secondary" type="button" data-mt-auth-action="reset-demo-vault" style="color:var(--expense)">ลบข้อมูลเก่าและเริ่มใหม่</button>
-        </div>
-      </div>`
-    document.body.appendChild(el)
-    setTimeout(() => el.querySelector('#mt-recovery-key-input')?.focus(), 50)
+    return showRecoveryEntryCalm({ mode: 'locked' })
   }
 
   function showDemoVaultWarning() {
-    if (isCalmGate() && typeof root.App?.askConfirm === 'function') {
+    if ((typeof root.App?.askConfirm === 'function')) {
       root.App.askConfirm({
         icon: 'cloud',
         title: 'ข้อมูลบน cloud เป็นข้อมูลตัวอย่าง',
@@ -1541,7 +1491,7 @@
   }
 
   async function handleRemoteConflict(remote) {
-    if (isCalmAccount() && typeof root.App?.askChoice === 'function') return handleRemoteConflictCalm(remote)
+    if ((typeof root.App?.askChoice === 'function')) return handleRemoteConflictCalm(remote)
     const useRemote = await askConfirm({
       title: 'พบข้อมูลที่ใหม่กว่าบน cloud',
       body: 'ใช้ข้อมูลบน cloud แทนข้อมูลในเครื่องนี้ หรือสำรองข้อมูลในเครื่องเป็นไฟล์ไว้ก่อน',
@@ -1712,9 +1662,6 @@
     if (accountDeletedNotice) sessionStorage.removeItem(ACCOUNT_DELETED_KEY)
   } catch (_) {}
 
-  function isCalmGate() {
-    return !!(document.documentElement?.classList?.contains?.('ui-v2') && root.MTIcons)
-  }
 
   function maskGateEmail(email) {
     const [name, domain] = String(email || '').split('@')
@@ -1772,46 +1719,16 @@
     const hasSavedSession = Boolean(saved.refreshToken || saved.userId)
     const isRestoring = state.restoring
     const hasNetworkError = Boolean(state.restoreError) && hasSavedSession
-    const calm = isCalmGate()
 
     let innerHtml
-    if (calm) {
-      innerHtml = authGateCalmHtml({ saved, isRestoring, hasNetworkError })
-    } else if (isRestoring) {
-      innerHtml = `
-        <div class="mt-auth-gate-panel" role="status" aria-labelledby="mt-auth-gate-title">
-          <img class="mt-auth-gate-mark" src="./assets/icon-180.png" alt="" draggable="false">
-          <h1 id="mt-auth-gate-title">กำลังเชื่อมต่อบัญชี...</h1>
-        </div>`
-    } else if (hasNetworkError) {
-      const email = saved.email ? `<small style="opacity:.6">${esc(saved.email)}</small><br>` : ''
-      innerHtml = `
-        <div class="mt-auth-gate-panel" role="dialog" aria-modal="true" aria-labelledby="mt-auth-gate-title">
-          <img class="mt-auth-gate-mark" src="./assets/icon-180.png" alt="" draggable="false">
-          <h1 id="mt-auth-gate-title">เชื่อมต่อไม่ได้</h1>
-          ${email}
-          <p>ไม่สามารถเชื่อมต่อได้ในขณะนี้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วลองใหม่</p>
-          <button class="btn btn-primary" type="button" data-mt-auth-action="retry-restore">ลองใหม่</button>
-          <button class="btn btn-secondary" type="button" data-mt-auth-action="login" style="margin-top:8px">เข้าสู่ระบบด้วย Google</button>
-        </div>`
-    } else {
-      innerHtml = `
-        <div class="mt-auth-gate-panel" role="dialog" aria-modal="true" aria-labelledby="mt-auth-gate-title">
-          <img class="mt-auth-gate-mark" src="./assets/icon-180.png" alt="" draggable="false">
-          <h1 id="mt-auth-gate-title">กรุณาเข้าสู่ระบบ</h1>
-          <p>ข้อมูลการเงินของคุณจะถูกซ่อนไว้<br>จนกว่าจะเข้าสู่ระบบด้วยบัญชี Google</p>
-          <button class="btn btn-primary" type="button" data-mt-auth-action="login">Sign in with Google</button>
-          <button class="btn btn-secondary" type="button" data-mt-auth-action="try-demo" style="margin-top:8px">ลองดูตัวอย่างแอป (โหมดเดโม)</button>
-          <p style="margin-top:12px;font-size:12px">ข้อมูลตัวอย่างเท่านั้น ไม่กระทบบัญชีจริงของคุณ</p>
-        </div>`
-    }
+    innerHtml = authGateCalmHtml({ saved, isRestoring, hasNetworkError })
 
     if (!gate) {
       gate = document.createElement('div')
       gate.id = 'mt-auth-gate'
       document.body.appendChild(gate)
     }
-    gate.className = calm ? 'cm-auth' : ''
+    gate.className = 'cm-auth'
     gate.innerHTML = innerHtml
 
     const loginBtn = gate.querySelector('[data-mt-auth-action="login"]')
@@ -1824,9 +1741,6 @@
   // ── Calm Minimal account screen (spec §4.11) ───────────────────────────
   // The avatar opens a sub-screen instead of the floating menu. Same actions
   // (data-mt-auth-action) as the legacy popover.
-  function isCalmAccount() {
-    return isCalmGate() && typeof root.App?.openSubScreen === 'function'
-  }
 
   function formatWhen(value) {
     const date = new Date(value)
@@ -1877,58 +1791,8 @@
   }
 
   function accountMenuHtml() {
-    if (isCalmAccount()) {
-      const email = state.user?.email || storageLoad().email || 'Google'
-      return `<button class="mt-account-button acct-calm-button" type="button" aria-label="บัญชีและการกู้ข้อมูล" data-mt-auth-action="open-account"><span>${esc(accountInitial(email))}</span></button>`
-    }
     const email = state.user?.email || storageLoad().email || 'Google'
-    const recoverySaved = Boolean(readDeviceRecoveryKey())
-    const status = state.syncing || state.creatingVault ? 'กำลังบันทึก' : (state.dirty ? 'รอบันทึก' : 'บันทึกแล้ว')
-    return `
-      <div class="mt-account-menu-wrap${state.accountMenuOpen ? ' open' : ''}">
-        <button class="mt-account-button" type="button" aria-label="บัญชีและการกู้ข้อมูล" aria-expanded="${state.accountMenuOpen ? 'true' : 'false'}" data-mt-auth-action="toggle-account-menu">
-          <span>${accountInitial(email)}</span>
-        </button>
-        <div class="mt-account-menu-popover" role="menu" aria-label="บัญชีและการกู้ข้อมูล">
-          <div class="mt-account-menu-head">
-            <div class="mt-account-avatar">${accountInitial(email)}</div>
-            <div class="mt-account-summary">
-              <div class="mt-account-title">บัญชีและการกู้ข้อมูล</div>
-              <div class="mt-account-email">${esc(email)}</div>
-              <div class="mt-account-status">${esc(status)}</div>
-            </div>
-          </div>
-          <button class="mt-account-menu-item" type="button" data-mt-auth-action="show-recovery-key" role="menuitem">
-            <span class="mt-account-menu-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3L22 7l-3-3"/></svg></span>
-            <span>
-              <strong>รหัสกู้ข้อมูล</strong>
-              <small>${recoverySaved ? 'ดูและคัดลอกรหัสของเครื่องนี้' : 'ยังไม่มีรหัสบนเครื่องนี้'}</small>
-            </span>
-          </button>
-          <button class="mt-account-menu-item" type="button" data-mt-auth-action="sync" role="menuitem">
-            <span class="mt-account-menu-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 16 12 12 8 16"/><line x1="12" y1="12" x2="12" y2="21"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg></span>
-            <span>
-              <strong>บันทึกข้อมูลตอนนี้</strong>
-              <small>ส่งข้อมูลที่เข้ารหัสขึ้น cloud</small>
-            </span>
-          </button>
-          <button class="mt-account-menu-item danger" type="button" data-mt-auth-action="confirm-sign-out" role="menuitem">
-            <span class="mt-account-menu-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span>
-            <span>
-              <strong>ออกจากระบบ</strong>
-              <small>ซ่อนและล้างข้อมูลบัญชีนี้ออกจากเครื่อง</small>
-            </span>
-          </button>
-          <button class="mt-account-menu-item danger" type="button" data-mt-auth-action="delete-account" role="menuitem" style="opacity:0.75">
-            <span class="mt-account-menu-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></span>
-            <span>
-              <strong>ลบบัญชีถาวร</strong>
-              <small>ลบข้อมูลและยกเลิกบัญชีนี้</small>
-            </span>
-          </button>
-        </div>
-      </div>
-    `
+    return `<button class="mt-account-button acct-calm-button" type="button" aria-label="บัญชีและการกู้ข้อมูล" data-mt-auth-action="open-account"><span>${esc(accountInitial(email))}</span></button>`
   }
 
   async function promptUnlock() {
@@ -2117,25 +1981,7 @@
   }
 
   function showRecoveryKeySheet(recoveryKey, { mode = 'first' } = {}) {
-    if (isCalmGate()) return showRecoveryKeyCalm(recoveryKey, { mode })
-    document.getElementById('mt-recovery-key-sheet')?.remove()
-    const el = document.createElement('div')
-    el.id = 'mt-recovery-key-sheet'
-    el.className = 'mt-recovery-key-overlay'
-    el.innerHTML = `
-      <div class="mt-recovery-key-sheet" role="dialog" aria-modal="true" aria-labelledby="mt-recovery-key-title">
-        <div class="mt-recovery-key-header">
-          <h2 id="mt-recovery-key-title">เก็บรหัสนี้ไว้เพื่อกู้ข้อมูล</h2>
-        </div>
-        <p>ถ้าเปลี่ยนเครื่อง ล้าง browser หรือข้อมูลในเครื่องหาย ให้ใช้รหัสนี้เพื่อเอาข้อมูลกลับมา</p>
-        <div class="mt-recovery-key-code" id="mt-recovery-key-code">${esc(recoveryKey)}</div>
-        <div class="mt-recovery-key-note">แอปไม่เก็บรหัสนี้ไว้บน server เพื่อให้ข้อมูลของคุณเป็นส่วนตัว</div>
-        <div class="mt-recovery-key-actions">
-          <button class="btn btn-primary" type="button" data-mt-auth-action="copy-recovery-key">คัดลอกรหัส</button>
-          <button class="btn btn-secondary" type="button" data-mt-auth-action="close-recovery-key">ปิด</button>
-        </div>
-      </div>`
-    document.body.appendChild(el)
+    return showRecoveryKeyCalm(recoveryKey, { mode })
   }
 
   function showSavedRecoveryKeySheet() {
@@ -2144,37 +1990,7 @@
       showRecoveryKeySheet(key, { mode: 'view' })
       return
     }
-    if (isCalmGate()) return showRecoveryEntryCalm({ mode: 'manual' })
-    // No key on this device — show an input form so the user can enter their key
-    // and unlock / restore their vault on this device.
-    document.getElementById('mt-recovery-key-sheet')?.remove()
-    const el = document.createElement('div')
-    el.id = 'mt-recovery-key-sheet'
-    el.className = 'mt-recovery-key-overlay'
-    el.innerHTML = `
-      <div class="mt-recovery-key-sheet" role="dialog" aria-modal="true" aria-labelledby="mt-recovery-key-title">
-        <div class="mt-recovery-key-header">
-          <h2 id="mt-recovery-key-title">กรอกรหัสกู้ข้อมูล</h2>
-        </div>
-        <p>เครื่องนี้ยังไม่มีรหัสกู้ข้อมูล กรอกรหัสที่เคยจดไว้เพื่อดึงข้อมูลจาก cloud กลับมา</p>
-        <input
-          id="mt-recovery-key-input"
-          class="mt-recovery-key-input form-input"
-          type="text"
-          placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-          autocomplete="off"
-          autocapitalize="characters"
-          spellcheck="false"
-          style="font-family:monospace;letter-spacing:2px;text-align:center;margin:12px 0"
-        />
-        <div class="mt-recovery-key-note">รหัสนี้คือรหัสที่แสดงให้จดเมื่อ login ครั้งแรก</div>
-        <div class="mt-recovery-key-actions">
-          <button class="btn btn-primary" type="button" data-mt-auth-action="enter-recovery-key-submit">กู้ข้อมูล</button>
-          <button class="btn btn-secondary" type="button" data-mt-auth-action="close-recovery-key">ยกเลิก</button>
-        </div>
-      </div>`
-    document.body.appendChild(el)
-    setTimeout(() => el.querySelector('#mt-recovery-key-input')?.focus(), 50)
+    return showRecoveryEntryCalm({ mode: 'manual' })
   }
 
   async function copyRecoveryKeyFromSheet() {
@@ -2233,7 +2049,7 @@
         render()
         restoreSession()
           .catch(error => {
-            if (!state.restoreError) { if (!isCalmGate()) toastSafe(`เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่`, 'warn') }
+            if (!state.restoreError) {  }
             else console.warn('[MTAuthSync] retry restore failed', error.message)
           })
           .finally(() => { state.restoring = false; render() })
@@ -2301,9 +2117,9 @@
         closeAccountMenu()
         showDeleteAccountSheet()
       }
-      if (action === 'delete-account-step2' && isCalmGate()) return deleteStep2Calm()
-      if (action === 'delete-account-resend-otp' && isCalmGate()) return deleteResendCalm()
-      if (action === 'delete-account-confirm-otp' && isCalmGate()) return deleteConfirmCalm()
+      if ((action === 'delete-account-step2')) return deleteStep2Calm()
+      if ((action === 'delete-account-resend-otp')) return deleteResendCalm()
+      if ((action === 'delete-account-confirm-otp')) return deleteConfirmCalm()
       if (action === 'delete-account-back') return showDeleteAccountCalm()
       if (action === 'delete-account-step2') {
         document.getElementById('mt-delete-account-sheet')?.remove()
@@ -2371,7 +2187,6 @@
       } else {
         // Token was explicitly rejected — treat as signed-out. The Calm gate
         // shows "session expired" itself, so only the legacy gate needs a toast.
-        if (!isCalmGate()) toastSafe(`เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่`, 'warn')
       }
     } finally {
       state.restoring = false

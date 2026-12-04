@@ -19,11 +19,11 @@ function slice (src, startMarker, endMarker) {
 const calm = slice(app, 'const WALLET_SEGMENTS', 'App.renderWallets = function() {\n    ensureCryptoState()')
 const render = slice(app, 'App.renderWallets = function() {\n    ensureCryptoState()', 'App._scrollToWalletSection = function')
 
-test('renderWallets uses the Calm list only behind the ui-v2 flag', () => {
-  assert.match(render, /if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons\) \{[\s\S]*?App\._renderWalletsCalm\(content, \{ assets, credits, bnpls, invests, position: walletPosition, crypto: cryptoSummary \}\)/)
+test('renderWallets renders the Calm list only', () => {
+  assert.match(render, /App\._renderWalletsCalm\(content, \{ assets, credits, bnpls, invests, position: walletPosition, crypto: cryptoSummary \}\)/)
   assert.match(render, /App\._headerB\('page-wallets', \{ title: 'กระเป๋าเงิน', figure: \(\) => money\(App\.getFinancialPosition\(\)\.netWorth\) \}\)/)
-  assert.match(render, /document\.querySelector\('#page-wallets > \.cm-collapsed-bar'\)\?\.remove\(\)/, 'flag off removes the bar')
-  assert.match(render, /wallet-tab-bar/, 'legacy page stays for flag-off users')
+  assert.doesNotMatch(render, /wallet-tab-bar/, 'legacy wallet tab bar removed')
+  assert.doesNotMatch(render, /classList\.contains\('ui-v2'\)/, 'no Calm check left')
 })
 
 test('every wallet keeps its way in: detail, card detail, crypto, add, reorder, prices', () => {
@@ -64,6 +64,6 @@ test('money follows hide-money and the list has no emoji', () => {
   assert.match(calm, /days < 0 \? `เลยมา \$\{-days\} วัน`/, 'overdue cards never say "อีก -N วัน"')
 })
 
-test('the onboarding wallet hint steps aside for the Calm empty rows', () => {
-  assert.match(read('onboarding.js'), /'onboarding\.empty-wallets', function \(\) \{\s*if \(_obDismissed\(\)\) return\s*\/\/[^\n]*\n\s*if \(document\.documentElement\?\.classList\?\.contains\('ui-v2'\)\) return/)
+test('onboarding adds no wallet hint of its own: the Calm empty rows carry the add action', () => {
+  assert.ok(!/ob-wallet-hint|onboarding\.empty-wallets/.test(read('onboarding.js')))
 })

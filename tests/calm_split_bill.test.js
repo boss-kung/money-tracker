@@ -24,11 +24,11 @@ const del = slice(src, '  App._sbDelete = function (billId) {', '  App._sbRestor
 const delPerson = slice(src, '  App._sbDeletePerson = function (personId) {', '  App._sbRestorePerson = function')
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Split bill')))
 
-test('split bill screens dispatch to Calm under the flag only', () => {
-  assert.match(calm, /const isCalmSb = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
-  assert.match(src, /if \(isCalmSb\(\)\) \{ const all = SbStore\.loadBills\(\); return openSplitBillScreenCalm\(all\.filter\(b => !b\.archived\), all\.filter\(b => b\.archived\)\) \}/)
-  assert.match(src, /if \(!bill\) return notify\('ไม่พบบิล', 'error'\)\n\s*if \(isCalmSb\(\)\) return openSplitBillDetailCalm\(bill\)/)
-  assert.match(src, /App\.openSplitPeopleScreen = function \(_editingId\) \{\n\s*if \(isCalmSb\(\)\) return openSplitPeopleScreenCalm\(\)/)
+test('split bill screens open the Calm screens directly, with no legacy fork', () => {
+  assert.ok(!/isCalmSb/.test(src), 'no Calm/legacy fork')
+  assert.match(src, /const all = SbStore\.loadBills\(\)\n\s*return openSplitBillScreenCalm\(all\.filter\(b => !b\.archived\), all\.filter\(b => b\.archived\)\)/)
+  assert.match(src, /if \(!bill\) return notify\('ไม่พบบิล', 'error'\)\n\s*return openSplitBillDetailCalm\(bill\)/)
+  assert.match(src, /App\.openSplitPeopleScreen = function \(_editingId\) \{\n\s*return openSplitPeopleScreenCalm\(\)/)
 })
 
 test('list: totals use the pipeline total; active rows have no buttons; archived rows have one', () => {
@@ -79,11 +79,11 @@ test('people: row menu, rename through askText, archive and restore', () => {
 })
 
 test('archive dialogs: Calm copy, not destructive red, still archive (never delete)', () => {
-  assert.match(del, /if \(isCalmSb\(\)\) return App\.showConfirm\(\{ title:`เก็บบิล "\$\{bill\.title\|\|'บิล'\}"\?`, confirmLabel:'เก็บ'/)
+  assert.match(del, /return App\.showConfirm\(\{ title:`เก็บบิล "\$\{bill\.title\|\|'บิล'\}"\?`, confirmLabel:'เก็บ'/)
   assert.match(del, /SbStore\.archiveBill\(billId\)/)
-  assert.match(delPerson, /if \(isCalmSb\(\)\) return App\.showConfirm\(\{ title:`เก็บ "\$\{p\.name\}"\?`, confirmLabel:'เก็บ'/)
+  assert.match(delPerson, /return App\.showConfirm\(\{ title:`เก็บ "\$\{p\.name\}"\?`, confirmLabel:'เก็บ'/)
   assert.match(delPerson, /SbStore\.archivePerson\(personId\)/)
-  assert.doesNotMatch(del.split('\n').find(l => l.includes('isCalmSb()')), /danger:true/)
+  assert.doesNotMatch(del.split('\n').find(l => l.includes('App.showConfirm(')), /danger:true/)
 })
 
 test('Calm split bill slice: no emoji; CSS tokens only under .ui-v2', () => {

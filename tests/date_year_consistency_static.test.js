@@ -20,11 +20,7 @@ test('dashboard month-chip helper (mlabel) delegates to Calc.monthLabel instead 
   )
 })
 
-test('reports year-selector chip displays พ.ศ. (y + 543), matching the month chips below it', () => {
-  const chipLine = app.split('\n').find(l => l.includes('App._setRptYear(${y})'))
-  assert.ok(chipLine, 'report year chip line not found')
-  assert.ok(
-    chipLine.includes('${y + 543}'),
-    'report year chip must render y + 543 (พ.ศ.) — it sits next to month chips that already use Calc.monthLabel (พ.ศ.)'
-  )
+test('reports have no separate year chip row: months render through Calc.monthLabel (พ.ศ.)', () => {
+  assert.ok(!app.includes('onclick="App._setRptYear(${y})"'), 'the legacy Gregorian year chip row is gone')
+  assert.match(app, /App\._setRptYear = function\(year\)/, 'the deep-link year setter stays')
 })

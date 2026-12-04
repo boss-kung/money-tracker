@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..')
 const app = fs.readFileSync(path.join(root, 'app_v2.js'), 'utf8')
 const profiles = fs.readFileSync(path.join(root, 'shortcut_profiles.js'), 'utf8')
 const css = fs.readFileSync(path.join(root, 'ui_v2.css'), 'utf8')
-const calmPay = app.slice(app.indexOf('    const calmHtml = calm ? `'), app.indexOf("    document.getElementById('cc-pay-content').innerHTML = calmHtml || `"))
+const calmPay = app.slice(app.indexOf('    const calmHtml = `'), app.indexOf("    document.getElementById('cc-pay-content').innerHTML = calmHtml"))
 
 test('CC pay (Calm): pick rows keep the select ids, amount chips sit under the amount, no legacy pieces', () => {
   assert.ok(calmPay.length > 500, 'Calm CC pay template found')
@@ -24,9 +24,8 @@ test('CC pay (Calm): pick rows keep the select ids, amount chips sit under the a
 
 test('CC pay (Calm): summary renders as lines and the button names the amount', () => {
   assert.match(app, /if \(submit && !submit\.dataset\.editing\) submit\.textContent = cashAmount > 0 \? `ชำระ \$\{Calc\.fmt\(cashAmount\)\}` : 'ชำระบัตรเครดิต'/)
-  assert.match(app, /if \(preview && preview\.classList\.contains\('cc-pay-summary'\)\) \{/)
+  assert.match(app, /if \(preview\) \{\n\s*const line = \(label, value, cls = ''\) => `<div class="cc-pay-line/)
   assert.match(app, /btn\.setAttribute\(btn\.classList\.contains\('cm-toggle'\) \? 'aria-checked' : 'aria-pressed'/)
-  assert.match(app, /if \(document\.documentElement\.classList\.contains\('ui-v2'\)\) return \/\/ Calm: the summary lines carry this/)
 })
 
 test('Shortcut profiles (Calm): load error is the app empty state with an outline retry', () => {
@@ -38,7 +37,7 @@ test('Add tx (Calm): cycle shift is a switch row', () => {
   const block = app.slice(app.indexOf('  function injectBenefitCycleShiftControl() {'), app.indexOf("  MTScreenHooks.register('addTransactionDetail', 'benefits.cycle-shift'"))
   assert.match(block, /<div class="cm-card benefit-cycle-shift-calm"><div class="cm-row">/)
   assert.match(block, /<button type="button" class="cm-toggle" role="switch" aria-checked="\$\{active \? 'true' : 'false'\}" aria-labelledby="benefit-cycle-shift-label" onclick="App\.setBenefitCycleShiftNext/)
-  assert.ok(block.indexOf('benefit-cycle-shift-calm') < block.indexOf('class="card card-pad"'), 'Calm returns before the legacy card')
+  assert.ok(!block.includes('class="card card-pad"'), 'no legacy card')
 })
 
 test('CSS: r215 rules are scoped and use tokens only', () => {

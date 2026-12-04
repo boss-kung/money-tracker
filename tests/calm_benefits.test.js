@@ -32,12 +32,11 @@ const ruleTx = slice(app, '  App.openRuleTransactionsSheet = function(ruleId, ca
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Card benefits')))
 const EMOJI = /\p{Extended_Pictographic}/u
 
-test('benefit screen dispatches to Calm under the flag; legacy keeps its accordion', () => {
-  assert.match(calm, /const isCalmBenefits = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
+test('the benefit screen opens Calm directly, with no legacy accordion', () => {
+  assert.ok(!/isCalmBenefits/.test(app), 'no Calm/legacy fork')
   assert.match(legacy, /const \{ cycleSummary, fieldsHtml: cycleFields \} = ccCycleInfo\(w\)/)
-  assert.match(legacy, /if \(isCalmBenefits\(\)\) return openCCBenefitScreenCalm\(cardId, w, rules, cycleSummary, _ccBenefitBack\)/)
-  assert.ok(legacy.includes('class="card card-pad cc-stmt-accordion"'), 'flag-off accordion unchanged')
-  assert.ok(legacy.includes('${cycleFields}'))
+  assert.match(legacy, /return openCCBenefitScreenCalm\(cardId, w, rules, cycleSummary, _ccBenefitBack\)/)
+  assert.ok(!legacy.includes('cc-stmt-accordion'), 'no legacy accordion')
 })
 
 test('cycle fields are shared, so the Calm sheet saves through App.saveCCBenefit', () => {
@@ -81,7 +80,7 @@ test('rule menu: edit, copy, matching items, caps when set, pause/resume, delete
 })
 
 test('copy: a dialog that says how to go on when there is no other card', () => {
-  assert.match(copy, /if \(isCalmBenefits\(\)\) return openCCBenefitRuleCopyCalm\(cardId, sourceCard, sourceRules, targetCards\)/)
+  assert.match(copy, /return openCCBenefitRuleCopyCalm\(cardId, sourceCard, sourceRules, targetCards\)/)
   const view = slice(calm, 'function openCCBenefitRuleCopyCalm(cardId, sourceCard, sourceRules, targetCards) {', '\n  }\n\n')
   assert.match(view, /title: 'ต้องมีบัตรอีกใบก่อนคัดลอก'/)
   assert.match(view, /confirmLabel: 'เพิ่มบัตรเครดิต',\n\s*onConfirm: \(\) => \{ App\.openWalletForm\(null\); App\._selectWalletType\?\.\('credit'\) \}/)
@@ -90,15 +89,17 @@ test('copy: a dialog that says how to go on when there is no other card', () => 
   assert.match(copy, /App\.closeDynamicSheet\('cc-benefit-rule-copy-dialog'\)\n\s*App\.openCCBenefitScreen\(sourceCardId\)/)
 })
 
-test('rule wizard: 2.5D tiles and plain labels under the flag only', () => {
-  assert.match(wizard, /\$\{calmIcons \? window\.MTIcons\.tile\(t\.tile, \{ size: 'sm' \}\) : t\.icon\}/)
+test('rule wizard: 2.5D tiles and plain labels', () => {
+  assert.ok(!/_ccbrIsCalm/.test(app), 'no Calm/legacy fork')
+  const step1 = slice(app, '  App._ccbrStep1Calm = function(d, dt) {', '  App._ccbrStep2Calm = ')
+  assert.match(step1, /I\.tile\(t\.tile, \{ size: 'sm' \}\)/)
   for (const key of ['cashback', 'cash', 'star', 'gift', 'tag']) assert.ok(icons.has(key), key)
-  assert.match(render, /\$\{calm \? 'ถัดไป' : 'ถัดไป →'\}/)
-  assert.match(render, /calm \? 'ย้อนกลับ' : '← ย้อนกลับ'/)
+  assert.match(app, /<button type="button" class="cm-btn" onclick="App\._ccbrNext\(\)">ถัดไป<\/button>/)
+  assert.doesNotMatch(app, /ถัดไป →'\}[^\n]*_ccbrNext|← ย้อนกลับ/)
 })
 
 test('matching-items error: no stack trace under the flag, copy details or retry', () => {
-  const calmErr = slice(ruleTx, "if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {", 'return\n        }')
+  const calmErr = slice(ruleTx, "const I = window.MTIcons\n        body.innerHTML", 'return\n      }')
   assert.ok(calmErr.includes('เปิดรายการไม่สำเร็จ'))
   assert.doesNotMatch(calmErr, /stack|message/)
   assert.match(calmErr, /App\._copyRuleTransactionsDebug\(\)/)

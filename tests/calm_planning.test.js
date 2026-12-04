@@ -27,16 +27,15 @@ const cssBlock = css.slice(css.lastIndexOf('/*', cssStart))
 
 test('planning screens dispatch to Calm under the flag only', () => {
   for (const [fn, call] of [
-    ["App.openPlanningLab = function(mode = 'try', animate = true) {", 'if (isCalmFin()) return openPlanningLabCalm(mode, animate)'],
-    ['App.openLifePlanning = function(animate = true) {', 'if (isCalmFin()) return openLifePlanningCalm(animate)'],
-    ["App.openAddLifePlanForm = function(id = '') {", 'if (isCalmFin()) return openLifePlanFormCalm(id)'],
-    ['App.openScenarioLab = function() {', 'if (isCalmFin()) return openScenarioLabCalm()'],
+    ["App.openPlanningLab = function(mode = 'try', animate = true) {", 'return openPlanningLabCalm(mode, animate)'],
+    ['App.openLifePlanning = function(animate = true) {', 'return openLifePlanningCalm(animate)'],
+    ["App.openAddLifePlanForm = function(id = '') {", 'return openLifePlanFormCalm(id)'],
   ]) {
     const at = legacy.indexOf(fn)
     assert.ok(at >= 0, fn)
     assert.ok(legacy.slice(at, at + fn.length + 80).includes(call), call)
   }
-  assert.match(legacy, /if \(!box\) return\n\s*if \(isCalmFin\(\) && box\.dataset\.calm\) return renderScenarioPreviewCalm\(box, ctx, sim\)/)
+  assert.match(legacy, /if \(!box\) return\n\s*if \(box\.dataset\.calm\) return renderScenarioPreviewCalm\(box, ctx, sim\)/)
 })
 
 test('life planning: year timeline, one tap target per plan, actions behind a menu with confirm', () => {
@@ -82,14 +81,13 @@ test('life plan ids do not collide when saved in the same millisecond', () => {
 })
 
 test('planning lab: segmented tabs, presets mark themselves, previews keep the legacy ids', () => {
-  const lab = slice(calm, '  function openPlanningLabCalm(mode, animate) {', '  function openScenarioLabCalm')
+  const lab = slice(calm, '  function openPlanningLabCalm(mode, animate) {', '  function renderScenarioPreviewCalm')
   assert.match(lab, /class="cm-seg scn-tabs" role="group"/)
   assert.match(lab, /aria-pressed="\$\{key === tab\}" onclick="App\.openPlanningLab\('\$\{key\}', false\)"/)
   for (const [k, l] of [['try', 'ลองดู'], ['compare', 'เทียบกัน'], ['decision', 'แนะให้'], ['goals', 'เป้าหมาย']]) assert.ok(calm.includes(`['${k}', '${l}']`), l)
   const fields = slice(calm, '  function scenarioFieldsCalm() {', '  function planTryCalm')
   for (const id of ['scenario-income', 'scenario-expense', 'scenario-oneoff', 'scenario-savings']) assert.ok(fields.includes(`'${id}'`), id)
   assert.match(calm, /<div id="scenario-preview" data-calm="lab" aria-live="polite"><\/div>/)
-  assert.match(calm, /<div id="scenario-preview" data-calm="scenario" aria-live="polite"><\/div>/)
   // Presets carry the exact values applyScenarioPreset writes.
   const apply = slice(legacy, '  App.applyScenarioPreset = function(type) {', '\n  }\n')
   assert.match(apply, /save:\{ income:0, expense:0, oneoff:0, savings:5000 \}/)

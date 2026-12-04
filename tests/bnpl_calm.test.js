@@ -11,7 +11,7 @@ const EMOJI = /\p{Extended_Pictographic}/u
 const calmSrc = src.slice(src.indexOf('// ── Calm Minimal (gap atlas'), src.indexOf('// ── Inject overlay HTML into DOM'))
 const cssBlock = css.slice(css.indexOf('Calm Minimal — BNPL plans'))
 
-function load({ calm = true } = {}) {
+function load() {
   const els = new Map()
   const sheets = []
   const subs = []
@@ -36,7 +36,7 @@ function load({ calm = true } = {}) {
     window: { MTIcons: { tile: k => `<span class="cm-tile" data-k="${k}"></span>`, glyph: k => `<svg data-g="${k}"></svg>` } },
     document: {
       readyState: 'complete',
-      documentElement: { classList: { contains: c => calm && c === 'ui-v2' } },
+      documentElement: { classList: { contains: c => c === 'ui-v2' } },
       getElementById: id => els.get(id) || null,
       body: { insertAdjacentHTML() {} },
     },
@@ -153,11 +153,9 @@ test('paid-off and history sheets list rows', () => {
   assert.match(sheets.at(-1).body, /จ่ายงวด 1\/3 Shopee[^]*12 พ.ย. 2569 · SCB Main[^]*-฿1,500/)
 })
 
-test('flag off keeps the legacy hero, cards and modal path', () => {
-  const { BNPL, subs } = load({ calm: false })
-  BNPL.ui.openPlanList('b1')
-  assert.match(subs.at(-1), /class="cc-hero"/)
-  assert.match(subs.at(-1), /class="card card-pad"/)
+test('the plan list is Calm only and the pay sheet reads its toggle from checkbox or switch', () => {
+  assert.ok(!/isCalm\(\)/.test(src), 'no Calm/legacy fork')
+  assert.ok(!/class="cc-hero"|class="card card-pad"/.test(src), 'no legacy hero or cards')
   assert.match(src, /el\.type === 'checkbox' \? !!el\.checked : el\.getAttribute\('aria-checked'\) === 'true'/)
 })
 

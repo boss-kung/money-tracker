@@ -9,11 +9,11 @@ const app = read('app_v2.js')
 
 const start = app.indexOf('App.openWalletDetail = function(id, animate = true) {')
 const detail = app.slice(start, app.indexOf('App._txDetailRowsHtml = function', start))
-const calm = detail.slice(detail.indexOf("if (document.documentElement.classList.contains('ui-v2')"), detail.indexOf('return\n    }\n    App.openSubScreen('))
+const calm = detail.slice(detail.indexOf('// Calm Minimal wallet detail'))
 
-test('wallet detail uses the Calm layout only behind the flag and keeps the legacy one', () => {
+test('wallet detail renders the Calm layout only', () => {
   assert.ok(start > 0 && calm.length > 200)
-  assert.match(detail, /<h2>\$\{esc\(w\.icon\)\} \$\{esc\(w\.name\)\}<\/h2>/, 'flag-off header unchanged')
+  assert.doesNotMatch(detail, /<h2>\$\{esc\(w\.icon\)\} \$\{esc\(w\.name\)\}<\/h2>/, 'legacy header removed')
   assert.match(calm, /<h2>\$\{esc\(w\.name\)\}<\/h2>/, 'Calm header shows the name without the emoji')
   assert.match(calm, /App\.openWalletForm\(\$\{MTSafeRender\.jsArg\(w\.id\)\}\)">แก้ไข<\/button>/)
   assert.doesNotMatch(calm, /\p{Extended_Pictographic}/u)

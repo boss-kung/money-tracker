@@ -108,7 +108,7 @@ test('forgot PIN needs a signed-in owner and the lock trusts only auth_sync resu
   assert.match(source, /if \(!userId \|\| !saved\.refreshToken\) return null/)
   assert.match(lockSource, /\$\{resetOwner\(\) \? '<button type="button" class="cm-btn text cm-lock-forgot" onclick="MTAppLock\.forgotPin\(\)">ลืมรหัส\?<\/button>' : ''\}/)
   const complete = lockSource.slice(lockSource.indexOf('    completeReset(result = {}) {'), lockSource.indexOf('    verifyCurrent() {'))
-  assert.match(complete, /if \(!isCalm\(\) \|\| !readConfig\(\)\?\.enabled \|\| unlocked\) \{/, 'ignored unless the app is locked')
+  assert.match(complete, /if \(\(!readConfig\(\)\?\.enabled\) \|\| unlocked\) \{/, 'ignored unless the app is locked')
   assert.match(complete, /if \(result\.ok\) \{\s*resetState = null\s*resetVerifiedAt = now\(\)\s*startSetupCalm\('reset'\)/)
   assert.match(lockSource, /if \(kind === 'reset'\) \{\s*resetVerifiedAt = 0\s*notify\('ตั้งรหัสใหม่แล้ว', 'success'\)\s*return unlockSuccess\(readConfig\(\), 'reset'\)/)
   assert.match(lockSource, /if \(setupKind === 'reset'\) resetVerifiedAt = 0/, 'backing out of the new PIN returns to the lock screen')

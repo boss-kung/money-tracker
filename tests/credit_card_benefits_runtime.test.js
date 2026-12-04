@@ -563,6 +563,7 @@ test('point-rule cap form uses point units while eligible-spend caps stay in Bah
     getTriggerTrackChannels: () => [],
     esc: value => String(value || ''),
   }
+  context.window = { MTIcons: require('../icons_v2.js') }
   vm.createContext(context)
   vm.runInContext(section('  App._ccbrSetType = function', '  App._ccbrRenderStep = function'), context)
 

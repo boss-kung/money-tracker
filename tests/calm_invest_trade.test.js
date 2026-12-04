@@ -73,7 +73,7 @@ test('an auto-written note is rebuilt when the trade is edited', () => {
 })
 
 test('edit and duplicate open the trade sheet; trades read as two-way in lists and CSV', () => {
-  const routes = app.match(/if \(\(tx\.type === 'investment_buy' \|\| tx\.type === 'investment_sell'\) && App\.openInvestTrade && document\.documentElement\.classList\.contains\('ui-v2'\)\)/g) || []
+  const routes = app.match(/if \(\(\(tx\.type === 'investment_buy' \|\| tx\.type === 'investment_sell'\) && App\.openInvestTrade\)\)/g) || []
   assert.equal(routes.length, 2, 'openEditTx and openDuplicateTx')
   assert.match(app, /App\.openInvestTrade\(tx\.walletId, tx\.type === 'investment_sell' \? 'sell' : 'buy', \{ txId: tx\.id \}\)/)
   assert.match(app, /App\.openInvestTrade\(tx\.walletId, tx\.type === 'investment_sell' \? 'sell' : 'buy', \{ copyFrom: tx\.id \}\)/)

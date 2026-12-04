@@ -19,17 +19,17 @@ test('shell CSS restyles the legacy primitives inside sub-screens and sheets', (
   assert.match(shell, /\.ui-v2 \.overlay \.sheet-handle/)
 })
 
-test('text arrows in shell headers become labelled glyphs only under the flag', () => {
+test('text arrows in shell headers become labelled glyphs', () => {
   const chrome = app.slice(app.indexOf('App._applyCalmChrome = function'), app.indexOf('let _calmChromeQueued'))
-  assert.match(chrome, /if \(!document\.documentElement\.classList\.contains\('ui-v2'\) \|\| !window\.MTIcons\) return/)
+  assert.doesNotMatch(chrome, /classList\.contains\('ui-v2'\)/, 'no Calm check left')
   assert.match(app, /const CALM_CHROME_GLYPHS = \{ '←': \['chevL', 'กลับ'\], '✕': \['x', 'ปิด'\], '×': \['x', 'ปิด'\] \}/)
   assert.match(chrome, /if \(!btn\.getAttribute\('aria-label'\)\) btn\.setAttribute\('aria-label', glyph\[1\]\)/)
   assert.match(chrome, /\.sub-header \.btn-icon, \.sheet-header \.btn-icon/)
 })
 
-test('empty states use a 2.5D tile under the flag and keep the legacy markup otherwise', () => {
+test('empty states use a 2.5D tile', () => {
   const empty = app.slice(app.indexOf('App._emptyState = function'), app.indexOf('// ── Calm Minimal shell chrome'))
   assert.match(empty, /MTIcons\.keyForEmoji\(icon\)/)
   assert.match(empty, /<div class="cm-empty">\$\{MTIcons\.tile\(key, \{ size: 'xl' \}\)\}/)
-  assert.match(empty, /<div class="empty"><div class="empty-icon">/)
+  assert.doesNotMatch(empty, /<div class="empty"><div class="empty-icon">/, 'legacy empty state removed')
 })

@@ -14,16 +14,21 @@ test('_validateImportPayload reports the original (pre-filter) transaction count
     'must report the count before filtering, so callers can show "N skipped out of M in file"')
 })
 
-test('import preview flags the dropped-row count next to the transactions tile itself, not only in a footnote', () => {
-  const fnStart = app.indexOf('App.openImportPreview = function')
-  assert.ok(fnStart >= 0, 'openImportPreview not found')
-  const fnBody = app.slice(fnStart, app.indexOf('\n  }', fnStart))
-  assert.match(fnBody, /droppedNote/, "the transactions count tile must include an inline '(ข้าม N)' note — otherwise the shown count silently looks like the file's full total")
+function previewBody() {
+  const fnStart = app.indexOf('function openImportPreviewCalm(')
+  assert.ok(fnStart >= 0, 'openImportPreviewCalm not found')
+  return app.slice(fnStart, app.indexOf('\n  App._cancelImportCalm', fnStart))
+}
+
+test('import preview flags the dropped-row count on the transactions row itself, not only in a footnote', () => {
+  const fnBody = previewBody()
+  assert.match(fnBody, /key === 'transactions' && warnings\.length/, 'the transactions row must carry an inline skipped-count badge — otherwise the shown count silently looks like the file\'s full total')
+  assert.match(fnBody, /ข้าม \$\{warnings\.length/)
+  assert.match(fnBody, /originalTransactionCount/, 'must show how many rows the file held')
 })
 
 test('import preview lists every distinct skip reason (grouped with counts), not just the first 3 raw warnings', () => {
-  const fnStart = app.indexOf('App.openImportPreview = function')
-  const fnBody = app.slice(fnStart, app.indexOf('\n  }', fnStart))
+  const fnBody = previewBody()
   assert.equal(/warnings\.slice\(0,\s*3\)/.test(fnBody), false, 'must not truncate to the first 3 warnings — a file with more than 3 distinct skip reasons would hide the rest')
-  assert.match(fnBody, /warningGroups/, 'must group warnings (e.g. by message) so repeated reasons collapse into a count instead of being silently cut off')
+  assert.match(fnBody, /const groups = new Map\(\)/, 'must group warnings so repeated reasons collapse into a count instead of being silently cut off')
 })

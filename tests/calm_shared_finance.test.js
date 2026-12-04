@@ -27,9 +27,9 @@ const choice = slice(app, '  function openDeleteSharedSourceChoice(tx, context =
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Shared money')))
 const EMOJI = /\p{Extended_Pictographic}/u
 
-test('dashboard dispatches to Calm under the flag and loads the split module first', () => {
-  assert.match(legacy, /if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons\) return App\.ensureFeatureAndCall\('advanced', '_openSharedFinanceDashboardCalm'\)/)
-  assert.ok(legacy.includes('แผนที่ยอดร่วม'), 'flag-off screen unchanged')
+test('dashboard opens Calm and loads the split module first', () => {
+  assert.match(legacy, /return App\.ensureFeatureAndCall\('advanced', '_openSharedFinanceDashboardCalm'\)/)
+  assert.ok(!legacy.includes('แผนที่ยอดร่วม'), 'no legacy screen')
   assert.match(calm, /App\._openSharedFinanceDashboardCalm = function \(\) \{/)
 })
 

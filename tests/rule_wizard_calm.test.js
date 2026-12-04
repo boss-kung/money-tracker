@@ -64,14 +64,12 @@ const READ_IDS = {
     'ccbr-limit-reward-tx', 'ccbr-limit-reward-cycle', 'ccbr-limit-eligible-tx', 'ccbr-limit-eligible-cycle', 'ccbr-limit-eligible-merchant', 'ccbr-limit-reward-merchant', 'ccbr-limit-eligible-channel', 'ccbr-limit-reward-channel'],
 }
 
-test('each step and the shell dispatch to Calm under the flag; legacy markup stays as the fallback', () => {
-  assert.match(app, /App\._ccbrStep1Html = function\(d\) \{[\s\S]{0,600}if \(App\._ccbrIsCalm\?\.\(\)\) return App\._ccbrStep1Calm\(d, dt\)/)
-  assert.match(app, /App\._ccbrStep2Html = function\(d\) \{\n    if \(App\._ccbrIsCalm\?\.\(\)\) return App\._ccbrStep2Calm\(d\)/)
-  assert.match(app, /App\._ccbrStep3Html = function\(d\) \{\n    if \(App\._ccbrIsCalm\?\.\(\)\) return App\._ccbrStep3Calm\(d\)/)
-  assert.match(render, /if \(calm\) return App\._ccbrRenderCalm\(step, body, animate\)/)
-  assert.ok(app.includes('class="ccbr-type-grid"'), 'legacy type grid kept')
-  assert.ok(render.includes('<div class="ccbr-steps">'), 'legacy dots kept')
-  assert.match(calmBlock, /typeof document !== 'undefined'/, 'Calm check is safe outside the browser')
+test('each step and the shell dispatch straight to the Calm renderers (no legacy fork)', () => {
+  assert.match(app, /App\._ccbrStep1Html = function\(d\) \{[\s\S]{0,600}return App\._ccbrStep1Calm\(d, dt\)/)
+  assert.match(app, /App\._ccbrStep2Html = function\(d\) \{\n    return App\._ccbrStep2Calm\(d\)/)
+  assert.match(app, /App\._ccbrStep3Html = function\(d\) \{\n    return App\._ccbrStep3Calm\(d\)/)
+  assert.match(render, /return App\._ccbrRenderCalm\(step, body, animate\)/)
+  assert.ok(!/_ccbrIsCalm/.test(app), 'no Calm/legacy fork left')
 })
 
 test('Calm steps keep every id and .on/.active state that _ccbrReadStep and saveCCBenefitRule read', () => {

@@ -49,13 +49,12 @@ function runToast (calm, msg, type = 'info') {
   return { node, shown: node && (node._body ? node._body.textContent : node.textContent) }
 }
 
-test('Calm toast drops emoji (literal or a category icon from data); legacy toast unchanged', () => {
+test('Calm toast drops emoji (literal or a category icon from data)', () => {
   const calm = runToast(true, '⚠️ 🍔 อาหาร เกินงบแล้ว! (104%)', 'error')
   assert.equal(calm.shown, 'อาหาร เกินงบแล้ว! (104%)')
   assert.equal(calm.node.dataset.msg, '⚠️ 🍔 อาหาร เกินงบแล้ว! (104%)', 'duplicate check keeps the original message')
   assert.equal(runToast(true, 'บันทึกแล้ว').shown, 'บันทึกแล้ว')
   assert.equal(runToast(true, '🎉').shown, '🎉', 'an emoji-only message is kept rather than shown empty')
-  assert.equal(runToast(false, '⚠️ เกินงบ').shown, '⚠️ เกินงบ')
   assert.match(app, /\.some\(el => \(el\.dataset\.msg \?\? el\.textContent\) === text && el\.classList\.contains\(type\)\)/)
 })
 
@@ -206,7 +205,7 @@ test('service worker answers only the app with the cached shell; rescue/privacy/
 })
 
 test('Header B stays expanded at rest, even when the bar is taller than the space above the title', () => {
-  const fn = slice(app, '  App._syncHeaderB = function (pageId) {', '\n  App._sectionHeader')
+  const fn = slice(app, '  App._syncHeaderB = function (pageId) {', '\n  App._toggleTxFlag')
   const run = ({ scrollTop, titleRestBottom, barBottom, titleHeight = 32 }) => {
     const title = { bottom: titleRestBottom - scrollTop }
     const inner = {

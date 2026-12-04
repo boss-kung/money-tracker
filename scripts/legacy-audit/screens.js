@@ -26,7 +26,7 @@ const SCREENS = [
   ['priv_detail', `I.priv&&App.openPrivilegeDetail(I.priv)`], ['priv_form', `App.openPrivilegeForm()`], ['priv_used', `I.priv&&App.openPrivilegeUsedDialog(I.priv)`],
   ['privs', `App.openPrivilegesScreen()`], ['rec_actions', `I.rec&&App.openRecurringActions(I.rec)`], ['rec_form', `App.openRecurringForm()`],
   ['recurring', `App.openRecurringScreen()`], ['repay', `I.loan&&App.openRepaymentForm(I.loan)`], ['rep_coach', `App.openReportsCoach()`],
-  ['reward_form', `App.openRewardAccountForm()`], ['rewards', `App.openRewardLedgerScreen()`], ['scenario', `App.openScenarioLab()`],
+  ['reward_form', `App.openRewardAccountForm()`], ['rewards', `App.openRewardLedgerScreen()`],
   ['shared', `App.openSharedFinanceDashboard()`], ['sc_guide', `App.openShortcutGuide('notify')`], ['sc_guide2', `App.openShortcutGuide('slip')`],
   ['sc_guide3', `App.openShortcutGuide('trouble')`], ['sc_inbox', `App.openShortcutInbox()`], ['sc_profile', `App.openShortcutProfileSettings()`],
   ['sc_token', `App.openShortcutTokenSettings()`], ['split_detail', `I.split&&App.openSplitBillDetail(I.split)`], ['split_form', `App.openSplitBillForm()`],

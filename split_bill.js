@@ -654,50 +654,8 @@
   const STEP_TITLES = ['','ข้อมูลบิล & คน','รายการอาหาร','ส่วนลด / ค่าบริการอื่น','ระบุคนจ่าย','สรุป']
   const noAnim = { animate: false }
 
-  function stepBar() {
-    return `<div class="ccbr-steps">
-      ${[1,2,3,4,5].map(n=>`<div class="ccbr-step-dot${n===_step?' active':n<_step?' done':''}"></div>`).join('')}
-    </div>`
-  }
-
-  function stepHeader(backFn) {
-    return `<div class="sub-header">
-      <button class="btn-icon" onclick="${backFn}">←</button>
-      <h2 style="flex:1">${esc(STEP_TITLES[_step])}</h2>
-      <span style="font-size:12px;color:var(--muted)">${_step}/5</span>
-    </div>${stepBar()}`
-  }
-
-  function navRow(nextLabel, nextFn, backFn) {
-    return `<div style="display:flex;gap:8px;padding:16px 0 0">
-      ${backFn ? `<button class="btn btn-secondary" onclick="${backFn}" style="width:auto;padding:0 20px">←</button>` : ''}
-      <button class="btn btn-primary" onclick="${nextFn}" style="flex:1">${nextLabel}</button>
-    </div>`
-  }
-
-  function pName(id) {
-    const p = SbStore.getPerson(id)
-    return p ? `${p.emoji||'👤'} ${p.name}` : '?'
-  }
-
   function _lineText(bill, result) {
-    if (isCalmSb()) return _lineTextCalm(bill, result)
-    const div = '──────────────'
-    const transferLines = result.transfers.length
-      ? result.transfers.map(t => `• ${t.fromName} โอนให้ ${t.toName} ${fmt(t.amount)}`).join('\n')
-      : 'ทุกคนไม่ติดค้างแล้ว 🎉'
-    const shareLines = result.personResults.map(p => `• ${p.name}: ${fmt(p.finalShare)}`).join('\n')
-    return [
-      `🍽️ ${bill.title||'หารบิล'}  ${thaiDate(bill.date)}`,
-      div,
-      '💸 สรุปการโอน',
-      transferLines,
-      div,
-      '💰 ยอดจ่ายต่อคน',
-      shareLines,
-      div,
-      `ยอดรวม ${fmt(result.finalTotal)}`,
-    ].join('\n')
+    return _lineTextCalm(bill, result)
   }
 
   // Calm: the same message without emoji (the copy people paste in chat).
@@ -743,7 +701,6 @@
   // One row per bill (the row opens the detail); per-person rows carry one
   // action ("ได้รับ") only when a linked payment can take the money back;
   // the rest sits in the "…" menu. People rows open a menu (แก้ชื่อ / เก็บ).
-  const isCalmSb = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
   const initialSb = name => esc((Array.from(String(name || '').trim())[0] || '?').toUpperCase())
   const shortDateSb = d => {
     const full = thaiDate(d)
@@ -1072,54 +1029,8 @@
   //  HOME / HISTORY
   // ══════════════════════════════════════════════════════════════
   App.openSplitBillScreen = function () {
-    if (isCalmSb()) { const all = SbStore.loadBills(); return openSplitBillScreenCalm(all.filter(b => !b.archived), all.filter(b => b.archived)) }
-    const allBills = SbStore.loadBills()
-    const bills = allBills.filter(b => !b.archived)
-    const archivedBills = allBills.filter(b => b.archived)
-
-    const cards = bills.map(b => {
-      const sub   = itemSubtotal(b)
-      const total = runPipeline(sub, b.pipeline, b.rounding).finalTotal
-      const n     = (b.peopleIds||[]).length
-      return `<div class="card card-pad sb-bill-row" onclick="App.openSplitBillDetail(${jsArg(b.id)})">
-        <div style="display:flex;align-items:center;gap:10px">
-          <div style="flex:1;min-width:0">
-            <div style="font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.title||'ไม่มีชื่อ')}</div>
-            <div style="font-size:12px;color:var(--muted);margin-top:2px">${thaiDate(b.date)} · ${n} คน</div>
-          </div>
-          <div style="text-align:right;flex-shrink:0">
-            <div style="font-weight:800;color:var(--primary)">${fmt(total)}</div>
-          </div>
-        </div>
-      </div>`
-    }).join('')
-    const archivedCards = archivedBills.map(b => `<div class="card card-pad" style="opacity:.62">
-      <div style="display:flex;align-items:center;gap:10px">
-        <div style="flex:1;min-width:0">
-          <div style="font-weight:700;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(b.title||'ไม่มีชื่อ')}</div>
-          <div style="font-size:12px;color:var(--muted);margin-top:2px">${thaiDate(b.date)} · เก็บแล้ว</div>
-        </div>
-        <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();App._sbRestoreBill(${jsArg(b.id)})" style="width:auto">เรียกคืน</button>
-      </div>
-    </div>`).join('')
-
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2 style="flex:1">หารบิล</h2>
-        <button class="btn btn-secondary btn-sm" onclick="App.openSplitPeopleScreen()" style="width:auto">สมาชิก</button>
-        <button class="btn btn-primary btn-sm" onclick="App.openSplitBillForm()" style="width:auto;margin-left:6px">+ เพิ่มบิล</button>
-      </div>
-      <div class="sub-scroll" style="padding:12px 16px 40px">
-        ${bills.length
-          ? `<div style="display:flex;flex-direction:column;gap:8px">${cards}</div>`
-          : `<div style="text-align:center;padding:48px 0;color:var(--muted)">
-              <div style="font-size:40px">🍽️</div>
-              <div style="font-weight:700;margin-top:8px">ยังไม่มีบิล</div>
-              <div style="font-size:13px;margin-top:4px">แตะ + บิล เพื่อเริ่ม</div>
-            </div>`}
-        ${archivedBills.length ? `<details style="margin-top:18px"><summary style="font-size:13px;color:var(--muted);cursor:pointer">บิลที่เก็บไว้ (${archivedBills.length})</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">${archivedCards}</div></details>` : ''}
-      </div>`)
+    const all = SbStore.loadBills()
+    return openSplitBillScreenCalm(all.filter(b => !b.archived), all.filter(b => b.archived))
   }
 
   // ══════════════════════════════════════════════════════════════
@@ -1128,124 +1039,7 @@
   App.openSplitBillDetail = function (billId) {
     const bill = SbStore.getBill(billId)
     if (!bill) return notify('ไม่พบบิล', 'error')
-    if (isCalmSb()) return openSplitBillDetailCalm(bill)
-    const result = calcResult(bill)
-    const linkState = splitBillLinkState(bill)
-    const ownerSummary = linkState.expected || splitBillOwnerSummary(bill)
-    const ownerPersonId = ownerSummary.ownerId || bill.ownerPersonId || ''
-    const receivable = linkState.linkedTxId && typeof App.getSharedReceivableForTx === 'function'
-      ? App.getSharedReceivableForTx(linkState.linkedTxId)
-      : null
-
-    const personRows = result.personResults.map(p => `
-      <div class="detail-row">
-        <div style="flex:1">
-          <div style="font-weight:600">${esc(p.name)}</div>
-          <div style="font-size:12px;color:var(--muted)">ยอดจ่าย ${fmt(p.finalShare)} · จ่ายไปแล้ว ${fmt(p.paid)}</div>
-        </div>
-        <div style="text-align:right;font-weight:700;color:${p.net>0?'var(--income)':p.net<0?'var(--expense)':'var(--muted)'}">
-          ${p.net>0?`ได้คืน ${fmt(p.net)}`:p.net<0?`ต้องจ่าย ${fmt(-p.net)}`:'ไม่ติดค้าง'}
-        </div>
-      </div>`).join('')
-
-    const transferRows = result.transfers.length
-      ? result.transfers.map(t=>{
-          const settlement = receivable?.transferSettlements?.find(row => row.from === t.from && row.to === t.to) || null
-          const received = r2(settlement?.received || 0)
-          const remaining = settlement ? r2(settlement.remaining || 0) : r2(t.amount || 0)
-          return `
-          <div class="detail-row">
-            <div style="flex:1">
-              <div style="display:flex;align-items:center;gap:6px;font-weight:600">
-                <span>${esc(t.fromName)}</span>
-                <span style="color:var(--primary);font-size:18px;line-height:1">→</span>
-                <span>${esc(t.toName)}</span>
-              </div>
-              ${settlement ? `<div style="font-size:12px;color:var(--muted);margin-top:2px">คืนแล้ว ${fmt(received)} · ค้าง ${fmt(remaining)}${settlement.status === 'over_reimbursed' ? ' · รับเกิน' : ''}</div>` : ''}
-            </div>
-            <div style="display:flex;align-items:center;gap:8px">
-              <div style="font-weight:800;color:var(--primary)">${fmt(t.amount)}</div>
-              ${linkState.linkedTxId && remaining > 0 && String(t.to || '') === String(ownerPersonId || '') ? `<button class="btn btn-secondary btn-sm" style="width:auto" onclick="App.openSharedExpenseReimbursement(${jsArg(linkState.linkedTxId)},{amount:${remaining},splitBillId:${jsArg(bill.id)},fromSplitPersonId:${jsArg(t.from)},toSplitPersonId:${jsArg(t.to)},sourceName:${jsArg(bill.title || 'บิลร่วม')}})">รับคืน</button>` : ''}
-            </div>
-          </div>`
-        }).join('')
-      : `<div style="color:var(--muted);font-size:13px;padding:8px 0">ทุกคนไม่ติดค้างแล้ว 🎉</div>`
-    const unassignedReceived = receivable?.reimbursements
-      ?.filter(t => !t.fromSplitPersonId)
-      .reduce((sum, t) => sum + Number(t.amount || 0), 0) || 0
-    const unassignedRow = unassignedReceived > 0
-      ? `<div class="detail-row" style="background:rgba(100,116,139,.08);border-radius:8px;margin-top:8px">
-          <div style="font-size:12px;color:var(--muted)">รับคืนไม่ระบุคน</div>
-          <div style="font-weight:800;color:var(--income)">${fmt(unassignedReceived)}</div>
-        </div>`
-      : ''
-
-    const warnHtml = result.warnings.map(w =>
-      `<div style="background:var(--elevated);border-radius:8px;padding:10px 12px;margin-bottom:8px;font-size:13px;color:var(--expense)">⚠️ ${esc(w)}</div>`
-    ).join('')
-    const linkTone = linkState.status === 'linked'
-      ? { bg: 'rgba(34,197,94,.10)', color: 'var(--success,#22c55e)' }
-      : linkState.status === 'mismatch'
-        ? { bg: 'rgba(245,158,11,.10)', color: 'var(--warning,#f59e0b)' }
-        : linkState.status === 'needs_owner' || linkState.status === 'needs_payment'
-          ? { bg: 'rgba(100,116,139,.10)', color: 'var(--muted)' }
-          : { bg: 'rgba(239,68,68,.08)', color: 'var(--expense)' }
-    const linkCard = `
-      <div class="card card-pad" style="margin-bottom:12px;background:${linkTone.bg};border:1px solid var(--border)">
-        <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
-          <div>
-            <div style="font-size:12px;color:var(--muted)">รายการจ่ายที่เชื่อม</div>
-            <div style="font-weight:700;color:${linkTone.color};margin-top:4px">${esc(linkState.message)}</div>
-            ${ownerSummary.ownerName ? `<div style="font-size:12px;color:var(--muted);margin-top:6px">เรา: ${esc(ownerSummary.ownerName)} · จ่าย ${fmt(ownerSummary.paidAmount)} · ส่วนเรา ${fmt(ownerSummary.shareAmount)}</div>` : ''}
-          </div>
-            ${ownerSummary.reimbursableAmount > 0 ? `<div style="text-align:right;flex-shrink:0"><div style="font-size:12px;color:var(--muted)">เพื่อนค้างเรา</div><div style="font-weight:800;color:var(--income)">${fmt(receivable?.remaining ?? ownerSummary.reimbursableAmount)}</div>${receivable?.received ? `<div style="font-size:11px;color:var(--muted);margin-top:2px">รับแล้ว ${fmt(receivable.received)}</div>` : ''}</div>` : ''}
-        </div>
-      </div>`
-    const linkButtons = linkState.status === 'linked'
-      ? `<button class="btn btn-primary flex-1" onclick="App.openSplitBillLinkedTransaction(${jsArg(billId)})">เปิดรายการจ่าย</button>`
-      : `<button class="btn btn-primary flex-1" onclick="App.openSplitBillLinkedTxForm(${jsArg(billId)})">${linkState.status === 'mismatch' ? 'อัปเดตรายการจ่าย' : 'สร้างรายการจ่าย'}</button>`
-
-    const copyText = _lineText(bill, result)
-
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.openSplitBillScreen()">←</button>
-        <h2 style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(bill.title||'ไม่มีชื่อ')}</h2>
-        <button class="btn btn-secondary btn-sm" onclick="App.openSplitBillForm(${jsArg(billId)})" style="width:auto">✏️ แก้ไข</button>
-      </div>
-      <div class="sub-scroll" style="padding:12px 16px 40px">
-        <div style="font-size:13px;color:var(--muted);margin-bottom:10px">📅 ${thaiDate(bill.date)}</div>
-
-        <div class="card" style="padding:14px;margin-bottom:12px;text-align:center">
-          <div style="font-size:12px;color:var(--muted)">ยอดสุดท้าย</div>
-          <div style="font-size:28px;font-weight:800;color:var(--primary)">${fmt(result.finalTotal)}</div>
-          ${bill.manualTotal&&Math.abs(r2(bill.manualTotal-result.finalTotal))>0.5
-            ?`<div style="font-size:12px;color:var(--muted)">ยอดบิล: ${fmt(bill.manualTotal)}</div>`:''}
-        </div>
-
-        ${warnHtml}
-        ${linkCard}
-
-        <div class="sec-title">สรุปต่อคน</div>
-        <div class="card card-pad" style="padding: 0px 10px;">${personRows||'<div style="color:var(--muted)">ยังไม่มีคน</div>'}</div>
-
-        <div class="sec-title">โอนเงิน</div>
-        <div class="card card-pad" style="padding: 0px 10px;">${transferRows}${unassignedRow}</div>
-
-        <textarea id="sb-detail-copy" style="position:absolute;left:-9999px;top:0;opacity:0;width:1px;height:1px">${esc(copyText)}</textarea>
-
-        <div style="display:flex;gap:8px;margin-top:16px">
-          ${linkButtons}
-          ${linkState.linkedTxId && receivable?.remaining > 0 ? `<button class="btn btn-secondary flex-1" onclick="App.openSharedExpenseReimbursement(${jsArg(linkState.linkedTxId)},{splitBillId:${jsArg(bill.id)},sourceName:${jsArg(bill.title || 'บิลร่วม')}})">รับคืน ${fmt(receivable.remaining)}</button>` : ''}
-        </div>
-        <div style="display:flex;gap:8px;margin-top:8px">
-          <button class="btn btn-secondary flex-1" onclick="App.openSplitBillForm(${jsArg(billId)})">✏️ แก้ไข</button>
-          <button class="btn btn-secondary flex-1" onclick="App._sbCopy(${jsArg(billId)})">⧉ ทำซ้ำ</button>
-          <button class="btn btn-secondary flex-1" onclick="App._sbDetailCopyLine()">📋 ข้อความ</button>
-        </div>
-        <div style="height:1px;background:var(--border);margin:12px 0"></div>
-        <button class="btn btn-outline" onclick="App._sbDelete(${jsArg(billId)})" style="width:100%;color:var(--expense);border-color:var(--expense)">🗑 ลบบิล</button>
-      </div>`)
+    return openSplitBillDetailCalm(bill)
   }
 
   App._sbDetailCopyLine = function () {
@@ -1267,8 +1061,7 @@
       if (!SbStore.archiveBill(billId)) return notify('เก็บบิลไม่สำเร็จ กรุณาลองใหม่', 'error')
       notify('เก็บบิลแล้ว', 'success'); App.openSplitBillScreen()
     }
-    if (isCalmSb()) return App.showConfirm({ title:`เก็บบิล "${bill.title||'บิล'}"?`, confirmLabel:'เก็บ', body:'บิลจะย้ายไปที่ "บิลที่เก็บไว้" ข้อมูลการหารยังอยู่ครบ และเรียกคืนได้ทุกเมื่อ', onConfirm: go })
-    App.showConfirm({ title:'เก็บบิล', danger:true, confirmLabel:'เก็บ', body:`เก็บ "${bill.title||'บิล'}" ออกจากรายการ?`, onConfirm: go })
+    return App.showConfirm({ title:`เก็บบิล "${bill.title||'บิล'}"?`, confirmLabel:'เก็บ', body:'บิลจะย้ายไปที่ "บิลที่เก็บไว้" ข้อมูลการหารยังอยู่ครบ และเรียกคืนได้ทุกเมื่อ', onConfirm: go })
   }
 
   App._sbRestoreBill = function (billId) {
@@ -1336,64 +1129,7 @@
   //  STEP 1 — ข้อมูลบิล + คน (merged)
   // ══════════════════════════════════════════════════════════════
   function _sbStep1(opts) {
-    if (isCalmSb()) return _sbStep1Calm(opts)
-    const selected = _draft.peopleIds
-    const people   = SbStore.loadPeople().filter(p => !p.archived || selected.includes(p.id))
-    const ownerOptions = selected.map(id => {
-      const person = SbStore.getPerson(id)
-      if (!person) return ''
-      return `<option value="${esc(id)}"${_draft.ownerPersonId === id ? ' selected' : ''}>${esc(person.name)}</option>`
-    }).join('')
-
-    const chips = people.map(p => {
-      const on = selected.includes(p.id)
-      return `<button class="chip sb-person-chip${on?' active':''}" onclick="App._sbTogglePerson(${jsArg(p.id)})" style="min-width:60px">
-        ${esc(p.emoji||'👤')} ${esc(p.name)}
-      </button>`
-    }).join('')
-
-    App.openSubScreen(`
-      ${stepHeader('App.openSplitBillScreen()')}
-      <div class="sub-scroll" style="padding:16px 16px 40px">
-        <div class="form-group">
-          <label class="form-label">ชื่อบิล</label>
-          <input class="form-input" id="sb1-title" value="${esc(_draft.title)}" placeholder="เช่น ข้าวเย็นวันศุกร์">
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px">
-          <div class="form-group">
-            <label class="form-label">วันที่</label>
-            <input class="form-input" type="date" id="sb1-date" value="${esc(_draft.date)}">
-          </div>
-          <div class="form-group">
-            <label class="form-label">ยอดบิล (฿)</label>
-            <input class="form-input" type="text" inputmode="decimal" id="sb1-total" value="${_draft.manualTotal||''}" placeholder="ไม่ระบุ" oninput="App._fmtNum(this)">
-          </div>
-        </div>
-        <div class="mt-divider" style="border-bottom:1px solid var(--border)"></div>
-        <div style="display:flex;align-items:center;margin-top:4px;margin-bottom:8px">
-          <span class="sec-title" style="font-size: 18px !important;color:var(--primary);margin: 0 !important;flex:1">สมาชิกในบิลนี้</span>
-          <div style="display:flex;gap:6px">
-            <button onclick="App._sbSelectAllPeople()" style="font-size:11px !important;color:var(--muted);background:transparent;border:1px solid var(--border);border-radius:8px;padding:2px 8px">เลือกทั้งหมด</button>
-            <button onclick="App._sbClearAllPeople()" style="font-size:11px !important;color:var(--muted);background:transparent;border:1px solid var(--border);border-radius:8px;padding:2px 8px">ล้าง</button>
-          </div>
-        </div>
-        ${chips ? `<div class="chips" style="flex-wrap:wrap;gap:8px;padding:0 0 12px">${chips}</div>` : ''}
-        <div style="display:flex;gap:8px;margin-bottom:4px">
-          <input class="form-input" id="sb2-newname" placeholder="พิมพ์ชื่อสมาชิกแล้วกด +"
-            style="flex:1" onkeydown="if(event.key==='Enter')App._sbQuickAdd()">
-          <button class="btn btn-secondary" onclick="App._sbQuickAdd()"
-            style="width:80px;padding:0 18px;font-size:20px;line-height:1">+ เพิ่ม</button>
-        </div>
-        <div class="form-group">
-          <label class="form-label">คนที่เป็นเรา <span style="color:var(--muted);font-weight:400">(ไว้ใช้เชื่อมรายการจ่าย)</span></label>
-          <select class="form-input" id="sb1-owner">
-            <option value="">ยังไม่ระบุ</option>
-            ${ownerOptions}
-          </select>
-        </div>
-
-        ${navRow(`ถัดไป: รายการอาหาร → (${selected.length} คน)`, 'App._sbNext1()')}
-      </div>`, opts)
+    return _sbStep1Calm(opts)
   }
 
   App._sbNext1 = function () {
@@ -1474,130 +1210,8 @@
   // ══════════════════════════════════════════════════════════════
   //  STEP 3 — รายการอาหาร (inline form, no sub-screen)
   // ══════════════════════════════════════════════════════════════
-  function _sbItemFormHtml(item) {
-    const personChips = _draft.peopleIds.map(id => {
-      const ip     = (item.participants||[]).find(p=>p.personId===id)
-      const on     = !!ip
-      const person = SbStore.getPerson(id)
-      const label  = person ? person.name : '?'
-      return `<button class="chip${on?' active':''}" onclick="App._sbItemTogglePerson(${jsArg(id)})"
-        style="${on?'background:var(--primary);color:#fff;border-color:var(--primary);min-width:60px!important;':'min-width:60px!important'}">
-        ${esc(label)}
-      </button>`
-    }).join('')
-
-    let ratioInputs = ''
-    if (item.splitMode === 'ratio') {
-  const activeParts = (item.participants || []).filter(p => _draft.peopleIds.includes(p.personId))
-  ratioInputs = `<div style="padding-top:8px; display:flex; gap:16px; flex-wrap:wrap; padding-bottom:8px;">
-    ${activeParts.map(p => `
-      <div style="display:flex; flex-direction:column; align-items:center; gap:6px; min-width:70px;">
-        <span style="font-size:13px; text-align:center; white-space:nowrap;">${esc(pName(p.personId))}</span>
-        <input class="form-input" type="number" inputmode="decimal" id="sbi-ratio-${esc(p.personId)}" value="${p.ratio||1}" style="width:70px;text-align:center;padding: 0px !important;min-height: 36px !important;">
-        <span style="color:var(--muted); font-size:13px;">ส่วน</span>
-      </div>
-    `).join('')}
-  </div>`
-}
-
-    const discEnabled = item.discount?.enabled
-    const discMode    = item.discount?.mode || 'percent'
-    const discVal     = item.discount?.value || ''
-    // For legacy items with qty/pricePerUnit, compute display price
-    const displayPrice = item.price != null ? (item.price || '') : ((Number(item.qty)||1) * (Number(item.pricePerUnit)||0) || '')
-
-    return `<div class="card" style="padding:14px;border:2px solid var(--primary)">
-      <input class="form-input" id="sbi-name" value="${esc(item.name)}" placeholder="ชื่อรายการ เช่น ผัดไทย" style="margin-bottom:8px;font-weight:600">
-      <div style="display:grid;grid-template-columns:68% 32%;gap:4px;padding: 8px 0px;">
-      <div>
-        <span style="color:var(--muted);font-size:13px;white-space:nowrap">ราคา ฿</span>
-      </div>
-      <div></div>
-      <input class="form-input" type="text" inputmode="decimal" id="sbi-price" value="${displayPrice}" placeholder="0" oninput="App._fmtNum(this)" style="flex:1">
-      <div style="display:flex;align-items:center;gap:8px;margin:0px 0px 4px 10px">
-        <button class="toggle${discEnabled?' on':''}" onclick="App._sbItemToggleDiscount()" aria-label="ส่วนลด"></button>
-        <span style="font-size:13px;color:var(--muted)">ส่วนลด</span>
-      </div>
-      </div>
-      ${discEnabled ? `
-      <div style="display:flex;gap:6px;margin-bottom:8px;margin-top:4px">
-        <select class="form-input" id="sbi-disc-mode" style="flex:0 0 auto;width:45%">
-          <option value="percent" ${discMode==='percent'?'selected':''}>ลด % เปอร์เซ็นต์</option>
-          <option value="fixed"   ${discMode==='fixed'  ?'selected':''}>ลด ฿ จำนวนเงิน</option>
-        </select>
-        <input class="form-input" type="text" inputmode="decimal" id="sbi-disc-val" value="${discVal}" placeholder="0" oninput="App._fmtNum(this)" style="flex:1;text-align:right">
-      </div>` : ''}
-
-      <div style="margin-bottom:8px">
-        <div style="font-size:12px;color:var(--muted);margin-bottom:4px">วิธีหาร</div>
-        <div class="chips" style="padding:0">
-          <button class="chip${item.splitMode!=='ratio'?' active':''}" onclick="App._sbItemSetMode('equal')" style="min-width: 70px !important;">เท่ากัน</button>
-          <button class="chip${item.splitMode==='ratio'?' active':''}" onclick="App._sbItemSetMode('ratio')" style="min-width: 70px !important;">สัดส่วน</button>
-        </div>
-      </div>
-
-      <div style="margin-bottom:10px">
-        <div style="font-size:12px;color:var(--muted);margin-bottom:4px">เลือกคนที่กินรายการนี้</div>
-        <div class="chips" style="flex-wrap:wrap;gap:6px;padding:0">${personChips}</div>
-      </div>
-
-      ${ratioInputs}
-
-      <div style="display:flex;gap:8px;margin-top:10px">
-        <button class="btn btn-secondary" onclick="App._sbItemCancel()" style="flex:1">ยกเลิก</button>
-        <button class="btn btn-primary" onclick="App._sbItemSave()" style="flex:1">ตกลง</button>
-      </div>
-    </div>`
-  }
-
   function _sbStep3(opts) {
-    if (isCalmSb()) return _sbStep3Calm(opts)
-    const items = _draft.items || []
-    const sub   = itemSubtotal(_draft)
-
-    const rows = items.map((item, i) => {
-      if (i === _editingItemIdx) return _sbItemFormHtml(item)
-
-      const price    = itemEffectivePrice(item)
-      const discHtml = item.discount?.enabled
-        ? `<span style="color:var(--income);font-size:11px;margin-left:4px">-${item.discount.mode==='percent'?item.discount.value+'%':fmt(item.discount.value)}</span>`
-        : ''
-      const who = (item.participants||[]).map(p => {
-        const person = SbStore.getPerson(p.personId)
-        return person ? (person.emoji||'👤') : '?'
-      }).join('')
-
-      return `<div class="card card-pad sb-item-row" onclick="App._sbEditItem(${i})">
-        <div style="display:flex;align-items:center;gap:8px">
-          <div style="flex:1;min-width:0">
-            <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(item.name||'รายการที่'+(i+1))}</div>
-            <div style="font-size:12px;color:var(--muted);margin-top:2px">
-              ${item.splitMode==='ratio'?'สัดส่วน · ':''}${who||'ไม่มีคน'}${discHtml}
-            </div>
-          </div>
-          <div style="font-weight:700;color:var(--primary);flex-shrink:0">${fmt(price)}</div>
-          <button class="btn-icon" onclick="event.stopPropagation();App._sbDeleteItem(${i})" style="color:var(--muted)">✕</button>
-        </div>
-      </div>`
-    }).join('')
-
-    const editing = _editingItemIdx !== -1
-
-    App.openSubScreen(`
-      ${stepHeader('App._sbBack()')}
-      <div class="sub-scroll" style="padding:16px 16px 40px">
-        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px">${rows}</div>
-        ${!editing ? `<button class="btn btn-secondary" onclick="App._sbAddItem()" style="margin-bottom:16px">+ เพิ่มรายการ</button>` : ''}
-        ${items.length && !editing ? `<div class="card" style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;border-color: var(--primary) !important;">
-          <span style="font-size:16px!important;color:var(--muted)">ยอดรายการรวม</span>
-          <span style="font-size:18px!important;font-weight:800;color:var(--primary)">${fmt(sub)}</span>
-        </div>` : ''}
-        ${!editing ? navRow('ถัดไป: ส่วนลด / ค่าบริการอื่น →', 'App._sbNext3()', 'App._sbBack()') : ''}
-      </div>`, opts)
-
-    if (editing) {
-      setTimeout(() => document.getElementById('sbi-name')?.focus(), 80)
-    }
+    return _sbStep3Calm(opts)
   }
 
   App._sbAddItem = function () {
@@ -1710,34 +1324,7 @@
   //  STEP 4 — ส่วนลด / ค่าบริการอื่น SC / VAT + rounding
   // ══════════════════════════════════════════════════════════════
   function _sbBuildPreviewRows() {
-    if (isCalmSb()) return _sbPreviewRowsCalm()
-    const sub = itemSubtotal(_draft)
-    const { finalTotal, steps, roundingDelta } = runPipeline(sub, _draft.pipeline, _draft.rounding)
-    const lines = []
-    lines.push(`<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:13px">
-        <span>ยอดอาหาร</span><span>${fmt(sub)}</span>
-      </div>`)
-    steps.slice(1).forEach(s => {
-      const sign  = s.delta < 0 ? '−' : '+'
-      const color = s.delta < 0 ? 'var(--income)' : 'var(--expense)'
-      const note  = s.base === 'food' ? `<span style="font-size:11px;margin-left:4px">(จากยอดอาหาร)</span>` : ''
-      lines.push(`<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:13px">
-        <span style="color:var(--muted)">${esc(s.label)}${note}</span>
-        <span style="color:${color}">${sign} ${fmt(Math.abs(s.delta))}</span>
-      </div>`)
-    })
-    if (_draft.rounding.mode !== 'off' && roundingDelta !== 0) {
-      const sign  = roundingDelta < 0 ? '−' : '+'
-      const color = roundingDelta < 0 ? 'var(--income)' : 'var(--expense)'
-      lines.push(`<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:13px">
-        <span style="color:var(--muted)">ปัดเศษ</span>
-        <span style="color:${color}">${sign} ${fmt(Math.abs(roundingDelta))}</span>
-      </div>`)
-    }
-    lines.push(`<div style="display:flex;justify-content:space-between;padding:10px 0 2px;font-size:16px;font-weight:800;border-top:1px solid var(--border);margin-top:8px;color:var(--primary)">
-        <span>ยอดรวม</span><span>${fmt(finalTotal)}</span>
-      </div>`)
-    return lines.join('')
+    return _sbPreviewRowsCalm()
   }
 
   App._sbUpdatePreview = function () {
@@ -1753,71 +1340,7 @@
   }
 
   function _sbStep4(opts) {
-    if (isCalmSb()) return _sbStep4Calm(opts)
-    const sub = itemSubtotal(_draft)
-    const pipeline = _draft.pipeline
-    const rm = _draft.rounding
-
-    const pillBtn = (label, active, onclick) =>
-      `<button onclick="${onclick}" style="border:1px solid ${active?'var(--primary)':'var(--border)'};border-radius:12px;padding:2px 10px;font-size:12px;background:${active?'var(--primary)':'transparent'};color:${active?'#fff':'var(--muted)'};">${label}</button>`
-
-    const pipelineRows = pipeline.map((p, i) => {
-      const isFirst   = i === 0
-      const isLast    = i === pipeline.length - 1
-      const showBasePills = p.enabled && p.mode === 'percent' && p.type !== 'discount'
-      return `<div class="card card-pad" style="margin-bottom:6px;opacity:${p.enabled?1:0.5}">
-        <div style="display:flex;align-items:center;gap:8px;margin-bottom:${p.enabled?'8':'0'}px">
-          <button class="toggle${p.enabled?' on':''}" onclick="App._sbPipeToggle(${i})" aria-label="${esc(p.label)}"></button>
-          <span style="font-weight:600;flex:1">${esc(p.label)}</span>
-          <div style="display:flex;gap:4px">
-            ${!isFirst?`<button class="btn-icon" onclick="App._sbPipeMove(${i},-1)">↑</button>`:'<div style="width:32px"></div>'}
-            ${!isLast ?`<button class="btn-icon" onclick="App._sbPipeMove(${i}, 1)">↓</button>`:'<div style="width:32px"></div>'}
-          </div>
-        </div>
-        ${p.enabled ? `
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
-            <select class="form-input" id="pipe-mode-${i}" onchange="App._sbPipeSave();App._sbUpdatePreview()">
-              <option value="percent" ${p.mode==='percent'?'selected':''}>% (เปอร์เซ็นต์)</option>
-              <option value="fixed"   ${p.mode==='fixed'?'selected':''}>฿ (จำนวนเงิน)</option>
-            </select>
-            <input class="form-input" type="text" inputmode="decimal" id="pipe-val-${i}" value="${p.value||''}" oninput="App._fmtNum(this);App._sbPipeSave();App._sbUpdatePreview()">
-          </div>
-          ${showBasePills ? `
-          <div style="display:flex;gap:4px;margin-top:8px">
-            ${pillBtn('ยอดสะสม', p.base !== 'food', `App._sbPipeBaseToggle(${i},'running')`)}
-            ${pillBtn('ยอดอาหาร', p.base === 'food', `App._sbPipeBaseToggle(${i},'food')`)}
-          </div>` : ''}` : ''}
-      </div>`
-    }).join('')
-
-    App.openSubScreen(`
-      ${stepHeader('App._sbBack()')}
-      <div class="sub-scroll" style="padding:16px 16px 40px">
-        ${sub > 0
-          ? `<div id="sb-preview-card" class="card" style="padding:12px 14px;margin-bottom:14px">${_sbBuildPreviewRows()}</div>`
-          : `<div style="color:var(--muted);font-size:13px;margin-bottom:14px">ยังไม่มีรายการอาหาร (ยอดจะคำนวณเมื่อเพิ่มรายการแล้ว)</div>`}
-        ${pipelineRows}
-        <div class="card card-pad" style="margin-top:8px">
-          <div style="display:flex;gap:10px;align-items:center;">
-            <button class="toggle${rm.mode!=='off'?' on':''}" onclick="App._sbToggleRounding()" aria-label="ปัดเศษ" style="align-self: flex-start"></button>
-            <div style="flex:1">
-              <div style="font-weight:600">ปัดเศษยอดรวมบิล</div>
-              ${rm.mode !== 'off' ? `
-              <div style="display:flex;gap:4px;margin-top:6px">
-                ${pillBtn('ทุก 25 สต.', rm.mode==='satang25', "App._sbSetRoundingMode('satang25')")}
-                ${pillBtn('กำหนดเอง',   rm.mode==='custom',   "App._sbSetRoundingMode('custom')")}
-              </div>
-              ${rm.mode === 'custom' ? `
-              <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
-                <button onclick="App._sbToggleRoundingSign()" style="width:28px;height:28px;border-radius:50%;border:1.5px solid var(--primary);background:${rm.amount>0?'transparent':'var(--primary)'};color:${rm.amount>0?'var(--primary)':'#fff'};font-size:16px;font-weight:700;line-height:1;padding:0;flex-shrink:0">${rm.amount>0?'+':'−'}</button>
-                <input class="form-input" type="number" inputmode="numeric" id="rounding-custom" value="${Math.round(Math.abs(rm.amount)*100)||''}" placeholder="0" min="0" max="99" step="1" oninput="if(this.value !== '' && this.value > 99) this.value = 99; if(this.value !== '' && this.value < 0) this.value = 0; App._sbUpdatePreview()" style="width:70px;padding:0px 10px !important;min-height:36px !important;">
-                <span style="font-size:13px;color:var(--muted)">สตางค์</span>
-              </div>` : ''}` : ''}
-            </div>
-          </div>
-        </div>
-        ${navRow('ถัดไป: ระบุคนจ่าย →', 'App._sbNext4()', 'App._sbBack()')}
-      </div>`, opts)
+    return _sbStep4Calm(opts)
   }
 
   App._sbToggleRounding = function () {
@@ -1886,51 +1409,7 @@
   //  STEP 5 — ใครจ่ายไปแล้ว
   // ══════════════════════════════════════════════════════════════
   function _sbStep5(opts) {
-    if (isCalmSb()) return _sbStep5Calm(opts)
-    const { finalTotal } = runPipeline(itemSubtotal(_draft), _draft.pipeline, _draft.rounding)
-
-    const { shares } = calcShares(_draft)
-    const rows = _draft.peopleIds.map(id => {
-      const person  = SbStore.getPerson(id)
-      const name    = person ? person.name : '?'
-      const share   = r2(shares[id] || 0)
-      const paidRaw = _draft.payments[id] || 0
-      const paid    = paidRaw ? String(paidRaw).replace(/\B(?=(\d{3})+(?!\d))/g, ',') : ''
-      const hasPaid = paidRaw > 0
-      const domId   = esc(id)
-      const jsId    = jsArg(id)
-      return `<div class="detail-row" style="align-items:center">
-        <div style="flex:4">
-          <div style="font-weight:600">${esc(name)}</div>
-          <div style="font-size:12px;color:var(--muted)">ยอดจ่าย ${fmt(share)}</div>
-        </div>
-        <div style="display:flex;flex:5;align-items:center;gap:6px">
-          <span style="color:var(--muted)">฿</span>
-          <div style="position:relative;display:flex;align-items:center;flex:1">
-            <input class="form-input" type="text" inputmode="decimal" id="pay-${domId}"
-              value="${paid||''}" placeholder="0"
-              style="width:100%;text-align:right;padding-right:${hasPaid?'28':'10'}px !important"
-              oninput="App._fmtNum(this);(function(v,id){var n=parseFloat(v.replace(/,/g,''))||0;var x=document.getElementById('pay-x-'+id);if(x){x.style.display=n>0?'flex':'none'};document.getElementById('pay-'+id).style.setProperty('padding-right',n>0?'28px':'10px','important')})(this.value,${jsId});App._sbUpdatePayRemaining()">
-            <button id="pay-x-${domId}" onclick="App._sbPayClear(${jsId})"
-              style="display:${hasPaid?'flex':'none'};position:absolute;right:6px;background:none;border:none;cursor:pointer;color:var(--muted);padding:2px;align-items:center;font-size:13px;line-height:1">✕</button>
-          </div>
-          <button class="btn btn-secondary btn-sm" onclick="App._sbPayAll(${jsId})" style="width:auto;padding:0 10px;font-size:12px">ทั้งหมด</button>
-        </div>
-      </div>`
-    }).join('')
-
-    App.openSubScreen(`
-      ${stepHeader('App._sbBack()')}
-      <div class="sub-scroll" style="padding:16px 16px 40px">
-        <div style="font-size:13px;color:var(--muted);margin-bottom:10px">ระบุว่าใครจ่ายเงินไปแล้วบ้าง ถ้าไม่ได้จ่ายเว้นว่างไว้</div>
-        <div class="card card-pad">
-          ${rows||'<div style="color:var(--muted)">ยังไม่มีคน</div>'}
-          <div id="sb-pay-remaining" style="padding-top:8px;margin-top:4px;font-size:14px"></div>
-          <div style="padding-top:4px;font-size:16px;color:var(--muted)">ยอดรวมทั้งหมด <span style="font-weight:800;font-size:18px;color:var(--primary)">${fmt(finalTotal)}</span></div>
-        </div>
-        ${navRow('ถัดไป: สรุป →', 'App._sbNext5()', 'App._sbBack()')}
-      </div>`, opts)
-    App._sbUpdatePayRemaining()
+    return _sbStep5Calm(opts)
   }
 
   App._sbPayAll = function (personId) {
@@ -1971,80 +1450,21 @@
       paid = r2(paid + (inp ? numVal(inp) : (_draft.payments[id] || 0)))
     })
     const remaining = r2(finalTotal - paid)
-    if (isCalmSb()) {
-      el.innerHTML = remaining === 0 ? '<span class="cm-badge income">จ่ายครบยอดบิลแล้ว</span>'
-        : remaining > 0 ? `<span class="cm-badge amber">ยังขาดอีก ${fmt(remaining)}</span>`
-          : `<span class="cm-badge">จ่ายเกินมา ${fmt(Math.abs(remaining))}</span>`
-      _draft.peopleIds.forEach(id => {
-        const x = document.getElementById(`pay-x-${id}`)
-        const inp = document.getElementById(`pay-${id}`)
-        if (x && inp) x.hidden = !(numVal(inp) > 0)
-      })
-      return
-    }
-    if (remaining === 0) {
-      el.innerHTML = `<span style="color:var(--success,#22c55e);font-weight:600">ครบแล้ว</span>`
-    } else if (remaining > 0) {
-      el.innerHTML = `ยังขาดอีก <span style="font-weight:700;color:var(--warning,#f59e0b)">${fmt(remaining)}</span>`
-    } else {
-      el.innerHTML = `จ่ายเกินมา <span style="font-weight:700;color:var(--muted)">${fmt(Math.abs(remaining))}</span>`
-    }
+    el.innerHTML = remaining === 0 ? '<span class="cm-badge income">จ่ายครบยอดบิลแล้ว</span>'
+      : remaining > 0 ? `<span class="cm-badge amber">ยังขาดอีก ${fmt(remaining)}</span>`
+        : `<span class="cm-badge">จ่ายเกินมา ${fmt(Math.abs(remaining))}</span>`
+    _draft.peopleIds.forEach(id => {
+      const x = document.getElementById(`pay-x-${id}`)
+      const inp = document.getElementById(`pay-${id}`)
+      if (x && inp) x.hidden = !(numVal(inp) > 0)
+    })
   }
 
   // ══════════════════════════════════════════════════════════════
   //  STEP 6 — สรุป
   // ══════════════════════════════════════════════════════════════
   function _sbStep6(opts) {
-    if (isCalmSb()) return _sbStep6Calm(opts)
-    const result = calcResult(_draft)
-
-    const transferRows = result.transfers.length
-      ? result.transfers.map(t => `
-          <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border)">
-            <div style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:15px">
-              <span>${esc(t.fromName)}</span>
-              <span style="color:var(--primary);font-size:18px;line-height:1">→</span>
-              <span>${esc(t.toName)}</span>
-            </div>
-            <div style="font-size:20px;font-weight:800;color:var(--primary)">${fmt(t.amount)}</div>
-          </div>`).join('')
-      : `<div style="text-align:center;padding:16px 0;color:var(--muted)">ทุกคนไม่ติดค้างแล้ว 🎉</div>`
-
-    const detailRows = result.personResults.map(p => `
-      <div class="detail-row" style="font-size:13px">
-        <div style="flex:1">${esc(p.name)}</div>
-        <div style="text-align:right;color:var(--muted)">ยอดจ่าย ${fmt(p.finalShare)}</div>
-      </div>`).join('')
-
-    const warnHtml = result.warnings.map(w =>
-      `<div style="font-size:12px;color:var(--expense);margin-bottom:4px">⚠️ ${esc(w)}</div>`
-    ).join('')
-
-    const copyText = _lineText(_draft, result)
-
-    App.openSubScreen(`
-      ${stepHeader('App._sbBack()')}
-      <div class="sub-scroll" style="padding:16px 16px 40px">
-        <div class="card" style="padding:14px;margin-bottom:12px;text-align:center">
-          <div style="font-size:12px;color:var(--muted)">ยอดสุดท้าย</div>
-          <div style="font-size:28px;font-weight:800;color:var(--primary)">${fmt(result.finalTotal)}</div>
-          ${_draft.manualTotal&&Math.abs(r2(_draft.manualTotal-result.finalTotal))>0.5
-            ?`<div style="font-size:12px;color:var(--muted)">ยอดบิล: ${fmt(_draft.manualTotal)}</div>`:''}
-        </div>
-
-        ${warnHtml}
-
-        <div style="margin-bottom:16px">${transferRows}</div>
-
-        <details style="margin-bottom:16px">
-          <summary style="font-size:13px;color:var(--muted);cursor:pointer;padding:4px 0">ยอดจ่ายต่อคน</summary>
-          <div class="card card-pad" style="margin-top:8px;padding:0px 10px">${detailRows}</div>
-        </details>
-
-        <textarea id="sb6-copy-text" style="position:absolute;left:-9999px;top:0;opacity:0;width:1px;height:1px">${esc(copyText)}</textarea>
-        <button class="btn btn-primary" onclick="App._sbSaveBill()" style="width:100%;margin-bottom:8px">💾 บันทึกบิล</button>
-        <button class="btn btn-secondary" onclick="App._sbCopyLine()" style="width:100%">📋 ข้อความ</button>
-      </div>`, opts)
+    return _sbStep6Calm(opts)
   }
 
   App._sbCopyLine = function () {
@@ -2071,7 +1491,7 @@
     }
     _clearDraft(false)
     const id = _draft.id; _draft = null
-    notify(isCalmSb() ? 'บันทึกบิลแล้ว' : 'บันทึกบิลแล้ว 🎉', 'success')
+    notify('บันทึกบิลแล้ว', 'success')
     App.openSplitBillDetail(id)
   }
 
@@ -2314,51 +1734,7 @@
   //  PEOPLE MANAGEMENT
   // ══════════════════════════════════════════════════════════════
   App.openSplitPeopleScreen = function (_editingId) {
-    if (isCalmSb()) return openSplitPeopleScreenCalm()
-    const people = SbStore.loadPeople()
-    const rows = people.map(p => {
-      if (_editingId === p.id) {
-        return `
-          <div class="settings-row" style="padding: 0px 8px 0px 0px;gap:8px;align-items:center">
-            <input class="form-input" id="sbp-edit-${esc(p.id)}" value="${esc(p.name)}"
-              style="flex:1;padding:8px 10px;font-size:14px"
-              onkeydown="if(event.key==='Enter')App._sbSaveEditPerson(${jsArg(p.id)});if(event.key==='Escape')App.openSplitPeopleScreen()">
-            <button class="btn btn-primary btn-sm" onclick="App._sbSaveEditPerson(${jsArg(p.id)})" style="width:auto;padding:8px 14px">บันทึก</button>
-            <button class="btn-icon" onclick="App.openSplitPeopleScreen()" style="color:var(--muted)">✕</button>
-          </div>`
-      }
-      return `
-        <div class="settings-row" style="padding:0px 8px;opacity:${p.archived ? '.58' : '1'}">
-          <div class="s-label" style="flex:1">${esc(p.name)}${p.archived ? ' <span style="font-size:11px;color:var(--muted)">(เก็บแล้ว)</span>' : ''}</div>
-          ${p.archived
-            ? `<button class="btn-icon" onclick="App._sbRestorePerson(${jsArg(p.id)})" style="color:var(--primary);font-size:13px" title="เรียกคืน">↩</button>`
-            : `<button class="btn-icon" onclick="App.openSplitPeopleScreen(${jsArg(p.id)})" style="color:var(--muted);font-size:13px" title="แก้ไข">✏️</button>
-               <button class="btn-icon" onclick="App._sbDeletePerson(${jsArg(p.id)})" style="color:var(--expense);font-size:13px" title="เก็บ">🗑</button>`}
-        </div>`
-    }).join('')
-
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.openSplitBillScreen()">←</button>
-        <h2>สมาชิก</h2>
-        <div style="width:32px"></div>
-      </div>
-      <div class="sub-scroll" style="padding:12px 16px 40px">
-        <div style="display:flex;gap:8px;margin-bottom:16px">
-          <input class="form-input" id="sbp-newname" placeholder="พิมพ์ชื่อสมาชิกแล้วกด +"
-            style="flex:1;padding:10px 14px;font-size:14px"
-            onkeydown="if(event.key==='Enter')App._sbAddPerson()">
-          <button class="btn btn-primary" onclick="App._sbAddPerson()" style="width:70px;padding:10px 18px;flex-shrink:0">+ เพิ่ม</button>
-        </div>
-        ${people.length
-          ? `<div class="card card-pad" style="padding:3px 8px">${rows}</div>`
-          : `<div style="text-align:center;padding:32px 0;color:var(--muted)"><div style="font-size:32px">👥</div><div style="margin-top:8px">ยังไม่มีสมาชิก</div></div>`}
-      </div>`, noAnim)
-    if (_editingId) {
-      setTimeout(() => document.getElementById(`sbp-edit-${_editingId}`)?.focus(), 80)
-    } else {
-      setTimeout(() => document.getElementById('sbp-newname')?.focus(), 80)
-    }
+    return openSplitPeopleScreenCalm()
   }
 
   App._sbAddPerson = function () {
@@ -2372,25 +1748,13 @@
     App.openSplitPeopleScreen()
   }
 
-  App._sbSaveEditPerson = function (personId) {
-    const name = document.getElementById(`sbp-edit-${personId}`)?.value.trim()
-    if (!name) return notify('กรุณากรอกชื่อ', 'error')
-    const _sbpeErr = (window._fieldTooLong || function(){})(name, (window.FIELD_MAX || {}).name || 50, 'ชื่อสมาชิก')
-    if (_sbpeErr) return notify(_sbpeErr, 'error')
-    const existing = SbStore.getPerson(personId); if (!existing) return
-    if (!SbStore.upsertPerson({ ...existing, name, updatedAt: nowISO() })) return notify('บันทึกสมาชิกไม่สำเร็จ กรุณาลองใหม่', 'error')
-    notify('แก้ไขแล้ว', 'success')
-    App.openSplitPeopleScreen()
-  }
-
   App._sbDeletePerson = function (personId) {
     const p = SbStore.getPerson(personId); if (!p) return
     const go = () => {
       if (!SbStore.archivePerson(personId)) return notify('เก็บสมาชิกไม่สำเร็จ กรุณาลองใหม่', 'error')
       notify('เก็บสมาชิกแล้ว', 'success'); App.openSplitPeopleScreen()
     }
-    if (isCalmSb()) return App.showConfirm({ title:`เก็บ "${p.name}"?`, confirmLabel:'เก็บ', body:'ชื่อนี้จะไม่แสดงตอนสร้างบิลใหม่ ประวัติในบิลเก่ายังอยู่ครบ และเรียกคืนได้ทุกเมื่อ', onConfirm: go })
-    App.showConfirm({ title:'เก็บสมาชิก', danger:true, confirmLabel:'เก็บ', body:`เก็บ "${p.name}" ไว้เพื่อรักษาประวัติ?`, onConfirm: go })
+    return App.showConfirm({ title:`เก็บ "${p.name}"?`, confirmLabel:'เก็บ', body:'ชื่อนี้จะไม่แสดงตอนสร้างบิลใหม่ ประวัติในบิลเก่ายังอยู่ครบ และเรียกคืนได้ทุกเมื่อ', onConfirm: go })
   }
 
   App._sbRestorePerson = function (personId) {

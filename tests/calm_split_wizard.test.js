@@ -25,12 +25,13 @@ const wiz = slice(src, '  // ── Calm Minimal bill wizard', '  // ── Back
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Split bill wizard')))
 const EMOJI = /\p{Extended_Pictographic}/u
 
-test('each wizard step dispatches to Calm under the flag only', () => {
+test('each wizard step renders Calm directly, with no legacy fork', () => {
+  assert.ok(!/isCalmSb/.test(src), 'no Calm/legacy fork')
   for (const n of [1, 3, 4, 5, 6]) {
-    assert.match(src, new RegExp(`function _sbStep${n}\\(opts\\) \\{\\n\\s*if \\(isCalmSb\\(\\)\\) return _sbStep${n}Calm\\(opts\\)`), `step ${n}`)
+    assert.match(src, new RegExp(`function _sbStep${n}\\(opts\\) \\{\\n\\s*return _sbStep${n}Calm\\(opts\\)`), `step ${n}`)
   }
-  assert.match(src, /function _lineText\(bill, result\) \{\n\s*if \(isCalmSb\(\)\) return _lineTextCalm\(bill, result\)/)
-  assert.match(src, /notify\(isCalmSb\(\) \? 'บันทึกบิลแล้ว' : 'บันทึกบิลแล้ว 🎉', 'success'\)/)
+  assert.match(src, /function _lineText\(bill, result\) \{\n\s*return _lineTextCalm\(bill, result\)/)
+  assert.match(src, /notify\('บันทึกบิลแล้ว', 'success'\)/)
 })
 
 test('header: back, title, step count and a 5-part progress bar; one sticky next button', () => {
@@ -87,7 +88,7 @@ test('charges: one switch per step, same pipe-mode/pipe-val ids, live preview ca
   assert.match(s4, /App\._sbPipeMove\(\$\{i\}, ?-1\)/)
   assert.match(s4, /App\._sbToggleRounding\(\)/)
   assert.match(s4, /id="sb-preview-card" class="cm-card sb-preview"/)
-  assert.match(src, /function _sbBuildPreviewRows\(\) \{\n\s*if \(isCalmSb\(\)\) return _sbPreviewRowsCalm\(\)/)
+  assert.match(src, /function _sbBuildPreviewRows\(\) \{\n\s*return _sbPreviewRowsCalm\(\)/)
   for (const g of ['up', 'down']) assert.ok(icons.glyph(g, 16).length > icons.glyph('no-such-glyph', 16).length, g)
 })
 

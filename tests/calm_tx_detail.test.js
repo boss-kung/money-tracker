@@ -17,15 +17,15 @@ function slice (src, startMarker, endMarker) {
 }
 
 const rows = slice(app, 'App._txDetailRowsHtml = function(tx) {', 'App._renderTxDetail = function()')
-const calmRows = slice(rows, '<div class="tx-detail-layout tx-detail-calm">', 'return `<div class="tx-detail-layout">')
+const calmRows = rows.slice(rows.indexOf('<div class="tx-detail-layout tx-detail-calm">'))
 const sheet = slice(app, 'App._renderTxDetail = function()', 'Add-Tx Presentation Layer')
 const sub = slice(app, 'App.openTxDetailSub = function(id, backType, backId) {', '// ── 4. Reports rollback')
-const calmSub = slice(sub, "if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {", 'App.openSubScreen(`<div class="sub-header"><button class="btn-icon"')
+const calmSub = sub
 
-test('the Calm detail sits behind the flag and keeps the legacy layout', () => {
-  assert.match(rows, /const calm = document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
-  assert.match(rows, /const ico = e => calm \|\| !e \? '' : `\$\{esc\(e\)\} `/, 'row emoji drop out under the flag only')
-  assert.match(rows, /<div class="tx-detail-amount" style="color:\$\{cssAmountColor\(tx\.type\)\}/, 'flag-off hero unchanged')
+test('the detail renders the Calm layout only', () => {
+  assert.doesNotMatch(rows, /const calm = document\.documentElement/, 'no Calm check left')
+  assert.doesNotMatch(rows, /const ico = /, 'row emoji helper removed')
+  assert.doesNotMatch(rows, /<div class="tx-detail-amount" style="color:\$\{cssAmountColor\(tx\.type\)\}/, 'legacy hero removed')
   assert.match(app, /App\._txVisual = txVisual/)
 })
 
@@ -41,12 +41,11 @@ test('sheet and sub-screen actions keep their handlers', () => {
   assert.match(sheet, /class="tx-detail-actions tx-detail-actions-calm"/)
   for (const call of ['App.openEditTx(', 'App.openDuplicateTx(', 'App.deleteTx()', 'App.confirmDeleteTx()', 'App._cancelDelete()']) assert.ok(sheet.includes(call), call)
   assert.match(sheet, /class="tx-detail-danger cm-card"/)
-  assert.match(sheet, /class="btn btn-primary" onclick="App\.openEditTx/, 'flag-off actions unchanged')
+  assert.doesNotMatch(sheet, /class="btn btn-primary" onclick="App\.openEditTx/, 'legacy actions removed')
   assert.match(calmSub, /I\.glyph\('chevL', 22\)/)
   assert.match(calmSub, /App\.deleteTxFromSub\(\$\{MTSafeRender\.jsArg\(tx\.id\)\}/)
   assert.match(calmSub, /App\.closeSubScreen\(\);App\.openEditTx\(/)
-  assert.match(calmSub, /\n\s*return\n\s*\}\s*$/)
-  for (const part of [calmSub, slice(sheet, "contains('ui-v2') ? `<div class=\"tx-detail-actions", '` : `<div class="tx-detail-actions">')]) {
+  for (const part of [calmSub, sheet]) {
     assert.doesNotMatch(part, /\p{Extended_Pictographic}/u)
   }
   assert.ok(icons.names.glyphs.includes('chevL'))

@@ -19,7 +19,7 @@ function slice (text, startMarker, endMarker) {
   return text.slice(start, end)
 }
 
-const calm = slice(ob, '    if (calmIcons) {', '    function stepRow(')
+const calm = slice(ob, '    // Calm Minimal: one card, a meter, and one row per step', '  }, { priority: 100 })')
 const setup = slice(app, "  MTScreenHooks.register('dashboard', 'onboarding.phase2-setup', function () {", '  }, { priority: 10 })')
 const cssStart = css.indexOf('Calm Minimal — Onboarding')
 const cssBlock = css.slice(css.lastIndexOf('/*', cssStart), css.indexOf('/* ═', cssStart + 10) > 0 ? css.indexOf('/* ═', cssStart + 10) : undefined)
@@ -39,17 +39,17 @@ test('checklist: Calm card under the flag with a meter and one action per step',
   assert.match(row, /glyph\('check', 16\)/)
   // Same actions as the legacy card.
   for (const call of ["App.showPage?.('wallets')", 'App.openAddTx?.()', "App.showPage?.('reports')"]) assert.ok(calm.includes(call), call)
-  // The legacy card is still there for the flag off.
-  assert.match(ob, /function stepRow\(done, emoji, label, actionKey, disabled\)/)
+  // The legacy emoji card is gone.
+  assert.doesNotMatch(ob, /function stepRow\(/)
 })
 
-test('no-wallet start card and first-save toast have no emoji under the flag', () => {
+test('no-wallet start card and first-save toast have no emoji', () => {
   assert.match(setup, /banner\.className = 'cm-card cm-empty p2-setup-banner p2-setup-calm'/)
   assert.match(setup, /window\.MTIcons\.tile\('wallet', \{ size: 'xl' \}\)/)
-  assert.match(setup, /if \(visibleWalletCount > 0 && !calmSetup\)/)
-  assert.match(ob, /toast\(calm \? 'บันทึกรายการแรกแล้ว ดูสรุปได้ที่หน้ารายงาน' : /)
+  assert.doesNotMatch(setup, /p2-first-tx-hint/, 'dead first-tx hint removed')
+  assert.match(ob, /toast\('บันทึกรายการแรกแล้ว ดูสรุปได้ที่หน้ารายงาน'\)/)
   assert.doesNotMatch(calm, /\p{Extended_Pictographic}/u)
-  assert.doesNotMatch(slice(setup, 'if (netCard && calmSetup) {', '} else if (netCard) {'), /\p{Extended_Pictographic}/u)
+  assert.doesNotMatch(setup, /\p{Extended_Pictographic}/u)
 })
 
 test('onboarding CSS: tokens only, every selector under .ui-v2', () => {

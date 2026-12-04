@@ -68,12 +68,12 @@ test('selected benefit estimate starts its cycle from the effective benefit date
 
 test('cashback benefit rules can round eligible spend down to every-Baht blocks', () => {
   const normalizeBody = namedFunctionBody('normalizeBenefitRule')
-  const formBody = functionBody('App._ccbrStep1Html')
+  const formBody = functionBody('App._ccbrStep1Calm')
   const readBody = functionBody('App._ccbrReadStep')
   const applyBody = functionBody('App.applyBenefitRule')
 
   assert.match(normalizeBody, /everyBaht:\s*parseRuleNumber\(cashback\.everyBaht,\s*null\)/)
-  assert.match(formBody, /id="ccbr-val-every"/)
+  assert.match(formBody, /'ccbr-val-every'/)
   assert.match(readBody, /everyBaht:\s*readNum\('ccbr-val-every'\)/)
   assert.match(applyBody, /cashbackBaseAmount\s*=/)
   assert.match(applyBody, /Math\.floor\(eligibleAmount\s*\/\s*cashbackEveryBaht\)\s*\*\s*cashbackEveryBaht/)
@@ -82,7 +82,7 @@ test('cashback benefit rules can round eligible spend down to every-Baht blocks'
 
 test('benefit rule form persists explicit merchant/channel OR matching', () => {
   const normalizeBody = namedFunctionBody('normalizeBenefitRule')
-  const formBody = functionBody('App._ccbrStep2Html')
+  const formBody = functionBody('App._ccbrStep2Calm')
   const readBody = functionBody('App._ccbrReadStep')
   const saveBody = functionBody('App.saveCCBenefitRule')
 

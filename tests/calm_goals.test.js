@@ -26,12 +26,12 @@ const legacyForm = slice(app, '  App.openGoalForm = function(goalId = \'\') {', 
 const compare = slice(app, '  App.openGoalRebalanceCompare = function() {', '  App.openPlanningLab = function(')
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Goals')))
 
-test('goals: Calm screen, form and compare dispatch under the flag only', () => {
-  assert.match(calm, /const isCalmGoals = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
-  assert.match(legacyScreen, /ensureGoalsState\(\)\n\s*if \(isCalmGoals\(\)\) return openGoalsScreenCalm\(showArchived, animate\)/)
-  assert.match(legacyForm, /const goal = normalizeGoal\(g \|\| \{\}\)\n\s*if \(isCalmGoals\(\)\) return openGoalFormCalm\(goalId, g, goal\)/)
-  assert.match(compare, /^\s*App\.openGoalRebalanceCompare = function\(\) \{\n\s*if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons && App\._openGoalRebalanceCalm\) return App\._openGoalRebalanceCalm\(\)/)
-  assert.ok(legacyScreen.includes('class="card card-pad goal-card"'), 'flag-off cards unchanged')
+test('goals: screen, form and compare dispatch straight to Calm, with no Calm/legacy fork', () => {
+  assert.ok(!/isCalmGoals/.test(calm), 'no Calm check left')
+  assert.match(legacyScreen, /ensureGoalsState\(\)\n\s*return openGoalsScreenCalm\(showArchived, animate\)/)
+  assert.match(legacyForm, /const goal = normalizeGoal\(g \|\| \{\}\)\n\s*return openGoalFormCalm\(goalId, g, goal\)/)
+  assert.match(compare, /^\s*App\.openGoalRebalanceCompare = function\(\) \{\n\s*return App\._openGoalRebalanceCalm\(\)/)
+  assert.ok(!legacyScreen.includes('class="card card-pad goal-card"'), 'legacy cards removed')
 })
 
 test('goal cards: tap to edit, progress meter, pace line', () => {

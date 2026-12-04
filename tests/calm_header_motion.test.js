@@ -17,8 +17,8 @@ function slice (src, startMarker, endMarker) {
 }
 
 test('Header B collapses a route page title into a bar with the key figure', () => {
-  const header = slice(app, 'App._headerB = function', 'App._sectionHeader = function')
-  assert.match(header, /if \(!document\.documentElement\.classList\.contains\('ui-v2'\)\) \{ bar\?\.remove\(\); return \}/, 'flag off leaves no bar behind')
+  const header = slice(app, 'App._headerB = function', 'App._toggleTxFlag = function')
+  assert.doesNotMatch(header, /classList\.contains\('ui-v2'\)/, 'no Calm check left')
   assert.match(header, /bar\.setAttribute\('aria-hidden', 'true'\)/, 'the page h1 stays the accessible title')
   assert.match(header, /if \(!scroller\._cmHeaderB\)/, 'one scroll listener per page across re-renders')
   assert.match(header, /requestAnimationFrame/)
@@ -26,7 +26,6 @@ test('Header B collapses a route page title into a bar with the key figure', () 
   assert.match(header, /\.textContent = title/, 'title is text, never HTML')
   assert.match(header, /prefers-reduced-motion: reduce/)
   assert.match(app, /App\._renderMoreCalm\(content\)\s*App\._headerB\('page-more', \{ title: 'เพิ่มเติม' \}\)/)
-  assert.match(app, /document\.querySelector\('#page-more > \.cm-collapsed-bar'\)\?\.remove\(\)/)
 })
 
 test('sub-screen header marks itself scrolled from one capture listener', () => {

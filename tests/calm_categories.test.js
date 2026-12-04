@@ -32,15 +32,15 @@ const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — C
 const EMOJI = /\p{Extended_Pictographic}/u
 const choiceLists = ['CAT_ICONS_EXPENSE', 'CAT_ICONS_INCOME', 'MERCHANT_ICONS']
 
-test('lists, forms and channels dispatch to Calm under the flag only', () => {
-  assert.match(calm, /const isCalmLists = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
-  assert.match(catScreen, /^\s*openCategoryScreen\(type='expense', q=''\) \{\n\s*if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons && App\._openCategoryScreenCalm\) return App\._openCategoryScreenCalm\(type, q\)/)
-  assert.match(merScreen, /^\s*openMerchantScreen\(q=''\) \{\n\s*if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons && App\._openMerchantScreenCalm\) return App\._openMerchantScreenCalm\(q\)/)
-  assert.match(catForm, /^\s*App\.openCategoryForm = function\(id\) \{\n\s*if \(isCalmLists\(\)\) return openCategoryFormCalm\(id\)/)
-  assert.match(merForm, /^\s*App\.openMerchantForm = function\(id\) \{\n\s*if \(isCalmLists\(\)\) return openMerchantFormCalm\(id\)/)
-  assert.match(channels, /const allChannels = channelList\(\)\n\s*if \(isCalmLists\(\)\) return openChannelScreenCalm\(allChannels\)/)
-  assert.ok(catScreen.includes('id="cat-list-items"'), 'flag-off category list unchanged')
-  assert.ok(merScreen.includes('id="merchant-list-items"'), 'flag-off merchant list unchanged')
+test('lists, forms and channels dispatch straight to Calm, with no Calm/legacy fork', () => {
+  assert.ok(!/isCalmLists/.test(calm), 'no Calm check left')
+  assert.match(catScreen, /^\s*openCategoryScreen\(type='expense', q=''\) \{\n\s*return App\._openCategoryScreenCalm\(type, q\)/)
+  assert.match(merScreen, /^\s*openMerchantScreen\(q=''\) \{\n\s*return App\._openMerchantScreenCalm\(q\)/)
+  assert.match(catForm, /^\s*App\.openCategoryForm = function\(id\) \{\n\s*return openCategoryFormCalm\(id\)/)
+  assert.match(merForm, /^\s*App\.openMerchantForm = function\(id\) \{\n\s*return openMerchantFormCalm\(id\)/)
+  assert.match(channels, /const allChannels = channelList\(\)\n\s*return openChannelScreenCalm\(allChannels\)/)
+  assert.ok(!catScreen.includes('id="cat-list-items"'), 'legacy category list removed')
+  assert.ok(!merScreen.includes('id="merchant-list-items"'), 'legacy merchant list removed')
 })
 
 test('rows: tile, name, one chevron; the row opens the form or menu', () => {

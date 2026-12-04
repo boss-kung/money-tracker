@@ -7,6 +7,7 @@ const source = fs.readFileSync(path.join(__dirname, '../shortcut_profiles.js'), 
 const productionHtml = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8')
 const demoHtml = fs.readFileSync(path.join(__dirname, '../demo/index.html'), 'utf8')
 const release = require('../release_manifest.js')
+globalThis.MTIcons = require('../icons_v2.js')
 const api = require('../shortcut_profiles.js').__test
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/shortcut_profile_cases.json'), 'utf8'))
 
@@ -136,7 +137,7 @@ test('profile list failure still lets the user start a new profile', () => {
 })
 
 test('profile wizard release assets are present and versioned in production and demo', () => {
-  assert.equal(release.version, '2026.12.04-bnpl-calm-r219')
+  assert.equal(release.version, '2026.12.04-calm-r220')
   for (const html of [productionHtml, demoHtml]) {
     assert.match(html, new RegExp(`style_v2\\.css\\?v=${release.version}`))
     assert.match(html, new RegExp(`ui_v2\\.css\\?v=${release.version}`))

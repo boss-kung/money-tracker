@@ -11,10 +11,9 @@ const css = fs.readFileSync(path.join(root, 'ui_v2.css'), 'utf8')
 const fnStart = app.indexOf('  function showRecurringDeleteChoice(tx, context = {}) {')
 const fn = app.slice(fnStart, app.indexOf('  function _countOverdueOccurrences', fnStart))
 
-test('Calm branch opens the action sheet before the legacy overlay is built', () => {
-  const calm = fn.indexOf("document.documentElement.classList.contains('ui-v2') && window.MTIcons && App.openActionSheet")
-  const legacy = fn.indexOf("el.id = 'v65-rec-delete-overlay'")
-  assert.ok(calm > 0 && legacy > calm, 'Calm branch returns before the legacy overlay')
+test('the delete choice is the action sheet, with no legacy overlay', () => {
+  assert.ok(fn.includes('App.openActionSheet({'))
+  assert.ok(!fn.includes("el.id = 'v65-rec-delete-overlay'"), 'legacy overlay is gone')
   assert.match(fn, /title: 'ลบรายการประจำ',\s*sub: `จาก "\$\{recurring\.name \|\| tx\.merchant \|\| 'รายการประจำ'\}" · รอบที่ \$\{occurrence\.occurrenceNo\}\$\{total\} · \$\{dateLabel\(occurrence\.scheduledDate\)\}`/)
 })
 

@@ -137,12 +137,6 @@ test('a deleted account leaves a one-shot notice for the gate after reload', asy
   assert.equal(after.session.get('mt_account_deleted_notice'), undefined, 'shown once')
 })
 
-test('flag off keeps the legacy sheets', async () => {
-  const h = await signedIn({ calm: false })
-  h.click('delete-account')
-  assert.match(h.sheet().innerHTML, /ดำเนินการต่อ — ส่ง OTP/)
-})
-
 test('no emoji; glyphs exist; CSS uses tokens only', () => {
   const calm = source.slice(source.indexOf('// ── Calm Minimal delete account (spec §4.11)'), source.indexOf('  function showDeleteAccountSheet() {'))
   assert.ok(calm.length > 500)
