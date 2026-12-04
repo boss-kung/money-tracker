@@ -24,10 +24,10 @@ const legacy = slice(app, '  // Budget screen with separate income/expense tabs.
 const save = slice(app, '  App.saveBudgets = function(', '\n  }\n')
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Budget')))
 
-test('budget: Calm screen under the flag, legacy markup kept for flag off', () => {
-  assert.match(calm, /const isCalmBudget = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
-  assert.match(legacy, /return \{ cat, limit: b\?\.monthlyLimit \|\| 0, spent \}\n\s*\}\)\n\s*if \(isCalmBudget\(\)\) return openBudgetScreenCalm\(active, rows, animate\)/)
-  assert.ok(legacy.includes('class="budget-row"'), 'flag-off rows unchanged')
+test('budget: the screen renders the Calm view directly, with no Calm/legacy fork', () => {
+  assert.ok(!/isCalmBudget/.test(calm), 'no Calm check left')
+  assert.match(legacy, /return \{ cat, limit: b\?\.monthlyLimit \|\| 0, spent \}\n\s*\}\)\n\s*return openBudgetScreenCalm\(active, rows, animate\)/)
+  assert.ok(!legacy.includes('class="budget-row"'), 'legacy rows removed')
 })
 
 test('budget rows: same field ids, tile, used or over-budget line', () => {

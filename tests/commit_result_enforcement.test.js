@@ -34,11 +34,9 @@ test('recurring and category mutations gate UX on durable commit', () => {
   }
 })
 
-test('goal save and archive mutations gate UX on durable commit', () => {
-  const save = blockBetween('App.saveGoal = function(goalId = \'\')', 'App.archiveGoal = function(goalId)')
-  const archive = blockBetween('App.archiveGoal = function(goalId)', 'App.deleteGoal = function(goalId)')
+test('goal save mutation gates UX on durable commit', () => {
+  const save = blockBetween('App.saveGoal = function(goalId = \'\')', 'App.deleteGoal = function(goalId)')
   assert.match(save, /commitMutation\(/)
-  assert.match(archive, /commitMutation\(/)
 })
 
 test('wallet, transaction save, and transaction delete flows use the shared commit boundary', () => {

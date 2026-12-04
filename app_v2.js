@@ -3615,7 +3615,6 @@ App.pickEmoji=(p,e)=>{
   // tile · name · used (or over budget), and the limit field on the right.
   // Same field ids, so App.saveBudgets is unchanged. Values typed on one tab
   // are kept when switching tabs and saved together.
-  const isCalmBudget = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
   const BUDGET_TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
 
   function budgetFieldValues(kind) {
@@ -3712,8 +3711,6 @@ App.pickEmoji=(p,e)=>{
     const active = S.budgetTab
     const listKey = active === 'income' ? 'incomeBudgets' : 'budgets'
     S[listKey] ||= []
-    const label = active === 'income' ? 'รายรับ' : 'รายจ่าย'
-    const verb = active === 'income' ? 'รับแล้ว' : 'ใช้ไปแล้ว'
     const cats = S.categories[active] || []
     const posted = (S.transactions || []).filter(t => (typeof Calc.isPostedTx === 'function' ? Calc.isPostedTx(t) : App._isPostedTx?.(t) !== false))
     const currentMonth = getTHISMONTH()
@@ -3725,18 +3722,7 @@ App.pickEmoji=(p,e)=>{
         .reduce((sum, t) => sum + (active === 'expense' ? Number(Calc.getExpenseLedgerAmount?.(t) ?? t.ledgerAmount ?? t.amount ?? 0) : Number(t.amount || 0)), 0)
       return { cat, limit: b?.monthlyLimit || 0, spent }
     })
-    if (isCalmBudget()) return openBudgetScreenCalm(active, rows, animate)
-    const rowsHtml = rows.length ? rows.map(r => `<div class="budget-row">
-      <div class="budget-row-top"><div class="budget-row-title">${esc(r.cat.icon)} ${esc(r.cat.label)}</div><div class="budget-row-used">${verb} ${fmt(r.spent)}</div></div>
-      <input class="form-input" type="number" inputmode="decimal" id="budget-${active}-${esc(r.cat.id)}" value="${r.limit || ''}" placeholder="0 = ไม่กำหนด">
-    </div>`).join('') : App._emptyState('💰', `ยังไม่มีหมวด${label}`, 'ไปที่จัดการหมวดหมู่เพื่อเพิ่มหมวด')
-
-    App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>ตั้งงบประมาณ</h2><button class="btn btn-primary btn-sm" onclick="App.saveBudgets('${active}')" style="width:auto;padding:8px 16px">บันทึก</button></div>
-      <div class="sub-scroll" style="padding:12px 16px 40px">
-        <div class="segmented-tabs segmented-tabs-2"><button class="segmented-tab ${active === 'expense' ? 'active' : ''}" onclick="App.openBudgetScreen('expense', false)">รายจ่าย</button><button class="segmented-tab ${active === 'income' ? 'active' : ''}" onclick="App.openBudgetScreen('income', false)">รายรับ</button></div>
-        <p style="font-size:13.5px;color:var(--muted);margin-bottom:14px">${active === 'income' ? 'ตั้งเป้ารายรับรายเดือนแต่ละหมวด' : 'ตั้งงบรายจ่ายรายเดือนแต่ละหมวด'} (0 = ไม่กำหนด)</p>
-        <div class="card card-pad">${rowsHtml}</div>
-      </div>`, { animate })
+    return openBudgetScreenCalm(active, rows, animate)
   }
 
   App.saveBudgets = function(kind = S.budgetTab || 'expense') {
@@ -19582,7 +19568,6 @@ App._pickMerchant = function(name, opts = {}) {
   // Goal cards (tap = edit), a form sheet with a 2.5D icon picker that still
   // stores an emoji (so flag-off screens keep showing it), and the allocation
   // compare: today's monthly saving vs a plan, with "ใช้แบบแนะนำ".
-  const isCalmGoals = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
   const GOAL_ICON_CHOICES = [['🎯', 'เป้าหมาย'], ['🛡️', 'เงินสำรอง'], ['✈️', 'ท่องเที่ยว'], ['🏠', 'บ้าน'], ['🚗', 'รถ'], ['🎓', 'การศึกษา'], ['🎁', 'ของขวัญ'], ['💻', 'อุปกรณ์'], ['🏥', 'สุขภาพ'], ['💰', 'เงินออม']]
   const GOAL_TH_MONTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
   const goalTileCalm = (g, opts) => window.MTIcons.tile(window.MTIcons.iconFor({ icon: g.icon }, 'target'), opts)
@@ -19807,55 +19792,14 @@ App._pickMerchant = function(name, opts = {}) {
 
   App.openGoalsScreen = function(showArchived = false, animate = true) {
     ensureGoalsState()
-    if (isCalmGoals()) return openGoalsScreenCalm(showArchived, animate)
-    const rows = (S.goals || []).filter(g => showArchived ? g.status === 'archived' : g.status !== 'archived')
-    const card = g => {
-      const p = App.getGoalProgress(g)
-      const wallet = g.linkedWalletId ? walletById(g.linkedWalletId) : null
-      const meta = [
-        g.mode === 'linked' ? `เชื่อมกับ ${wallet?.name || 'กระเป๋าที่ไม่พบ'}` : 'ยอดแบบกรอกเอง',
-        g.targetDate ? `เป้าหมาย ${thaiDate(g.targetDate)}` : '',
-        p.estimatedCompletionDate ? `คาดว่าจะครบ ${thaiDate(p.estimatedCompletionDate)}` : '',
-      ].filter(Boolean).join(' · ')
-      return `<div class="card card-pad goal-card">
-        <div class="goal-head">
-          <div class="goal-title"><span>${esc(g.icon)}</span><div><b>${esc(g.name)}</b><small>${esc(meta || 'ยังไม่ตั้งวันเป้าหมาย')}</small></div></div>
-          <button class="btn btn-secondary btn-sm" onclick="App.openGoalForm(${MTSafeRender.jsArg(g.id)})" style="width:auto">แก้ไข</button>
-        </div>
-        <div class="goal-progress-row"><strong>${fmtHidden(p.current)}</strong><span>${p.pct.toFixed(p.pct % 1 ? 1 : 0)}%</span><em>${fmtHidden(p.target)}</em></div>
-        <div class="progress-bar goal-progress"><div class="progress-fill" style="width:${p.pct}%;background:${p.pct >= 100 ? 'var(--income)' : 'var(--primary)'}"></div></div>
-        <div class="goal-foot"><span>เหลือ ${fmtHidden(p.remaining)}</span>${g.targetDate ? `<span>${p.daysLeft < 0 && p.remaining > 0 ? 'เลยวันเป้าหมายแล้ว' : `ควรออม ${fmtHidden(p.suggestedMonthly)}/เดือน`}</span>` : ''}</div>
-      </div>`
-    }
-    App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>ตั้งเป้าหมายทางการเงิน</h2><button class="btn btn-primary btn-sm" onclick="App.openGoalForm()" style="width:auto">+ เพิ่ม</button></div>
-      <div class="sub-scroll" style="padding:12px 16px 40px">
-        <div class="chips" style="padding:0 0 12px"><button class="chip ${showArchived ? '' : 'active'}" onclick="App.openGoalsScreen(false, false)">กำลังใช้งาน</button><button class="chip ${showArchived ? 'active' : ''}" onclick="App.openGoalsScreen(true, false)">เก็บถาวร</button></div>
-        ${rows.length ? rows.map(card).join('') : App._emptyState?.('🎯', showArchived ? 'ยังไม่มีเป้าหมายที่เก็บถาวร' : 'ยังไม่มีเป้าหมาย', 'ใช้วางแผนเงินฉุกเฉิน ท่องเที่ยว ภาษี หรือรายจ่ายประจำปี') || ''}
-      </div>`, { animate })
+    return openGoalsScreenCalm(showArchived, animate)
   }
 
   App.openGoalForm = function(goalId = '') {
     ensureGoalsState()
     const g = goalId ? (S.goals || []).find(x => x.id === goalId) : null
     const goal = normalizeGoal(g || {})
-    if (isCalmGoals()) return openGoalFormCalm(goalId, g, goal)
-    const walletOptions = (S.wallets || [])
-      .filter(w => w.type !== 'credit')
-      .map(w => `<option value="${esc(w.id)}"${goal.linkedWalletId === w.id ? ' selected' : ''}>${esc(w.icon || '')} ${esc(w.name)}</option>`)
-      .join('')
-    App.openDynamicSheet('goal-form-overlay', `${g ? 'แก้ไขเป้าหมาย' : 'เพิ่มเป้าหมาย'}`, `
-      <div style="padding:0 16px calc(12px + var(--safe-b))">
-        <div class="form-group"><label class="form-label">ชื่อเป้าหมาย</label><input class="form-input" id="goal-name" value="${esc(g?.name || '')}" placeholder="เช่น Emergency fund"></div>
-        <div class="form-split-row"><div class="form-group"><label class="form-label">Emoji</label><input class="form-input" id="goal-icon" value="${esc(g?.icon || '🎯')}" maxlength="4"></div><div class="form-group"><label class="form-label">เป้าหมาย (บาท)</label><input class="form-input" type="number" min="0" id="goal-target" value="${g?.targetAmount || ''}"></div></div>
-        <div class="form-group"><label class="form-label">โหมด</label><select class="form-input" id="goal-mode" onchange="App._syncGoalFormMode()"><option value="manual"${goal.mode === 'manual' ? ' selected' : ''}>กรอกยอดเอง</option><option value="linked"${goal.mode === 'linked' ? ' selected' : ''}>เชื่อมกับกระเป๋า</option></select></div>
-        <div class="form-group" id="goal-manual-row"><label class="form-label">ยอดปัจจุบัน (บาท)</label><input class="form-input" type="number" min="0" id="goal-current" value="${g?.currentAmount || ''}"></div>
-        <div class="form-group" id="goal-linked-row"><label class="form-label">กระเป๋าที่เชื่อม</label><select class="form-input" id="goal-wallet"><option value="">เลือกกระเป๋า</option>${walletOptions}</select><div class="form-hint">ยอดปัจจุบันจะอ่านจาก balance กระเป๋านี้ ไม่แก้ยอดกระเป๋าโดยตรง</div></div>
-        <div class="form-split-row"><div class="form-group"><label class="form-label">วันที่อยากให้ครบ</label><input class="form-input" type="date" id="goal-target-date" value="${esc(g?.targetDate || '')}"></div><div class="form-group"><label class="form-label">ออมต่อเดือน</label><input class="form-input" type="number" min="0" id="goal-monthly" value="${g?.monthlyContribution || ''}"></div></div>
-        <div class="form-group"><label class="form-label">สถานะ</label><select class="form-input" id="goal-status"><option value="active"${goal.status === 'active' ? ' selected' : ''}>กำลังใช้งาน</option><option value="completed"${goal.status === 'completed' ? ' selected' : ''}>สำเร็จแล้ว</option><option value="archived"${goal.status === 'archived' ? ' selected' : ''}>เก็บถาวร</option></select></div>
-        ${g ? `<div class="flex-row"><button class="btn btn-outline flex-1" onclick="App.archiveGoal(${MTSafeRender.jsArg(g.id)})">เก็บถาวร</button><button class="btn btn-danger flex-1" onclick="App.deleteGoal(${MTSafeRender.jsArg(g.id)})">ลบ</button></div>` : ''}
-      </div>`,
-      `<button class="btn btn-primary btn-sm" onclick="App.saveGoal(${MTSafeRender.jsArg(goalId)})" style="width:auto">บันทึก</button>`)
-    App._syncGoalFormMode()
+    return openGoalFormCalm(goalId, g, goal)
   }
 
   App._syncGoalFormMode = function() {
@@ -19901,28 +19845,6 @@ App._pickMerchant = function(name, opts = {}) {
         App.closeDynamicSheet('goal-form-overlay')
         App.openGoalsScreen(normalized.status === 'archived')
         notify('บันทึกเป้าหมายแล้ว', 'success')
-      },
-    })
-  }
-
-  App.archiveGoal = function(goalId) {
-    const g = (S.goals || []).find(x => x.id === goalId)
-    if (!g) return
-    const previousStatus = g.status
-    const previousUpdatedAt = g.updatedAt
-    commitMutation({
-      mutate: () => {
-        g.status = 'archived'
-        g.updatedAt = nowISO()
-      },
-      rollback: () => {
-        g.status = previousStatus
-        g.updatedAt = previousUpdatedAt
-      },
-      onSuccess: () => {
-        App.closeDynamicSheet('goal-form-overlay')
-        App.openGoalsScreen(true)
-        notify('เก็บเป้าหมายแล้ว', 'success')
       },
     })
   }
