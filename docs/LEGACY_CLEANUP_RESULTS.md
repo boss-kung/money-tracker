@@ -23,13 +23,13 @@
 - Emoji ceiling ใน `app_v2.js`: 535 → 251 (`tests/emoji_ratchet.test.js` ปรับเพดานตามจริง)
 - `tests/legacy_ratchet.test.js`: ทุกไฟล์ที่รันจริงเป็น 0 ไฟล์ใหม่เริ่มที่ 0 จึงเพิ่มทางแยกใหม่ไม่ได้
 - CSS: ลบประมาณ 1,000 rules และ 11 `@keyframes` ที่ไม่มี class ใดถูก emit (Phase 5) พร้อม pixel diff เท่า baseline ใน light, dark, 130% และ iPad
+- ปุ่ม: `btn btn-primary` / `btn-secondary` / `btn-outline` / `btn-danger` / `btn-sm` ทุกจุดย้ายไป `cm-btn` (`ghost`, `danger-soft`, `danger`, `sm`) แล้วลบ rule `.btn*` ทั้งหมด (r224) pixel diff เท่า baseline ทั้ง 4 แบบ
 
 ## ที่ตั้งใจเก็บไว้
 
 - guard `typeof App?.askX === 'function'` ใน `auth_sync.js`: ใช้ตอนโค้ดรันก่อน `app_v2.js` โหลด (มี fallback เดิม)
 - `App._applyCalmChrome`: เปลี่ยนปุ่มข้อความ ← / ✕ เป็น glyph ใต้ shell กลาง ไม่ใช่ทางแยกของหน้าตา
 - ตัวส่งต่อ `foo() { return fooCalm() }` ประมาณ 60 จุด: การยุบต้องเปลี่ยนชื่อที่ test อ้างอยู่หลายไฟล์ ไม่ได้ทำให้เร็วหรือเล็กลงจริง
-- ปุ่ม `btn btn-primary` / `btn-secondary` ในฟอร์ม shell: ยังใช้ผ่านสไตล์ shell ของ Calm (การย้ายไป `cm-btn` เป็นงานแยก)
 - ฟังก์ชันที่ไม่มีผู้เรียกแต่ตั้งใจเก็บ: `debugDashboardCreditAlerts`, `debugBenefitRule` (เรียกจากคอนโซล), `doGet` (Apps Script), `parseQuickCapture`
 
 ## ยังไม่ได้ทำ
