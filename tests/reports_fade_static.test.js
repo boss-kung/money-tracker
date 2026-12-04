@@ -14,8 +14,8 @@ test('reports period switch uses MTMotion.blurFade, not inline opacity + setTime
   const hook = app.match(/MTScreenHooks\.register\('reports', 'motion\.period'[\s\S]*?\}, \{ priority: 900 \}\)/)
   assert.ok(hook, 'reports motion hook not found')
   const body = hook[0]
-  assert.match(body, /if \(App\._suppressScreenAnimations\) return/)
-  assert.match(body, /if \(before\.key !== key\) m\.blurFade\(body, \{ max: 6 \}\)/)
+  // A coordinator redraw (suppressed) skips the entry fade but still rolls a new total.
+  assert.match(body, /if \(before\.key !== key\) \{\s*if \(App\._suppressScreenAnimations\) return\s*m\.blurFade\(body, \{ max: 6 \}\)/)
   assert.match(body, /m\.roll\(hero, now\.hero\)/)
   assert.match(body, /!hero\.children\.length/, 'a hero with styled markup is not flattened by the roll')
   assert.doesNotMatch(body, /style\.opacity\s*=/)

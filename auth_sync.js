@@ -1719,7 +1719,8 @@
     const row = (lead, title, sub, extra = '') => `${lead}<div class="cm-row-main"><div class="cm-row-title">${esc(title)}</div>${sub ? `<div class="cm-row-sub">${esc(sub)}</div>` : ''}</div>${extra}`
     let status
     if (saving) {
-      status = `<div class="cm-card"><div class="cm-row" role="status">${row(`<span class="acct-calm-spin" aria-hidden="true"></span>`, 'กำลังบันทึกขึ้น cloud', 'เข้ารหัสในเครื่องก่อนส่ง')}</div></div>`
+      // Animated Shiny Text (spec §6.1) is the one moving thing while it saves.
+      status = `<div class="cm-card"><div class="cm-row" role="status">${I.tile('cloud')}<div class="cm-row-main"><div class="cm-row-title"><span class="cm-shiny">กำลังบันทึกขึ้น cloud</span></div><div class="cm-row-sub">เข้ารหัสในเครื่องก่อนส่ง</div></div></div></div>`
     } else if (state.dirty) {
       status = `<div class="cm-banner acct-calm-banner">${I.glyph('upload', 20)}<span>มีข้อมูลที่ยังไม่ขึ้น cloud</span><button type="button" data-mt-auth-action="sync">บันทึกตอนนี้</button></div>`
     } else {
@@ -2033,6 +2034,8 @@
       if (action === 'close-recovery-key') { calmRecoveryKey = ''; document.getElementById('mt-recovery-key-sheet')?.remove() }
       if (action === 'reveal-recovery-key' || action === 'hide-recovery-key') {
         if (calmRecoveryKey) showRecoveryKeyCalm(calmRecoveryKey, { mode: 'view', revealed: action === 'reveal-recovery-key' })
+        // Hyper Text (spec §6.1): revealed groups scramble into place.
+        if (action === 'reveal-recovery-key' && root.MTMotion) root.document?.querySelectorAll?.('.cm-rk-grid:not(.is-masked) > span').forEach(el => root.MTMotion.scramble(el, el.textContent))
       }
       if (action === 'paste-recovery-key') pasteRecoveryKeyCalm()
       if (action === 'recovery-no-key') {

@@ -2826,7 +2826,8 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       bar = document.createElement('div')
       bar.className = 'cm-collapsed-bar'
       bar.setAttribute('aria-hidden', 'true')
-      bar.innerHTML = '<div class="cm-collapsed-inner"><b class="cm-collapsed-title"></b><span class="cm-collapsed-figure cm-num"></span></div>'
+      // Progressive blur under the bar (spec §6.1): rows soften as they pass under it.
+      bar.innerHTML = `<div class="cm-collapsed-inner"><b class="cm-collapsed-title"></b><span class="cm-collapsed-figure cm-num"></span>${window.MTMotion ? MTMotion.pblurHtml('top') : ''}</div>`
       bar.firstElementChild.addEventListener('click', () => {
         const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
         scroller.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
@@ -3077,6 +3078,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
         <div class="tx-detail-meta">${heroMeta}</div>
         ${calmBadges ? `<div class="tx-detail-badges">${calmBadges}</div>` : ''}
       </section>
+      ${tx.type === 'transfer' && wallet && toWal && window.MTMotion ? `<div class="tx-detail-flow">${MTMotion.flowHtml({ tile: I.tile(I.iconFor(wallet, 'wallet'), { size: 'sm' }), label: wallet.name }, { tile: I.tile(I.iconFor(toWal, 'wallet'), { size: 'sm' }), label: toWal.name }, '')}</div>` : ''}
       ${section('สรุป', summaryRows)}
       ${section('สิทธิประโยชน์และเงื่อนไข', benefitRows)}
       ${section('รายละเอียดเพิ่มเติม', extraRows)}
@@ -3092,6 +3094,9 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
         <button type="button" class="cm-btn" onclick="App.openEditTx(${MTSafeRender.jsArg(tx.id)})">${tx.installmentGroupId ? 'แก้ไขชุดผ่อน' : 'แก้ไขรายการ'}</button>
         <div class="tx-detail-actions-row"><button type="button" class="cm-btn ghost" onclick="App.openDuplicateTx(${MTSafeRender.jsArg(tx.id)})">ทำซ้ำ</button>${S.deleteConfirm ? '' : `<button type="button" class="cm-btn danger-soft tx-detail-delete" onclick="App.deleteTx()">ลบรายการ</button>`}</div>
       </div>`}`
+    // Animated Beam (spec §6.1): a transfer's beam runs once when its detail opens.
+    const flow = box.querySelector('.tx-detail-flow .cm-flow')
+    if (flow && App._txFlowPlayed !== tx.id) { App._txFlowPlayed = tx.id; window.MTMotion?.playFlow(flow) }
   }
 })();
 
@@ -21522,11 +21527,60 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         <div id="ask-answer-box" class="ask-thread" aria-live="polite">${askThreadCalm()}</div>
       </div>
       <form class="ask-composer" onsubmit="event.preventDefault();App.submitAskQuery()">
-        <input id="ask-q-input" class="form-input" placeholder="พิมพ์คำถามของคุณ…" maxlength="160" autocomplete="off" aria-label="คำถาม" enterkeyhint="send">
+        <div class="ask-input-wrap"><input id="ask-q-input" class="form-input" placeholder="พิมพ์คำถามของคุณ…" maxlength="160" autocomplete="off" aria-label="คำถาม" enterkeyhint="send"><span class="cm-wr" aria-hidden="true" hidden></span></div>
         <button id="ask-submit-btn" type="submit" class="ask-send" aria-label="ถาม">${I.glyph('send', 20)}</button>
       </form>`)
     const scroll = document.getElementById('ask-scroll')
     if (scroll && started) scroll.scrollTop = scroll.scrollHeight
+    if (!started) startAskRotateCalm()
+  }
+
+  // Word Rotate (spec §6.1): before the first question the empty input cycles
+  // through example questions; focus or typing shows the normal placeholder.
+  let askRotateStop = null
+  function startAskRotateCalm() {
+    const input = document.getElementById('ask-q-input')
+    const overlay = input?.parentElement?.querySelector('.cm-wr')
+    if (!window.MTMotion || !input || !overlay) return
+    const placeholder = input.placeholder
+    const sync = () => { input.placeholder = overlay.hidden ? placeholder : '' }
+    askRotateStop?.()
+    const stop = window.MTMotion.rotateWords(input, overlay, ASK_PRESETS_CALM, { prefix: 'ลองถาม:' })
+    ;['focus', 'blur', 'input'].forEach(type => input.addEventListener(type, () => setTimeout(sync, 0)))
+    sync()
+    askRotateStop = () => { stop(); overlay.hidden = true; overlay.remove(); input.placeholder = placeholder; askRotateStop = null }
+  }
+
+  // A new answer: a shimmer while it "thinks", then its first plain line types
+  // in, its key figure is highlighted, and the rest of the answer fades in.
+  function playAskAnswerCalm(msgEl) {
+    const M = window.MTMotion
+    if (!M || !msgEl || M.reduced()) return
+    const paras = Array.from(msgEl.querySelectorAll('.ask-a-body > p'))
+    const first = paras.find(p => !p.children.length && p.textContent.trim())
+    const rest = paras.filter(p => p !== first)
+    const head = msgEl.querySelector('.ask-a-head')
+    const body = msgEl.querySelector('.ask-a-body')
+    if (!first || !body) return
+    const text = first.textContent
+    const idx = ASK_THREAD_CALM.length
+    // Screen readers hear the finished answer once, not each typed frame.
+    const live = msgEl.closest('[aria-live]')
+    live?.setAttribute('aria-busy', 'true')
+    head?.setAttribute('hidden', '')
+    rest.forEach(p => { p.setAttribute('hidden', ''); p.classList.add('ask-later') })
+    first.innerHTML = '<span class="cm-shiny">กำลังคิด…</span>'
+    setTimeout(() => {
+      if (!first.isConnected) return
+      head?.removeAttribute('hidden')
+      M.typeText(first, text).then(() => {
+        if (!first.isConnected) return
+        first.innerHTML = App._highlightFigureHtml ? App._highlightFigureHtml(text, `ask:${idx}`) : esc(text)
+        rest.forEach(p => p.removeAttribute('hidden'))
+        if (rest.length) M.blurFade(body, { selector: ':scope > .ask-later', max: 4 })
+        live?.removeAttribute('aria-busy')
+      })
+    }, 420)
   }
 
   function submitAskCalm(q) {
@@ -21538,6 +21592,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     ASK_THREAD_CALM.push({ role: 'q', text: q }, { role: 'a', icon: r.icon, title: r.title, body: r.body })
     while (ASK_THREAD_CALM.length > 20) ASK_THREAD_CALM.shift()
     if (input) input.value = ''
+    askRotateStop?.()
     const box = document.getElementById('ask-answer-box')
     if (box) box.innerHTML = askThreadCalm()
     document.querySelector('.ask-calm .ask-intro')?.setAttribute('hidden', '')
@@ -21545,6 +21600,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const scroll = document.getElementById('ask-scroll')
     const last = box?.lastElementChild
     if (scroll && last) scroll.scrollTop = Math.max(0, last.offsetTop - 12)
+    playAskAnswerCalm(last)
   }
 
   // ── Feedback reason dialog ────────────────────────────────────────────
@@ -22358,12 +22414,28 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     }
   })()
 
+  // The exit plays for 240ms before the real close. A screen opened in that
+  // window cancels the pending close, so it is never shut by the old one.
   const _prevCloseSubScreen = App.closeSubScreen?.bind(App)
+  const _prevOpenSubScreen = App.openSubScreen?.bind(App)
+  let _subCloseTimer = 0
+  if (_prevOpenSubScreen) {
+    App.openSubScreen = function (...args) {
+      if (_subCloseTimer) {
+        clearTimeout(_subCloseTimer)
+        _subCloseTimer = 0
+        document.getElementById('sub-screen')?.classList.remove('mt-sub-closing')
+      }
+      return _prevOpenSubScreen(...args)
+    }
+  }
   App.closeSubScreen = function () {
     const ss = document.getElementById('sub-screen')
+    if (_subCloseTimer) return
     if (!ss?.classList.contains('open') || M()?.reduced()) { _prevCloseSubScreen?.(); return }
     ss.classList.add('mt-sub-closing')
-    setTimeout(() => {
+    _subCloseTimer = setTimeout(() => {
+      _subCloseTimer = 0
       ss.classList.remove('mt-sub-closing')
       _prevCloseSubScreen?.()
     }, 240)
@@ -22402,7 +22474,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   App.registerDeleteTxMiddleware?.('confirm', 'delete-row-animation', ctx => {
     const txId = S.selectedTxId
     const m = M()
-    const row = txId && m && !m.reduced() ? document.querySelector(`[data-txid="${CSS.escape(String(txId))}"]`) : null
+    // The row on the visible page (the home list holds a hidden copy too).
+    const row = txId && m && !m.reduced() ? document.querySelector(`.page.active [data-txid="${CSS.escape(String(txId))}"]`) : null
     if (!row) return ctx.next()
     m.leave(row).then(() => { try { ctx.next() } catch (_) {} })
     return true
@@ -22432,12 +22505,24 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     }
   }, { phase: 'before', priority: 5 })
 
+  // Bill rows join "ต้องจัดการ" in a renderDashboard wrapper that runs after
+  // this hook, so the work waits for the next frame (still before paint):
+  // otherwise those rows would miss the beam and replay as leaving rows.
+  let _homeFrame = 0
   MTScreenHooks.register('dashboard', 'motion.home', function (context) {
     const m = M()
     const content = document.getElementById('dashboard-content')
-    if (App._suppressScreenAnimations) return
     if (!m || !content) return
     const before = context.metadata.motion || {}
+    // A redraw the render coordinator makes after a save is "suppressed": it
+    // must not replay the entry fade, but what the save changed still plays.
+    const suppressed = !!App._suppressScreenAnimations
+    cancelAnimationFrame(_homeFrame)
+    _homeFrame = requestAnimationFrame(() => { _homeFrame = 0; playHome(m, content, before, suppressed) })
+  }, { priority: 900 })
+
+  function playHome(m, content, before, suppressed) {
+    if (!content.isConnected || S.page !== 'dashboard') return
     const needs = content.querySelector('#home-needs')
 
     // Border Beam: the first overdue row only (spec §6.1).
@@ -22451,6 +22536,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     // First open: blur in the sections, once a session. Nothing else moves.
     if (!before.visible) {
+      if (suppressed) return
       m.blurFade(content, { selector: ':scope > section, :scope > .home-calm-top > *', max: 6, once: 'home' })
       return
     }
@@ -22483,13 +22569,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const hero = content.querySelector('[data-val-key="dashboard-net-worth"]')
     const now = hero?.textContent.trim() || ''
     if (hero && before.net && now !== before.net && !before.net.includes('*')) m.roll(hero, now)
-  }, { priority: 900 })
+  }
 
   // ── Reports: a period or view switch blurs the new body in; the same
   // period re-rendered with a new total rolls the hero figure. ──
   let _lastReport = null
   MTScreenHooks.register('reports', 'motion.period', function () {
-    if (App._suppressScreenAnimations) return
     const m = M()
     const content = document.getElementById('reports-content')
     const body = content?.querySelector('.rpt-body')
@@ -22499,8 +22584,33 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const before = _lastReport
     _lastReport = now
     if (!m || !body || !before || S.page !== 'reports') return
-    if (before.key !== key) m.blurFade(body, { max: 6 })
-    else if (hero && !hero.children.length && before.hero && before.hero !== now.hero && !before.hero.includes('*')) m.roll(hero, now.hero)
+    if (before.key !== key) {
+      if (App._suppressScreenAnimations) return
+      m.blurFade(body, { max: 6 })
+    } else if (hero && !hero.children.length && before.hero && before.hero !== now.hero && !before.hero.includes('*')) m.roll(hero, now.hero)
+  }, { priority: 900 })
+
+  // ── Transactions: a new filter (month, type, wallet, category) blurs the
+  // list in; typing a search, loading more rows or a save does not. ──
+  let _lastTxFilter = null
+  MTScreenHooks.register('transactionList', 'motion.filter', function () {
+    const key = [S.txMonth, S.txType, S.txWalletFilter, S.txCategoryFilter].map(v => v || '').join('|')
+    const before = _lastTxFilter
+    _lastTxFilter = key
+    const m = M()
+    const list = document.getElementById('tx-list-content')
+    if (!m || !list) return
+    // Progressive blur at the top edge once the list scrolls under the header.
+    if (!list.querySelector(':scope > .tx-top-pblur')) {
+      list.insertAdjacentHTML('afterbegin', m.pblurHtml('top'))
+      list.firstElementChild.classList.add('tx-top-pblur')
+    }
+    if (!list._cmPblur) {
+      list._cmPblur = true
+      list.addEventListener('scroll', () => list.classList.toggle('is-scrolled', list.scrollTop > 4), { passive: true })
+    }
+    if (App._suppressScreenAnimations) return
+    if (before !== null && before !== key && S.page === 'transactions') m.blurFade(list, { selector: ':scope > :not(.cm-pblur)', max: 6 })
   }, { priority: 900 })
 
   // ── Card detail: after a payment, a beam runs from the source wallet to
@@ -22530,6 +22640,48 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     return result
   }
 
+  // ── Gold and crypto: while prices update, the "updated" line shimmers
+  // (Animated Shiny Text, a waiting state); then the value rolls in. ──
+  function _marketRefresh(prev, opts) {
+    return function (...args) {
+      const m = M()
+      const screen = document.querySelector(`#sub-screen.open ${opts.screen}`)
+      const caption = screen?.querySelector(opts.caption)
+      const button = screen ? document.querySelector(`#sub-screen.open ${opts.button}`) : null
+      const hero = screen?.querySelector(opts.hero)
+      const before = hero?.textContent.trim() || ''
+      const walletId = screen?.dataset.walletId || ''
+      const captionText = caption?.textContent || ''
+      if (m && caption) { caption.textContent = 'กำลังอัปเดตราคา…'; caption.classList.add('cm-shiny') }
+      if (button) button.disabled = true
+      const done = () => {
+        caption?.classList.remove('cm-shiny')
+        if (caption?.isConnected && caption.textContent === 'กำลังอัปเดตราคา…') caption.textContent = captionText
+        if (button?.isConnected) button.disabled = false
+        if (walletId && document.querySelector(`#sub-screen.open ${opts.screen}[data-wallet-id="${CSS.escape(walletId)}"]`)) App.openWalletDetail?.(walletId, false)
+        const fresh = document.querySelector(`#sub-screen.open ${opts.screen} ${opts.hero}`)
+        const now = fresh?.textContent.trim() || ''
+        if (m && fresh && before && now && now !== before && !now.includes('*') && !fresh.children.length) m.roll(fresh, now)
+      }
+      const result = prev?.(...args)
+      Promise.resolve(result).then(done, done)
+      return result
+    }
+  }
+  App.refreshMarketPrices = _marketRefresh(App.refreshMarketPrices?.bind(App), { screen: '.wallet-detail-calm', caption: '.wallet-gold-price-foot .cm-caption', button: '.wallet-gold-price-foot .cm-btn', hero: '.wallet-detail-hero .cm-hero' })
+  App.refreshCryptoPrices = _marketRefresh(App.refreshCryptoPrices?.bind(App), { screen: '.crypto-calm', caption: '.crypto-hero > .cm-caption:last-child', button: '.crypto-sync-btn', hero: '.crypto-hero .cm-hero' })
+
+  // Appearance: the new theme grows as a circle from the tapped option.
+  App._setThemeModeAt = function (mode, event) {
+    const m = M()
+    const apply = () => App.setThemeMode(mode)
+    if (!m) return apply()
+    const r = event?.currentTarget?.getBoundingClientRect?.()
+    const x = event?.clientX || (r ? r.left + r.width / 2 : innerWidth / 2)
+    const y = event?.clientY || (r ? r.top + r.height / 2 : innerHeight / 2)
+    m.themeReveal(x, y, apply)
+  }
+
   // Showing hidden money: the figures scramble into place (Hyper Text).
   const _prevToggleHide = App.toggleHideMoney?.bind(App)
   App.toggleHideMoney = function (...args) {
@@ -22557,21 +22709,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
   const cssEscape = value => window.CSS?.escape ? CSS.escape(String(value)) : String(value).replace(/["\\]/g, '\\$&')
 
-  const prevSetTxMonth = App.setTxMonth?.bind(App)
-  App.setTxMonth = function (month) {
-    const list = document.getElementById('tx-list-content')
-    const dir = monthDirection(S.txMonth, month)
-    if (!list || !prevSetTxMonth) return prevSetTxMonth?.(month)
-    list.classList.remove('mt-month-in-next', 'mt-month-in-prev')
-    list.classList.add(`mt-month-out-${dir}`)
-    setTimeout(() => {
-      prevSetTxMonth(month)
-      const fresh = document.getElementById('tx-list-content')
-      fresh?.classList.remove(`mt-month-out-${dir}`)
-      fresh?.classList.add(`mt-month-in-${dir}`)
-      setTimeout(() => fresh?.classList.remove(`mt-month-in-${dir}`), 240)
-    }, 140)
-  }
+  // The transaction month switch blurs the list in (motion block, spec §6.1);
+  // the old slide-out/slide-in wrapper here was removed with it.
 
   let paidBillId = ''
   const prevConfirmUpcomingBillPayment = App.confirmUpcomingBillPayment?.bind(App)
@@ -22976,7 +23115,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   App._appearanceBody = function () {
     const I = window.MTIcons
     const mode = themeMode()
-    const options = ['light', 'dark', 'system'].map(key => `<button type="button" class="theme-option${mode === key ? ' on' : ''}" data-theme-mode="${key}" aria-pressed="${mode === key ? 'true' : 'false'}" onclick="App.setThemeMode('${key}')"><span class="theme-preview ${key}" aria-hidden="true"><i class="b"></i><i></i><i class="s"></i><i></i></span><span class="theme-option-label">${THEME_LABELS[key]}</span></button>`).join('')
+    const options = ['light', 'dark', 'system'].map(key => `<button type="button" class="theme-option${mode === key ? ' on' : ''}" data-theme-mode="${key}" aria-pressed="${mode === key ? 'true' : 'false'}" onclick="App._setThemeModeAt('${key}', event)"><span class="theme-preview ${key}" aria-hidden="true"><i class="b"></i><i></i><i class="s"></i><i></i></span><span class="theme-option-label">${THEME_LABELS[key]}</span></button>`).join('')
     const systemNote = mode === 'system'
       ? `<p class="cm-caption appearance-note">เปลี่ยนตามการตั้งค่าของเครื่อง · ตอนนี้เป็นโหมด${systemPrefersDark() ? 'มืด' : 'สว่าง'}</p>`
       : ''

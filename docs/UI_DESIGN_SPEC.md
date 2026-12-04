@@ -295,23 +295,23 @@ Large title → ค้นหาฟีเจอร์ → segmented บัตร/
 
 | Component | API / class | ใช้ที่ |
 |---|---|---|
-| ตัวเลขหมุน | `MTMotion.roll(el, text)` · `rollHtml` → `cm-roll` | ยอดสุทธิหน้าหลัก · ยอดรวมรายงานตอนเปลี่ยนช่วง · ยอดค้างบัตรหลังชำระ · ราคาทอง/คริปโตตอนรีเฟรช · ยอดคงเหลือหลังโอน |
-| Number ticker | `MTMotion.countUp(el, from, to, { format })` | ตัวเลขในวงความคืบหน้า |
+| ตัวเลขหมุน | `MTMotion.roll(el, text)` · `rollHtml` → `cm-roll` | ยอดสุทธิหน้าหลักเมื่อเปลี่ยน · ยอดรวมรายงานเมื่อข้อมูลช่วงเดิมเปลี่ยน · ยอดค้างบัตรหลังชำระ · ราคาทอง/คริปโตตอนรีเฟรช |
+| Number ticker | `MTMotion.countUp(el, from, to, { format })` | สำรองไว้ ยังไม่ใช้ในแอป (ใช้ `roll` แทน) |
 | Hyper text | `MTMotion.scramble(el, text)` | เปิดยอดเงินที่ซ่อน (รูปตา) · เปิด recovery key |
-| Circular progress | `MTMotion.ringHtml(pct, { size, tone, label })` → `cm-ring` (`tone-*`) · `toneFor(pct)` | งบรวม/รายหมวด · เป้าหมาย · วงเงินบัตร + cap cashback · งวดผ่อน (`7/10`) · หารบิลจ่ายแล้วกี่คน |
-| Confetti | `MTMotion.confettiAt(el)` → `cm-confetti` | ถึงเป้าออม · ผ่อนงวดสุดท้าย · ปิดสินเชื่อ · BNPL ครบ (เท่านั้น) |
-| Blur fade | `MTMotion.blurFade(container, { selector, once })` → `cm-bf` | หน้าหลักตอนเปิดครั้งแรก · เปลี่ยนช่วงรายงาน · เปลี่ยนตัวกรองรายการ · เลื่อนรอบบัตร |
-| Animated list | `MTMotion.enter(row)` · `MTMotion.leave(row)` | Inbox ของ Shortcut (เข้า/บันทึกทั้งหมด) · แถว "ต้องจัดการ" หลังจ่าย |
+| Circular progress | `MTMotion.ringHtml(pct, { size, tone, label })` → `cm-ring` (`tone-*`) · `toneFor(pct)` | งบรวม/รายหมวด · เป้าหมาย · วงเงินบัตร + cap cashback · งวดผ่อน/BNPL (`7/10`) · สินเชื่อ/ให้ยืม · หารบิลจ่ายแล้วกี่คน · วาดครั้งเดียวต่อค่า (`App._cmRing(pct, { key })` + `MTMotion.firstTime`) |
+| Confetti | `MTMotion.confettiAt(el)` → `cm-confetti` | ถึงเป้าออม · จ่าย BNPL งวดสุดท้าย · ปิดสินเชื่อ (เท่านั้น) |
+| Blur fade | `MTMotion.blurFade(container, { selector, once })` → `cm-bf` | หน้าหลักตอนเปิดครั้งแรก · เปลี่ยนช่วงรายงาน · เปลี่ยนตัวกรองรายการ · ย่อหน้าที่เหลือของคำตอบ Ask (รอบบัตรใช้ fade ซ้าย/ขวาเดิม `cc-cycle-fade-*` ไม่ซ้อน blur fade) |
+| Animated list | `MTMotion.enter(row)` · `MTMotion.leave(row)` | Inbox ของ Shortcut (แถวใหม่เข้า/แถวที่บันทึกหรือลบออก) · แถว "ต้องจัดการ" หลังจ่าย · ลบรายการ |
 | Animated beam | `MTMotion.flowHtml(from, to, amount)` + `playFlow(el)` → `cm-flow` | ชำระบัตร · รายละเอียดการโอน |
-| Highlighter | `MTMotion.highlightHtml(text)` → `cm-hl` | ตัวเลขเดียวในการ์ด insight (หน้าหลัก, AI Coach, รายงาน) · คำตอบ Ask My Money |
+| Highlighter | `MTMotion.highlightHtml(text)` → `cm-hl` | ตัวเลขเดียวในการ์ด insight (หน้าหลัก, AI Coach, รายงาน) ขีดครั้งแรกครั้งเดียว · คำตอบ Ask My Money |
 | Shiny text | `cm-shiny` | สถานะรอ: Ask My Money กำลังคิด · กำลังซิงก์ · กำลังอัปเดตราคา |
-| Typing | `MTMotion.typeText(el, text)` → `cm-typing` | คำตอบ Ask My Money / AI Coach |
+| Typing | `MTMotion.typeText(el, text)` → `cm-typing` | คำตอบ Ask My Money (ย่อหน้าแรก) |
 | Ripple | `cm-ripple` (`--rip`) | รอ Face ID · Inbox ว่าง "รอรายการจาก Shortcut" |
-| Progressive blur | `MTMotion.pblurHtml('bottom' \| 'top')` → `cm-pblur` | เหนือแถบเมนูล่าง · ใต้ Header B ตอนยุบ |
+| Progressive blur | `MTMotion.pblurHtml('bottom' \| 'top')` → `cm-pblur` | เหนือแถบเมนูล่าง · ใต้ Header B ตอนยุบ · บนสุดของรายการธุรกรรมเมื่อเลื่อนลง |
 | Border beam | `cm-beam-border` | แถวเลยกำหนดแถวแรกใน "ต้องจัดการ" หน้าหลักเท่านั้น |
 | Word rotate | `MTMotion.rotateWords(input, overlay, words)` → `cm-wr` | ตัวอย่างคำถามในช่องพิมพ์ Ask My Money |
 | Theme reveal | `MTMotion.themeReveal(x, y, apply)` (View Transitions) | เปลี่ยนธีมในหน้ารูปลักษณ์ |
-| Avatar circles | `cm-avatars` | หารบิล / เงินที่แชร์ |
+| Avatar circles | `cm-avatars` | หารบิล (แถวรายการ + ปุ่มคนในหน้ารายละเอียด) |
 | iPhone mock | `cm-phone` | คู่มือตั้งค่า Shortcut |
 
 ---
