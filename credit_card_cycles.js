@@ -52,7 +52,7 @@
     '04-06',
     '04-13', '04-14', '04-15',
     '05-01',
-    '05-05',
+    '05-04',
     '06-03',
     '07-28',
     '08-12',
@@ -123,7 +123,11 @@
     const holidayApi = typeof globalThis !== 'undefined' ? globalThis.ThaiBankHolidays : null
     if (includeDefaults && holidayApi?.has?.(value)) return true
     const pool = new Set(normalizeHolidayEntries(customHolidays))
-    if (includeDefaults) DEFAULT_THAI_BANK_HOLIDAYS_MMDD.forEach(day => pool.add(day))
+    // The MM-DD list only stands in for years the dataset does not cover; in a
+    // covered year it would add days that are not holidays (a fixed holiday on
+    // a weekend moves to its substitute day instead).
+    const yearCovered = holidayApi?.yearCovered?.(String(value).slice(0, 4)) === true
+    if (includeDefaults && !yearCovered) DEFAULT_THAI_BANK_HOLIDAYS_MMDD.forEach(day => pool.add(day))
     const mmdd = String(value).slice(5)
     return pool.has(value) || pool.has(mmdd)
   }

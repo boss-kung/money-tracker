@@ -142,6 +142,15 @@
     return adjustments.filter(row => /^\d{4}-\d{2}-\d{2}$/.test(row?.date) && row.date <= today && Number.isFinite(row.amount) && row.amount !== 0)
   }
 
+  // A balance edit on a cash wallet (bank, cash, e-wallet, savings) is kept as
+  // a dated adjustment, so the history before that day stays as it was and the
+  // difference is visible instead of being hidden in openingBalance.
+  function getPostedWalletBalanceAdjustments(wallet, today) {
+    const adjustments = wallet?.balanceAdjustments
+    if (!Array.isArray(adjustments)) return []
+    return adjustments.filter(row => /^\d{4}-\d{2}-\d{2}$/.test(row?.date) && row.date <= today && Number.isFinite(row.amount) && row.amount !== 0)
+  }
+
   // Cash side of a crypto trade. Only trades saved with cashLedger:true carry
   // their cash in the Ledger; older trades already moved the wallet's opening
   // balance when they were saved, so counting them again would double them.
@@ -159,6 +168,7 @@
 
     for (const wallet of wallets || []) {
       for (const row of getPostedCreditBalanceAdjustments(wallet, today)) addCash(wallet.id, row.amount)
+      for (const row of getPostedWalletBalanceAdjustments(wallet, today)) addCash(wallet.id, row.amount)
     }
 
     ;(transactions || []).forEach(tx => {
@@ -295,6 +305,7 @@
     isDatedActivityPosted,
     getLedgerAmountForTx,
     getPostedCreditBalanceAdjustments,
+    getPostedWalletBalanceAdjustments,
     getCCPaymentCashAmount,
     getCryptoTradeCashDelta,
     TRANSACTION_WALLET_REFERENCE_SCHEMA,

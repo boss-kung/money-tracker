@@ -1736,6 +1736,7 @@ const App = {
       <div class="cm-card cc-pay-card">
         <label class="cm-row cc-pay-pick">${I.tile('calendar', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-sub">รอบที่ชำระ</span><select class="cc-pay-select" id="cc-pay-statement" onchange="App.selectCCPayStatement(this.value)">${calmStatementOptions}</select></span><span class="cm-chev">${I.glyph('chevR', 20)}</span></label>
         <label class="cm-row cc-pay-pick">${I.tile('wallet', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-sub">จ่ายจาก</span><select class="cc-pay-select" id="cc-pay-wallet"><option value="">เลือกกระเป๋า</option>${sources.map(w => `<option value="${esc(w.id)}"${editingTx?.walletId === w.id ? ' selected' : ''}>${esc(w.name)} (${Calc.fmt(w.balance)})</option>`).join('')}</select></span><span class="cm-chev">${I.glyph('chevR', 20)}</span></label>
+        <label class="cm-row cc-pay-pick">${I.tile('calendar', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-sub">วันที่ชำระ</span><input class="cc-pay-select cc-pay-date" type="date" id="cc-pay-date" value="${esc(editingTx?.date || getTODAY())}"></span></label>
       </div>
       <div class="cm-card pad cc-pay-card cc-pay-amount">
         <label class="form-label" for="cc-pay-amount">ยอดที่ชำระ</label>
@@ -5605,6 +5606,25 @@ Calc.getUsableMoney = function(wallets, state = null) {
     })
   }
 
+  // Cash a wallet holds today, optionally as if one saved transaction did not
+  // exist (the row being edited). Every balance check goes through this so an
+  // edit is judged against the real Ledger, whatever the old row's type,
+  // posting state or personal share was.
+  App.getAvailableCashBalance = function(walletId, { excludeTxId = '' } = {}) {
+    const wallet = walletById(walletId)
+    if (!wallet) return 0
+    if (!excludeTxId || wallet.openingBalance === undefined) return Number(wallet.balance || 0)
+    const flows = window.MTLedger.compute({
+      transactions:(S.transactions || []).filter(tx => tx.id !== excludeTxId),
+      wallets:S.wallets || [],
+      loans:S.loans || [],
+      cryptoTransactions:S.cryptoTransactions || [],
+      today:today(),
+      rewardForTx:tx => (typeof MT_BOOT_FAST_LEDGER !== 'undefined' && MT_BOOT_FAST_LEDGER) ? tx.rewardEstimate : (typeof App.getTransactionRewardEstimate === 'function' ? App.getTransactionRewardEstimate(tx) : tx.rewardEstimate),
+    })
+    return round2(Number(wallet.openingBalance || 0) + Number(flows.cash?.[walletId] || 0))
+  }
+
   App.ensureLedgerBaselines = function(force = false, flows = App._ledgerFlows()) {
     ;(S.wallets || []).forEach(w => {
       if (isInvestWallet(w)) {
@@ -6362,15 +6382,18 @@ Calc.getUsableMoney = function(wallets, state = null) {
     if (hasDiscount && Math.abs((amount - cashAmount) - discountAmount) > 0.01) { App._showFieldError('cc-pay-discount', 'ส่วนลดต้องตรงกับยอดตัดบัตรลบเงินที่จ่ายจริง'); return }
     const due = App.getCreditCardDueInfo?.(card)
     if (!isCCPaymentSourceWallet(source)) { App._showFieldError('cc-pay-wallet', 'ชำระบัตรได้จากกระเป๋าเงินสด ธนาคาร E-Wallet หรือออมทรัพย์เท่านั้น'); return }
-    const oldCashAmount = existingTx && App._isPostedTx(existingTx) ? App.getCCPaymentCashAmount(existingTx) : 0
-    const availableSourceBalance = Number(source.balance || 0) + (existingTx?.walletId === sourceId ? oldCashAmount : 0)
+    const availableSourceBalance = App.getAvailableCashBalance(sourceId, { excludeTxId: existingTx?.id || '' })
     if (availableSourceBalance < cashAmount) { App._showFieldError(hasDiscount ? 'cc-pay-cash-amount' : 'cc-pay-amount', 'ยอดเงินในกระเป๋าไม่เพียงพอ'); return }
     // อนุญาตให้ชำระเกินหรือน้อยกว่ายอดที่ระบบแจ้งได้ (ยอดจริงอาจมากกว่าที่ระบบคำนวณ)
+    // The payment is dated when it happened, not when it was recorded: a late
+    // entry dated today would land in the wrong statement and due check.
+    const payDate = String(document.getElementById('cc-pay-date')?.value || existingTx?.date || today())
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(payDate)) { App._showFieldError('cc-pay-date', 'กรุณาเลือกวันที่ชำระ'); return }
     const selectedStatementId = document.getElementById('cc-pay-statement')?.value || S.payingStatementId || existingTx?.statementId
     const st = App.getCreditCardBillingState?.(card)?.statements.find(st=>st.id===selectedStatementId) || due?.statement || App.getCardStatement(card.id)
     const tx = {
       id: editId || Calc.genId(), type:'cc_payment', amount, walletId:sourceId,
-      toWalletId:card.id, date:existingTx?.date || today(),
+      toWalletId:card.id, date:payDate,
       note:existingTx?.note || `ชำระ ${card.name}`,
       statementId:st?.id || existingTx?.statementId,
       createdAt: existingTx?.createdAt || localNow(),
@@ -8160,8 +8183,7 @@ App._pickMerchant = function(name, opts = {}) {
                 <br><small id="ccb-holidays-meta">${(() => {
                   const meta = App._getThaiHolidayMeta?.()
                   if (!meta) return 'ปีใหม่ • สงกรานต์ • แรงงาน • พ่อ • แม่ ฯลฯ'
-                  const full = (meta.coverageFull || []).map(y => `${y + 543}`).join('–')
-                  return `อ้างอิงประกาศ ธปท. · ครอบคลุม พ.ศ. ${full}`
+                  return App._thaiHolidayCoverageText(meta)
                 })()}</small>
               </span>
             </label>
@@ -11212,20 +11234,11 @@ App._pickMerchant = function(name, opts = {}) {
 
     // For edits, simulate effective balance by reverting the original transaction
     const origTx = isEdit && editingTxId ? (S.transactions || []).find(t => t.id === editingTxId) : null
+    // Today's Ledger balance as if the row being edited did not exist. The old
+    // hand-written reversal ignored the row's posting state, personal share
+    // and income/transfer sides; the Ledger already knows all of them.
     function effectiveBalance(walletId) {
-      const wallet = walletById(walletId)
-      if (!wallet) return 0
-      let bal = Number(wallet.balance || 0)
-      if (origTx && origTx.walletId === walletId) {
-        if (origTx.type === 'expense') bal += Number(origTx.amount || 0)
-        else if (origTx.type === 'income') bal -= Number(origTx.amount || 0)
-        else if (origTx.type === 'transfer') bal += Number(origTx.amount || 0)
-        else if (origTx.type === 'cc_payment') bal += App.getCCPaymentCashAmount ? App.getCCPaymentCashAmount(origTx) : Number(origTx.cashAmount || origTx.amount || 0)
-      }
-      if (origTx && origTx.toWalletId === walletId) {
-        if (origTx.type === 'transfer' || origTx.type === 'cc_payment') bal -= Number(origTx.amount || 0)
-      }
-      return bal
+      return App.getAvailableCashBalance(walletId, { excludeTxId: origTx?.id || '' })
     }
 
     if (tx.type === 'transfer') {
@@ -11412,8 +11425,7 @@ App._pickMerchant = function(name, opts = {}) {
                     <br><small id="wf-holidays-meta">${(() => {
                       const meta = App._getThaiHolidayMeta?.()
                       if (!meta) return 'ปีใหม่ • สงกรานต์ • แรงงาน • พ่อ • แม่ ฯลฯ'
-                      const full = (meta.coverageFull || []).map(y => `${y + 543}`).join('–')
-                      return `อ้างอิงประกาศ ธปท. · ครอบคลุม พ.ศ. ${full}`
+                      return App._thaiHolidayCoverageText(meta)
                     })()}</small>
                   </span>
                 </label>
@@ -11483,6 +11495,7 @@ App._pickMerchant = function(name, opts = {}) {
         <div class="form-group" id="wf-balance-group" style="${isCC?'display:none':''}">
           <label class="form-label" id="wf-balance-label">${isInv?'มูลค่าปัจจุบัน / ราคาสำรอง (฿)':'มูลค่าปัจจุบัน (฿)'}</label>
           <input class="form-input" type="number" id="wf-balance" value="${w && !isCC ? Math.abs(w.balance) : ''}">
+          ${w && !isCC && !isInv && !isBNPL ? '<div class="form-hint">ถ้าแก้ยอด ส่วนต่างจะบันทึกเป็นการปรับยอดวันนี้ ยอดย้อนหลังไม่เปลี่ยน</div>' : ''}
         </div>
         ${(isCC || isBNPL) ? `<div class="form-group" id="wf-cc-balance-group">
           <label class="form-label">ยอดคงเหลือบัตร (฿) · ติดลบ = หนี้, บวก = เครดิต</label>
@@ -11844,7 +11857,20 @@ App._pickMerchant = function(name, opts = {}) {
       }
     } else {
       const flowC = wId ? Number(flows.cash?.[wId]||0) : 0
-      data.openingBalance = r2(balance - flowC)
+      const keepsLedger = !!previousWallet && previousWallet.type === type && previousWallet.openingBalance !== undefined
+      if (keepsLedger) {
+        // Editing a cash wallet's balance records the difference as a dated
+        // adjustment; rewriting openingBalance would silently move every past
+        // day's balance by the same amount.
+        data.openingBalance = previousWallet.openingBalance
+        const amount = r2(balance - r2(Number(previousWallet.openingBalance || 0) + flowC))
+        if (amount) {
+          const adjustments = Array.isArray(previousWallet.balanceAdjustments) ? previousWallet.balanceAdjustments : []
+          data.balanceAdjustments = [...adjustments, { id:genId(), date:today(), amount, createdAt:nowISO() }]
+        }
+      } else {
+        data.openingBalance = r2(balance - flowC)
+      }
     }
 
     const bnplScheduleUpdates = []
@@ -13082,10 +13108,26 @@ App._pickMerchant = function(name, opts = {}) {
     const ids = new Set((S.rewardLedger || []).map(row => row?.id).filter(Boolean))
     S.rewardLedger = [...(S.rewardLedger || []), ...rows.filter(row => !row?.id || !ids.has(row.id))]
   }
+  // A BNPL purchase owns its installment payments: deleting the purchase and
+  // its plan must take them too, or they keep moving cash into a wallet whose
+  // debt no longer exists. Returns the removed rows for undo.
+  function takeBnplPlanPayments(plan) {
+    if (!plan) return []
+    const paidIds = new Set((plan.schedule || []).map(row => row?.paidTxId).filter(Boolean))
+    const removed = []
+    S.transactions = (S.transactions || []).filter(row => {
+      const owned = row?.type === 'bnpl_payment' && (row.bnplPlanId === plan.id || paidIds.has(row.id))
+      if (owned) removed.push(row)
+      return !owned
+    })
+    return removed
+  }
+  App._takeBnplPlanPayments = takeBnplPlanPayments
   function deleteOnlyTx(tx) {
     cleanupRewardReceived(tx)
     S.transactions = (S.transactions || []).filter(t => t.id !== tx.id)
     if (typeof BNPL !== 'undefined') {
+      App._takeBnplPlanPayments?.((S.bnplPlans || []).find(p => p.txId === tx.id))
       S.bnplPlans = (S.bnplPlans || []).filter(p => p.txId !== tx.id)
       BNPL.store.unlinkPaymentByTxId(tx.id)
     }
@@ -13352,7 +13394,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (idx < 0) return
     const removed = S.transactions[idx]
     const label = removed.merchant || removed.note || `฿${removed.amount}`
-    const previousTransactions = S.transactions
+    const previousTransactions = S.transactions.slice()
     const previousWallets = cloneCommitValue(S.wallets || [])
     const previousBnplPlans = cloneCommitValue(S.bnplPlans || [])
     const previousRewardLedger = S.rewardLedger
@@ -13360,6 +13402,7 @@ App._pickMerchant = function(name, opts = {}) {
     const _removedBNPLPlan = typeof BNPL !== 'undefined' ? (S.bnplPlans || []).find(p => p.txId === removed.id) : null
     const _bnplUnlink = typeof BNPL !== 'undefined' ? BNPL.store.unlinkPaymentByTxId(removed.id) : null
     S.transactions.splice(idx, 1)
+    const removedBnplPayments = takeBnplPlanPayments(_removedBNPLPlan)
     if (_removedBNPLPlan) S.bnplPlans = (S.bnplPlans || []).filter(p => p !== _removedBNPLPlan)
     S.deleteConfirm = false
     App.refreshTransactionRewardEstimates?.()
@@ -13367,9 +13410,10 @@ App._pickMerchant = function(name, opts = {}) {
     App.closeOverlay?.('overlay-tx-detail')
     App.render?.()
     App._withUndo(
-      `ลบ "${label}" แล้ว`,
+      removedBnplPayments.length ? `ลบ "${label}" และงวดที่จ่ายแล้ว ${removedBnplPayments.length} รายการ` : `ลบ "${label}" แล้ว`,
       () => {
         S.transactions.splice(idx, 0, removed)
+        if (removedBnplPayments.length) S.transactions.push(...removedBnplPayments)
         restoreRewardReceivedRows(removedRewardRows)
         if (_removedBNPLPlan) S.bnplPlans = [_removedBNPLPlan, ...(S.bnplPlans || [])]
         if (_bnplUnlink) BNPL.store.relinkPayment(_bnplUnlink, removed.id)
@@ -13403,7 +13447,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (idx < 0) return
     const removed = S.transactions[idx]
     const label = removed.merchant || removed.note || `฿${removed.amount}`
-    const previousTransactions = S.transactions
+    const previousTransactions = S.transactions.slice()
     const previousWallets = cloneCommitValue(S.wallets || [])
     const previousBnplPlans = cloneCommitValue(S.bnplPlans || [])
     const previousRewardLedger = S.rewardLedger
@@ -13411,6 +13455,7 @@ App._pickMerchant = function(name, opts = {}) {
     const _removedBNPLPlan = typeof BNPL !== 'undefined' ? (S.bnplPlans || []).find(p => p.txId === removed.id) : null
     const _bnplUnlink = typeof BNPL !== 'undefined' ? BNPL.store.unlinkPaymentByTxId(removed.id) : null
     S.transactions.splice(idx, 1)
+    const removedBnplPayments = takeBnplPlanPayments(_removedBNPLPlan)
     if (_removedBNPLPlan) S.bnplPlans = (S.bnplPlans || []).filter(p => p !== _removedBNPLPlan)
     App.refreshTransactionRewardEstimates?.()
     App.recalculateWalletBalances?.({ save:false })
@@ -13418,9 +13463,10 @@ App._pickMerchant = function(name, opts = {}) {
     else if (backType === 'wallet' && backId) App.openWalletDetail?.(backId)
     else App.closeSubScreen?.()
     App._withUndo(
-      `ลบ "${label}" แล้ว`,
+      removedBnplPayments.length ? `ลบ "${label}" และงวดที่จ่ายแล้ว ${removedBnplPayments.length} รายการ` : `ลบ "${label}" แล้ว`,
       () => {
         S.transactions.splice(idx, 0, removed)
+        if (removedBnplPayments.length) S.transactions.push(...removedBnplPayments)
         restoreRewardReceivedRows(removedRewardRows)
         if (_removedBNPLPlan) S.bnplPlans = [_removedBNPLPlan, ...(S.bnplPlans || [])]
         if (_bnplUnlink) BNPL.store.relinkPayment(_bnplUnlink, removed.id)
@@ -15282,7 +15328,7 @@ App._pickMerchant = function(name, opts = {}) {
     '04-06', // วันจักรี
     '04-13', '04-14', '04-15', // สงกรานต์
     '05-01', // วันแรงงาน
-    '05-05', // วันฉัตรมงคล
+    '05-04', // วันฉัตรมงคล
     '06-03', // วันเฉลิมพระชนมพรรษาสมเด็จพระราชินี
     '07-28', // วันเฉลิมพระชนมพรรษา ร.10
     '08-12', // วันแม่
@@ -15346,8 +15392,11 @@ App._pickMerchant = function(name, opts = {}) {
     const norm = normalizeHolidayEntries(customHolidays)
     const mmdd = String(dateStr).slice(5)
     const pool = new Set(norm)
-    // 3) Hardcoded MM-DD fallback for years outside the bundled dataset
-    if (includeDefaults) DEFAULT_THAI_BANK_HOLIDAYS_MMDD.forEach(d => pool.add(d))
+    // 3) Hardcoded MM-DD fallback, only for years outside the bundled dataset:
+    // in a covered year it would add days that are not holidays.
+    let yearCovered = false
+    try { yearCovered = typeof window !== 'undefined' && window.ThaiBankHolidays?.yearCovered?.(String(dateStr).slice(0, 4)) === true } catch (_) {}
+    if (includeDefaults && !yearCovered) DEFAULT_THAI_BANK_HOLIDAYS_MMDD.forEach(d => pool.add(d))
     return pool.has(dateStr) || pool.has(mmdd)
   }
 
@@ -15363,6 +15412,15 @@ App._pickMerchant = function(name, opts = {}) {
         coverageFixedOnly: d.coverageFixedOnly || [],
       }
     } catch (_) { return null }
+  }
+
+  // Years after the full dataset only have fixed-date holidays: Buddhist
+  // lunar holidays must be added per card, so the hint says which years.
+  App._thaiHolidayCoverageText = function(meta) {
+    const span = years => years.length ? (years.length > 1 ? `${years[0] + 543}–${years[years.length - 1] + 543}` : `${years[0] + 543}`) : ''
+    const full = span(meta?.coverageFull || [])
+    const fixed = span(meta?.coverageFixedOnly || [])
+    return `อ้างอิงประกาศ ธปท. · ครบทุกวัน พ.ศ. ${full}${fixed ? ` · พ.ศ. ${fixed} มีเฉพาะวันหยุดวันที่ตายตัว ใส่วันพระเพิ่มในวันหยุดเพิ่มเติม` : ''}`
   }
 
   function shiftBackwardsToBusinessDay(dateStr, opts = {}) {
@@ -17884,6 +17942,15 @@ App._pickMerchant = function(name, opts = {}) {
     return App._applyBackupPayload(data)
   }
 
+  // Sync conflict "merge both": the cloud copy joins this device's data the
+  // same way a Merge import does (new ids are added, this device wins on the
+  // same id), then the merged state is pushed over that cloud revision.
+  App._cloudMergePayload = function(data) {
+    try { Storage.createLocalBackup?.(S, 'before-cloud-merge') } catch (_) {}
+    const normalized = Storage.normalizeBackupPayload ? Storage.normalizeBackupPayload(data) : data
+    return App._applyImportMergePayload(normalized)
+  }
+
   App.exportData = function() {
     normalizeCreditCardWallets()
     App.ensurePrivilegesState?.()
@@ -17977,12 +18044,26 @@ App._pickMerchant = function(name, opts = {}) {
   function ensureGoalsState() {
     S.goals = Array.isArray(S.goals) ? S.goals.map(normalizeGoal) : []
   }
+  // Several goals may read one wallet (one savings account for many plans).
+  // Its money is shared out in goal order instead of counted in full for each:
+  // earlier goals take up to their target, the next goal gets what is left, and
+  // the last goal on that wallet keeps any surplus.
   App.getGoalCurrentAmount = function(goal = {}) {
     if (goal.mode === 'linked' && goal.linkedWalletId) {
       const w = walletById(goal.linkedWalletId)
       if (!w) return 0
-      const value = App._walletValueTHB ? App._walletValueTHB(w) : Number(w.balance || 0)
-      return Math.max(0, Number(value || 0))
+      const value = Math.max(0, Number((App._walletValueTHB ? App._walletValueTHB(w) : Number(w.balance || 0)) || 0))
+      const sharing = (S.goals || []).filter(g => g && g.status !== 'archived' && g.mode === 'linked' && g.linkedWalletId === goal.linkedWalletId)
+      const own = sharing.findIndex(g => g.id === goal.id)
+      const before = own >= 0 ? sharing.slice(0, own) : sharing.filter(g => g.id !== goal.id)
+      const after = own >= 0 ? sharing.slice(own + 1) : []
+      const taken = before.reduce((sum, g) => {
+        const target = Math.max(0, Number(g.targetAmount || 0))
+        return sum + Math.min(Math.max(0, value - sum), target > 0 ? target : Infinity)
+      }, 0)
+      const left = Math.max(0, value - taken)
+      const target = Math.max(0, Number(goal.targetAmount || 0))
+      return after.length && target > 0 ? Math.min(left, target) : left
     }
     return Math.max(0, Number(goal.currentAmount || 0))
   }
@@ -18129,7 +18210,7 @@ App._pickMerchant = function(name, opts = {}) {
           <div class="form-group"><label class="form-label" for="goal-target">เป้าหมาย (฿)</label><input class="form-input" type="number" inputmode="decimal" min="0" id="goal-target" value="${g?.targetAmount || ''}" placeholder="0" ${sync}></div>
           <div class="form-group" id="goal-manual-row"><label class="form-label" for="goal-current">มีแล้ว (฿)</label><input class="form-input" type="number" inputmode="decimal" min="0" id="goal-current" value="${g?.currentAmount || ''}" placeholder="0" ${sync}></div>
         </div>
-        <div class="form-group" id="goal-linked-row"><label class="form-label" for="goal-wallet">กระเป๋าที่ผูก</label><select class="form-input" id="goal-wallet" onchange="App._goalCalmHint()"><option value="">เลือกกระเป๋า</option>${wallets.map(w => `<option value="${esc(w.id)}"${goal.linkedWalletId === w.id ? ' selected' : ''}>${esc(w.name || '')}</option>`).join('')}</select><span class="cm-hint">อ่านยอดจากกระเป๋านี้ ไม่แก้ยอดกระเป๋า</span></div>
+        <div class="form-group" id="goal-linked-row"><label class="form-label" for="goal-wallet">กระเป๋าที่ผูก</label><select class="form-input" id="goal-wallet" onchange="App._goalCalmHint()"><option value="">เลือกกระเป๋า</option>${wallets.map(w => `<option value="${esc(w.id)}"${goal.linkedWalletId === w.id ? ' selected' : ''}>${esc(w.name || '')}</option>`).join('')}</select><span class="cm-hint">อ่านยอดจากกระเป๋านี้ ไม่แก้ยอดกระเป๋า ถ้าหลายเป้าหมายใช้กระเป๋าเดียวกัน ยอดจะแบ่งให้เป้าหมายที่อยู่ก่อนจนครบเป้า แล้วจึงส่งต่อ</span></div>
         <div class="bill-form-pair">
           <div class="form-group"><label class="form-label" for="goal-target-date">อยากให้ครบภายใน</label><input class="form-input" type="date" id="goal-target-date" value="${esc(g?.targetDate || '')}" onchange="App._goalCalmHint()"></div>
           <div class="form-group"><label class="form-label" for="goal-monthly">ออมต่อเดือน (฿)</label><input class="form-input" type="number" inputmode="decimal" min="0" id="goal-monthly" value="${g?.monthlyContribution || ''}" placeholder="0" ${sync}></div>
@@ -23783,6 +23864,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   function deleteTxOnly(tx) {
     S.transactions = (S.transactions || []).filter(t => t.id !== tx.id)
     if (typeof BNPL !== 'undefined') {
+      App._takeBnplPlanPayments?.((S.bnplPlans || []).find(p => p.txId === tx.id))
       S.bnplPlans = (S.bnplPlans || []).filter(p => p.txId !== tx.id)
       BNPL.store.unlinkPaymentByTxId(tx.id)
     }

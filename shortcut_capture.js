@@ -218,6 +218,10 @@
         suggestCategory: (value, type) => root.MTQuickCapture?.inferCategoryId?.(`${value.merchant || ''} ${value.description || ''}`, type) || '',
         suggestWallet: value => root.App?._suggestWalletForMerchant?.(value.merchant, value.direction === 'credit' ? 'income' : 'expense') || '',
       })
+      const pair = core.inboxFlags ? core.inboxFlags([...summaries.values()], state.transactions || [], state.wallets || []).get(String(id)) : null
+      if (pair?.kind === 'transfer') {
+        Object.assign(mapped.draft, { type: 'transfer', walletId: pair.fromWalletId, toWalletId: pair.toWalletId, categoryId: '', merchant: '' })
+      }
       state.txMode = 'add'
       state.editingTxId = null
       state.tx = { ...(state.tx || {}), ...mapped.draft, externalCapture: { provider: 'ios_shortcut', captureId: String(id), dedupeVersion: payload.dedupe_version, dedupeKey: payload.dedupe_key } }
@@ -326,9 +330,12 @@
     const savedType = state?.tx?.type
     activeCaptureId = ''
     activeDateFallback = null
-    if (['expense', 'income'].includes(savedType) && capture.capture) {
-      const mappedWallet = state?.tx?.walletId
-      const key = core.aliasKey({ ...capture.capture, direction: savedType === 'income' ? 'credit' : 'debit' })
+    if (['expense', 'income', 'transfer'].includes(savedType) && capture.capture) {
+      // A transfer's capture is one side of it: a debit belongs to the source
+      // wallet, a credit to the destination.
+      const creditSide = savedType === 'transfer' ? capture.capture.direction === 'credit' : savedType === 'income'
+      const mappedWallet = savedType === 'transfer' && creditSide ? state?.tx?.toWalletId : state?.tx?.walletId
+      const key = core.aliasKey({ ...capture.capture, direction: creditSide ? 'credit' : 'debit' })
       if (key && mappedWallet) {
         state.wallets = core.rememberWalletAlias(state.wallets || [], mappedWallet, key)
         try { root.persist?.('shortcut.capture.alias', { dirtyKeys: ['wallets'] }) } catch (_) {}
@@ -372,6 +379,7 @@
 
   function duplicateHint(flag) {
     if (!flag) return ''
+    if (flag.kind === 'transfer') return 'มีเงินเข้าอีกบัญชีของคุณยอดเท่ากัน อาจเป็นการโอนระหว่างบัญชี'
     if (flag.kind === 'saved') return 'อาจซ้ำกับรายการที่บันทึกแล้ว'
     return `อาจซ้ำกับรายการจาก${CHANNEL_LABELS[flag.otherMethod] || 'Shortcut'}`
   }
@@ -592,8 +600,9 @@
     const title = escapeHtml(needsReview ? needsReviewTitle(item) : (item.merchant || item.description || item.bank || SOURCE_LABELS[item.source] || 'รายการจาก Shortcut'))
     const tile = I.tile(needsReview ? 'warn' : (CHANNEL_TILE_CALM[item.capture_method] || 'shortcut'), { size: 'sm' })
     const sub = needsReview ? [sourceLineCalm(item).split(' · ')[0], reviewReasonLabel(item.reason)].filter(Boolean).join(' · ') : sourceLineCalm(item)
-    const hint = duplicate ? duplicateHint(duplicate).replace(/^อาจซ้ำ/, '') : ''
-    const badges = duplicate ? `<div class="cm-row-badges"><span class="cm-badge amber">อาจซ้ำ</span><span class="cm-caption">${escapeHtml(hint)}</span></div>` : ''
+    const isTransfer = duplicate?.kind === 'transfer'
+    const hint = duplicate ? (isTransfer ? 'ระหว่างบัญชีของคุณ' : duplicateHint(duplicate).replace(/^อาจซ้ำ/, '')) : ''
+    const badges = duplicate ? `<div class="cm-row-badges"><span class="cm-badge${isTransfer ? '' : ' amber'}">${isTransfer ? 'อาจเป็นโอน' : 'อาจซ้ำ'}</span><span class="cm-caption">${escapeHtml(hint)}</span></div>` : ''
     const amount = needsReview ? '' : signedAmountCalm(item)
     const tone = item.direction === 'credit' ? ' cm-in' : ''
     const main = `${tile}<span class="cm-row-main"><span class="cm-row-title">${title}</span><span class="cm-row-sub">${escapeHtml(sub || 'ไม่พบข้อมูลบัญชีหรือบัตร')}</span>${badges}</span>`
@@ -613,7 +622,7 @@
     const I = root.MTIcons
     const items = Array.isArray(state.summaries) ? state.summaries : []
     const dismissed = view === 'dismissed'
-    const duplicates = !dismissed && core?.findPossibleDuplicates ? core.findPossibleDuplicates(items, appState()?.transactions || []) : new Map()
+    const duplicates = !dismissed && core?.inboxFlags ? core.inboxFlags(items, appState()?.transactions || [], appState()?.wallets || []) : new Map()
     const row = item => inboxRowCalm(item, dismissed, duplicates.get(String(item.capture_id)))
     const group = (label, list) => list.length ? `<div class="cm-label"><span>${label}</span><span>${list.length}</span></div><div class="cm-card sc-list">${list.map(row).join('')}</div>` : ''
     const needs = items.filter(item => item.parse_status === 'needs_review')
@@ -861,7 +870,7 @@
     scroll.querySelector('.sc-review-foot')?.remove()
     const id = activeCaptureId
     const summary = summaries.get(id) || {}
-    const duplicate = core?.findPossibleDuplicates ? core.findPossibleDuplicates([...summaries.values()], appState()?.transactions || []).get(id) : null
+    const duplicate = core?.inboxFlags ? core.inboxFlags([...summaries.values()], appState()?.transactions || [], appState()?.wallets || []).get(id) : null
     const head = doc.createElement('div')
     head.className = 'sc-review-head'
     const manual = payload.parse_status === 'needs_review'

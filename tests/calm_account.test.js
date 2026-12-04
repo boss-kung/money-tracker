@@ -75,7 +75,7 @@ function harness({ answer = null, remoteVersion = 2, decryptFails = false, pushF
     dataKey: {}, locked: false, dirty: true, dirtyRevision: 1,
     vaultMeta: { ...VAULT, data_version: 1 },
   })
-  return { api, downloads, patches, asked, screens, applied: () => applied, closed: () => closed, saved: () => JSON.parse(storage.get('mt_auth_sync_state')) }
+  return { api, context, downloads, patches, asked, screens, applied: () => applied, closed: () => closed, saved: () => JSON.parse(storage.get('mt_auth_sync_state')) }
 }
 
 test('the avatar opens the account screen with the same actions as the old menu', () => {
@@ -97,7 +97,7 @@ test('conflict: keeping this device backs up the cloud copy, then writes over th
   const h = harness({ answer: 'local' })
   await h.api.syncNow({ direction: 'push' })
   assert.equal(h.asked[0].title, 'มีข้อมูลใหม่กว่าบน cloud')
-  assert.deepEqual([...h.asked[0].choices.map(c => c.value)], ['cloud', 'local'])
+  assert.deepEqual([...h.asked[0].choices.map(c => c.value)], ['cloud', 'local', 'merge'])
   assert.equal(h.asked[0].choice, 'cloud', 'the newer cloud copy is the default')
   assert.match(h.downloads[0], /^cloud-before-local-/)
   assert.equal(h.patches.length, 1)
@@ -105,6 +105,29 @@ test('conflict: keeping this device backs up the cloud copy, then writes over th
   assert.equal(h.patches[0].body.data_version, 3)
   assert.equal(h.applied(), 0)
   assert.equal(h.api.state.dirty, false)
+})
+
+test('conflict: merging backs up both copies, merges the cloud copy in, then writes over that revision', async () => {
+  const h = harness({ answer: 'merge' })
+  let merged = null
+  h.api.state.dirty = true
+  const app = require('node:vm').runInContext('App', h.context)
+  app._cloudMergePayload = payload => { merged = payload; return { transactions: { added: 1 } } }
+  await h.api.syncNow({ direction: 'push' })
+  assert.ok(merged, 'the decrypted cloud copy is merged into this device')
+  assert.match(h.downloads[0], /^cloud-before-merge-/)
+  assert.match(h.downloads[1], /^local-before-merge-/)
+  assert.equal(h.applied(), 0, 'merging never replaces this device wholesale')
+  assert.equal(h.patches.length, 1)
+  assert.match(h.patches[0].url, /data_version=eq\.2$/)
+})
+
+test('conflict: a failed merge writes nothing to the cloud', async () => {
+  const h = harness({ answer: 'merge' })
+  const app = require('node:vm').runInContext('App', h.context)
+  app._cloudMergePayload = () => null
+  await assert.rejects(h.api.syncNow({ direction: 'push' }), /รวมข้อมูลไม่สำเร็จ/)
+  assert.equal(h.patches.length, 0)
 })
 
 test('conflict: using the cloud copy backs up this device first and writes nothing', async () => {
