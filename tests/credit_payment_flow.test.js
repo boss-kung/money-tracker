@@ -36,13 +36,19 @@ test('insufficient funds error appears on visible amount when discount fields ar
  assert.equal(errorField,'cc-pay-amount')
 })
 
-test('successful payment animation uses SVG attributes without throwing after save',()=> {
- const attributes={},svg={setAttribute:(k,v)=>attributes[k]=v,remove(){}}
- Object.defineProperty(svg,'className',{get:()=>({baseVal:''}),set(){throw new TypeError('SVG className is read-only')}})
- const window={toast(){}}
- const ctx={window,App:{saveCCPay(){window.toast('Saved','success')}},document:{createElementNS:()=>svg,body:{appendChild(){}},getElementById:()=>null},setTimeout(){}}
- const start=src.indexOf('  ;(function _patchSaveCCPay()')
- vm.runInNewContext(src.slice(start,src.indexOf('  // ── A8:',start)),ctx)
- assert.doesNotThrow(()=>ctx.App.saveCCPay())
- assert.equal(attributes.class,'mt-checkmark-overlay')
+test('a new payment hands the card detail its beam; an edit does not',()=> {
+ const {ctx,source}=saveContext();source.balance=5000;ctx.App.saveCCPay()
+ assert.deepEqual({...ctx.App._lastCCPay},{cardId:'c',fromId:'cash',amount:1000})
+ const edit=saveContext(true);edit.source.balance=5000;edit.ctx.App.saveCCPay()
+ assert.equal(edit.ctx.App._lastCCPay,null)
+})
+
+test('card detail plays the beam once, then rolls the due amount (spec §6.1)',()=> {
+ const start=src.indexOf('  const _prevOpenCCDetail = App.openCCDetail?.bind(App)')
+ const block=src.slice(start,src.indexOf('  // Showing hidden money',start))
+ assert.ok(start>0)
+ assert.match(block,/App\._lastCCPay = null/,'consumed so a later open stays still')
+ assert.match(block,/m\.playFlow\(box\.querySelector\('\.cm-flow'\)\)\.then\(\(\) => \{\s*if \(amountEl\?\.isConnected\) m\.roll\(amountEl, target\)/)
+ assert.match(block,/m\.leave\(box\)\.then\(\(\) => box\.remove\(\)\)/)
+ assert.match(block,/if \(!m \|\| m\.reduced\(\) \|\| !ink/,'reduced motion and missing pieces skip the beam')
 })

@@ -408,6 +408,15 @@
         BNPLui._refreshPlanScreen()
         try { App?.render?.() } catch (_) {}
         try { App?.toast?.(payoff ? 'ปิดยอดทั้งหมดแล้ว ✓' : 'บันทึกการชำระงวดแล้ว ✓', 'success') } catch (_) {}
+        // Last instalment paid: the plan is done, a milestone (spec §6.1 Confetti).
+        const plan = BNPLStore.getById(planId)
+        if (window.MTMotion && plan && plan.schedule.every(s => s.paidTxId)) {
+          requestAnimationFrame(() => {
+            const at = document.querySelector('#sub-screen .bnpl-calm, #sub-screen .sub-scroll')
+            if (at) window.MTMotion.confettiAt(at.querySelector('.cm-hero') || at)
+            else window.MTMotion.confetti(window.innerWidth / 2, window.innerHeight / 3)
+          })
+        }
       }
     },
 
@@ -468,7 +477,11 @@
         ? `งวด ${paidCount}/${plan.installments} · ${overdue ? 'เกินกำหนด ' : 'ถัดไป '}${fmtDate(next.dueDate)}`
         : `ซื้อ ${fmtDate(plan.purchaseDate)} · ${plan.installments} งวด`
       const value = next && !opts.done ? money(next.amount) : money(plan.totalAmount)
-      return `<button type="button" class="cm-row bnpl-plan-row${overdue ? ' is-overdue' : ''}" data-plan-id="${esc(plan.id)}" onclick="BNPL.ui.openPlanSheet(${jsArg(plan.id)})">${I.tile(opts.done ? 'success' : 'shopping', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title">${esc(plan.merchant || 'ไม่ระบุร้าน')}</span><span class="cm-row-sub">${esc(sub)}</span>${opts.done ? '' : `<span class="cm-meter bnpl-thin" role="progressbar" aria-label="จ่ายแล้ว ${paidCount} จาก ${plan.installments} งวด" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" style="--v:${pct}%"><i></i></span>`}</span><span class="cm-row-value${overdue ? ' is-overdue' : ''}">${value}</span><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
+      // Progress ring with n/N in place of the tile (spec §6.1); the meter stays when motion_v2.js is missing.
+      const ring = !opts.done && typeof App !== 'undefined' && App._cmRing && window.MTMotion
+        ? App._cmRing(pct, { size: 44, label: `${paidCount}/${plan.installments}`, aria: `จ่ายแล้ว ${paidCount} จาก ${plan.installments} งวด`, tone: overdue ? 'expense' : 'primary', key: `bnpl:${plan.id}:${paidCount}` })
+        : ''
+      return `<button type="button" class="cm-row bnpl-plan-row${overdue ? ' is-overdue' : ''}" data-plan-id="${esc(plan.id)}" onclick="BNPL.ui.openPlanSheet(${jsArg(plan.id)})">${ring || I.tile(opts.done ? 'success' : 'shopping', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title">${esc(plan.merchant || 'ไม่ระบุร้าน')}</span><span class="cm-row-sub">${esc(sub)}</span>${opts.done || ring ? '' : `<span class="cm-meter bnpl-thin" role="progressbar" aria-label="จ่ายแล้ว ${paidCount} จาก ${plan.installments} งวด" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" style="--v:${pct}%"><i></i></span>`}</span><span class="cm-row-value${overdue ? ' is-overdue' : ''}">${value}</span><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
     },
 
     _calmHeroHtml(wallet) {

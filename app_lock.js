@@ -736,6 +736,10 @@
     },
     async unlockWithBiometric() {
       const config = readConfig()
+      // Ripple (spec §6.1): the Face ID key pulses while the system sheet is up.
+      const key = document.querySelector('.cm-lock-key.is-icon')
+      key?.classList.add('cm-ripple')
+      key?.setAttribute('aria-busy', 'true')
       try {
         await verifyBiometricCredential(config)
         const nextConfig = {
@@ -752,6 +756,9 @@
           : (err?.message || 'ใช้ biometric ไม่สำเร็จ')
         renderUnlock(message, { auto: false })
         return false
+      } finally {
+        key?.classList.remove('cm-ripple')
+        key?.removeAttribute('aria-busy')
       }
     },
     _consumeFastTap(event) {

@@ -720,6 +720,14 @@
     return { result, total, ownerId, linkState, receivable, waiting, owe, settlements, settledCount, done }
   }
 
+  // Avatar Circles (spec §6.1): who is in a bill, as a stack of initials.
+  function avatarsCalm(names, opts = {}) {
+    const max = opts.max || 3
+    const shown = names.slice(0, max)
+    const more = names.length - shown.length
+    return `<span class="cm-avatars${opts.cls ? ` ${opts.cls}` : ''}" style="--av:${opts.size || 30}px" aria-hidden="true">${shown.map(n => `<span class="cm-avatar">${initialSb(n)}</span>`).join('')}${more > 0 ? `<span class="cm-avatars-more">+${more}</span>` : ''}</span>`
+  }
+
   function billRowCalm(b) {
     const I = window.MTIcons
     const st = billStateCalm(b)
@@ -732,8 +740,9 @@
         <button type="button" class="cm-btn ghost sm" onclick="App._sbRestoreBill(${jsArg(b.id)})">เรียกคืน</button>
       </div>`
     }
+    const names = st.result.personResults.map(p => p.name)
     return `<div class="cm-row sb-row${st.done ? ' is-done' : ''}" role="button" tabindex="0" data-bill-id="${esc(b.id)}" onclick="App.openSplitBillDetail(${jsArg(b.id)})">
-      ${I.tile('split')}
+      ${names.length ? avatarsCalm(names, { cls: 'sb-row-avatars' }) : I.tile('split')}
       <div class="cm-row-main">
         <span class="cm-row-title">${esc(b.title || 'ไม่มีชื่อ')}</span>
         <span class="cm-row-sub">${esc(sub)}</span>
@@ -846,6 +855,8 @@
           <span class="cm-caption">ยอดบิล</span>
           <div class="cm-hero">${fmt(result.finalTotal)}</div>
           <span class="cm-caption">${esc(`${thaiDate(bill.date)} · ${paidLine}${manual}`)}</span>
+          ${st.settlements.length && App._cmRing && window.MTMotion ? `<div class="sb-hero-ring">${App._cmRing(st.settledCount / st.settlements.length * 100, { size: 64, stroke: 6, label: `${st.settledCount}/${st.settlements.length}`, aria: `ได้คืนแล้ว ${st.settledCount} จาก ${st.settlements.length} คน`, tone: st.settledCount >= st.settlements.length ? 'income' : 'primary', key: `split:${bill.id}:${st.settledCount}` })}</div>` : ''}
+          ${result.personResults.length > 1 ? `<button type="button" class="sb-people-btn" aria-expanded="false" onclick="const on=this.getAttribute('aria-expanded')!=='true';this.setAttribute('aria-expanded',String(on));this.firstElementChild.classList.toggle('spread',on)" aria-label="${esc(`${result.personResults.length} คนในบิลนี้`)}">${avatarsCalm(result.personResults.map(p => p.name), { max: 6, size: 34 })}<span class="cm-caption">${result.personResults.length} คน</span></button>` : ''}
         </section>
         ${stats}
         ${warns}

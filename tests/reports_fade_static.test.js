@@ -5,33 +5,26 @@ const path = require('node:path')
 
 const root = path.join(__dirname, '..')
 const app = fs.readFileSync(path.join(root, 'app_v2.js'), 'utf8')
-const css = fs.readFileSync(path.join(root, 'style_v2.css'), 'utf8')
+const css = fs.readFileSync(path.join(root, 'ui_v2.css'), 'utf8')
 
-test('reports fade-in uses a declarative CSS animation class, not inline opacity + setTimeout', () => {
-  const patchMatch = app.match(/MTScreenHooks\.register\('reports', 'animations\.enhanced'[\s\S]*?N24: insight rows/)
-  assert.ok(patchMatch, 'N13 reports hook not found')
-  const patchBody = patchMatch[0]
-
-  assert.ok(
-    patchBody.includes("classList.add('mt-reports-fade-in')"),
-    'reports hook must toggle the mt-reports-fade-in class'
-  )
-  assert.equal(
-    /content\.style\.opacity\s*=/.test(patchBody),
-    false,
-    'must not manipulate content.style.opacity directly — that inline-style + setTimeout pattern can be left mid-transition if renderReports() re-enters before the timeout fires'
-  )
-  assert.equal(
-    /setTimeout\(\(\) => \{ content\.style/.test(patchBody),
-    false,
-    'must not rely on a setTimeout to clear inline transition/opacity styles'
-  )
+// Spec §6.1: a period or view switch blurs the report body in (Blur Fade); the
+// same period with a new total rolls the hero figure. The motion is a CSS class
+// (cm-bf) set by MTMotion.blurFade, never inline opacity cleared by a timer.
+test('reports period switch uses MTMotion.blurFade, not inline opacity + setTimeout', () => {
+  const hook = app.match(/MTScreenHooks\.register\('reports', 'motion\.period'[\s\S]*?\}, \{ priority: 900 \}\)/)
+  assert.ok(hook, 'reports motion hook not found')
+  const body = hook[0]
+  // A coordinator redraw (suppressed) skips the entry fade but still rolls a new total.
+  assert.match(body, /if \(before\.key !== key\) \{\s*if \(App\._suppressScreenAnimations\) return\s*m\.blurFade\(body, \{ max: 6 \}\)/)
+  assert.match(body, /m\.roll\(hero, now\.hero\)/)
+  assert.match(body, /!hero\.children\.length/, 'a hero with styled markup is not flattened by the roll')
+  assert.doesNotMatch(body, /style\.opacity\s*=/)
+  assert.doesNotMatch(body, /setTimeout/)
 })
 
-test('mt-reports-fade-in keyframes exist and animate opacity 0 -> 1', () => {
-  assert.ok(css.includes('@keyframes mt-reports-fade-in'), 'missing @keyframes mt-reports-fade-in')
-  assert.ok(css.includes('.mt-reports-fade-in {'), 'missing .mt-reports-fade-in rule')
-  const block = css.slice(css.indexOf('@keyframes mt-reports-fade-in'), css.indexOf('.mt-reports-fade-in {') + 200)
-  assert.match(block, /from\s*\{\s*opacity:\s*0;?\s*\}/)
-  assert.match(block, /to\s*\{\s*opacity:\s*1;?\s*\}/)
+test('cm-bf keyframes blur and fade in; reduced motion turns them off', () => {
+  assert.match(css, /\.ui-v2 \.cm-bf \{ animation: cm-bf [^}]*var\(--bf-d, 0ms\) both; \}/)
+  assert.match(css, /@keyframes cm-bf \{ from \{ opacity: 0; filter: blur\(6px\);/)
+  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)', css.indexOf('Calm Minimal — Motion components')))
+  assert.match(reduced.slice(0, 1200), /\.cm-bf/)
 })

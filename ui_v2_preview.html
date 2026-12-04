@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>UI v2 — Component Gallery (QA)</title>
-<link rel="stylesheet" href="style_v2.css?v=2026.12.04-calm-r228">
-<link rel="stylesheet" href="ui_v2.css?v=2026.12.04-calm-r228">
+<link rel="stylesheet" href="style_v2.css?v=2026.12.04-calm-r229">
+<link rel="stylesheet" href="ui_v2.css?v=2026.12.04-calm-r229">
 <style>
   @font-face { font-family: "LINE Seed Sans TH"; src: url("./assets/fonts/LINESeedSansTH_Rg.ttf") format("truetype"); font-weight: 400; font-display: swap; }
   @font-face { font-family: "LINE Seed Sans TH"; src: url("./assets/fonts/LINESeedSansTH_Bd.ttf") format("truetype"); font-weight: 700; font-display: swap; }
@@ -26,8 +26,11 @@
 
   <h3>Calm Minimal (cm-*) — Phase 0 components</h3>
   <div id="cm-gallery"></div>
+  <h3>Motion (motion_v2.js · spec §6.1)</h3>
+  <div id="cm-motion"></div>
 </div>
 <script src="icons_v2.js"></script>
+<script src="motion_v2.js"></script>
 <script>
 (function () {
   const I = window.MTIcons
@@ -95,6 +98,60 @@
     <div class="cm-label"><span>Icons (${I.names.icons.length})</span></div>
     <div class="cm-card pad" style="display:flex;flex-wrap:wrap;gap:8px">${I.names.icons.map(n => `<span title="${n}">${I.tile(n, { size: 'sm' })}</span>`).join('')}</div>
     <div class="cm-card pad" style="display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;color:var(--muted)">${I.names.glyphs.map(n => `<span title="${n}">${I.glyph(n, 22)}</span>`).join('')}</div>`
+})()
+;(function () {
+  const I = window.MTIcons
+  const M = window.MTMotion
+  const el = document.getElementById('cm-motion')
+  el.innerHTML = `
+    <div class="cm-label"><span>Digit roll · Hyper Text (tap to replay)</span></div>
+    <button type="button" class="cm-hero" id="mo-roll" style="border:0;background:none;padding:0;color:inherit">฿1,284,560.25</button>
+    <button type="button" class="cm-btn ghost sm" id="mo-scr" style="margin-top:8px">K7Q2-9XMA-4PRD</button>
+    <div class="cm-label"><span>Circular progress</span></div>
+    <div class="cm-card pad" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      ${M.ringHtml(41, { label: '41%' })}${M.ringHtml(84, { label: '84%' })}${M.ringHtml(112, { label: '112%' })}${M.ringHtml(100, { label: '10/10', tone: 'income' })}${M.ringHtml(64, { size: 76, stroke: 7, label: '64%' })}
+    </div>
+    <div class="cm-label"><span>Animated beam (tap)</span></div>
+    <div id="mo-flow">${M.flowHtml({ tile: I.tile('bank', { size: 'sm' }), label: 'KBank' }, { tile: I.tile('card', { size: 'sm' }), label: 'KTC' }, '฿8,420')}</div>
+    <div class="cm-label"><span>Highlighter · Shiny text · Typing</span></div>
+    <div class="cm-card pad" style="display:grid;gap:10px">
+      <p style="margin:0">เดือนนี้ใช้กับกาแฟ ${M.highlightHtml('฿1,240')} มากกว่าปกติ</p>
+      <span class="cm-shiny">กำลังคิด…</span>
+      <p style="margin:0" id="mo-type"></p>
+    </div>
+    <div class="cm-label"><span>Border beam · Ripple · Avatars</span></div>
+    <div class="cm-card pad" style="display:grid;gap:16px">
+      <div class="cm-beam-border"><div class="cm-row">${I.tile('card', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">บัตร KTC</div><div class="cm-row-sub"><span class="cm-badge expense">เลยกำหนด 2 วัน</span></div></div></div></div>
+      <div style="display:flex;align-items:center;gap:28px;padding:8px 20px">
+        <span class="cm-ripple" style="--rip:56px">${I.tile('faceid')}</span>
+        <button type="button" id="mo-av" style="border:0;background:none;padding:0" aria-expanded="false"><span class="cm-avatars" style="--av:34px"><span class="cm-avatar">ก</span><span class="cm-avatar">บ</span><span class="cm-avatar">ม</span><span class="cm-avatar">น</span><span class="cm-avatars-more">+2</span></span></button>
+      </div>
+    </div>
+    <div class="cm-label"><span>iPhone mockup · Word rotate</span></div>
+    <div class="cm-card pad" style="display:grid;justify-items:center;gap:14px">
+      <div class="cm-phone"><span class="cm-phone-island"></span><div class="cm-phone-notif">${I.tile('bank', { size: 'sm' })}<span>แอปธนาคาร · โอนเงินสำเร็จ ฿250.00</span></div></div>
+      <div style="position:relative;width:100%"><input class="form-input" id="mo-wr-in" aria-label="ตัวอย่าง" style="width:100%;border-radius:999px"><span class="cm-wr" id="mo-wr" aria-hidden="true"></span></div>
+    </div>
+    <div class="cm-label"><span>Confetti · Blur fade · Theme reveal</span></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="cm-btn sm" id="mo-conf">Confetti</button>
+      <button type="button" class="cm-btn ghost sm" id="mo-bf">Blur fade</button>
+      <button type="button" class="cm-btn ghost sm" id="mo-theme">Theme reveal</button>
+    </div>
+    <div class="cm-card" id="mo-bf-list" style="margin-top:8px">${['อาหาร', 'เดินทาง', 'กาแฟ'].map(t => `<div class="cm-row"><div class="cm-row-main"><div class="cm-row-title">${t}</div></div></div>`).join('')}</div>`
+  const roll = document.getElementById('mo-roll')
+  roll.onclick = () => M.roll(roll, roll.textContent)
+  const scr = document.getElementById('mo-scr')
+  scr.onclick = () => M.scramble(scr, scr.textContent)
+  const flow = document.querySelector('#mo-flow .cm-flow')
+  flow.onclick = () => M.playFlow(flow)
+  M.typeText(document.getElementById('mo-type'), 'คำตอบจากรายการในเครื่องนี้เท่านั้น')
+  const av = document.getElementById('mo-av')
+  av.onclick = () => { const on = av.getAttribute('aria-expanded') !== 'true'; av.setAttribute('aria-expanded', String(on)); av.firstElementChild.classList.toggle('spread', on) }
+  M.rotateWords(document.getElementById('mo-wr-in'), document.getElementById('mo-wr'), ['ค่ากาแฟเดือนนี้เท่าไร', 'บัตรไหนใช้เยอะสุด'], { prefix: 'ลองถาม:' })
+  document.getElementById('mo-conf').onclick = e => M.confettiAt(e.currentTarget)
+  document.getElementById('mo-bf').onclick = () => M.blurFade(document.getElementById('mo-bf-list'))
+  document.getElementById('mo-theme').onclick = e => M.themeReveal(e.clientX, e.clientY, () => document.documentElement.classList.toggle('dark'))
 })()
 </script>
 </body>

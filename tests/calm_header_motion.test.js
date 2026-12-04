@@ -45,5 +45,6 @@ test('motion follows spec §6 and reduced motion only fades', () => {
   const reduced = block.slice(block.indexOf('prefers-reduced-motion'))
   assert.match(reduced, /cm-fade-in/)
   assert.match(reduced, /translate: none; opacity: 1;/)
-  assert.ok(Number(app.match(/ss\.classList\.add\('mt-sub-closing'\)\s*setTimeout\([\s\S]*?\}, (\d+)\)/)[1]) >= 240, 'close waits for the exit animation')
+  assert.ok(Number(app.match(/ss\.classList\.add\('mt-sub-closing'\)\s*_subCloseTimer = setTimeout\([\s\S]*?\}, (\d+)\)/)[1]) >= 240, 'close waits for the exit animation')
+  assert.match(app, /App\.openSubScreen = function \(\.\.\.args\) \{\s*if \(_subCloseTimer\) \{\s*clearTimeout\(_subCloseTimer\)/, 'a screen opened during the exit cancels the pending close')
 })

@@ -65,7 +65,8 @@ test('hooks and handlers keep working under the flag', () => {
   const coachStrip = slice(app, "advisorCard.className = 'cm-card ai-advisor-card ai-coach-card rpt-coach'", 'return\n    }')
   assert.match(coachStrip, /data-reports-coach-trigger/)
   assert.match(coachStrip, /CI\.tile\(SEV_TILE\[primary\.severity\] \|\| 'sparkle'/)
-  assert.match(app, /#reports-content svg:not\(\.cm-ico\) rect:not\(\.mt-bar-draw\)/, 'bar-draw animation leaves icon tiles alone')
+  assert.match(calmRender, /key: `rpt-budget-total:\$\{month\}`/, 'budget total ring draws once per month')
+  assert.match(calmRender, /class="cm-row rpt-budget-row">\$\{I\.tile/, 'budget rows are list rows with a ring')
 })
 
 test('no emoji in the Calm reports markup; icons exist', () => {

@@ -2807,6 +2807,16 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
   // the content; once it slides under the top, a compact bar fades in with
   // the title and the screen's key figure. Call from the page's renderer;
   // `figure` may be a function so the bar always shows the current value.
+  // Progress ring (spec §6.1 Animated Circular Progress). `key` makes the arc
+  // draw only the first time that ring shows; later renders sit still.
+  // Without motion_v2.js the same slot shows the percentage as text.
+  App._cmRing = function (pct, opts = {}) {
+    const M = window.MTMotion
+    if (!M) return `<span class="cm-num cm-ring-fallback">${MTSafeRender.escapeHtml(opts.label ?? `${Math.round(Number(pct) || 0)}%`)}</span>`
+    const animate = opts.animate === false ? false : opts.key ? M.firstTime(`ring:${opts.key}`) : true
+    return M.ringHtml(pct, { ...opts, animate })
+  }
+
   App._headerB = function (pageId, { title = '', figure = '' } = {}) {
     const page = document.getElementById(pageId)
     const scroller = page?.querySelector(':scope > .page-scroll')
@@ -2816,7 +2826,8 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       bar = document.createElement('div')
       bar.className = 'cm-collapsed-bar'
       bar.setAttribute('aria-hidden', 'true')
-      bar.innerHTML = '<div class="cm-collapsed-inner"><b class="cm-collapsed-title"></b><span class="cm-collapsed-figure cm-num"></span></div>'
+      // Progressive blur under the bar (spec §6.1): rows soften as they pass under it.
+      bar.innerHTML = `<div class="cm-collapsed-inner"><b class="cm-collapsed-title"></b><span class="cm-collapsed-figure cm-num"></span>${window.MTMotion ? MTMotion.pblurHtml('top') : ''}</div>`
       bar.firstElementChild.addEventListener('click', () => {
         const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
         scroller.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
@@ -3067,6 +3078,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
         <div class="tx-detail-meta">${heroMeta}</div>
         ${calmBadges ? `<div class="tx-detail-badges">${calmBadges}</div>` : ''}
       </section>
+      ${tx.type === 'transfer' && wallet && toWal && window.MTMotion ? `<div class="tx-detail-flow">${MTMotion.flowHtml({ tile: I.tile(I.iconFor(wallet, 'wallet'), { size: 'sm' }), label: wallet.name }, { tile: I.tile(I.iconFor(toWal, 'wallet'), { size: 'sm' }), label: toWal.name }, '')}</div>` : ''}
       ${section('สรุป', summaryRows)}
       ${section('สิทธิประโยชน์และเงื่อนไข', benefitRows)}
       ${section('รายละเอียดเพิ่มเติม', extraRows)}
@@ -3082,6 +3094,9 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
         <button type="button" class="cm-btn" onclick="App.openEditTx(${MTSafeRender.jsArg(tx.id)})">${tx.installmentGroupId ? 'แก้ไขชุดผ่อน' : 'แก้ไขรายการ'}</button>
         <div class="tx-detail-actions-row"><button type="button" class="cm-btn ghost" onclick="App.openDuplicateTx(${MTSafeRender.jsArg(tx.id)})">ทำซ้ำ</button>${S.deleteConfirm ? '' : `<button type="button" class="cm-btn danger-soft tx-detail-delete" onclick="App.deleteTx()">ลบรายการ</button>`}</div>
       </div>`}`
+    // Animated Beam (spec §6.1): a transfer's beam runs once when its detail opens.
+    const flow = box.querySelector('.tx-detail-flow .cm-flow')
+    if (flow && App._txFlowPlayed !== tx.id) { App._txFlowPlayed = tx.id; window.MTMotion?.playFlow(flow) }
   }
 })();
 
@@ -3095,6 +3110,13 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
   const typeLabel = type => type === 'income' ? 'รายรับ' : type === 'transfer' ? 'โอนเงิน' : 'รายจ่าย'
   const primaryWallet = () => S.wallets.find(w => w.type !== 'credit' && w.type !== 'bnpl')?.id || S.wallets[0]?.id || ''
   const txToday = () => getTODAY()
+
+  // Long amounts step down a size so they stay on one line (no motion: §6.1
+  // keeps the add-tx form still). 50px is the spec size.
+  function amountFit(text) {
+    const n = String(text || '').length
+    return n >= 15 ? 's' : n >= 12 ? 'm' : ''
+  }
 
   function formatDraftAmount(raw) {
     let s = String(raw ?? '0').trim()
@@ -3144,6 +3166,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const canNext = num > 0 || hasLeft
     displayEl.style.color = (num > 0 || S.tx.calcOp) ? color : ('var(--border-strong)')
     displayEl.textContent = `${S.tx.type === 'income' ? '+' : S.tx.type === 'expense' ? ('\u2212') : ''}฿${display}`
+    displayEl.dataset.fit = amountFit(displayEl.textContent)
     if (exprHint) {
       exprHint.textContent = S.tx.calcOp
         ? `฿${formatDraftAmount(S.tx.calcLeft || '0')} ${S.tx.calcOp}`
@@ -3238,7 +3261,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       <div class="type-tabs cm-seg tx-type-seg" role="group" aria-label="ประเภทรายการ">${tabs.map(v => `<button type="button" class="type-tab type-${v}${S.tx.type === v ? ' active' : ''}" aria-pressed="${S.tx.type === v}" onclick="App._setTxType('${v}')">${labels[v]}</button>`).join('')}</div>
       <div class="add-amount-stage">
         <div class="tx-amount-display-wrap">
-          <div class="amount-display" data-role="tx-amount-display" style="color:${canNext ? color : 'var(--border-strong)'}">${sign}฿${display}</div>
+          <div class="amount-display" data-role="tx-amount-display" data-fit="${amountFit(`${sign}฿${display}`)}" style="color:${canNext ? color : 'var(--border-strong)'}">${sign}฿${display}</div>
           <button type="button" class="tx-amount-clear" data-role="tx-amount-clear" aria-label="ล้างจำนวนเงิน" onclick="App._clearTxAmount()"${canNext ? '' : ' hidden disabled'}>${I.glyph('x', 18)}</button>
         </div>
         <div class="calc-expr-hint" data-role="calc-expr-hint">${S.tx.calcOp ? `฿${formatDraftAmount(S.tx.calcLeft || '0')} ${S.tx.calcOp}` : ''}</div>
@@ -6286,6 +6309,8 @@ Calc.getUsableMoney = function(wallets, state = null) {
       return
     }
     App.closeOverlay('overlay-cc-pay')
+    // Card detail plays the payment beam (source → card), then rolls the due amount.
+    App._lastCCPay = existingTx ? null : { cardId: card.id, fromId: sourceId, amount: cashAmount }
     if (subScreenCardId && subScreenCardId === card.id) {
       App.openCCDetail(card.id)
     }
@@ -6721,7 +6746,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
   }
   const rptChart = (title, chart, right = '', foot = '') => `<section class="cm-card rpt-chart"><div class="rpt-chart-head"><span class="cm-caption">${esc(title)}</span>${right}</div>${chart}${foot}</section>`
   const rptLegend = items => `<div class="rpt-legend">${items.map(([cls, text]) => `<span><i class="rpt-key ${cls}"></i>${esc(text)}</span>`).join('')}</div>`
-  const rptSummary = ({ label, hero, caption = '', stats = [] }) => `<section class="rpt-summary"><span class="cm-stat-label">${esc(label)}</span><div class="cm-hero md rpt-hero">${hero}</div>${caption ? `<p class="cm-caption rpt-summary-caption">${caption}</p>` : ''}${stats.length ? `<div class="cm-card cm-stats rpt-stats">${stats.map(([l, v, cls = '']) => `<div class="cm-stat"><span class="cm-stat-label">${esc(l)}</span><b class="cm-num${cls ? ` ${cls}` : ''}">${v}</b></div>`).join('')}</div>` : ''}</section>`
+  const rptSummary = ({ label, hero, caption = '', stats = [], ring = '' }) => `<section class="rpt-summary">${ring ? '<div class="rpt-summary-top"><div class="rpt-summary-main">' : ''}<span class="cm-stat-label">${esc(label)}</span><div class="cm-hero md rpt-hero">${hero}</div>${caption ? `<p class="cm-caption rpt-summary-caption">${caption}</p>` : ''}${ring ? `</div>${ring}</div>` : ''}${stats.length ? `<div class="cm-card cm-stats rpt-stats">${stats.map(([l, v, cls = '']) => `<div class="cm-stat"><span class="cm-stat-label">${esc(l)}</span><b class="cm-num${cls ? ` ${cls}` : ''}">${v}</b></div>`).join('')}</div>` : ''}</section>`
   const rptSection = (title, body, action = '') => `<section class="rpt-sec"><div class="rpt-sec-head"><h3>${esc(title)}</h3>${action}</div>${body}</section>`
   const rptEmpty = (key, title, desc, action = '') => `<div class="cm-card rpt-empty">${App._emptyState(key, title, desc)}${action}</div>`
   function rptCatRows(rows, total) {
@@ -6882,13 +6907,17 @@ Calc.getUsableMoney = function(wallets, state = null) {
         hero: over ? `<span class="cm-out">${money(Math.abs(d.budgetRemaining))}</span>` : money(d.budgetRemaining),
         caption: d.remainingDays > 0 ? `แนะนำใช้ได้อีกเฉลี่ยวันละ ${money(Math.max(0, d.suggestedDailyBudget || 0))} ใน ${d.remainingDays} วันที่เหลือ` : d.isCurrentMonth ? 'วันนี้เป็นวันสุดท้ายของเดือนแล้ว' : 'เดือนที่เลือกสิ้นสุดแล้ว',
         stats: [['ใช้ไปแล้ว', money(d.totalBudgetSpent)], ['เฉลี่ยต่อวัน', money(d.avgDailySpend)], ['งบรวม', money(d.totalBudget)]],
+        ring: (() => {
+          const used = d.totalBudget > 0 ? d.totalBudgetSpent / d.totalBudget * 100 : 0
+          return App._cmRing(used, { size: 76, stroke: 7, label: `${Math.round(used)}%`, aria: `ใช้งบรวมไป ${Math.round(used)}%`, key: `rpt-budget-total:${month}` })
+        })(),
       })
       html += coach
       html += rptSection('รายหมวด', d.budget.length
         ? `<div class="cm-card rpt-budget-card">${d.budget.map(b => {
-          const pct = Math.min(100, Math.max(0, Number(b.pct) || 0))
-          const tone = b.over ? 'over' : pct > 80 ? 'warn' : 'ok'
-          return `<div class="rpt-budget-row"><div class="rpt-budget-head">${I.tile(I.iconFor(b, 'budget'), { size: 'sm' })}<span class="rpt-budget-name">${esc(b.label)}</span><span class="cm-num rpt-budget-amt">${money(b.spent)} / ${money(b.monthlyLimit)}</span></div><div class="cm-meter ${tone}" role="progressbar" aria-label="${esc(b.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="--v:${pct}%"></i></div><div class="rpt-budget-foot ${b.over ? 'cm-out' : ''}">${b.over ? `เกิน ${money(b.spent - b.monthlyLimit)} (${Math.round(b.rawPct ?? b.pct)}%)` : `เหลือ ${money(b.monthlyLimit - b.spent)}`}</div></div>`
+          const raw = Number(b.rawPct ?? b.pct) || 0
+          const ring = App._cmRing(raw, { size: 44, label: `${Math.round(raw)}%`, aria: `${b.label} ใช้ไป ${Math.round(raw)}% ของงบ`, tone: b.over ? 'expense' : undefined, key: `rpt-budget:${month}:${b.id || b.label}` })
+          return `<div class="cm-row rpt-budget-row">${I.tile(I.iconFor(b, 'budget'), { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title rpt-budget-name">${esc(b.label)}</div><div class="cm-row-sub"><span class="cm-num rpt-budget-amt">${money(b.spent)} / ${money(b.monthlyLimit)}</span> · <span class="rpt-budget-foot${b.over ? ' cm-out' : ''}">${b.over ? `เกิน ${money(b.spent - b.monthlyLimit)}` : `เหลือ ${money(b.monthlyLimit - b.spent)}`}</span></div></div>${ring}</div>`
         }).join('')}</div>`
         : rptEmpty('wallet', 'ยังไม่ได้ตั้งงบประมาณ', 'ตั้งงบรายเดือนเพื่อดูการใช้จ่ายเทียบงบ', '<button type="button" class="cm-btn sm" onclick="App.openBudgetScreen()">ตั้งงบประมาณ</button>'))
     }
@@ -8104,7 +8133,10 @@ App._pickMerchant = function(name, opts = {}) {
     const sub = [benefitRateCalm(rule), benefitScopeCalm(rule)].filter(Boolean).join(' · ')
     const earnedLine = st.earned > 0 ? `ได้ ${st.fmtReward(st.earned)} รอบนี้` : ''
     const meter = st.cap > 0
-      ? `<div class="cm-meter ok" role="progressbar" aria-valuemin="0" aria-valuemax="${st.cap}" aria-valuenow="${Math.min(st.earned, st.cap)}" aria-label="ใช้เพดานรอบนี้"><i style="--v:${Math.min(100, st.cap ? (st.earned / st.cap) * 100 : 0).toFixed(1)}%"></i></div><div class="cm-row-sub">${esc(`${st.fmtReward(st.earned)} จากเพดาน ${st.fmtReward(st.cap)}/รอบ`)}</div>`
+      ? (() => {
+        const capPct = st.cap ? (st.earned / st.cap) * 100 : 0
+        return `<div class="cm-row-sub benefit-cap">${App._cmRing(capPct, { size: 32, aria: `ใช้เพดานรอบนี้ ${Math.round(capPct)}%`, tone: capPct >= 100 ? 'income' : 'primary', key: `cap:${cardId}:${rule.id}:${Math.round(capPct)}` })}<span>${esc(`${st.fmtReward(st.earned)} จากเพดาน ${st.fmtReward(st.cap)}/รอบ`)}</span></div>`
+      })()
       : earnedLine ? `<div class="cm-row-sub">${esc(earnedLine)}</div>` : ''
     const badges = [
       on ? '' : '<span class="cm-badge">ปิดอยู่</span>',
@@ -17607,7 +17639,7 @@ App._pickMerchant = function(name, opts = {}) {
     const strip = paid ? '' : `<ol class="cc-day-strip" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6].map(dayCell).join('')}</ol>`
     const meterCls = usedPct > 80 ? 'over' : usedPct > 50 ? 'warn' : 'ok'
     const usage = limit
-      ? `<div class="cm-card cc-usage"><div class="cc-usage-head"><span class="cm-caption">ใช้วงเงิน</span><b class="cm-num">${hide ? '*****' : `${usedPct.toFixed(0)}%`}</b></div><div class="cm-meter ${meterCls}"><i style="--v:${hide ? 0 : usedPct.toFixed(1)}%"></i></div><div class="cm-stats"><div class="cm-stat"><span class="cm-stat-label">ใช้ไป</span><b class="cm-num">${money(owed)}</b></div><div class="cm-stat"><span class="cm-stat-label">คงเหลือ</span><b class="cm-num">${money(Math.max(0, limit - owed))}</b></div></div>${committedInstallments > 0 ? `<p class="cm-caption cc-usage-note">รวมผ่อนที่กันวงเงิน ${money(committedInstallments)}</p>` : ''}</div>`
+      ? `<div class="cm-card cc-usage"><div class="cc-usage-head">${App._cmRing(hide ? 0 : usedPct, { size: 64, stroke: 6, label: hide ? '*****' : `${usedPct.toFixed(0)}%`, aria: hide ? 'ใช้วงเงิน' : `ใช้วงเงิน ${usedPct.toFixed(0)}%`, tone: { over: 'expense', warn: 'amber', ok: 'primary' }[meterCls], key: `cc-usage:${cardId}:${usedPct.toFixed(0)}` })}<span class="cm-caption">ใช้วงเงิน</span></div><div class="cm-stats"><div class="cm-stat"><span class="cm-stat-label">ใช้ไป</span><b class="cm-num">${money(owed)}</b></div><div class="cm-stat"><span class="cm-stat-label">คงเหลือ</span><b class="cm-num">${money(Math.max(0, limit - owed))}</b></div></div>${committedInstallments > 0 ? `<p class="cm-caption cc-usage-note">รวมผ่อนที่กันวงเงิน ${money(committedInstallments)}</p>` : ''}</div>`
       : ''
     const instRows = installments.length
       ? installments.map(g => `<div class="cm-row cc-inst-row" role="button" tabindex="0" onclick="App.openEditInstallmentGroup(${jsArg(g.id)}, ${jsArg(cardId)})"><div class="cm-row-main"><span class="cm-row-title">${esc(g.merchant)}</span><span class="cm-row-sub">${g.next ? `งวด ${g.next.installmentNo}/${g.next.installmentMonths} · ${thaiDate(g.next.date)}` : 'ครบแล้ว'}</span></div><b class="cm-num">${money(g.remaining || 0)}</b></div>`).join('')
@@ -17889,8 +17921,7 @@ App._pickMerchant = function(name, opts = {}) {
     const pct = Math.max(0, Math.min(100, p.pct))
     return `<div class="cm-card goal-calm-card" role="button" tabindex="0" data-goal-id="${esc(g.id)}" aria-label="แก้ไข ${esc(g.name)}" onclick="App.openGoalForm(${MTSafeRender.jsArg(g.id)})">
       <div class="goal-calm-head">${goalTileCalm(g)}<div><b>${esc(g.name)}</b><span class="cm-caption">${esc(sub)}</span></div></div>
-      <div class="goal-calm-figures"><b class="cm-num">${fmtHidden(p.current)}</b><span class="goal-calm-pct${pace.tone === 'ok' ? ' cm-in' : pace.tone === 'over' ? ' cm-out' : ''}">${p.pct.toFixed(p.pct % 1 ? 1 : 0)}%</span></div>
-      <div class="cm-meter${pace.tone ? ` ${pace.tone}` : ' ink'}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="--v:${pct}%"></i></div>
+      <div class="goal-calm-figures"><b class="cm-num">${fmtHidden(p.current)}</b>${App._cmRing(pct, { size: 52, label: `${p.pct.toFixed(p.pct % 1 ? 1 : 0)}%`, aria: `${g.name} ${Math.round(p.pct)}% ของเป้า`, tone: pace.tone === 'ok' && pct >= 100 ? 'income' : pace.tone === 'over' ? 'expense' : 'primary', key: `goal:${g.id}:${Math.round(pct)}` })}</div>
       <p class="cm-caption goal-calm-pace${pace.tone === 'over' ? ' cm-out' : ''}">${esc(pace.text)}</p>
     </div>`
   }
@@ -18116,6 +18147,8 @@ App._pickMerchant = function(name, opts = {}) {
     if (mode === 'linked' && !raw.linkedWalletId) return notify('กรุณาเลือกกระเป๋าที่เชื่อม', 'error')
     const normalized = normalizeGoal(raw)
     const previousGoals = (S.goals || []).map(goal => ({ ...goal }))
+    const reached = g => { try { return g.status === 'completed' || App.getGoalProgress(g).remaining <= 0 } catch (_) { return false } }
+    const wasReached = !!existing && reached(existing)
     commitMutation({
       mutate: () => {
         const idx = S.goals.findIndex(g => g.id === normalized.id)
@@ -18127,6 +18160,10 @@ App._pickMerchant = function(name, opts = {}) {
         App.closeDynamicSheet('goal-form-overlay')
         App.openGoalsScreen(normalized.status === 'archived')
         notify('บันทึกเป้าหมายแล้ว', 'success')
+        // Goal reached: the one celebration this screen has (spec §6.1 Confetti).
+        if (!wasReached && reached(normalized) && window.MTMotion) {
+          requestAnimationFrame(() => window.MTMotion.confettiAt(document.querySelector(`#sub-screen [data-goal-id="${CSS.escape(normalized.id)}"] .cm-ring`)))
+        }
       },
     })
   }
@@ -18881,12 +18918,12 @@ App._pickMerchant = function(name, opts = {}) {
     const pct = total > 0 ? Math.round(posted / total * 100) : 0
     const done = !g.next
     const sub = [w?.name || '', done ? `ครบ ${total} งวด` : `งวด ${posted}/${total}`, done ? '' : `ถัดไป ${thaiDateP2(g.next.date)}`].filter(Boolean).join(' · ')
+    const ring = App._cmRing(done ? 100 : pct, { size: 52, label: `${done ? total : posted}/${total}`, aria: `ผ่อนไปแล้ว ${done ? total : posted} จาก ${total} งวด`, tone: done ? 'income' : 'primary', key: `inst:${g.id}:${posted}` })
     return `<div class="cm-row inst-row${done ? ' is-done' : ''}" role="button" tabindex="0" data-group-id="${esc(g.id)}" onclick="App.openEditInstallmentGroup(${jsArgI(g.id)}, ${jsArgI(cardId)})">
-      ${I.tile(I.iconFor(cat || {}, 'card'))}
+      ${window.MTMotion ? ring : I.tile(I.iconFor(cat || {}, 'card'))}
       <div class="cm-row-main">
         <span class="cm-row-title">${esc(g.merchant || 'ผ่อนชำระ')}</span>
         <span class="cm-row-sub">${esc(sub)}</span>
-        <div class="cm-meter${done ? ' ok' : ''}" role="progressbar" aria-label="ผ่อนไปแล้ว" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${posted}"><i style="--v:${pct}%"></i></div>
       </div>
       <div class="cm-row-value inst-value">${done ? '<span class="cm-badge income">ครบแล้ว</span>' : `<b class="cm-num">${money(g.remaining || 0)}</b><span class="cm-caption">คงเหลือ</span>`}</div>
       ${I.glyph('chevR', 18)}
@@ -20259,7 +20296,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           <div class="rpt-coach-primary-copy">
             <span class="cm-caption">คำแนะนำหลัก</span>
             <strong>${esc(primary.title)}</strong>
-            <p>${esc(primary.body)}</p>
+            <p>${highlightFigureHtml(primary.body, 'coach:' + primary.id)}</p>
             ${primary.action ? `<button type="button" class="cm-btn sm ins-action-primary" data-ins-fn="${esc(primary.action.fn)}" onclick="App.insightAct(${MTSafeRender.jsArg(primary.id)}, this.dataset.insFn)">${esc(primary.action.label)}</button>` : ''}
           </div>
         </div>
@@ -20279,12 +20316,24 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   // ── Card HTML builder ─────────────────────────────────────
   // Calm card (home "วันนี้ต้องรู้" and the reports coach sheet)
+  // Highlighter (spec §6.1): the first money or percent figure in a line of
+  // insight text gets a marker stroke; it draws the first time that insight shows.
+  const FIGURE_RE = /[-−+]?฿\s?[\d,]+(?:\.\d+)?|[\d,]+(?:\.\d+)?\s?(?:%|บาท)/
+  function highlightFigureHtml(text, key) {
+    const t = String(text || '')
+    const hit = window.MTMotion && t.match(FIGURE_RE)
+    if (!hit) return esc(t)
+    const animate = window.MTMotion.firstTime('hl:' + key)
+    return esc(t.slice(0, hit.index)) + window.MTMotion.highlightHtml(hit[0], { animate }) + esc(t.slice(hit.index + hit[0].length))
+  }
+  App._highlightFigureHtml = highlightFigureHtml
+
   function insightCardCalmHtml(ins) {
     const I = window.MTIcons
     return `<div class="cm-card ins-card ins-card-calm severity-${esc(ins.severity)}" id="ins-${esc(ins.id)}">
         <div class="ins-card-top">
           ${I.tile(SEV_TILE[ins.severity] || 'sparkle', { size: 'sm' })}
-          <div class="ins-text"><div class="ins-title">${esc(ins.title)}</div><div class="ins-body">${esc(ins.body)}</div></div>
+          <div class="ins-text"><div class="ins-title">${esc(ins.title)}</div><div class="ins-body">${highlightFigureHtml(ins.body, 'ins:' + ins.id)}</div></div>
           <button type="button" class="ins-dismiss-btn" onclick="App.insightDismiss(${MTSafeRender.jsArg(ins.id)})" aria-label="ปิด">${I.glyph('x', 18)}</button>
         </div>
         <div class="ins-card-actions">
@@ -20370,7 +20419,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     advisorCard.className = 'cm-card ai-advisor-card ai-coach-card rpt-coach'
     advisorCard.innerHTML = `<button type="button" class="rpt-coach-strip" data-reports-coach-trigger aria-haspopup="dialog">
       ${CI.tile(SEV_TILE[primary.severity] || 'sparkle', { size: 'sm' })}
-      <span class="rpt-coach-copy"><span class="cm-label">AI Coach</span><strong>${esc(primary.title)}</strong><span class="cm-caption">${esc(primary.body)}</span></span>
+      <span class="rpt-coach-copy"><span class="cm-label">AI Coach</span><strong>${esc(primary.title)}</strong><span class="cm-caption">${highlightFigureHtml(primary.body, 'strip:' + primary.id)}</span></span>
       ${countText ? `<span class="cm-badge">${countText}</span>` : ''}
       ${CI.glyph('chevR', 18)}
     </button>`
@@ -21478,11 +21527,60 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         <div id="ask-answer-box" class="ask-thread" aria-live="polite">${askThreadCalm()}</div>
       </div>
       <form class="ask-composer" onsubmit="event.preventDefault();App.submitAskQuery()">
-        <input id="ask-q-input" class="form-input" placeholder="พิมพ์คำถามของคุณ…" maxlength="160" autocomplete="off" aria-label="คำถาม" enterkeyhint="send">
+        <div class="ask-input-wrap"><input id="ask-q-input" class="form-input" placeholder="พิมพ์คำถามของคุณ…" maxlength="160" autocomplete="off" aria-label="คำถาม" enterkeyhint="send"><span class="cm-wr" aria-hidden="true" hidden></span></div>
         <button id="ask-submit-btn" type="submit" class="ask-send" aria-label="ถาม">${I.glyph('send', 20)}</button>
       </form>`)
     const scroll = document.getElementById('ask-scroll')
     if (scroll && started) scroll.scrollTop = scroll.scrollHeight
+    if (!started) startAskRotateCalm()
+  }
+
+  // Word Rotate (spec §6.1): before the first question the empty input cycles
+  // through example questions; focus or typing shows the normal placeholder.
+  let askRotateStop = null
+  function startAskRotateCalm() {
+    const input = document.getElementById('ask-q-input')
+    const overlay = input?.parentElement?.querySelector('.cm-wr')
+    if (!window.MTMotion || !input || !overlay) return
+    const placeholder = input.placeholder
+    const sync = () => { input.placeholder = overlay.hidden ? placeholder : '' }
+    askRotateStop?.()
+    const stop = window.MTMotion.rotateWords(input, overlay, ASK_PRESETS_CALM, { prefix: 'ลองถาม:' })
+    ;['focus', 'blur', 'input'].forEach(type => input.addEventListener(type, () => setTimeout(sync, 0)))
+    sync()
+    askRotateStop = () => { stop(); overlay.hidden = true; overlay.remove(); input.placeholder = placeholder; askRotateStop = null }
+  }
+
+  // A new answer: a shimmer while it "thinks", then its first plain line types
+  // in, its key figure is highlighted, and the rest of the answer fades in.
+  function playAskAnswerCalm(msgEl) {
+    const M = window.MTMotion
+    if (!M || !msgEl || M.reduced()) return
+    const paras = Array.from(msgEl.querySelectorAll('.ask-a-body > p'))
+    const first = paras.find(p => !p.children.length && p.textContent.trim())
+    const rest = paras.filter(p => p !== first)
+    const head = msgEl.querySelector('.ask-a-head')
+    const body = msgEl.querySelector('.ask-a-body')
+    if (!first || !body) return
+    const text = first.textContent
+    const idx = ASK_THREAD_CALM.length
+    // Screen readers hear the finished answer once, not each typed frame.
+    const live = msgEl.closest('[aria-live]')
+    live?.setAttribute('aria-busy', 'true')
+    head?.setAttribute('hidden', '')
+    rest.forEach(p => { p.setAttribute('hidden', ''); p.classList.add('ask-later') })
+    first.innerHTML = '<span class="cm-shiny">กำลังคิด…</span>'
+    setTimeout(() => {
+      if (!first.isConnected) return
+      head?.removeAttribute('hidden')
+      M.typeText(first, text).then(() => {
+        if (!first.isConnected) return
+        first.innerHTML = App._highlightFigureHtml ? App._highlightFigureHtml(text, `ask:${idx}`) : esc(text)
+        rest.forEach(p => p.removeAttribute('hidden'))
+        if (rest.length) M.blurFade(body, { selector: ':scope > .ask-later', max: 4 })
+        live?.removeAttribute('aria-busy')
+      })
+    }, 420)
   }
 
   function submitAskCalm(q) {
@@ -21494,6 +21592,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     ASK_THREAD_CALM.push({ role: 'q', text: q }, { role: 'a', icon: r.icon, title: r.title, body: r.body })
     while (ASK_THREAD_CALM.length > 20) ASK_THREAD_CALM.shift()
     if (input) input.value = ''
+    askRotateStop?.()
     const box = document.getElementById('ask-answer-box')
     if (box) box.innerHTML = askThreadCalm()
     document.querySelector('.ask-calm .ask-intro')?.setAttribute('hidden', '')
@@ -21501,6 +21600,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const scroll = document.getElementById('ask-scroll')
     const last = box?.lastElementChild
     if (scroll && last) scroll.scrollTop = Math.max(0, last.offsetTop - 12)
+    playAskAnswerCalm(last)
   }
 
   // ── Feedback reason dialog ────────────────────────────────────────────
@@ -22280,679 +22380,27 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 })()
 
 /* ================================================================
-   MT Animation Suite  ·  Priority 1 – 4  +  WOW W1 – W15
-   Self-contained IIFE. Wraps existing App methods non-invasively.
-   Runs after all feature IIFEs so wraps the final versions of every
-   function. Uses only the global `App` and `S` that already exist.
+   MT Animation Suite · Calm motion wiring (motion_v2.js, spec §6.1)
+   Replaced the Priority/WOW/Wave-2 suites in Dec 2026: those effects
+   targeted the retired look's markup or broke the §6.1 rules (one
+   moving thing per screen, play on data change only, no loops). The
+   effects themselves live in motion_v2.js; this block only decides
+   where they play. Each part is null-safe: no MTMotion, no motion.
    ================================================================ */
 ;(function () {
   'use strict'
   if (typeof App === 'undefined' || typeof S === 'undefined') return
+  const M = () => window.MTMotion || null
 
-  // ─────────────────────────────────────────────────────────────
-  // P1-A  Count-up animation for numbers in dashboard
-  // ─────────────────────────────────────────────────────────────
-  function _countUp(el, duration) {
-    if (!el) return
-    const orig = (el.textContent || '').trim()
-    if (!orig || orig.includes('*')) return
-    const isNeg  = /^[-–]/.test(orig) || /฿\s*[-–]/.test(orig)
-    const numStr = orig.replace(/[^0-9.]/g, '')
-    const val    = parseFloat(numStr)
-    if (!isFinite(val) || val === 0) return
-    const hasDec  = /\.\d/.test(orig)
-    const hasBaht = orig.includes('฿')
-    const t0      = performance.now()
-    ;(function step(now) {
-      const p = Math.min((now - t0) / duration, 1)
-      if (p >= 1) { el.textContent = orig; return }
-      const ease = 1 - (1 - p) ** 3
-      const cur  = val * ease
-      const fmt  = hasDec
-        ? cur.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-        : Math.round(cur).toLocaleString('th-TH')
-      el.textContent = (isNeg ? '-' : '') + (hasBaht ? '฿' : '') + fmt
-      requestAnimationFrame(step)
-    })(t0)
-  }
-
-  function _runDashCountUp() {
-    if (S.settings?.hideMoney) return
-    document.querySelectorAll(
-      '#dashboard-content .mt-net-metric strong, ' +
-      '#dashboard-content .mt-wallet-mini .value'
-    ).forEach(el => _countUp(el, 1000))
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // P1-B  Progress bars: animate width from 0 → target
-  // ─────────────────────────────────────────────────────────────
-  function _animProgressBars(scope) {
-    document.querySelectorAll(
-      `${scope} .progress-fill, ${scope} .wc-prog-fill`
-    ).forEach(el => {
-      const target = el.style.width
-      if (!target || target === '0%' || target === '0') return
-      el.style.transition = 'none'
-      el.style.width = '0%'
-      void el.offsetWidth
-      el.style.transition = 'width 1.2s cubic-bezier(.34, 1.56, .64, 1)'
-      el.style.width = target
-    })
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // P1-D  Bottom nav icon spring-bounce on tab switch
-  // ─────────────────────────────────────────────────────────────
-  const _origShowPage = App.showPage?.bind(App)
-  App.showPage = function (page) {
-    _origShowPage?.(page)
-    const btn = document.querySelector(`.nav-btn[data-tab="${page}"]`)
-    if (!btn) return
-    btn.classList.remove('mt-nav-bounce')
-    requestAnimationFrame(() => {
-      if (!btn.isConnected || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-      btn.classList.add('mt-nav-bounce')
-    })
-    setTimeout(() => btn.classList.remove('mt-nav-bounce'), 560)
-    // W11: add body class for magnetic FAB CSS targeting
-    document.body.className = document.body.className
-      .replace(/\bis-\w+/g, '').trim() + ` is-${page}`
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // P1-E  renderDashboard post-hook
-  // ─────────────────────────────────────────────────────────────
-  MTScreenHooks.register('dashboard', 'animations.snapshot-values', function (context) {
-    const _prevVals = {}
-    document.querySelectorAll('#dashboard-content [data-val-key]').forEach(el => {
-      _prevVals[el.dataset.valKey] = el.textContent.trim()
-    })
-    context.metadata.previousValues = _prevVals
-  }, { phase: 'before', priority: 10 })
-
-  MTScreenHooks.register('dashboard', 'animations.dashboard', function (context) {
-    if (App._suppressScreenAnimations) return
-    const _prevVals = context.metadata.previousValues || {}
-    try {
-      _runDashCountUp()
-      _animProgressBars('#dashboard-content')
-      document.querySelectorAll(
-        '#dashboard-content .tx-row:not(.mt-anim-in), ' +
-        '#dashboard-content .tx-row-modern:not(.mt-anim-in)'
-      ).forEach((row, i) => {
-        row.classList.add('mt-anim-in')
-        row.style.animationDelay = `${Math.min(i * 50, 300)}ms`
-      })
-      // W1: digit roller on the hero net-worth value
-      _digitRoll('#dashboard-content .mt-net-value')
-      // W2: aurora (CSS handles it, just ensure ::before is active via class)
-      document.querySelectorAll('#dashboard-content .mt-net-card').forEach(c => {
-        c.classList.add('mt-aurora-on')
-      })
-      // W13: canvas particles in net-worth card
-      _netCardParticles()
-      // W15: diff highlight
-      setTimeout(() => {
-        document.querySelectorAll('#dashboard-content [data-val-key]').forEach(el => {
-          const key  = el.dataset.valKey
-          const prev = _prevVals[key]
-          const cur  = el.textContent.trim()
-          if (!prev || prev === cur) return
-          const pv = parseFloat(prev.replace(/[^0-9.-]/g, ''))
-          const cv = parseFloat(cur.replace(/[^0-9.-]/g, ''))
-          if (!isFinite(pv) || !isFinite(cv)) return
-          el.classList.remove('mt-num-up', 'mt-num-down')
-          void el.offsetWidth
-          el.classList.add(cv > pv ? 'mt-num-up' : 'mt-num-down')
-          setTimeout(() => el.classList.remove('mt-num-up', 'mt-num-down'), 700)
-        })
-      }, 80)
-      // W9: shake hero if net negative
-      setTimeout(() => {
-        const hero = document.querySelector('#dashboard-content .mt-net-value')
-        if (hero) {
-          const v = parseFloat(hero.textContent.replace(/[^0-9.-]/g, ''))
-          if (isFinite(v) && v < 0) {
-            hero.classList.remove('mt-shake')
-            void hero.offsetWidth
-            hero.classList.add('mt-shake')
-            setTimeout(() => hero.classList.remove('mt-shake'), 800)
-          }
-        }
-      }, 1100)
-    } catch (_) {}
-  }, { priority: 100 })
-
-  // ─────────────────────────────────────────────────────────────
-  // P1-F  Transaction list stagger
-  // ─────────────────────────────────────────────────────────────
-  function _staggerTxRows() {
-    if (S.txSearch) return
-    document.querySelectorAll(
-      '#tx-list-content .tx-row:not(.mt-anim-in), ' +
-      '#tx-list-content .tx-row-modern:not(.mt-anim-in)'
-    ).forEach((row, i) => {
-      row.classList.add('mt-anim-in')
-      row.style.animationDelay = `${Math.min(i * 50, 400)}ms`
-    })
-  }
-
-  MTScreenHooks.register('transactionList', 'animations.row-stagger', function () {
-    try { _staggerTxRows() } catch (_) {}
-  }, { priority:100 })
-
-  // ─────────────────────────────────────────────────────────────
-  // P2-A  Category button pop on tap
-  // ─────────────────────────────────────────────────────────────
-  document.addEventListener('click', function (e) {
-    const btn = e.target.closest('.cat-btn')
-    if (!btn) return
-    btn.classList.remove('mt-pop')
-    void btn.offsetWidth
-    btn.classList.add('mt-pop')
-    setTimeout(() => btn.classList.remove('mt-pop'), 380)
-  }, true)
-
-  // ─────────────────────────────────────────────────────────────
-  // P2-B  Numpad key ripple
-  // ─────────────────────────────────────────────────────────────
-  document.addEventListener('pointerdown', function (e) {
-    const key = e.target.closest('.numpad-key')
-    if (!key) return
-    const rect = key.getBoundingClientRect()
-    const sz   = Math.max(rect.width, rect.height)
-    const x    = e.clientX - rect.left - sz / 2
-    const y    = e.clientY - rect.top  - sz / 2
-    const rip  = document.createElement('span')
-    rip.className = 'mt-ripple'
-    rip.style.cssText = `width:${sz}px;height:${sz}px;left:${x}px;top:${y}px`
-    key.appendChild(rip)
-    setTimeout(() => rip.remove(), 780)
-  })
-
-  // ─────────────────────────────────────────────────────────────
-  // P2-C  Reports: stagger cards + animate category bars
-  // ─────────────────────────────────────────────────────────────
-  function _staggerReportCards() {
-    document.querySelectorAll(
-      '#reports-content .card:not(.mt-card-in), ' +
-      '#reports-content .insight-row:not(.mt-card-in)'
-    ).forEach((el, i) => {
-      el.classList.add('mt-card-in')
-      el.style.animationDelay = `${Math.min(i * 65, 420)}ms`
-    })
-  }
-
-  function _animCatBars() {
-    document.querySelectorAll('#reports-content .report-cat-fill').forEach(el => {
-      const target = el.style.width
-      if (!target || target === '0%') return
-      el.style.transition = 'none'
-      el.style.width = '0%'
-      void el.offsetWidth
-      el.style.transition = 'width 1s cubic-bezier(.25, .46, .45, .94)'
-      el.style.width = target
-    })
-  }
-
-  MTScreenHooks.register('reports', 'animations.core', function () {
-    try {
-      _staggerReportCards()
-      _animProgressBars('#reports-content')
-      _animCatBars()
-      // W10: SVG bar draw on trend chart
-      setTimeout(_animTrendBars, 120)
-    } catch (_) {}
-  }, { priority: 100 })
-
-  // ─────────────────────────────────────────────────────────────
-  // P2-D  Wallets: animate progress bars + W14
-  // ─────────────────────────────────────────────────────────────
-  MTScreenHooks.register('wallets', 'animations.core', function () {
-    try {
-      _animProgressBars('#wallets-content')
-      // W14: elastic scroll perspective
-      _setupElasticScroll()
-    } catch (_) {}
-  }, { priority: 100 })
-
-  // ─────────────────────────────────────────────────────────────
-  // P3-A  Flash newly-saved tx row green + W5 FAB particles +
-  //       W12 checkmark — only when save actually succeeds
-  // ─────────────────────────────────────────────────────────────
-  MTScreenHooks.register('transactionSave', 'animations.save-feedback', function (context) {
-    if (context.result !== true) return
-
-    // W12: checkmark overlay immediately on success
-    _showCheckmark()
-
-    // Green row flash
-    setTimeout(() => {
-      try {
-        const first = document.querySelector(
-          '#tx-list-content .tx-row, #tx-list-content .tx-row-modern'
-        )
-        if (!first) return
-        first.classList.remove('mt-tx-flash')
-        void first.offsetWidth
-        first.classList.add('mt-tx-flash')
-        setTimeout(() => first.classList.remove('mt-tx-flash'), 1700)
-      } catch (_) {}
-    }, 220)
-  }, { priority:10 })
-
-  // ─────────────────────────────────────────────────────────────
-  // P3-B  Wallet card 3-D tilt on desktop hover
-  // ─────────────────────────────────────────────────────────────
-  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
-    document.addEventListener('mousemove', function (e) {
-      const card = e.target.closest?.('.wallet-card')
-      if (!card) return
-      const r  = card.getBoundingClientRect()
-      const dx = ((e.clientX - r.left)  / r.width  - .5) * 2
-      const dy = ((e.clientY - r.top)   / r.height - .5) * 2
-      card.style.transform  = `perspective(700px) rotateX(${(-dy * 3.5).toFixed(2)}deg) rotateY(${(dx * 3.5).toFixed(2)}deg) scale(1.014)`
-      card.style.transition = 'transform .08s ease'
-    })
-    document.addEventListener('mouseleave', function (e) {
-      const card = e.target.closest?.('.wallet-card')
-      if (card) {
-        card.style.transform  = ''
-        card.style.transition = 'transform .32s ease'
-      }
-    }, true)
-
-    // W11: magnetic FAB
-    _setupMagneticFab()
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // P3-C  Delete row slide-out
-  // ─────────────────────────────────────────────────────────────
-  App.registerDeleteTxMiddleware?.('confirm', 'delete-row-animation', ctx => {
-    const txId = S.selectedTxId
-    if (txId) {
-      const row = document.querySelector(`[data-txid="${txId}"]`)
-      if (row) {
-        row.classList.add('mt-row-delete')
-        setTimeout(() => { try { ctx.next() } catch (_) {} }, 420)
-        return true
-      }
-    }
-    return ctx.next()
-  }, { priority: 200 })
-
-  // ─────────────────────────────────────────────────────────────
-  // P4-A  Confetti burst — window.MT_confetti(x, y)
-  // ─────────────────────────────────────────────────────────────
-  const _CONFETTI_COLORS = [
-    '#2563EB', '#16A34A', '#F59E0B', '#7C3AED',
-    '#DC2626', '#0EA5E9', '#F97316', '#EC4899',
-  ]
-  window.MT_confetti = function (cx, cy) {
-    for (let i = 0; i < 26; i++) {
-      const el = document.createElement('div')
-      el.className = 'mt-confetti'
-      const w = (5 + Math.random() * 6).toFixed(1)
-      const h = (5 + Math.random() * 6).toFixed(1)
-      el.style.cssText = [
-        `left:${(cx + (Math.random() - .5) * 100).toFixed(0)}px`,
-        `top:${cy}px`,
-        `width:${w}px`,
-        `height:${h}px`,
-        `background:${_CONFETTI_COLORS[i % _CONFETTI_COLORS.length]}`,
-        `border-radius:${Math.random() > .45 ? '50%' : '2px'}`,
-        `animation-delay:${(Math.random() * 220).toFixed(0)}ms`,
-        `animation-duration:${(900 + Math.random() * 500).toFixed(0)}ms`,
-      ].join(';')
-      document.body.appendChild(el)
-      setTimeout(() => el.remove(), 1700)
-    }
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // P4-B  Skeleton shimmer — window.MT_skeleton(container, rows)
-  // ─────────────────────────────────────────────────────────────
-  window.MT_skeleton = function (container, rows) {
-    if (!container) return
-    container.innerHTML = Array.from({ length: rows || 4 }, () => `
-      <div style="padding:10px 0;border-bottom:1px solid var(--border);display:flex;gap:10px;align-items:center">
-        <div class="mt-skeleton" style="width:38px;height:38px;border-radius:13px;flex-shrink:0"></div>
-        <div style="flex:1;min-width:0">
-          <div class="mt-skeleton" style="height:13px;width:${55 + (Math.random() * 28 | 0)}%;margin-bottom:6px;border-radius:6px"></div>
-          <div class="mt-skeleton" style="height:10px;width:${26 + (Math.random() * 18 | 0)}%;border-radius:5px"></div>
-        </div>
-        <div class="mt-skeleton" style="width:54px;height:14px;border-radius:6px"></div>
-      </div>`).join('')
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // W1: Digit roller — slot-machine per-character on hero value
-  // ─────────────────────────────────────────────────────────────
-  function _digitRoll(selector) {
-    if (S.settings?.hideMoney) return
-    const el = document.querySelector(selector)
-    if (!el) return
-    const text = el.textContent.trim()
-    if (!text || text.includes('*')) return
-    el.innerHTML = text.split('').map((ch, i) => {
-      const delay = (i * 50).toFixed(0)
-      return `<span class="mt-digit-wrap"><span class="mt-digit-inner" style="animation-delay:${delay}ms">${ch}</span></span>`
-    }).join('')
-    // Restore plain text after animation finishes
-    setTimeout(() => { if (el.isConnected) el.textContent = text }, text.length * 50 + 700)
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // W4: Budget ring injection
-  // ─────────────────────────────────────────────────────────────
-  function _injectBudgetRing(container) {
-    const bars = container.querySelectorAll('.progress-wrap, .budget-progress-wrap')
-    bars.forEach(wrap => {
-      if (wrap.querySelector('.mt-budget-ring-wrap')) return
-      const fill = wrap.querySelector('.progress-fill, .wc-prog-fill')
-      if (!fill) return
-      const pct = parseFloat(fill.style.width) || 0
-      const r   = 18
-      const circ = 2 * Math.PI * r
-      const used = circ * (1 - Math.min(pct, 100) / 100)
-      const color = pct > 90 ? '#EF4444' : pct > 70 ? '#F59E0B' : '#16A34A'
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-      svg.setAttribute('width', '44'); svg.setAttribute('height', '44')
-      svg.setAttribute('viewBox', '0 0 44 44')
-      svg.classList.add('mt-budget-ring')
-      svg.innerHTML = `
-        <circle class="track" cx="22" cy="22" r="${r}"/>
-        <circle class="fill" cx="22" cy="22" r="${r}"
-          stroke="${color}"
-          stroke-dasharray="${circ.toFixed(2)}"
-          stroke-dashoffset="${circ.toFixed(2)}"/>`
-      const ringWrap = document.createElement('div')
-      ringWrap.className = 'mt-budget-ring-wrap'
-      ringWrap.appendChild(svg)
-      wrap.insertBefore(ringWrap, wrap.firstChild)
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        const c = svg.querySelector('.fill')
-        if (c) c.style.strokeDashoffset = used.toFixed(2)
-      }))
-    })
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // W5: FAB particle burst
-  // ─────────────────────────────────────────────────────────────
-  // ─────────────────────────────────────────────────────────────
-  // W6: Typewriter on AI insight text
-  // ─────────────────────────────────────────────────────────────
-  function _typewriterInsights() {
-    document.querySelectorAll('.insight-body:not([data-tw-done])').forEach(el => {
-      el.dataset.twDone = '1'
-      const full = el.textContent
-      if (!full || full.length < 5) return
-      el.textContent = ''
-      const cursor = document.createElement('span')
-      cursor.className = 'mt-typewriter-cursor'
-      el.appendChild(cursor)
-      let i = 0
-      const iv = setInterval(() => {
-        if (i >= full.length) {
-          clearInterval(iv)
-          cursor.remove()
-          el.textContent = full
-          return
-        }
-        cursor.insertAdjacentText('beforebegin', full[i++])
-      }, 22)
-    })
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // W7: Balance flip when toggling hide-money
-  // ─────────────────────────────────────────────────────────────
-  const _origToggleHide = App.toggleHideMoney?.bind(App)
-  if (_origToggleHide) {
-    App.toggleHideMoney = function (...args) {
-      const targets = document.querySelectorAll(
-        '.mt-net-value, .mt-wallet-mini .value, .wc-balance'
-      )
-      targets.forEach(el => {
-        el.style.transformOrigin = '50% 50%'
-        el.classList.remove('mt-flip-out', 'mt-flip-in')
-        void el.offsetWidth
-        el.classList.add('mt-flip-out')
-      })
-      setTimeout(() => {
-        _origToggleHide(...args)
-        targets.forEach(el => {
-          el.classList.remove('mt-flip-out')
-          void el.offsetWidth
-          el.classList.add('mt-flip-in')
-          setTimeout(() => el.classList.remove('mt-flip-in'), 500)
-        })
-      }, 300)
-    }
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // W10: SVG bar draw on trend chart rects
-  // ─────────────────────────────────────────────────────────────
-  function _animTrendBars() {
-    // Chart bars only: the 2.5D icon tiles (svg.cm-ico) are drawn with rects too
-    document.querySelectorAll('#reports-content svg:not(.cm-ico) rect:not(.mt-bar-draw)').forEach((rect, i) => {
-      rect.classList.add('mt-bar-draw')
-      rect.style.animationDelay = `${i * 60}ms`
-    })
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // W11: Magnetic FAB (desktop pointer only)
-  // ─────────────────────────────────────────────────────────────
-  function _setupMagneticFab() {
-    const fab = document.getElementById('fab')
-    if (!fab) return
-    fab.classList.add('mt-magnetic')
-    document.addEventListener('mousemove', function (e) {
-      if (fab.classList.contains('hidden')) return
-      const r   = fab.getBoundingClientRect()
-      const cx  = r.left + r.width  / 2
-      const cy  = r.top  + r.height / 2
-      const dx  = e.clientX - cx
-      const dy  = e.clientY - cy
-      const dist = Math.hypot(dx, dy)
-      if (dist < 70) {
-        const pull = (1 - dist / 70) * 14
-        fab.style.setProperty('--mt-fab-tx', `${(dx / dist * pull).toFixed(2)}px`)
-        fab.style.setProperty('--mt-fab-ty', `${(dy / dist * pull).toFixed(2)}px`)
-      } else {
-        fab.style.setProperty('--mt-fab-tx', '0px')
-        fab.style.setProperty('--mt-fab-ty', '0px')
-      }
-    }, { passive: true })
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // W12: Save-success checkmark overlay
-  // ─────────────────────────────────────────────────────────────
-  function _showCheckmark() {
-    const existing = document.querySelector('.mt-checkmark-overlay')
-    if (existing) existing.remove()
-    const wrap = document.createElement('div')
-    wrap.className = 'mt-checkmark-overlay'
-    wrap.innerHTML = `<svg width="80" height="80" viewBox="0 0 80 80">
-      <circle cx="40" cy="40" r="36"/>
-      <path d="M24 40 l12 12 l20-22"/>
-    </svg>`
-    document.body.appendChild(wrap)
-    setTimeout(() => wrap.remove(), 1700)
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // W13: Canvas floating particles in net-worth card
-  // ─────────────────────────────────────────────────────────────
-  function _netCardParticles() {
-    const card = document.querySelector('#dashboard-content .mt-net-card')
-    if (!card) return
-    const existing = card.querySelector('.mt-net-canvas')
-    if (existing) existing.remove()
-    const canvas = document.createElement('canvas')
-    canvas.className = 'mt-net-canvas'
-    canvas.width  = card.offsetWidth  || 320
-    canvas.height = card.offsetHeight || 120
-    card.insertBefore(canvas, card.firstChild)
-    const ctx  = canvas.getContext('2d')
-    const N    = 18
-    const dots = Array.from({ length: N }, () => ({
-      x: Math.random() * canvas.width,
-      y: Math.random() * canvas.height,
-      r: 1.2 + Math.random() * 2,
-      vx: (Math.random() - .5) * .4,
-      vy: (Math.random() - .5) * .4,
-      a: .12 + Math.random() * .2,
-    }))
-    ;(function loop() {
-      if (!canvas.isConnected) return
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
-      dots.forEach(d => {
-        d.x += d.vx; d.y += d.vy
-        if (d.x < 0) d.x = canvas.width
-        if (d.x > canvas.width)  d.x = 0
-        if (d.y < 0) d.y = canvas.height
-        if (d.y > canvas.height) d.y = 0
-        ctx.beginPath()
-        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2)
-        ctx.fillStyle = `rgba(255,255,255,${d.a})`
-        ctx.fill()
-      })
-      requestAnimationFrame(loop)
-    })()
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // W14: Elastic scroll perspective in wallets page
-  // ─────────────────────────────────────────────────────────────
-  function _setupElasticScroll() {
-    const scroller = document.getElementById('wallets-content')
-    if (!scroller || scroller._mtElastic) return
-    scroller._mtElastic = true
-    let _last = 0
-    scroller.addEventListener('scroll', function () {
-      const vel = scroller.scrollTop - _last
-      _last = scroller.scrollTop
-      const tilt = Math.max(-6, Math.min(6, vel * .4))
-      scroller.querySelectorAll('.wallet-card').forEach(card => {
-        card.style.transform  = `rotateX(${(-tilt).toFixed(2)}deg)`
-        card.style.transition = 'transform .1s ease'
-      })
-      clearTimeout(scroller._mtElasticT)
-      scroller._mtElasticT = setTimeout(() => {
-        scroller.querySelectorAll('.wallet-card').forEach(card => {
-          card.style.transform  = 'rotateX(0deg)'
-          card.style.transition = 'transform .45s cubic-bezier(.34,1.56,.64,1)'
-        })
-      }, 80)
-    }, { passive: true })
-  }
-
-  // ─────────────────────────────────────────────────────────────
-  // W6: Hook into AI insights render (watch for insight-body els)
-  // ─────────────────────────────────────────────────────────────
-  ;(function _watchInsights() {
-    const obs = new MutationObserver(() => {
-      try { _typewriterInsights() } catch (_) {}
-    })
-    obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true })
-  })()
-
-  // ─────────────────────────────────────────────────────────────
-  // W4: inject budget rings after wallet/report renders
-  // ─────────────────────────────────────────────────────────────
-  MTScreenHooks.register('wallets', 'animations.budget-ring', function () {
-    try {
-      setTimeout(() => _injectBudgetRing(document.getElementById('wallets-content') || document.body), 300)
-    } catch (_) {}
-  }, { priority: 110 })
-
-  // ─────────────────────────────────────────────────────────────
-  // Init
-  // ─────────────────────────────────────────────────────────────
-  try {
-    const cur = S.page || 'dashboard'
-    document.body.classList.add(`is-${cur}`)
-  } catch (_) {}
-
-  // ═══════════════════════════════════════════════════════════════
-  // Extended Animations  N1 – N30
-  // ═══════════════════════════════════════════════════════════════
-
-  // ── N1/N2: Chip sliding pill indicator ─────────────────────
-  function _setupChipPill(container) {
-    if (!container || container._mtPill) return
-    container._mtPill = true
-    const pill = document.createElement('div')
-    pill.className = 'mt-chip-pill'
-    container.style.position = 'relative'
-    container.insertBefore(pill, container.firstChild)
-
-    function _move() {
-      // Re-inject if innerHTML was replaced and removed the pill
-      if (!container.contains(pill)) {
-        container.insertBefore(pill, container.firstChild)
-      }
-      // chips use class "chip active" or "chip mini active"
-      const active = container.querySelector('.chip.active')
-      if (!active || active === pill) { pill.style.opacity = '0'; return }
-      const cr = container.getBoundingClientRect()
-      const ar = active.getBoundingClientRect()
-      if (!ar.width) { pill.style.opacity = '0'; return }
-      pill.style.opacity = '.18'
-      pill.style.left   = `${ar.left - cr.left}px`
-      pill.style.top    = `${ar.top  - cr.top}px`
-      pill.style.width  = `${ar.width}px`
-      pill.style.height = `${ar.height}px`
-    }
-
-    // childList catches innerHTML replacements; attributes catches class toggling
-    new MutationObserver(_move).observe(container, {
-      childList: true, subtree: true,
-      attributes: true, attributeFilter: ['class']
-    })
-    setTimeout(_move, 60)
-  }
-  ;(function _initPills() {
-    const ids = ['tx-month-chips','tx-type-chips','report-month-chips','report-view-chips']
-    ids.forEach(id => { const el = document.getElementById(id); if (el) _setupChipPill(el) })
-    new MutationObserver(() => ids.forEach(id => {
-      const el = document.getElementById(id); if (el && !el._mtPill) _setupChipPill(el)
-    })).observe(document.getElementById('app') || document.body, { childList: true, subtree: true })
-  })()
-
-  // ── N3: Amount display pulse on numpad keystroke ────────────
-  document.addEventListener('pointerdown', function (e) {
-    if (!e.target.closest('.numpad-key')) return
-    const disp = document.querySelector(
-      '.amount-display, .add-amount-display, .numpad-display, ' +
-      '[class*="amount-big"], [class*="amount-val"], [class*="amount-display"]'
-    )
-    if (!disp) return
-    disp.classList.remove('mt-amount-pulse')
-    void disp.offsetWidth
-    disp.classList.add('mt-amount-pulse')
-    setTimeout(() => disp.classList.remove('mt-amount-pulse'), 280)
-  })
-
-  // ── N4: Toast slide-in — CSS handles entry; JS adds hide anim
+  // ── Kept from the old suite: toast exit, sub-screen exit, merchant clear ──
+  // ui_v2.css animates .toast.mt-hiding and #sub-screen.mt-sub-closing.
   ;(function _patchToast() {
     const _origT = window.toast
     if (!_origT) return
     window.toast = function (msg, type = 'info') {
       const result = _origT(msg, type)
-      // Find the newest toast and ensure hide animation before DOM removal
-      const container = document.getElementById('toast-container')
-      if (!container) return result
-      const toasts = container.querySelectorAll('.toast')
-      // The last added toast is the one just created
-      const latest = toasts[toasts.length - 1]
+      const toasts = document.getElementById('toast-container')?.querySelectorAll('.toast')
+      const latest = toasts && toasts[toasts.length - 1]
       if (latest && !latest._mtPatchedRemove) {
         latest._mtPatchedRemove = true
         const _origRemove = latest.remove.bind(latest)
@@ -22966,874 +22414,32 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     }
   })()
 
-
-  // ── N9: CC payment progress ring ───────────────────────────
-  ;(function _ccPayRing() {
-    const overlay = document.getElementById('overlay-cc-pay')
-    if (!overlay) return
-    overlay.addEventListener('input', function (e) {
-    })
-  })()
-
-  // ── N10: Transaction summary count-up ──────────────────────
-  MTScreenHooks.register('transactionList', 'animations.legacy-summary', function (context) {
-    try {
-      document.querySelectorAll('#tx-summary strong, #tx-summary b, #tx-summary .sum-val').forEach(el => {
-        _countUp(el, 800)
-      })
-    } catch (_) {}
-  }, { priority:110 })
-
-  // ── N11: Recurring icon slow spin ─────────────────────────
-  ;(function _watchRecurringIcons() {
-    const _seen = new WeakSet()
-    function _spin(root) {
-      root.querySelectorAll(
-        '.tx-recurring, [class*="recurring-icon"], [class*="recur-badge"] svg, ' +
-        '.tx-row [title*="วน"], .tx-row [title*="recurring"]'
-      ).forEach(el => {
-        if (_seen.has(el)) return
-        _seen.add(el)
-        el.classList.add('mt-rec-spin')
-      })
-    }
-    new MutationObserver(() => {
-      try { _spin(document.getElementById('app') || document.body) } catch (_) {}
-    }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true })
-    _spin(document.body)
-  })()
-
-  // ── N12 + N21: Wallet page: negative glow + budget colors ──
-  MTScreenHooks.register('wallets', 'animations.balance-and-budget-state', function () {
-      try {
-        // N12: negative balance red glow (skip credit cards — negative balance is expected)
-        document.querySelectorAll('#wallets-content .wc-card, #wallets-content .wallet-card:not(.wallet-card-credit)').forEach(card => {
-          const balEl = card.querySelector('.wc-balance, [class*="balance"]')
-          if (!balEl) return
-          const neg = /^[-−]/.test(balEl.textContent.trim())
-          card.classList.toggle('mt-wallet-neg', neg)
-        })
-        // N21: budget bar color zones
-        document.querySelectorAll('#wallets-content .progress-bar, #wallets-content [class*="progress-wrap"]').forEach(wrap => {
-          const fill = wrap.querySelector('.progress-fill, .wc-prog-fill, [class*="prog-fill"]')
-          if (!fill) return
-          const pct = parseFloat(fill.style.width) || 0
-          wrap.classList.remove('mt-bar-warn', 'mt-bar-danger')
-          if (pct > 90) wrap.classList.add('mt-bar-danger')
-          else if (pct > 70) wrap.classList.add('mt-bar-warn')
-        })
-      } catch (_) {}
-  }, { priority: 120 })
-
-  // ── N13 + N24 + N27: Reports extra hooks ──────────────────
-  MTScreenHooks.register('reports', 'animations.enhanced', function () {
-      try {
-        const content = document.getElementById('reports-content')
-        // N13: fade in new content (declarative CSS animation — always completes on
-        // its own, so it can't be left mid-transition by a re-entrant renderReports() call)
-        if (content) {
-          content.classList.remove('mt-reports-fade-in')
-          void content.offsetWidth // force reflow so the animation restarts every call
-          content.classList.add('mt-reports-fade-in')
-        }
-        // N24: insight rows use flip-in instead of card-in
-        setTimeout(() => {
-          document.querySelectorAll('#reports-content .insight-row.mt-card-in:not(.mt-flip-card-in)').forEach((el, i) => {
-            el.classList.remove('mt-card-in')
-            el.classList.add('mt-flip-card-in')
-            el.style.animationDelay = `${Math.min(i * 85, 420)}ms`
-          })
-        }, 60)
-        // N27: confetti on 3+ month under-budget streak badge
-        setTimeout(() => {
-          const badge = document.querySelector(
-            '#reports-content [class*="streak"], #reports-content [class*="budget-ok"], ' +
-            '#reports-content [data-streak]'
-          )
-          if (!badge || badge._mtStreakDone) return
-          const n = parseInt(badge.dataset.streak || badge.textContent.match(/\d+/)?.[0] || '0')
-          if (n < 3) return
-          badge._mtStreakDone = true
-          const r = badge.getBoundingClientRect()
-          window.MT_confetti?.(r.left + r.width / 2, r.top + r.height / 2)
-        }, 400)
-      } catch (_) {}
-  }, { priority: 120 })
-
-  // ── N14: Sheet handle pulse on overlay open ────────────────
-  ;(function _patchOpenOverlayHandle() {
-    const _prev = App.openOverlay?.bind(App)
-    App.openOverlay = function (id) {
-      _prev?.(id)
-      try {
-        const el = document.getElementById(id)
-        const handle = el?.querySelector('.sheet-handle')
-        if (!handle) return
-        handle.classList.remove('mt-handle-pop')
-        void handle.offsetWidth
-        handle.classList.add('mt-handle-pop')
-        setTimeout(() => handle.classList.remove('mt-handle-pop'), 750)
-      } catch (_) {}
-    }
-  })()
-
-  // ── N15: More-item / settings-row tap ripple ───────────────
-  document.addEventListener('pointerdown', function (e) {
-    const row = e.target.closest('.more-item, .settings-row')
-    if (!row) return
-    const rect = row.getBoundingClientRect()
-    const sz   = Math.max(rect.width, rect.height)
-    const rip  = document.createElement('span')
-    rip.className = 'mt-item-ripple'
-    rip.style.cssText = `width:${sz}px;height:${sz}px;left:${e.clientX-rect.left-sz/2}px;top:${e.clientY-rect.top-sz/2}px`
-    row.appendChild(rip)
-    setTimeout(() => rip.remove(), 620)
-  })
-
-  // ── N16: Transfer row dashed animated arrow ────────────────
-  ;(function _watchTransferRows() {
-    const _seen = new WeakSet()
-    const _svgHtml = `<svg class="mt-transfer-svg" width="20" height="10" viewBox="0 0 20 10" style="vertical-align:middle;flex-shrink:0"><line x1="0" y1="5" x2="15" y2="5"/><polyline points="11,1 15,5 11,9"/></svg>`
-
-    function _injectArrows(root) {
-      // Actual class from app: tx-row--transfer (e.g. "tx-row tx-row-modern tx-row--transfer")
-      root.querySelectorAll('.tx-row--transfer').forEach(row => {
-        if (_seen.has(row)) return
-        _seen.add(row)
-        const sub = row.querySelector('.tx-sub')
-        if (!sub) return
-        // The → lives inside a .tx-meta-pill span
-        const pill = Array.from(sub.querySelectorAll('.tx-meta-pill'))
-          .find(p => p.textContent.includes('→'))
-        if (!pill) return
-        if (pill.querySelector('.mt-transfer-svg')) return
-        // Replace the → character with the animated SVG arrow
-        pill.innerHTML = pill.innerHTML.replace('→', _svgHtml)
-      })
-    }
-
-    new MutationObserver(() => {
-      try {
-        ['tx-list-content','dashboard-content'].forEach(id => {
-          const el = document.getElementById(id)
-          if (el) _injectArrows(el)
-        })
-      } catch (_) {}
-    }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true })
-  })()
-
-  // ── N17: Date picker month slide ───────────────────────────
-  ;(function _watchDatePicker() {
-    let _lastLabel = null
-    new MutationObserver(() => {
-      const header = document.querySelector(
-        '.date-picker-header, .month-nav-label, [class*="datepick"] [class*="title"]'
-      )
-      if (!header) return
-      const cur = header.textContent.trim()
-      if (cur === _lastLabel) return
-      const prev = _lastLabel
-      _lastLabel = cur
-      if (!prev) return
-      const grid = header.nextElementSibling
-      if (!grid) return
-      grid.style.cssText = 'transform:translateX(28px);opacity:0;transition:transform .32s cubic-bezier(.34,1.56,.64,1),opacity .24s ease'
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        grid.style.transform = 'translateX(0)'
-        grid.style.opacity   = '1'
-        setTimeout(() => { grid.style.cssText = '' }, 360)
-      }))
-    }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true, characterData: true })
-  })()
-
-
-  // ── N22: Color swatch bounce ────────────────────────────────
-  document.addEventListener('change', function (e) {
-    const sw = e.target.closest('input[type="color"], .color-swatch, [class*="color-opt"]')
-    if (!sw) return
-    sw.classList.remove('mt-swatch-pop')
-    void sw.offsetWidth
-    sw.classList.add('mt-swatch-pop')
-    setTimeout(() => sw.classList.remove('mt-swatch-pop'), 400)
-  })
-  document.addEventListener('click', function (e) {
-    const sw = e.target.closest('.color-dot, [class*="color-chip"], [class*="color-btn"]')
-    if (!sw) return
-    sw.classList.remove('mt-swatch-pop')
-    void sw.offsetWidth
-    sw.classList.add('mt-swatch-pop')
-    setTimeout(() => sw.classList.remove('mt-swatch-pop'), 400)
-  })
-
-  // ── N23: Amount display fluid font resize ──────────────────
-  ;(function _amountFluidSize() {
-    const _sizes = [60, 54, 46, 40, 34, 30, 26, 22]
-    document.addEventListener('pointerdown', function (e) {
-      if (!e.target.closest('.numpad-key')) return
-      setTimeout(() => {
-        const disp = document.querySelector(
-          '.amount-display, .add-amount-display, .numpad-display, ' +
-          '[class*="amount-big"], [class*="amount-val"], [class*="amount-display"]'
-        )
-        if (!disp) return
-        const len = disp.textContent.replace(/[^0-9.]/g, '').length
-        const sz  = _sizes[Math.min(len > 0 ? len - 1 : 0, _sizes.length - 1)]
-        disp.style.fontSize  = `${sz}px`
-        disp.style.transition = 'font-size .15s cubic-bezier(.34, 1.56, .64, 1)'
-      }, 16)
-    })
-  })()
-
-  // ── N25: CC high-utilization bar shimmer ───────────────────
-  ;(function _watchCCShimmer() {
-    const _seen = new WeakSet()
-    function _shimmer(root) {
-      root.querySelectorAll('.wc-prog-fill, .cc-usage-fill, [class*="cc-prog"]').forEach(el => {
-        if (_seen.has(el)) return
-        const pct = parseFloat(el.style.width) || 0
-        if (pct < 60) return
-        _seen.add(el)
-        const cur = el.style.backgroundImage || ''
-        if (!cur.includes('linear-gradient')) {
-          el.style.backgroundImage = `linear-gradient(90deg,transparent 0%,rgba(255,255,255,.28) 50%,transparent 100%)`
-        }
-        el.style.backgroundSize = '200% 100%'
-        if (!(el.style.animation || '').includes('mt-shimmer')) {
-          el.style.animation = (el.style.animation ? el.style.animation + ', ' : '') + 'mt-shimmer 2s ease infinite'
-        }
-      })
-    }
-    new MutationObserver(() => {
-      try { _shimmer(document.getElementById('wallets-content') || document.body) } catch (_) {}
-    }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true })
-  })()
-
-  // ── N26: Wallet mini flash after successful save ────────────
-  MTScreenHooks.register('transactionSave', 'animations.wallet-snapshot', function (context) {
-    const _snap = {}
-    document.querySelectorAll('#dashboard-content .mt-wallet-mini').forEach(card => {
-      const key = card.dataset.walletId || card.dataset.id || card.dataset.wid
-      const val = card.querySelector('.value, [class*="balance"], [class*="amount"]')?.textContent.trim()
-      if (key) _snap[key] = val
-    })
-    context.metadata.walletValues = _snap
-  }, { phase:'before', priority:10 })
-
-  MTScreenHooks.register('transactionSave', 'animations.wallet-flash', function (context) {
-    if (context.result !== true) return
-    const _snap = context.metadata.walletValues || {}
-    setTimeout(() => {
-      try {
-        document.querySelectorAll('#dashboard-content .mt-wallet-mini').forEach(card => {
-          const key    = card.dataset.walletId || card.dataset.id || card.dataset.wid
-          const newVal = card.querySelector('.value, [class*="balance"], [class*="amount"]')?.textContent.trim()
-          if (!key || !newVal || _snap[key] === newVal) return
-          const pv = parseFloat((_snap[key] || '').replace(/[^0-9.-]/g, ''))
-          const cv = parseFloat(newVal.replace(/[^0-9.-]/g, ''))
-          card.classList.remove('mt-wallet-flash-pos', 'mt-wallet-flash-neg')
-          void card.offsetWidth
-          card.classList.add(cv >= pv ? 'mt-wallet-flash-pos' : 'mt-wallet-flash-neg')
-          setTimeout(() => card.classList.remove('mt-wallet-flash-pos', 'mt-wallet-flash-neg'), 1400)
-        })
-      } catch (_) {}
-    }, 320)
-  }, { priority:20 })
-
-  // N30: Empty state multi-bounce handled by CSS override of .empty-icon
-
-})()
-
-/* ================================================================
-   MT Animation Suite · Wave 2  (A1–A8 + B1–B26)
-   Non-invasive IIFE. All wrappers chain via the standard
-   _prev = App.fn?.bind(App) pattern.
-   ================================================================ */
-;(function () {
-  'use strict'
-  if (typeof App === 'undefined' || typeof S === 'undefined') return
-
-  // ── Lite count-up helper (Wave 1's _countUp is IIFE-private) ──
-  function _cu(el, dur) {
-    if (!el || S.settings?.hideMoney) return
-    const orig = (el.textContent || '').trim()
-    if (!orig || orig.includes('*')) return
-    const numStr = orig.replace(/[^0-9.]/g, '')
-    const val    = parseFloat(numStr)
-    if (!isFinite(val) || val === 0) return
-    const hasDec  = /\.\d/.test(orig)
-    const hasBaht = orig.includes('฿')
-    const isNeg   = /^[-–]/.test(orig) || /฿\s*[-–]/.test(orig)
-    const t0      = performance.now()
-    ;(function tick(now) {
-      const p    = Math.min((now - t0) / dur, 1)
-      if (p >= 1) { el.textContent = orig; return }
-      const ease = 1 - (1 - p) ** 3
-      const cur  = val * ease
-      const fmt  = hasDec
-        ? cur.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-        : Math.round(cur).toLocaleString('th-TH')
-      el.textContent = (isNeg ? '-' : '') + (hasBaht ? '฿' : '') + fmt
-      requestAnimationFrame(tick)
-    })(t0)
-  }
-
-  // ── A1: Sub-screen exit slide animation ───────────────────────
+  // The exit plays for 240ms before the real close. A screen opened in that
+  // window cancels the pending close, so it is never shut by the old one.
   const _prevCloseSubScreen = App.closeSubScreen?.bind(App)
+  const _prevOpenSubScreen = App.openSubScreen?.bind(App)
+  let _subCloseTimer = 0
+  if (_prevOpenSubScreen) {
+    App.openSubScreen = function (...args) {
+      if (_subCloseTimer) {
+        clearTimeout(_subCloseTimer)
+        _subCloseTimer = 0
+        document.getElementById('sub-screen')?.classList.remove('mt-sub-closing')
+      }
+      return _prevOpenSubScreen(...args)
+    }
+  }
   App.closeSubScreen = function () {
     const ss = document.getElementById('sub-screen')
-    if (!ss?.classList.contains('open')) {
-      _prevCloseSubScreen?.()
-      return
-    }
+    if (_subCloseTimer) return
+    if (!ss?.classList.contains('open') || M()?.reduced()) { _prevCloseSubScreen?.(); return }
     ss.classList.add('mt-sub-closing')
-    setTimeout(() => {
+    _subCloseTimer = setTimeout(() => {
+      _subCloseTimer = 0
       ss.classList.remove('mt-sub-closing')
       _prevCloseSubScreen?.()
-    }, 280)
+    }, 240)
   }
-
-  // ── A2 + B3 + B4: renderWallets combined hook ─────────────────
-  MTScreenHooks.register('wallets', 'animations.entrance-and-summary', function () {
-      try {
-        // A2: wallet card entrance stagger
-        document.querySelectorAll('#wallets-content .wallet-card:not(.mt-w2-in)').forEach((card, i) => {
-          card.classList.add('mt-w2-in')
-          card.style.animation = `mt-tx-in .45s ease ${Math.min(i * 65, 390)}ms both`
-        })
-        // B4: wallet summary count-up
-        document.querySelectorAll('#wallets-summary strong').forEach(el => _cu(el, 900))
-      } catch (_) {}
-  }, { priority: 130 })
-
-  // ── A3: FAB scroll hide/show ──────────────────────────────────
-  let _fabHidden = false
-  let _fabLastY   = 0
-  ;(function _setupFabScroll() {
-    document.addEventListener('scroll', function (e) {
-      const fab = document.getElementById('fab')
-      if (!fab || fab.classList.contains('hidden')) return
-      if (!e.target?.classList?.contains('page-scroll')) return
-      const cur   = e.target.scrollTop || 0
-      const delta = cur - _fabLastY
-      _fabLastY   = cur
-      if (delta > 8 && !_fabHidden && cur > 60) {
-        _fabHidden = true
-        fab.classList.add('mt-fab-hidden')
-      } else if (delta < -5 && _fabHidden) {
-        _fabHidden = false
-        fab.classList.remove('mt-fab-hidden')
-      }
-    }, { passive: true, capture: true })
-  })()
-
-  // Reset FAB when switching tabs
-  ;(function _patchShowPageFab() {
-    const _prev = App.showPage?.bind(App)
-    App.showPage = function (page) {
-      _prev?.(page)
-      _fabHidden = false
-      _fabLastY  = 0
-      document.getElementById('fab')?.classList.remove('mt-fab-hidden')
-    }
-  })()
-
-  // ── A4 + B15: Sub-screen list & tx stagger ────────────────────
-  ;(function _watchSubScreenItems() {
-    const _seen = new WeakSet()
-    function _stagger(root) {
-      // list-item / recurring-item stagger (A4)
-      root.querySelectorAll(
-        '.list-item:not(.mt-anim-in), .recurring-item:not(.mt-anim-in)'
-      ).forEach((el, i) => {
-        if (_seen.has(el)) return
-        _seen.add(el)
-        el.classList.add('mt-anim-in')
-        el.style.animationDelay = `${Math.min(i * 50, 350)}ms`
-      })
-      // tx rows in wallet detail (B15)
-      root.querySelectorAll(
-        '.tx-row:not(.mt-anim-in), .tx-row-modern:not(.mt-anim-in)'
-      ).forEach((row, i) => {
-        if (_seen.has(row)) return
-        _seen.add(row)
-        row.classList.add('mt-anim-in')
-        row.style.animationDelay = `${Math.min(i * 45, 300)}ms`
-      })
-    }
-    const ss = document.getElementById('sub-screen')
-    if (ss) {
-      new MutationObserver(() => {
-        try { if (ss.classList.contains('open')) _stagger(ss) } catch (_) {}
-      }).observe(ss, { childList: true, subtree: true })
-    }
-  })()
-
-  // ── A5: Toggle click flash the parent settings-row (B18 merged)
-  document.addEventListener('click', function (e) {
-    const tog = e.target.closest('.toggle')
-    if (!tog) return
-    const row = tog.closest('.settings-row')
-    if (!row) return
-    row.classList.remove('mt-row-flash')
-    void row.offsetWidth
-    row.classList.add('mt-row-flash')
-    setTimeout(() => row.classList.remove('mt-row-flash'), 700)
-  })
-
-  // ── A6: CC payment success animation ──────────────────────────
-  ;(function _patchSaveCCPay() {
-    const _prev = App.saveCCPay?.bind(App)
-    if (!_prev) return
-    App.saveCCPay = function (...args) {
-      let _ok = false
-      const _orig = window.toast
-      window.toast = function (msg, type, ...rest) {
-        if (type === 'success') _ok = true
-        return _orig?.(msg, type, ...rest)
-      }
-      try { _prev?.(...args) } finally { window.toast = _orig }
-      if (!_ok) return
-      // Checkmark overlay
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-      svg.setAttribute('viewBox', '0 0 64 64')
-      svg.setAttribute('width',  '80')
-      svg.setAttribute('height', '80')
-      svg.setAttribute('class', 'mt-checkmark-overlay')
-      svg.innerHTML = '<circle cx="32" cy="32" r="30"/><path d="M20 32l9 9 15-18"/>'
-      document.body.appendChild(svg)
-      setTimeout(() => svg.remove(), 1700)
-      // Confetti burst
-      setTimeout(() => {
-        const fab = document.getElementById('fab')
-        const rect = fab?.getBoundingClientRect()
-        window.MT_confetti?.(
-          rect ? rect.left + rect.width  / 2 : window.innerWidth  / 2,
-          rect ? rect.top  + rect.height / 2 : window.innerHeight / 2
-        )
-      }, 160)
-    }
-  })()
-
-  // ── A8: Amount display first-valid entry pulse ─────────────────
-  ;(function _watchAmountFirst() {
-    let _wasZero = true
-    document.addEventListener('pointerdown', function (e) {
-      if (!e.target.closest('.numpad-key')) return
-      setTimeout(() => {
-        const disp = document.querySelector(
-          '.amount-display, #add-amount-display, [class*="amount-display"]'
-        )
-        if (!disp) return
-        const raw    = parseFloat(disp.textContent.replace(/[^0-9.]/g, ''))
-        const isNow  = isFinite(raw) && raw > 0
-        if (_wasZero && isNow) {
-          disp.classList.remove('mt-amount-valid')
-          void disp.offsetWidth
-          disp.classList.add('mt-amount-valid')
-          setTimeout(() => disp.classList.remove('mt-amount-valid'), 450)
-        }
-        _wasZero = !isNow
-      }, 20)
-    })
-    // Reset on every add-tx open
-    document.addEventListener('click', function (e) {
-      if (e.target.closest('#fab')) _wasZero = true
-    })
-  })()
-
-  // ── B2: Search clear (×) button ───────────────────────────────
-  ;(function _injectSearchClear() {
-    const tx = document.getElementById('tx-search')
-    if (!tx || document.querySelector('.mt-search-clear')) return
-    const wrap = document.createElement('div')
-    wrap.style.cssText = 'position:relative;display:block'
-    tx.parentNode.insertBefore(wrap, tx)
-    wrap.appendChild(tx)
-    const btn = document.createElement('button')
-    btn.className = 'mt-search-clear'
-    btn.setAttribute('aria-label', 'ล้างการค้นหา')
-    btn.type = 'button'
-    btn.textContent = '×'
-    btn.style.cssText = [
-      'position:absolute', 'right:10px', 'top:50%',
-      'transform:translateY(-50%)', 'background:none', 'border:none',
-      'font-size:20px', 'line-height:1', 'color:var(--muted)', 'cursor:pointer',
-      'padding:4px 8px', 'opacity:0', 'pointer-events:none',
-      'transition:opacity .2s ease', 'z-index:10',
-    ].join(';')
-    wrap.appendChild(btn)
-    tx.style.paddingRight = '36px'
-    function _sync() {
-      const has = tx.value.length > 0
-      btn.style.opacity = has ? '1' : '0'
-      btn.style.pointerEvents = has ? 'auto' : 'none'
-    }
-    tx.addEventListener('input', _sync)
-    btn.addEventListener('pointerdown', (e) => {
-      e.preventDefault()
-      tx.value = ''
-      tx.dispatchEvent(new Event('input', { bubbles: true }))
-      _sync()
-      tx.focus()
-    })
-  })()
-
-  // ── B5: CC benefit wizard step-dot entrance animation ─────────
-  ;(function _watchStepDots() {
-    const _seen = new WeakSet()
-    function _animDots(root) {
-      root.querySelectorAll('.ccbr-step-dot').forEach((dot, i) => {
-        if (_seen.has(dot)) return
-        _seen.add(dot)
-        dot.style.opacity   = '0'
-        dot.style.transform = 'scale(.3)'
-        dot.style.transition = [
-          `opacity .28s ${i * 65}ms ease`,
-          `transform .28s ${i * 65}ms cubic-bezier(.34,1.56,.64,1)`,
-          'all .25s ease',   // preserves width/bg transitions from base CSS
-        ].join(', ')
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-          dot.style.opacity   = '1'
-          dot.style.transform = 'scale(1)'
-        }))
-      })
-    }
-    const ss = document.getElementById('sub-screen')
-    if (ss) {
-      new MutationObserver(() => {
-        try { _animDots(ss) } catch (_) {}
-      }).observe(ss, { childList: true, subtree: true })
-    }
-  })()
-
-  // ── B6: Recurring ✓ post-now burst ────────────────────────────
-  ;(function _patchPostRecurringNow() {
-    const _prev = App.postRecurringNow?.bind(App)
-    if (!_prev) return
-    App.postRecurringNow = function (id, ...rest) {
-      // Capture the button before the sub-screen re-renders
-      const btn = document.querySelector(
-        `.recurring-item .icon-btn[onclick*="postRecurringNow('${id}')"], ` +
-        `.recurring-item .icon-btn[onclick*="postRecurringNow(\\"${id}\\")"]`
-      )
-      let _ok = false
-      const _orig = window.toast
-      window.toast = function (msg, type, ...rest2) {
-        if (type === 'success') _ok = true
-        return _orig?.(msg, type, ...rest2)
-      }
-      try { _prev(id, ...rest) } finally { window.toast = _orig }
-      if (_ok && btn && btn.isConnected) {
-        btn.classList.remove('mt-rec-ok')
-        void btn.offsetWidth
-        btn.classList.add('mt-rec-ok')
-        setTimeout(() => btn.classList.remove('mt-rec-ok'), 560)
-      }
-    }
-  })()
-
-  // ── B8: Gold wallet blink after market price refresh ──────────
-  ;(function _patchGoldBlink() {
-    const _prev = App.refreshMarketPrices?.bind(App)
-    if (!_prev) return
-    App.refreshMarketPrices = function (...args) {
-      const result = _prev?.(...args)
-      Promise.resolve(result).then(() => {
-        try {
-          ;(S.wallets || []).filter(w => w.type === 'gold').forEach(w => {
-            const el = document.querySelector(
-              `#wallets-content .wallet-card[onclick*="${w.id}"], ` +
-              `#dashboard-content [data-wallet-id="${w.id}"]`
-            )
-            if (!el) return
-            el.classList.remove('mt-gold-blink')
-            void el.offsetWidth
-            el.classList.add('mt-gold-blink')
-            setTimeout(() => el.classList.remove('mt-gold-blink'), 1600)
-          })
-        } catch (_) {}
-      }).catch(() => {})
-      return result
-    }
-  })()
-
-  // ── B10: Reports income/expense count-up ──────────────────────
-  MTScreenHooks.register('reports', 'animations.summary-count-up', function () {
-      try {
-        // Target summary values — avoid re-hitting category bars already handled by Wave 1
-        document.querySelectorAll(
-          '#reports-content .report-summary strong, ' +
-          '#reports-content .report-total strong, ' +
-          '#reports-content .summary-value strong, ' +
-          '#reports-content .card > div > strong'
-        ).forEach(el => _cu(el, 950))
-      } catch (_) {}
-  }, { priority: 130 })
-
-  // ── B11: Tab-strip button tap bounce ──────────────────────────
-  document.addEventListener('click', function (e) {
-    const btn = e.target.closest('.tab-btn')
-    if (!btn) return
-    btn.classList.remove('mt-tab-bounce')
-    void btn.offsetWidth
-    btn.classList.add('mt-tab-bounce')
-    setTimeout(() => btn.classList.remove('mt-tab-bounce'), 340)
-  })
-
-  // ── B13: Budget ring warn pulse when fill >80% ─────────────────
-  ;(function _watchBudgetRingWarn() {
-    const _seen = new WeakSet()
-    function _checkRings(scope) {
-      scope.querySelectorAll('.mt-budget-ring-wrap').forEach(wrap => {
-        if (_seen.has(wrap)) return
-        _seen.add(wrap)
-        // Walk up to find the progress bar sibling / parent
-        const container = wrap.closest(
-          '.progress-wrap, .budget-progress-wrap, [class*="progress"]'
-        ) || wrap.parentElement
-        const fill = container?.querySelector('.progress-fill, .wc-prog-fill')
-        if (!fill) return
-        const pct = parseFloat(fill.style.width) || 0
-        if (pct > 80) wrap.classList.add('mt-ring-warn')
-      })
-    }
-    new MutationObserver(() => {
-      try {
-        ['wallets-content', 'dashboard-content', 'reports-content'].forEach(id => {
-          const el = document.getElementById(id)
-          if (el) _checkRings(el)
-        })
-      } catch (_) {}
-    }).observe(document.getElementById('app') || document.body, {
-      childList: true, subtree: true,
-    })
-  })()
-
-  // ── B16: Save button flash on successful saveTx ───────────────
-  MTScreenHooks.register('transactionSave', 'animations.save-button', function (context) {
-    if (context.result !== true) return
-    const btn = document.querySelector(
-      '#add-tx-content .tx-save-btn, #sheet-add-tx .tx-save-btn'
-    )
-    if (!btn) return
-    btn.classList.remove('mt-btn-saved')
-    void btn.offsetWidth
-    btn.classList.add('mt-btn-saved')
-    setTimeout(() => btn.classList.remove('mt-btn-saved'), 620)
-  }, { priority:30 })
-
-  // ── B18: Notification rule & recurring row toggle flash ───────
-  document.addEventListener('click', function (e) {
-    const btn = e.target.closest(
-      '.icon-btn[onclick*="toggleNotificationRule"], ' +
-      '.icon-btn[onclick*="toggleRecurring"]'
-    )
-    if (!btn) return
-    const row = btn.closest('.recurring-item, .list-item, [class*="notification-rule"]')
-    if (!row) return
-    row.classList.remove('mt-row-flash')
-    void row.offsetWidth
-    row.classList.add('mt-row-flash')
-    setTimeout(() => row.classList.remove('mt-row-flash'), 700)
-  })
-
-  // ── B19: Dashboard cold-start section entrance ────────────────
-  ;(function _dashColdStart() {
-    // Only on the very first render in this browser session
-    if (sessionStorage.getItem('mt_w2_dash_entered')) return
-    sessionStorage.setItem('mt_w2_dash_entered', '1')
-    let _done = false
-    MTScreenHooks.register('dashboard', 'animations.cold-start', function () {
-      if (_done) return
-      _done = true
-      try {
-        const content = document.getElementById('dashboard-content')
-        if (!content) return
-        Array.from(content.children).forEach((section, i) => {
-          section.classList.add('mt-section-entrance')
-          section.style.animationDelay = `${i * 75}ms`
-          setTimeout(
-            () => section.classList.remove('mt-section-entrance'),
-            600 + i * 75
-          )
-        })
-      } catch (_) {}
-    }, { priority: 140 })
-  })()
-
-  // ── B23: Export/backup success row flash ──────────────────────
-  ;(function _patchExportFlash() {
-    function _wrap(name) {
-      const _prev = App[name]?.bind(App)
-      if (!_prev) return
-      App[name] = function (...args) {
-        let _ok = false
-        const _orig = window.toast
-        window.toast = function (msg, type, ...rest) {
-          if (type === 'success') _ok = true
-          return _orig?.(msg, type, ...rest)
-        }
-        try { _prev?.(...args) } finally { window.toast = _orig }
-        if (!_ok) return
-        const row = document.querySelector(
-          `.settings-row[onclick*="${name}"], [onclick*="${name}"]`
-        )
-        if (!row) return
-        row.classList.remove('mt-row-flash')
-        void row.offsetWidth
-        row.classList.add('mt-row-flash')
-        setTimeout(() => row.classList.remove('mt-row-flash'), 700)
-      }
-    }
-    _wrap('exportData')
-    _wrap('exportCSV')
-  })()
-
-  // ── B25: Color swatch pop-in stagger (forms only) ─────────────
-  ;(function _watchSwatchGrid() {
-    const _seen = new WeakSet()
-    function _animSwatches(root) {
-      root.querySelectorAll('.color-swatch:not(.mt-swatch-appear)').forEach((el, i) => {
-        if (_seen.has(el)) return
-        _seen.add(el)
-        el.classList.add('mt-swatch-appear')
-        el.style.animationDelay = `${i * 28}ms`
-        setTimeout(() => {
-          el.classList.remove('mt-swatch-appear')
-          el.style.animationDelay = ''
-        }, 380 + i * 28)
-      })
-    }
-    new MutationObserver(mutations => {
-      try {
-        mutations.forEach(m => {
-          m.addedNodes.forEach(node => {
-            if (node.nodeType !== 1) return
-            const swatches = node.querySelectorAll?.('.color-swatch')
-            if (swatches?.length) _animSwatches(node)
-            else if (node.classList?.contains('color-swatch')) {
-              _animSwatches(node.parentElement || node)
-            }
-          })
-        })
-      } catch (_) {}
-    }).observe(document.getElementById('app') || document.body, {
-      childList: true, subtree: true,
-    })
-  })()
-
-  // ── D4: Type tab active-state entrance on every render ────────
-  ;(function _patchRenderAddTxAmountD4() {
-    const _prev = App._renderAddTxAmount?.bind(App)
-    App._renderAddTxAmount = function (...args) {
-      _prev?.(...args)
-      try {
-        const btn = document.querySelector('#add-tx-content .type-tab.active')
-        if (!btn) return
-        btn.classList.remove('mt-type-active-in')
-        void btn.offsetWidth
-        btn.classList.add('mt-type-active-in')
-        setTimeout(() => btn.classList.remove('mt-type-active-in'), 260)
-      } catch (_) {}
-    }
-  })()
-
-  // ── D6: Cat-btn grid — sort + stagger fade-in (first entrance) ──
-  ;(function _registerRenderAddTxDetailD6() {
-    MTScreenHooks.register('addTransactionDetail', 'animations.category-snapshot', function (context) {
-      context.metadata.isFirstCategoryEntrance = !document.getElementById('cat-grid')
-    }, { phase: 'before', priority: 10 })
-    MTScreenHooks.register('addTransactionDetail', 'animations.category-grid', function (context) {
-      try {
-        // #2: "อื่น" stays last unless it is the active category
-        const grid = document.getElementById('cat-grid')
-        if (grid) {
-          const hasSuggestion = !!(S.tx?.txSuggestedFields?.categoryId)
-          const otherBtn = Array.from(grid.children).find(b => {
-            const lbl = (b.querySelector('.cat-label') || b.querySelector('span:last-child'))?.textContent?.trim()
-            return lbl === 'อื่น' || lbl === 'อื่นๆ'
-          })
-          const isOtherActive = Array.from(grid.children).some(btn => {
-            const lbl = (btn.querySelector('.cat-label') || btn.querySelector('span:last-child'))?.textContent?.trim()
-            return btn.dataset.catid === S.tx?.categoryId && (lbl === 'อื่น' || lbl === 'อื่นๆ')
-          })
-          if (!hasSuggestion && !isOtherActive) {
-            if (otherBtn) grid.appendChild(otherBtn)
-          }
-        }
-      } catch (_) {}
-      // #1: stagger fade-in only on first entrance to detail step
-      if (!context.metadata.isFirstCategoryEntrance) return
-      try {
-        document.querySelectorAll('#cat-grid .cat-btn').forEach((btn, i) => {
-          // setProperty 'important' needed to beat CSS animation !important shorthand
-          btn.style.setProperty('animation-delay', `${i * 30}ms`, 'important')
-          btn.classList.add('mt-cat-in')
-        })
-      } catch (_) {}
-    }, { priority: 120 })
-  })()
-
-  // ── D7 + D38: tx-summary count-up + new-row slide-in ──────────
-  let _mt_txJustSaved = false
-
-  MTScreenHooks.register('transactionList', 'animations.summary-and-new-row', function (context) {
-    try {
-      const incEl = document.getElementById('tx-income-total')
-      const expEl = document.getElementById('tx-expense-total')
-      if (incEl) _cu(incEl, 550)
-      if (expEl) _cu(expEl, 550)
-    } catch (_) {}
-    if (!_mt_txJustSaved) return
-    _mt_txJustSaved = false
-    try {
-      const first = document.querySelector(
-        '#tx-list-content .tx-group-card .tx-row, ' +
-        '#tx-list-content .tx-group-card .tx-row-modern'
-      )
-      if (!first) return
-      first.classList.remove('mt-tx-new')
-      void first.offsetWidth
-      first.classList.add('mt-tx-new')
-      setTimeout(() => first.classList.remove('mt-tx-new'), 500)
-    } catch (_) {}
-  }, { priority:130 })
-
-  MTScreenHooks.register('transactionSave', 'animations.saved-row-state', function (context) {
-    if (context.result === true) _mt_txJustSaved = true
-  }, { priority:40 })
-
-  // ── D11: Amount summary card exit animation before back ────────
-  ;(function _patchBackToAmountD11() {
-    const _prev = App._backToAmount?.bind(App)
-    App._backToAmount = function (...args) {
-      const card = document.querySelector('#add-tx-content .amount-summary-card')
-      if (!card || card.classList.contains('mt-amount-card-out')) {
-        _prev?.(...args)
-        return
-      }
-      card.classList.add('mt-amount-card-out')
-      setTimeout(() => { try { _prev?.(...args) } catch (_) {} }, 185)
-    }
-  })()
-
-  // ── D14: Backspace directional nudge on amount display ─────────
-  ;(function _patchNumpadD14() {
-    const _prev = App._numpad?.bind(App)
-    App._numpad = function (key) {
-      if (key === '⌫') {
-        try {
-          const d = document.querySelector('#add-tx-content [data-role="tx-amount-display"]')
-          if (d && String(S.tx?.amount || '') !== '0') {
-            d.classList.remove('mt-amount-back')
-            void d.offsetWidth
-            d.classList.add('mt-amount-back')
-          }
-        } catch (_) {}
-      }
-      _prev?.(key)
-    }
-  })()
 
   App.clearTxMerchant = function () {
     const input = document.getElementById('tx-merchant')
@@ -23845,6 +22451,248 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     input.dispatchEvent(new Event('input', { bubbles: true }))
   }
 
+  // "อื่น" stays last in the add-tx category strip unless it is the
+  // suggested or active category (ordering, not motion).
+  MTScreenHooks.register('addTransactionDetail', 'categories.other-last', function () {
+    try {
+      const grid = document.getElementById('cat-grid')
+      if (!grid) return
+      const hasSuggestion = !!(S.tx?.txSuggestedFields?.categoryId)
+      const labelOf = b => (b.querySelector('.cat-label') || b.querySelector('span:last-child'))?.textContent?.trim()
+      const otherBtn = Array.from(grid.children).find(b => { const lbl = labelOf(b); return lbl === 'อื่น' || lbl === 'อื่นๆ' })
+      const isOtherActive = Array.from(grid.children).some(btn => {
+        const lbl = (btn.querySelector('.cat-label') || btn.querySelector('span:last-child'))?.textContent?.trim()
+        return btn.dataset.catid === S.tx?.categoryId && (lbl === 'อื่น' || lbl === 'อื่นๆ')
+      })
+      if (!hasSuggestion && !isOtherActive) {
+        if (otherBtn) grid.appendChild(otherBtn)
+      }
+    } catch (_) {}
+  }, { priority: 120 })
+
+  // Deleting a transaction: its row plays out (Animated List), then the delete runs.
+  App.registerDeleteTxMiddleware?.('confirm', 'delete-row-animation', ctx => {
+    const txId = S.selectedTxId
+    const m = M()
+    // The row on the visible page (the home list holds a hidden copy too).
+    const row = txId && m && !m.reduced() ? document.querySelector(`.page.active [data-txid="${CSS.escape(String(txId))}"]`) : null
+    if (!row) return ctx.next()
+    m.leave(row).then(() => { try { ctx.next() } catch (_) {} })
+    return true
+  }, { priority: 200 })
+
+  // ── Progressive blur above the bottom nav (one element, made once) ──
+  function _ensureNavBlur() {
+    const nav = document.getElementById('bottom-nav')
+    if (!nav || !M() || nav.previousElementSibling?.classList.contains('app-nav-pblur')) return
+    nav.insertAdjacentHTML('beforebegin', M().pblurHtml('bottom'))
+    nav.previousElementSibling.classList.add('app-nav-pblur')
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _ensureNavBlur, { once: true })
+  else _ensureNavBlur()
+
+  // ── Home (spec §4.1) ──
+  // Before render: what the hero said and which "ต้องจัดการ" rows were there.
+  const needKey = row => row.querySelector('.home-need-pay')?.getAttribute('onclick') || row.getAttribute('onclick') || ''
+  MTScreenHooks.register('dashboard', 'motion.snapshot', function (context) {
+    const content = document.getElementById('dashboard-content')
+    const visible = S.page === 'dashboard' && !!content?.querySelector('.home-calm-top')
+    const rows = visible ? [...content.querySelectorAll('#home-needs .home-need-row')] : []
+    context.metadata.motion = {
+      visible,
+      net: content?.querySelector('[data-val-key="dashboard-net-worth"]')?.textContent.trim() || '',
+      rows: rows.map((row, i) => ({ key: needKey(row), index: i, clone: row.cloneNode(true) })),
+    }
+  }, { phase: 'before', priority: 5 })
+
+  // Bill rows join "ต้องจัดการ" in a renderDashboard wrapper that runs after
+  // this hook, so the work waits for the next frame (still before paint):
+  // otherwise those rows would miss the beam and replay as leaving rows.
+  let _homeFrame = 0
+  MTScreenHooks.register('dashboard', 'motion.home', function (context) {
+    const m = M()
+    const content = document.getElementById('dashboard-content')
+    if (!m || !content) return
+    const before = context.metadata.motion || {}
+    // A redraw the render coordinator makes after a save is "suppressed": it
+    // must not replay the entry fade, but what the save changed still plays.
+    const suppressed = !!App._suppressScreenAnimations
+    cancelAnimationFrame(_homeFrame)
+    _homeFrame = requestAnimationFrame(() => { _homeFrame = 0; playHome(m, content, before, suppressed) })
+  }, { priority: 900 })
+
+  function playHome(m, content, before, suppressed) {
+    if (!content.isConnected || S.page !== 'dashboard') return
+    const needs = content.querySelector('#home-needs')
+
+    // Border Beam: the first overdue row only (spec §6.1).
+    const overdue = needs && !needs.hidden ? [...needs.querySelectorAll('.home-need-row')].find(r => r.querySelector('.cm-badge.expense')) : null
+    if (overdue && !overdue.parentElement.classList.contains('cm-beam-border')) {
+      const wrap = document.createElement('div')
+      wrap.className = 'cm-beam-border home-need-beam'
+      overdue.replaceWith(wrap)
+      wrap.appendChild(overdue)
+    }
+
+    // First open: blur in the sections, once a session. Nothing else moves.
+    if (!before.visible) {
+      if (suppressed) return
+      m.blurFade(content, { selector: ':scope > section, :scope > .home-calm-top > *', max: 6, once: 'home' })
+      return
+    }
+
+    // Rows that left (paid, recorded): play them out where they stood.
+    const list = needs?.querySelector('.home-needs-list')
+    const nowKeys = new Set([...content.querySelectorAll('#home-needs .home-need-row')].map(needKey))
+    const gone = (before.rows || []).filter(r => r.key && !nowKeys.has(r.key))
+    if (list && gone.length && !m.reduced()) {
+      const wasHidden = needs.hidden
+      needs.hidden = false
+      const ghosts = gone.map(r => {
+        const ghost = r.clone
+        ghost.classList.add('home-need-ghost')
+        ghost.setAttribute('aria-hidden', 'true')
+        ghost.setAttribute('inert', '')
+        const rows = list.querySelectorAll('.home-need-row')
+        const anchor = rows[r.index]
+        anchor ? anchor.closest('.home-needs-list > *').before(ghost) : list.appendChild(ghost)
+        return ghost
+      })
+      Promise.all(ghosts.map(g => m.leave(g))).then(() => {
+        ghosts.forEach(g => g.remove())
+        if (wasHidden && !list.querySelector('.home-need-row')) needs.hidden = true
+      })
+      return
+    }
+
+    // Net worth changed (a save, a refresh): roll the new figure in.
+    const hero = content.querySelector('[data-val-key="dashboard-net-worth"]')
+    const now = hero?.textContent.trim() || ''
+    if (hero && before.net && now !== before.net && !before.net.includes('*')) m.roll(hero, now)
+  }
+
+  // ── Reports: a period or view switch blurs the new body in; the same
+  // period re-rendered with a new total rolls the hero figure. ──
+  let _lastReport = null
+  MTScreenHooks.register('reports', 'motion.period', function () {
+    const m = M()
+    const content = document.getElementById('reports-content')
+    const body = content?.querySelector('.rpt-body')
+    const hero = content?.querySelector('.rpt-hero')
+    const key = `${S.rptView || ''}|${S.rptMonth || ''}`
+    const now = { key, hero: hero?.textContent.trim() || '' }
+    const before = _lastReport
+    _lastReport = now
+    if (!m || !body || !before || S.page !== 'reports') return
+    if (before.key !== key) {
+      if (App._suppressScreenAnimations) return
+      m.blurFade(body, { max: 6 })
+    } else if (hero && !hero.children.length && before.hero && before.hero !== now.hero && !before.hero.includes('*')) m.roll(hero, now.hero)
+  }, { priority: 900 })
+
+  // ── Transactions: a new filter (month, type, wallet, category) blurs the
+  // list in; typing a search, loading more rows or a save does not. ──
+  let _lastTxFilter = null
+  MTScreenHooks.register('transactionList', 'motion.filter', function () {
+    const key = [S.txMonth, S.txType, S.txWalletFilter, S.txCategoryFilter].map(v => v || '').join('|')
+    const before = _lastTxFilter
+    _lastTxFilter = key
+    const m = M()
+    const list = document.getElementById('tx-list-content')
+    if (!m || !list) return
+    // Progressive blur at the top edge once the list scrolls under the header.
+    if (!list.querySelector(':scope > .tx-top-pblur')) {
+      list.insertAdjacentHTML('afterbegin', m.pblurHtml('top'))
+      list.firstElementChild.classList.add('tx-top-pblur')
+    }
+    if (!list._cmPblur) {
+      list._cmPblur = true
+      list.addEventListener('scroll', () => list.classList.toggle('is-scrolled', list.scrollTop > 4), { passive: true })
+    }
+    if (App._suppressScreenAnimations) return
+    if (before !== null && before !== key && S.page === 'transactions') m.blurFade(list, { selector: ':scope > :not(.cm-pblur)', max: 6 })
+  }, { priority: 900 })
+
+  // ── Card detail: after a payment, a beam runs from the source wallet to
+  // the card, then the due amount rolls to its new value (spec §6.1). ──
+  const walletFlowEnd = w => ({ tile: window.MTIcons ? MTIcons.tile(MTIcons.iconFor(w, 'wallet'), { size: 'sm' }) : '', label: w?.name || '' })
+  const _prevOpenCCDetail = App.openCCDetail?.bind(App)
+  App.openCCDetail = function (cardId, ...rest) {
+    const pay = App._lastCCPay
+    const result = _prevOpenCCDetail?.(cardId, ...rest)
+    const m = M()
+    if (!pay || pay.cardId !== cardId) return result
+    App._lastCCPay = null
+    const screen = document.querySelector('#sub-screen .cc-detail-calm')
+    const ink = screen?.querySelector('.cc-ink')
+    const from = (S.wallets || []).find(w => w.id === pay.fromId)
+    const card = (S.wallets || []).find(w => w.id === cardId)
+    if (!m || m.reduced() || !ink || !from || !card) return result
+    const fmt = typeof moneyFmt === 'function' ? moneyFmt : (n => `฿${Calc.fmt(n)}`)
+    ink.insertAdjacentHTML('afterend', `<div class="cc-pay-flow" aria-hidden="true">${m.flowHtml(walletFlowEnd(from), walletFlowEnd(card), fmt(pay.amount))}</div>`)
+    const box = ink.nextElementSibling
+    const amountEl = ink.querySelector('.cc-ink-amount')
+    const target = amountEl?.textContent || ''
+    m.playFlow(box.querySelector('.cm-flow')).then(() => {
+      if (amountEl?.isConnected) m.roll(amountEl, target)
+      setTimeout(() => { if (box.isConnected) m.leave(box).then(() => box.remove()) }, 1200)
+    })
+    return result
+  }
+
+  // ── Gold and crypto: while prices update, the "updated" line shimmers
+  // (Animated Shiny Text, a waiting state); then the value rolls in. ──
+  function _marketRefresh(prev, opts) {
+    return function (...args) {
+      const m = M()
+      const screen = document.querySelector(`#sub-screen.open ${opts.screen}`)
+      const caption = screen?.querySelector(opts.caption)
+      const button = screen ? document.querySelector(`#sub-screen.open ${opts.button}`) : null
+      const hero = screen?.querySelector(opts.hero)
+      const before = hero?.textContent.trim() || ''
+      const walletId = screen?.dataset.walletId || ''
+      const captionText = caption?.textContent || ''
+      if (m && caption) { caption.textContent = 'กำลังอัปเดตราคา…'; caption.classList.add('cm-shiny') }
+      if (button) button.disabled = true
+      const done = () => {
+        caption?.classList.remove('cm-shiny')
+        if (caption?.isConnected && caption.textContent === 'กำลังอัปเดตราคา…') caption.textContent = captionText
+        if (button?.isConnected) button.disabled = false
+        if (walletId && document.querySelector(`#sub-screen.open ${opts.screen}[data-wallet-id="${CSS.escape(walletId)}"]`)) App.openWalletDetail?.(walletId, false)
+        const fresh = document.querySelector(`#sub-screen.open ${opts.screen} ${opts.hero}`)
+        const now = fresh?.textContent.trim() || ''
+        if (m && fresh && before && now && now !== before && !now.includes('*') && !fresh.children.length) m.roll(fresh, now)
+      }
+      const result = prev?.(...args)
+      Promise.resolve(result).then(done, done)
+      return result
+    }
+  }
+  App.refreshMarketPrices = _marketRefresh(App.refreshMarketPrices?.bind(App), { screen: '.wallet-detail-calm', caption: '.wallet-gold-price-foot .cm-caption', button: '.wallet-gold-price-foot .cm-btn', hero: '.wallet-detail-hero .cm-hero' })
+  App.refreshCryptoPrices = _marketRefresh(App.refreshCryptoPrices?.bind(App), { screen: '.crypto-calm', caption: '.crypto-hero > .cm-caption:last-child', button: '.crypto-sync-btn', hero: '.crypto-hero .cm-hero' })
+
+  // Appearance: the new theme grows as a circle from the tapped option.
+  App._setThemeModeAt = function (mode, event) {
+    const m = M()
+    const apply = () => App.setThemeMode(mode)
+    if (!m) return apply()
+    const r = event?.currentTarget?.getBoundingClientRect?.()
+    const x = event?.clientX || (r ? r.left + r.width / 2 : innerWidth / 2)
+    const y = event?.clientY || (r ? r.top + r.height / 2 : innerHeight / 2)
+    m.themeReveal(x, y, apply)
+  }
+
+  // Showing hidden money: the figures scramble into place (Hyper Text).
+  const _prevToggleHide = App.toggleHideMoney?.bind(App)
+  App.toggleHideMoney = function (...args) {
+    const result = _prevToggleHide?.(...args)
+    const m = M()
+    if (m && !S.settings?.hideMoney) {
+      document.querySelectorAll('#dashboard-content [data-val-key="dashboard-net-worth"], #dashboard-content [data-val-key="dashboard-usable-cash"]')
+        .forEach(el => m.scramble(el, el.textContent))
+    }
+    return result
+  }
 })()
 
 /* ============================================================
@@ -23861,21 +22709,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
   const cssEscape = value => window.CSS?.escape ? CSS.escape(String(value)) : String(value).replace(/["\\]/g, '\\$&')
 
-  const prevSetTxMonth = App.setTxMonth?.bind(App)
-  App.setTxMonth = function (month) {
-    const list = document.getElementById('tx-list-content')
-    const dir = monthDirection(S.txMonth, month)
-    if (!list || !prevSetTxMonth) return prevSetTxMonth?.(month)
-    list.classList.remove('mt-month-in-next', 'mt-month-in-prev')
-    list.classList.add(`mt-month-out-${dir}`)
-    setTimeout(() => {
-      prevSetTxMonth(month)
-      const fresh = document.getElementById('tx-list-content')
-      fresh?.classList.remove(`mt-month-out-${dir}`)
-      fresh?.classList.add(`mt-month-in-${dir}`)
-      setTimeout(() => fresh?.classList.remove(`mt-month-in-${dir}`), 240)
-    }, 140)
-  }
+  // The transaction month switch blurs the list in (motion block, spec §6.1);
+  // the old slide-out/slide-in wrapper here was removed with it.
 
   let paidBillId = ''
   const prevConfirmUpcomingBillPayment = App.confirmUpcomingBillPayment?.bind(App)
@@ -24280,7 +23115,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   App._appearanceBody = function () {
     const I = window.MTIcons
     const mode = themeMode()
-    const options = ['light', 'dark', 'system'].map(key => `<button type="button" class="theme-option${mode === key ? ' on' : ''}" data-theme-mode="${key}" aria-pressed="${mode === key ? 'true' : 'false'}" onclick="App.setThemeMode('${key}')"><span class="theme-preview ${key}" aria-hidden="true"><i class="b"></i><i></i><i class="s"></i><i></i></span><span class="theme-option-label">${THEME_LABELS[key]}</span></button>`).join('')
+    const options = ['light', 'dark', 'system'].map(key => `<button type="button" class="theme-option${mode === key ? ' on' : ''}" data-theme-mode="${key}" aria-pressed="${mode === key ? 'true' : 'false'}" onclick="App._setThemeModeAt('${key}', event)"><span class="theme-preview ${key}" aria-hidden="true"><i class="b"></i><i></i><i class="s"></i><i></i></span><span class="theme-option-label">${THEME_LABELS[key]}</span></button>`).join('')
     const systemNote = mode === 'system'
       ? `<p class="cm-caption appearance-note">เปลี่ยนตามการตั้งค่าของเครื่อง · ตอนนี้เป็นโหมด${systemPrefersDark() ? 'มืด' : 'สว่าง'}</p>`
       : ''

@@ -26,6 +26,7 @@
 - ❌ ห้าม `alert()` / `confirm()` / `prompt()` ของเบราว์เซอร์ — ใช้ sheet หรือ dialog ของแอป (§3.9)
 - ❌ ห้าม emoji ใน UI ใหม่ (รวม toast, ปุ่ม, หัวข้อ, empty state)
 - ❌ ห้าม gradient, glassmorphism, neon, เงาเข้มเกิน `--shadow-float`
+  - ข้อยกเว้น (อนุมัติ ธ.ค. 2569): เอฟเฟกต์ motion ใน §6.1 เท่านั้น — Border Beam และ Shiny Text ใช้ gradient สีเดียวจาก token, Progressive Blur ใช้ backdrop blur ที่ขอบจอ · ห้ามใช้นอกตำแหน่งที่ §6.1 ระบุ
 - ❌ ห้ามฟอนต์อื่นนอกจาก LINE Seed Sans TH
 
 ---
@@ -279,6 +280,40 @@ Large title → ค้นหาฟีเจอร์ → segmented บัตร/
 | ตัวเลขเปลี่ยน | หมุนตัวเลข (เช่น ชำระบัตร) ลำดับละ 60ms |
 - `prefers-reduced-motion: reduce` = ไม่มีการเคลื่อนที่ เหลือแค่จาง
 
+### 6.1 Motion components — `motion_v2.js` (`window.MTMotion`) + `cm-*` ใน `ui_v2.css`
+
+> แนวคิดดัดแปลงจาก [Magic UI](https://github.com/magicuidesign/magicui) (MIT) เขียนใหม่เป็น vanilla JS · mockup ที่อนุมัติ: canvas "Magic UI × Calm Minimal"
+
+**กติกากันรก**
+1. หนึ่งจอมีการเคลื่อนไหวได้จุดเดียวในเวลาเดียวกัน
+2. เล่นเฉพาะตอนข้อมูลเปลี่ยนหรือผู้ใช้กด ห้ามวนซ้ำ ยกเว้นสถานะ "กำลังรอ" (ripple, shiny)
+3. ไม่เกิน 400ms ยกเว้นตอนฉลอง (confetti)
+4. เอฟเฟกต์ตอนโหลดหน้าเล่นครั้งแรกครั้งเดียว (`blurFade(el, { once })`)
+5. `prefers-reduced-motion` = ข้ามไปสถานะสุดท้าย (ทุก helper เช็ก `MTMotion.reduced()` และทุก class มีกฎ fallback)
+
+**ห้ามใส่:** ฟอร์มเพิ่มรายการ · แถวรายการระหว่างเลื่อน · ข้อความ error/คำเตือน · Border Beam นอกหน้าหลัก
+
+| Component | API / class | ใช้ที่ |
+|---|---|---|
+| ตัวเลขหมุน | `MTMotion.roll(el, text)` · `rollHtml` → `cm-roll` | ยอดสุทธิหน้าหลักเมื่อเปลี่ยน · ยอดรวมรายงานเมื่อข้อมูลช่วงเดิมเปลี่ยน · ยอดค้างบัตรหลังชำระ · ราคาทอง/คริปโตตอนรีเฟรช |
+| Number ticker | `MTMotion.countUp(el, from, to, { format })` | สำรองไว้ ยังไม่ใช้ในแอป (ใช้ `roll` แทน) |
+| Hyper text | `MTMotion.scramble(el, text)` | เปิดยอดเงินที่ซ่อน (รูปตา) · เปิด recovery key |
+| Circular progress | `MTMotion.ringHtml(pct, { size, tone, label })` → `cm-ring` (`tone-*`) · `toneFor(pct)` | งบรวม/รายหมวด · เป้าหมาย · วงเงินบัตร + cap cashback · งวดผ่อน/BNPL (`7/10`) · สินเชื่อ/ให้ยืม · หารบิลจ่ายแล้วกี่คน · วาดครั้งเดียวต่อค่า (`App._cmRing(pct, { key })` + `MTMotion.firstTime`) |
+| Confetti | `MTMotion.confettiAt(el)` → `cm-confetti` | ถึงเป้าออม · จ่าย BNPL งวดสุดท้าย · ปิดสินเชื่อ (เท่านั้น) |
+| Blur fade | `MTMotion.blurFade(container, { selector, once })` → `cm-bf` | หน้าหลักตอนเปิดครั้งแรก · เปลี่ยนช่วงรายงาน · เปลี่ยนตัวกรองรายการ · ย่อหน้าที่เหลือของคำตอบ Ask (รอบบัตรใช้ fade ซ้าย/ขวาเดิม `cc-cycle-fade-*` ไม่ซ้อน blur fade) |
+| Animated list | `MTMotion.enter(row)` · `MTMotion.leave(row)` | Inbox ของ Shortcut (แถวใหม่เข้า/แถวที่บันทึกหรือลบออก) · แถว "ต้องจัดการ" หลังจ่าย · ลบรายการ |
+| Animated beam | `MTMotion.flowHtml(from, to, amount)` + `playFlow(el)` → `cm-flow` | ชำระบัตร · รายละเอียดการโอน |
+| Highlighter | `MTMotion.highlightHtml(text)` → `cm-hl` | ตัวเลขเดียวในการ์ด insight (หน้าหลัก, AI Coach, รายงาน) ขีดครั้งแรกครั้งเดียว · คำตอบ Ask My Money |
+| Shiny text | `cm-shiny` | สถานะรอ: Ask My Money กำลังคิด · กำลังซิงก์ · กำลังอัปเดตราคา |
+| Typing | `MTMotion.typeText(el, text)` → `cm-typing` | คำตอบ Ask My Money (ย่อหน้าแรก) |
+| Ripple | `cm-ripple` (`--rip`) | รอ Face ID · Inbox ว่าง "รอรายการจาก Shortcut" |
+| Progressive blur | `MTMotion.pblurHtml('bottom' \| 'top')` → `cm-pblur` | เหนือแถบเมนูล่าง · ใต้ Header B ตอนยุบ · บนสุดของรายการธุรกรรมเมื่อเลื่อนลง |
+| Border beam | `cm-beam-border` | แถวเลยกำหนดแถวแรกใน "ต้องจัดการ" หน้าหลักเท่านั้น |
+| Word rotate | `MTMotion.rotateWords(input, overlay, words)` → `cm-wr` | ตัวอย่างคำถามในช่องพิมพ์ Ask My Money |
+| Theme reveal | `MTMotion.themeReveal(x, y, apply)` (View Transitions) | เปลี่ยนธีมในหน้ารูปลักษณ์ |
+| Avatar circles | `cm-avatars` | หารบิล (แถวรายการ + ปุ่มคนในหน้ารายละเอียด) |
+| iPhone mock | `cm-phone` | คู่มือตั้งค่า Shortcut |
+
 ---
 
 ## 7. Do / Don't
@@ -303,6 +338,7 @@ Large title → ค้นหาฟีเจอร์ → segmented บัตร/
 - [ ] touch target ≥ 44px, input = 16px
 - [ ] ไม่มี emoji ใหม่ และไม่มี `alert` / `confirm` / `prompt` ใหม่
 - [ ] มี empty / loading / error state ของจอนั้น
+- [ ] การเคลื่อนไหวใช้ `MTMotion` / class ใน §6.1 เท่านั้น และผ่านกติกากันรก 5 ข้อ
 - [ ] เปลี่ยน `version` ใน `release_manifest.js` แล้วรัน `node scripts/update-release-version.js`
 - [ ] ถ้าแตะ wallet tab bar → `.wallet-tab-bar?.remove()` ก่อน guard
 - [ ] ไม่หลุด scope (แก้เฉพาะจอที่ระบุใน PR)

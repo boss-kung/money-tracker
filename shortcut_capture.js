@@ -277,7 +277,7 @@
       event.preventDefault()
       const action = button.dataset.needsReviewAction
       try {
-        if (action === 'back') { await onTransactionClose(); root.App?.openSubScreen?.(renderInboxMarkup(snapshot(), inboxView), { animate: false }); bindInboxActions() }
+        if (action === 'back') { await onTransactionClose(); mountInbox(renderInboxMarkup(snapshot(), inboxView)) }
         else if (action === 'manual') await openManualReview(id)
         else if (action === 'edit-profile') await openProfileEditorForReview(id, payload)
         else if (action === 'dismiss') root.App?.showConfirm?.({ title: 'ทิ้งรายการนี้?', body: 'รายการจะถูกย้ายไปอยู่รายการที่ซ่อน', danger: true, confirmLabel: 'ทิ้งรายการ', onConfirm: async () => { await dismiss(id); await openInbox(inboxView) } })
@@ -379,8 +379,34 @@
   function rerenderInbox(error = null) {
     inboxError = error || ''
     if (!root.document?.querySelector?.('.shortcut-inbox-screen')) return
-    root.App?.openSubScreen?.(renderInboxMarkup(snapshot(), inboxView, inboxError), { animate: false })
+    mountInbox(renderInboxMarkup(snapshot(), inboxView, inboxError))
+  }
+
+  // Animated List (spec §6.1): once the list has loaded, rows that arrive slide
+  // in and rows that went (saved, hidden) play out where they stood. The first
+  // load and a view switch render still.
+  let lastMount = null
+  function mountInbox(markup) {
+    const doc = root.document
+    const before = lastMount
+    root.App?.openSubScreen?.(markup, { animate: false })
     bindInboxActions()
+    const rows = Array.from(doc?.querySelectorAll?.('.shortcut-inbox-screen .sc-row[data-shortcut-inbox-id]') || [])
+    lastMount = { view: inboxView, loaded: !!snapshot().loaded, rows: rows.map((el, index) => ({ id: el.dataset.shortcutInboxId, index, clone: el.cloneNode(true) })) }
+    const M = root.MTMotion
+    if (!M || M.reduced() || !before || !before.loaded || before.view !== inboxView) return
+    const was = new Set(before.rows.map(r => r.id))
+    const now = new Set(lastMount.rows.map(r => r.id))
+    rows.filter(el => !was.has(el.dataset.shortcutInboxId)).forEach(el => M.enter(el))
+    const list = doc.querySelector('.shortcut-inbox-screen .sc-list')
+    if (!list) return
+    before.rows.filter(r => !now.has(r.id)).forEach(r => {
+      const ghost = r.clone
+      ghost.setAttribute('aria-hidden', 'true')
+      ghost.setAttribute('inert', '')
+      list.insertBefore(ghost, list.children[Math.min(r.index, list.children.length)] || null)
+      M.leave(ghost).then(() => ghost.remove())
+    })
   }
 
   function bindInboxActions() {
@@ -421,8 +447,7 @@
   async function openInbox(view = 'pending') {
     inboxView = view === 'dismissed' ? 'dismissed' : 'pending'
     inboxError = ''
-    root.App?.openSubScreen?.(renderInboxMarkup(snapshot(), inboxView), { animate: false })
-    bindInboxActions()
+    mountInbox(renderInboxMarkup(snapshot(), inboxView))
     try { await refresh(inboxView); rerenderInbox() } catch (error) { rerenderInbox(error) }
   }
 
@@ -596,7 +621,7 @@
     const empty = dismissed
       ? `<div class="cm-empty sc-empty">${I.tile('shortcut', { size: 'xl' })}<b>ไม่มีรายการที่ซ่อน</b><p class="cm-caption">รายการที่ซ่อนไว้จะอยู่ที่นี่ และกู้คืนกลับมาตรวจได้</p></div>`
       : state.loaded
-        ? `<div class="cm-empty sc-empty">${I.tile('success', { size: 'xl' })}<b>ไม่มีรายการรอตรวจ</b><p class="cm-caption">รายการใหม่จาก Shortcut จะมาอยู่ที่นี่ก่อนบันทึกจริง</p><button type="button" class="cm-btn ghost sm" onclick="App.openShortcutTokenSettings()">ดูการเชื่อมต่อ</button></div>`
+        ? `<div class="cm-empty sc-empty"><span class="sc-empty-wait cm-ripple" style="--rip:84px">${I.tile('shortcut', { size: 'xl' })}</span><b>ไม่มีรายการรอตรวจ</b><p class="cm-caption">รายการใหม่จาก Shortcut จะมาอยู่ที่นี่ก่อนบันทึกจริง</p><button type="button" class="cm-btn ghost sm" onclick="App.openShortcutTokenSettings()">ดูการเชื่อมต่อ</button></div>`
         : `<div class="cm-empty sc-empty" role="status"><p class="cm-caption">กำลังโหลดรายการ…</p></div>`
     const body = error
       ? `<div class="cm-banner error sc-banner" role="alert">${I.glyph('warn', 18)}<span>โหลด Inbox ไม่สำเร็จ · ${escapeHtml(errorTextCalm(error))}</span></div><button type="button" class="cm-btn ghost sc-retry" data-shortcut-inbox-action="refresh">ลองอีกครั้ง</button>`
@@ -740,6 +765,23 @@
     },
   })
 
+  // iPhone mockup (spec §6.1): a bank notification drops in on the phone and
+  // goes through the shortcut into the review list. Decorative only.
+  function guidePhoneCalm() {
+    const I = root.MTIcons
+    return `<div class="sc-guide-demo" aria-hidden="true">
+      <div class="cm-phone"><span class="cm-phone-island"></span>
+        <div class="cm-phone-notif">${I.tile('bank', { size: 'sm' })}<span><b>แอปธนาคาร</b><span>โอนเงินสำเร็จ ฿250.00</span></span></div>
+        <span class="sc-guide-apps"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+      </div>
+      <div class="sc-guide-path">
+        <span class="sc-guide-node">${I.tile('shortcut', { size: 'lg' })}<span class="cm-caption">คำสั่งลัด</span></span>
+        <span class="sc-guide-line"></span>
+        <span class="sc-guide-node">${I.tile('review', { size: 'lg' })}<span class="cm-caption">รอตรวจในแอป</span></span>
+      </div>
+    </div>`
+  }
+
   function renderGuideCalm(key, back) {
     const I = root.MTIcons
     const guide = GUIDES_CALM[key] || GUIDES_CALM.notify
@@ -750,7 +792,7 @@
     return `<section class="sc-guide sc-calm" data-shortcut-guide="${escapeHtml(key)}">
       <div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="${backJs}">${I.glyph('chevL', 22)}</button><h2>${escapeHtml(guide.title)}</h2></div>
       <div class="sub-scroll sc-body">
-        <div class="sc-guide-hero">${I.tile(guide.tile, { size: 'xl' })}<p class="cm-caption">${escapeHtml(guide.intro)}</p></div>
+        <div class="sc-guide-hero">${key === 'notify' ? guidePhoneCalm() : I.tile(guide.tile, { size: 'xl' })}<p class="cm-caption">${escapeHtml(guide.intro)}</p></div>
         <ol class="cm-card sc-steps">${steps}</ol>
         ${guide.note ? `<div class="cm-banner info sc-banner">${I.glyph('info', 18)}<span>${escapeHtml(guide.note)}</span></div>` : ''}
         ${guide.after ? `<p class="cm-caption sc-after">${escapeHtml(guide.after)}</p>` : ''}

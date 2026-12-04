@@ -276,7 +276,9 @@
           <span class="cm-caption">${settled ? 'คืนครบแล้ว' : 'ค้างรับ'}${badge && !settled ? ` ${badge}` : ''}</span>
           <div class="cm-hero">${fmt(settled ? loan.amount : rem)}</div>
           <span class="cm-caption">${settled ? `ให้ยืม ${fmt(loan.amount)} · คืนครบแล้ว` : `จาก ${fmt(loan.amount)} · คืนแล้ว ${pct}%`}</span>
-          <div class="cm-meter ok" role="progressbar" aria-label="คืนแล้ว" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="--v:${pct}%"></i></div>
+          ${typeof App !== 'undefined' && App._cmRing && window.MTMotion
+            ? `<div class="loan-hero-ring">${App._cmRing(settled ? 100 : pct, { size: 64, stroke: 6, label: `${settled ? 100 : pct}%`, aria: `คืนแล้ว ${settled ? 100 : pct}%`, tone: settled ? 'income' : 'primary', key: `loan:${loan.id}:${pct}` })}</div>`
+            : `<div class="cm-meter ok" role="progressbar" aria-label="คืนแล้ว" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="--v:${pct}%"></i></div>`}
         </section>
         <div class="loan-facts">
           ${fact('ให้ยืมเมื่อ', fmtDate(loan.date))}
@@ -468,6 +470,11 @@
     if (typeof toast === 'function') toast('บันทึกการรับคืนแล้ว', 'success')
     App.closeDynamicSheet?.('loan-repay-sheet')
     App.openLoanDetail(_repDraft.loanId)
+    // Loan closed by this repayment: a milestone (spec §6.1 Confetti).
+    const closed = LoanStore.getById?.(_repDraft.loanId)
+    if (window.MTMotion && closed && LoanStore.isSettled(closed)) {
+      requestAnimationFrame(() => window.MTMotion.confettiAt(document.querySelector('#sub-screen .loan-hero .cm-hero')))
+    }
     _repDraft = null
     if (typeof S !== 'undefined' && S.page === 'more') App.renderMore?.()
   }

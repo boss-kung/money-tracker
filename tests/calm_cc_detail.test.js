@@ -35,7 +35,8 @@ test('ink card: due date, status badge, statement amount, 7-day strip and pay', 
 })
 
 test('credit usage meter, cycles, installments and history keep their hooks', () => {
-  assert.match(calm, /class="cm-meter \$\{meterCls\}"><i style="--v:/)
+  assert.match(calm, /cc-usage-head">\$\{App\._cmRing\(hide \? 0 : usedPct, \{ size: 64/, 'usage shows as a progress ring')
+  assert.match(calm, /label: hide \? '\*\*\*\*\*'/, 'hidden money hides the ring label')
   assert.match(calm, /class="sub-scroll cc-detail-screen cc-detail-calm" data-card-id=/)
   assert.match(calm, /<div class="cc-cycle-swipe-zone" data-card-id="\$\{esc\(cardId\)\}">\$\{cycleContentHtml\}<\/div>/)
   assert.match(calm, /App\.openInstallmentCenter\(\$\{jsArg\(cardId\)\}\)/)
