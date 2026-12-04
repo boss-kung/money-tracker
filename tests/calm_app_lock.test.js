@@ -20,14 +20,13 @@ const calm = slice(lock, '// ── Calm Minimal App Lock (spec §4.9)', '  wind
 const api = slice(lock, '  window.MTAppLock = {', '\n})()')
 const fn = name => slice(calm, `function ${name}(`, '\n  }\n')
 
-test('Calm App Lock sits behind the flag; the legacy screens stay for flag-off', () => {
-  assert.match(calm, /function isCalm\(\) \{\s*return !!\(document\.documentElement\?\.classList\.contains\('ui-v2'\) && window\.MTIcons\)/)
-  assert.match(lock, /if \(isCalm\(\)\) \{\s*renderUnlockCalm\(message, config, waitSec, canUseBiometric, opts\)/)
-  assert.match(lock, /function renderSetup\(\) \{\s*if \(isCalm\(\)\) return startSetupCalm\('new'\)/)
-  assert.match(lock, /function renderSettings\(\) \{\s*if \(isCalm\(\) && typeof window\.App\?\.openSubScreen === 'function'\) return renderSettingsCalm\(\)/)
-  assert.ok(lock.includes('<input class="form-input" id="mt-lock-pin-a"'), 'legacy two-input setup kept')
+test('App Lock renders only the Calm screens (no legacy fork)', () => {
+  assert.doesNotMatch(lock, /isCalm\(/, 'no Calm/legacy fork left')
+  assert.match(lock, /renderUnlockCalm\(message, config, waitSec, canUseBiometric, opts\)\n/)
+  assert.match(lock, /function renderSetup\(\) \{\s*return startSetupCalm\('new'\)/)
+  assert.match(lock, /function renderSettings\(\) \{\s*return renderSettingsCalm\(\)/)
+  assert.ok(!lock.includes('id="mt-lock-pin-a"') && !lock.includes('saveSetup'), 'legacy two-input setup is gone')
   assert.match(lock, /MTAppLock\.verify\(\)/, 'explicit verify still exists')
-  assert.match(api, /const overlay = document\.getElementById\('mt-app-lock'\)\n\s*if \(mode === 'unlock' && !unlocked && overlay && overlay\.classList\.contains\('cm-lock'\) !== isCalm\(\)\) renderUnlock\('', \{ auto: false \}\)/, 'boot lock redraws once init has applied the flag')
 })
 
 test('unlock: dots match the saved length and a full entry is checked at once', () => {
@@ -52,9 +51,8 @@ test('setup and change PIN use the keypad in two steps', () => {
   const next = slice(api, '    setupNext() {', '    setupBack() {')
   assert.match(next, /if \(enteredPin !== setupFirst\) \{\s*enteredPin = ''\s*return renderSetupCalm\(\{ error: true \}\)/)
   assert.match(next, /return savePin\(pin, \{ kind: setupKind \}\)/)
-  assert.match(api, /changePin\(\) \{\s*if \(isCalm\(\) && readConfig\(\)\?\.enabled\) return renderCurrentPinCalm\(\)/, 'current PIN first')
+  assert.match(api, /changePin\(\) \{\s*if \(readConfig\(\)\?\.enabled\) return renderCurrentPinCalm\(\)/, 'current PIN first')
   assert.match(fn('verifyCurrentPin'), /if \(safeEqual\(hash, config\.hash\)\) \{\s*startSetupCalm\('change'\)/)
-  assert.match(api, /if \(pinA !== pinB\) return notify\('รหัสทั้งสองช่องไม่ตรงกัน', 'warn'\)\s*return savePin\(pinA\)/, 'legacy save shares the same writer')
   assert.match(fn('savePin'), /pinLength: pin\.length/)
 })
 

@@ -7,18 +7,15 @@ const root = path.join(__dirname, '..')
 const authSync = fs.readFileSync(path.join(root, 'auth_sync.js'), 'utf8')
 
 function signInPanel() {
-  // Anchor on the h1 text itself — the surrounding boilerplate
-  // (role="dialog" aria-labelledby=...) is identical across all 3 gate states.
-  const titleMarker = '<h1 id="mt-auth-gate-title">กรุณาเข้าสู่ระบบ</h1>'
-  const titleIdx = authSync.indexOf(titleMarker)
-  assert.ok(titleIdx >= 0, 'sign-in gate h1 not found')
-  const start = authSync.lastIndexOf('<div class="mt-auth-gate-panel"', titleIdx)
-  return authSync.slice(start, authSync.indexOf('</div>`', titleIdx))
+  // The Calm gate builds every state from one function; the sign-in state is its tail.
+  const start = authSync.indexOf('function authGateCalmHtml(')
+  assert.ok(start >= 0, 'Calm gate renderer not found')
+  return authSync.slice(start, authSync.indexOf('function renderAuthGate()', start))
 }
 
 test('sign-in gate no longer duplicates the mt-auth-gate-title id or uses an invalid </br> tag', () => {
   const panel = signInPanel()
-  const idMatches = panel.match(/id="mt-auth-gate-title"/g) || []
+  const idMatches = panel.match(/<h1 [^>]*id="mt-auth-gate-title"/g) || []
   assert.equal(idMatches.length, 1, 'exactly one element may own id="mt-auth-gate-title" (duplicate IDs break aria-labelledby / assistive tech)')
   assert.equal(panel.includes('</br>'), false, '</br> is not a valid HTML tag — use <br>')
 })

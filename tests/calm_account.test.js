@@ -91,7 +91,6 @@ test('the avatar opens the account screen with the same actions as the old menu'
   assert.match(body, /'บันทึกขึ้น cloud แล้ว'/)
   assert.match(source, /function render\(\) \{\s*renderAuthGate\(\)\s*try \{ refreshAccountScreen\(\) \} catch \(_\) \{\}/, 'status updates while the screen is open')
   assert.doesNotMatch(body, /\p{Extended_Pictographic}/u)
-  assert.match(harness({ calm: false }).api.accountMenuHtml(), /mt-account-menu-popover/, 'flag-off keeps the menu')
 })
 
 test('conflict: keeping this device backs up the cloud copy, then writes over that exact revision', async () => {

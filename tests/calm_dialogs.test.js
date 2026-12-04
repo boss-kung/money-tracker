@@ -45,7 +45,7 @@ test('former native dialogs now use the in-app dialog', () => {
   assert.match(lock, /ask\(\{ title: 'ปิด App Lock\?'[^}]*danger: true, icon: 'lock' \}\)\.then\(ok =>/)
   assert.match(lock, /if \(!ok \|\| !readConfig\(\)\?\.enabled\) return/, 'disabling re-reads the config after the dialog')
   const auth = read('auth_sync.js')
-  assert.match(auth, /async function confirmSignOut\(\) \{\s*if \(isCalmAccount\(\) && typeof root\.App\?\.askAction === 'function'\) return confirmSignOutCalm\(\)\s*const ok = await askConfirm\(/, 'legacy dialog kept for flag-off')
+  assert.match(auth, /async function confirmSignOut\(\) \{\s*if \(\(typeof root\.App\?\.askAction === 'function'\)\) return confirmSignOutCalm\(\)\s*const ok = await askConfirm\(/, 'in-app dialog fallback while App is not ready')
   assert.match(auth, /icon: state\.dirty \? 'warn' : ''/, 'sign-out warns when changes are not uploaded yet')
   assert.match(auth, /const useRemote = await askConfirm\(\{[^}]*confirmLabel: 'ใช้ข้อมูลบน cloud',\s*cancelLabel: 'สำรองในเครื่องก่อน'/)
   assert.match(auth, /const recoveryKey = savedKey \|\| await askText\(/)

@@ -12,8 +12,7 @@ const path = require('node:path')
 //   uiV2:     reads of the uiV2 setting / ?uiv2= switch
 // The dead-function count needs a parser, so it lives in scripts/legacy-audit (run inventory.js per PR).
 const BUDGET = {
-  'app_lock.js': { contains: 1, helper: 13, uiV2: 0 },
-  'auth_sync.js': { contains: 0, helper: 17, uiV2: 0 },
+
 }
 
 const PATTERNS = {

@@ -99,20 +99,13 @@ test('session expired: the gate says so (rejected token keeps the account, clear
   assert.deepEqual(actions(gate.innerHTML), ['login'])
   // after sign-out the account is forgotten, so the plain sign-in screen shows
   assert.match(harness({ saved: { email: '', userId: '', refreshToken: '' } }).render().innerHTML, />เข้าสู่ระบบเพื่อดูข้อมูล</)
-  assert.match(source, /if \(!isCalmGate\(\)\) toastSafe\(`เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่`, 'warn'\)/, 'legacy keeps the toast')
+  assert.doesNotMatch(source, /toastSafe\(`เซสชันหมดอายุ/, 'the gate replaces the old session-expired toast')
 })
 
 test('without Supabase config the Google button is disabled, as before', () => {
   const gate = harness({ supabase: false }).render()
   assert.equal(gate.loginDisabled, true)
   assert.equal(gate.loginText, 'ยังไม่พร้อมเข้าสู่ระบบ')
-})
-
-test('flag off keeps the legacy gate', () => {
-  const gate = harness({ calm: false }).render()
-  assert.equal(gate.className, '')
-  assert.match(gate.innerHTML, /class="mt-auth-gate-panel"/)
-  assert.match(gate.innerHTML, /Sign in with Google/)
 })
 
 test('no emoji; glyphs exist', () => {

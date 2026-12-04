@@ -152,11 +152,6 @@
     overlay.classList.add('cm-lock')
     return overlay
   }
-  function legacyOverlay() {
-    const overlay = ensureOverlay()
-    overlay.classList.remove('cm-lock')
-    return overlay
-  }
   function setOverlay(open, privacyOnly = false) {
     const overlay = ensureOverlay()
     clearTimeout(overlayCloseTimer)
@@ -164,7 +159,7 @@
       const alreadyOpen = overlay.classList.contains('open') && !overlay.classList.contains('unlocking')
       overlay.classList.remove('unlocking', 'unlocked')
       overlay.classList.add('open')
-      if (!(alreadyOpen && isCalm())) overlay.classList.add('locking')
+      if (!(alreadyOpen)) overlay.classList.add('locking')
       overlay.classList.toggle('privacy-only', !!privacyOnly)
       document.documentElement.classList.add('mt-app-lock-open')
       document.body.classList.add('mt-app-lock-open')
@@ -179,20 +174,6 @@
       document.body.classList.remove('mt-app-lock-open')
     }, 260)
   }
-  function keypadHtml() {
-    const config = readConfig()
-    const canUseBiometric = !!(config?.biometric?.enabled && config?.biometric?.credentialId && hasWebAuthn())
-    const dotCount = Math.max(MIN_PIN_LENGTH, Number(config?.pinLength || MIN_PIN_LENGTH))
-    return `<div class="mt-lock-dots" aria-hidden="true">${Array.from({ length: dotCount }).map((_, i) => `<span class="${enteredPin.length > i ? 'filled' : ''}"></span>`).join('')}</div>
-      ${canUseBiometric ? `<button class="mt-lock-biometric-btn" type="button" onclick="MTAppLock.unlockWithBiometric()">ใช้ Face ID / Touch ID</button>` : ''}
-      <div class="mt-lock-keypad">
-        ${[1,2,3,4,5,6,7,8,9].map(n => `<button type="button" onpointerdown="MTAppLock.pressFromPointer(event,'${n}')">${n}</button>`).join('')}
-        <button type="button" class="ghost" onpointerdown="MTAppLock.cancelFromPointer(event)">ยกเลิก</button>
-        <button type="button" onpointerdown="MTAppLock.pressFromPointer(event,'0')">0</button>
-        <button type="button" class="ghost" onpointerdown="MTAppLock.backspaceFromPointer(event)">ลบ</button>
-      </div>`
-      + `<button type="button" class="btn btn-primary mt-lock-submit" onclick="MTAppLock.verify()" ${enteredPin.length < MIN_PIN_LENGTH ? 'disabled' : ''}>ยืนยัน</button>`
-  }
   function renderUnlock(message = '', opts = {}) {
     mode = 'unlock'
     enteredPin = ''
@@ -200,82 +181,17 @@
     const lockedUntil = Number(config?.lockedUntil || 0)
     const waitSec = Math.ceil(Math.max(0, lockedUntil - now()) / 1000)
     const canUseBiometric = !!(config?.biometric?.enabled && config?.biometric?.credentialId && hasWebAuthn())
-    if (isCalm()) {
-      renderUnlockCalm(message, config, waitSec, canUseBiometric, opts)
-      if (opts.auto !== false && waitSec <= 0) queueAutoBiometric(config)
-      return
-    }
-    const panel = legacyOverlay().querySelector('.mt-lock-panel')
-    panel.innerHTML = `<div class="mt-lock-brand">Financial Tracker</div>
-      <div class="mt-lock-icon" aria-label="ล็อกอยู่">
-        <div class="mt-lock-shackle"></div>
-        <div class="mt-lock-body"><span></span></div>
-      </div>
-      <p>${waitSec > 0 ? `รอ ${waitSec} วินาที` : (canUseBiometric ? 'กำลังยืนยันตัวตน' : 'ใส่รหัสเพื่อเข้าแอป')}</p>
-      ${message ? `<div class="mt-lock-error">${esc(message)}</div>` : ''}
-      ${keypadHtml()}`
-    setOverlay(true, false)
-    if (opts.auto !== false) queueAutoBiometric(config)
+    renderUnlockCalm(message, config, waitSec, canUseBiometric, opts)
+    if (opts.auto !== false && waitSec <= 0) queueAutoBiometric(config)
   }
   function renderSetup() {
-    if (isCalm()) return startSetupCalm('new')
-    mode = 'setup'
-    const panel = legacyOverlay().querySelector('.mt-lock-panel')
-    panel.innerHTML = `<div class="mt-lock-brand">Financial Tracker</div>
-      <h1>ตั้งค่า App Lock</h1>
-      <p>ตั้งรหัสตัวเลข ${MIN_PIN_LENGTH}-${MAX_PIN_LENGTH} หลักเพื่อป้องกันข้อมูลเมื่อเปิด PWA หรือกลับเข้ามาในแอป</p>
-      <div class="mt-lock-form">
-        <label>รหัสใหม่</label>
-        <input class="form-input" id="mt-lock-pin-a" inputmode="numeric" autocomplete="new-password" type="password" maxlength="${MAX_PIN_LENGTH}">
-        <label>ยืนยันรหัส</label>
-        <input class="form-input" id="mt-lock-pin-b" inputmode="numeric" autocomplete="new-password" type="password" maxlength="${MAX_PIN_LENGTH}">
-      </div>
-      <div class="mt-lock-actions">
-        <button class="btn btn-secondary" type="button" onclick="MTAppLock.closeSettings()">ยกเลิก</button>
-        <button class="btn btn-primary" type="button" onclick="MTAppLock.saveSetup()">เปิดใช้</button>
-      </div>`
-    setOverlay(true, false)
-    setTimeout(() => document.getElementById('mt-lock-pin-a')?.focus(), 80)
+    return startSetupCalm('new')
   }
   function renderSettings() {
-    if (isCalm() && typeof window.App?.openSubScreen === 'function') return renderSettingsCalm()
-    const config = readConfig()
-    const enabled = !!config?.enabled
-    const biometricEnabled = !!(config?.biometric?.enabled && config?.biometric?.credentialId)
-    const biometricSupported = hasWebAuthn()
-    const panel = legacyOverlay().querySelector('.mt-lock-panel')
-    panel.innerHTML = `<div class="mt-lock-brand">ความปลอดภัย</div>
-      <h1>App Lock</h1>
-      <p>${enabled ? 'เปิดใช้งานเพื่อป้องกันการเห็นข้อมูล' : 'ยังไม่ได้เปิดใช้งานรหัสผ่านแอป'}</p>
-      <div class="mt-lock-setting-row">
-        <div><strong>ล็อกเมื่อออกจากแอป</strong><span>ล็อกรหัสอัตโนมัติทันที</span></div>
-        <button class="toggle${config?.lockOnBackground !== false ? ' on' : ''}" type="button" onclick="MTAppLock.toggleBackgroundLock()"></button>
-      </div>
-      ${enabled ? `<div class="mt-lock-setting-row">
-        <div><strong>Face ID / Touch ID</strong><span>${biometricSupported ? (biometricEnabled ? 'ใช้ปลดล็อกแทนการกด PIN บนอุปกรณ์นี้' : 'ยังสามารถใช้ PIN ได้เป็นทางเลือกได้อยู่') : 'ต้องเปิดผ่าน HTTPS หรือ PWA ที่รองรับ WebAuthn'}</span></div>
-        <button class="toggle${biometricEnabled ? ' on' : ''}" type="button" ${biometricSupported ? 'onclick="MTAppLock.toggleBiometric()"' : 'disabled'}></button>
-      </div>` : ''}
-      <div class="mt-lock-actions stacked">
-        ${enabled ? `<button class="btn btn-primary" type="button" onclick="MTAppLock.lockNow()">ล็อกตอนนี้</button>
-          <button class="btn btn-secondary" type="button" onclick="MTAppLock.changePin()">เปลี่ยนรหัส</button>
-          <button class="btn btn-secondary danger" type="button" onclick="MTAppLock.disable()">ปิด App Lock</button>`
-        : `<button class="btn btn-primary" type="button" onclick="MTAppLock.showSetup()">ตั้งรหัสและเปิดใช้</button>`}
-        <button class="btn btn-secondary" type="button" onclick="MTAppLock.closeSettings()">ปิด</button>
-      </div>`
-    setOverlay(true, false)
+    return renderSettingsCalm()
   }
   function refreshKeypad() {
-    if (isCalm()) return refreshCalm()
-    if (mode !== 'unlock') return
-    const dots = document.querySelector('#mt-app-lock .mt-lock-dots')
-    if (!dots) return
-    const dotCount = Math.max(MIN_PIN_LENGTH, Number(readConfig()?.pinLength || MIN_PIN_LENGTH))
-    dots.innerHTML = Array.from({ length: dotCount })
-      .map((_, i) => `<span class="${enteredPin.length > i ? 'filled' : ''}"></span>`)
-      .join('')
-    const submit = document.querySelector('#mt-app-lock .mt-lock-submit')
-    const configuredLength = Number(readConfig()?.pinLength || 0)
-    if (submit) submit.disabled = configuredLength > 0 ? enteredPin.length !== configuredLength : enteredPin.length < MIN_PIN_LENGTH
+    return refreshCalm()
   }
   function unlockSuccess(config, method = 'pin') {
     unlocked = true
@@ -396,13 +312,7 @@
     try { sessionStorage.removeItem(SESSION_KEY) } catch (_) {}
     mode = 'privacy'
     clearInterval(lockoutTimer)
-    if (isCalm()) {
-      calmOverlay().querySelector('.mt-lock-panel').innerHTML = `<div class="cm-lock-cover">${window.MTIcons.tile('lock', { size: 'lg' })}<h1 class="cm-lock-title">ข้อมูลถูกปิดไว้</h1><p class="cm-lock-sub">กลับเข้าแอปแล้วปลดล็อกเพื่อใช้งานต่อ</p></div>`
-      setOverlay(true, true)
-      return
-    }
-    const panel = legacyOverlay().querySelector('.mt-lock-panel')
-    panel.innerHTML = `<div class="mt-lock-brand">Financial Tracker</div><h1>ข้อมูลถูกปิดไว้</h1><p>กลับเข้าแอปแล้วปลดล็อกเพื่อใช้งานต่อ</p>`
+    calmOverlay().querySelector('.mt-lock-panel').innerHTML = `<div class="cm-lock-cover">${window.MTIcons.tile('lock', { size: 'lg' })}<h1 class="cm-lock-title">ข้อมูลถูกปิดไว้</h1><p class="cm-lock-sub">กลับเข้าแอปแล้วปลดล็อกเพื่อใช้งานต่อ</p></div>`
     setOverlay(true, true)
   }
   function setupLifecyclePrivacy() {
@@ -427,9 +337,6 @@
   // Unlock dots match the saved PIN length and check as soon as they are full;
   // setup and "change PIN" use the same keypad in two steps; settings is a
   // regular sub-screen so dialogs and toasts sit above it.
-  function isCalm() {
-    return !!(document.documentElement?.classList.contains('ui-v2') && window.MTIcons)
-  }
   function savedPinLength(config = readConfig()) {
     const len = Number(config?.pinLength || 0)
     return len >= MIN_PIN_LENGTH && len <= MAX_PIN_LENGTH ? len : 0
@@ -703,7 +610,7 @@
       <div class="sub-scroll lock-calm">${lockSettingsBody()}</div>`)
   }
   function onCalmKeydown(event) {
-    if (!isCalm() || !['unlock', 'setup', 'current'].includes(mode)) return
+    if ((!['unlock', 'setup', 'current'].includes(mode))) return
     if (!document.getElementById('mt-app-lock')?.classList.contains('open')) return
     if (event.metaKey || event.ctrlKey || event.altKey) return
     if (/^\d$/.test(event.key)) { event.preventDefault(); window.MTAppLock.press(event.key) }
@@ -731,9 +638,6 @@
         appStarted = true
         callback()
       }
-      // init() applies the theme and the ui-v2 flag, so redraw the lock in that look.
-      const overlay = document.getElementById('mt-app-lock')
-      if (mode === 'unlock' && !unlocked && overlay && overlay.classList.contains('cm-lock') !== isCalm()) renderUnlock('', { auto: false })
     },
     status: getStatus,
     openSettings: renderSettings,
@@ -743,13 +647,6 @@
       try { if (typeof App !== 'undefined') App.renderMore?.() } catch (_) {}
     },
     showSetup: renderSetup,
-    async saveSetup() {
-      const pinA = String(document.getElementById('mt-lock-pin-a')?.value || '').replace(/\D/g, '')
-      const pinB = String(document.getElementById('mt-lock-pin-b')?.value || '').replace(/\D/g, '')
-      if (pinA.length < MIN_PIN_LENGTH || pinA.length > MAX_PIN_LENGTH) return notify(`รหัสต้องมี ${MIN_PIN_LENGTH}-${MAX_PIN_LENGTH} หลัก`, 'warn')
-      if (pinA !== pinB) return notify('รหัสทั้งสองช่องไม่ตรงกัน', 'warn')
-      return savePin(pinA)
-    },
     setupNext() {
       if (mode !== 'setup') return
       if (setupStep === 1) {
@@ -782,7 +679,7 @@
       MTAppLock.closeSettings()
     },
     forgotPin() {
-      if (!isCalm() || !resetOwner() || mode !== 'unlock') return
+      if ((!resetOwner()) || mode !== 'unlock') return
       resetState = { phase: 'ask' }
       renderUnlock('', { auto: false })
     },
@@ -805,7 +702,7 @@
     // Called by auth_sync.js once the Google sign-in started from "forgot PIN" is checked.
     completeReset(result = {}) {
       clearTimeout(resetFailsafe)
-      if (!isCalm() || !readConfig()?.enabled || unlocked) {
+      if ((!readConfig()?.enabled) || unlocked) {
         resetState = null
         return
       }
@@ -880,7 +777,7 @@
       MTAppLock.cancel()
     },
     press(value) {
-      if (isCalm() && ['unlock', 'setup', 'current'].includes(mode)) return calmPress(String(value))
+      if (['unlock', 'setup', 'current'].includes(mode)) return calmPress(String(value))
       if (!readConfig()?.enabled) return
       if (enteredPin.length >= MAX_PIN_LENGTH) return
       enteredPin += String(value)
@@ -909,7 +806,7 @@
       renderUnlock()
     },
     changePin() {
-      if (isCalm() && readConfig()?.enabled) return renderCurrentPinCalm()
+      if (readConfig()?.enabled) return renderCurrentPinCalm()
       renderSetup()
     },
     disable() {
