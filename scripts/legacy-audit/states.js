@@ -19,7 +19,7 @@ const STATES = {
   empty: { setup: `${clear(KEEP_EMPTY)} ${recalc} ${render}` },
   // first launch: no wallets either
   fresh: { setup: `${clear([...KEEP_EMPTY, 'wallets'])} S.categories = S.categories || {}; ${recalc} ${render}` },
-  // data the demo lacks: loans (open, partly repaid, overdue, settled), a BNPL wallet with a plan,
+  // data the demo lacks: loans (open, partly repaid, overdue, settled), a second credit card, a BNPL wallet with a plan,
   // an over-budget category, an overdue bill, a goal reached, crypto trades
   rich: {
     setup: `(() => {
@@ -32,6 +32,8 @@ const STATES = {
         const c = LoanStore.create({ borrowerName: 'เพื่อน C', amount: 800, walletId: bank, date: d(-60) })
         LoanStore.addRepayment?.(c.id, { amount: 800, walletId: bank, date: d(-30) })
       } catch (_) {}
+      const cc = S.wallets.find(w => w.type === 'credit')
+      if (cc) S.wallets.push({ ...cc, id: 'crawl_cc2', name: 'Second Card', color: '#0E7490', balance: 0, openingBalance: 0, ccBilling: undefined, creditLimitGroupId: '', rewardAccountId: '' })
       const bw = { id: 'crawl_bnpl', name: 'Pay Later', type: 'bnpl', icon: '', color: '#0F766E', balance: 0, openingBalance: 0, limit: 20000, payDay: 5 }
       S.wallets.push(bw)
       const tx = { id: 'crawl_bnpl_tx', type: 'expense', amount: 9000, walletId: bw.id, categoryId: 'shopping', date: d(-35), note: 'มือถือ', merchant: 'Shop', createdAt: new Date().toISOString() }
