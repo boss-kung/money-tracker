@@ -23,17 +23,17 @@ function slice (src, startMarker, endMarker) {
 const bills = slice(app, '// ── Calm Minimal bills (spec §3', "App.openUpcomingBillsScreen = function(filter = S.upcomingBillsFilter || 'pending', animate = true) {")
 const billModule = slice(app, "App.openUpcomingBillsScreen = function(filter = S.upcomingBillsFilter || 'pending', animate = true) {", 'App.confirmUpcomingBillPayment = function(billId) {')
 const confirmPay = slice(app, 'App.confirmUpcomingBillPayment = function(billId) {', '\n  }\n')
-const cal = slice(app, '// ── Calm Minimal bill calendar (atlas "ปฏิทินบิล")', 'const rows = App.getUpcomingItems(90)')
+const cal = slice(app, '// ── Calm Minimal bill calendar (atlas "ปฏิทินบิล")', 'function previewCount(payload, key) {')
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Bills + bill calendar')))
 const EMOJI = /\p{Extended_Pictographic}/u
 
-test('bills: every Calm entry point dispatches under the flag only', () => {
-  assert.match(bills, /const isCalmBills = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
-  assert.match(billModule, /S\.upcomingBillsFilter = filter[\s\S]*if \(isCalmBills\(\)\) return openBillsScreenCalm\(filter, animate\)/)
-  assert.match(billModule, /if \(isCalmBills\(\)\) return openBillFormCalm\(billId, existing, animate\)/)
-  assert.match(billModule, /if \(isCalmBills\(\)\) return openBillRescheduleCalm\(bill\)/)
-  assert.match(billModule, /if \(isCalmBills\(\)\) return openBillPaymentCalm\(bill\)/)
-  assert.match(cal, /if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons\) \{\s*S\.upcomingCalMonth = today\(\)\.slice\(0, 7\)\s*S\.upcomingCalDay = today\(\)\s*return openUpcomingCalm\(\)/)
+test('bills: every entry point opens the Calm screen directly', () => {
+  assert.ok(!/isCalmBills/.test(app), 'no Calm/legacy fork')
+  assert.match(billModule, /S\.upcomingBillsFilter = filter[\s\S]*return openBillsScreenCalm\(filter, animate\)/)
+  assert.match(billModule, /return openBillFormCalm\(billId, existing, animate\)/)
+  assert.match(billModule, /return openBillRescheduleCalm\(bill\)/)
+  assert.match(billModule, /return openBillPaymentCalm\(bill\)/)
+  assert.match(cal, /S\.upcomingCalMonth = today\(\)\.slice\(0, 7\)\s*S\.upcomingCalDay = today\(\)\s*return openUpcomingCalm\(\)/)
 })
 
 test('bills list: one action per row, the rest in the row menu', () => {

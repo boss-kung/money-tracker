@@ -22,7 +22,7 @@ function slice (src, startMarker, endMarker) {
 
 const list = slice(app, '// ── Calm Minimal recurring (atlas "รายการประจำ")', '  App.openRecurringScreen = function() {')
 const legacyScreen = slice(app, '  App.openRecurringScreen = function() {', '  App.openRecurringActions = function(id) {')
-const legacyActions = slice(app, '  App.openRecurringActions = function(id) {', 'document.body.appendChild(el)')
+const legacyActions = slice(app, '  App.openRecurringActions = function(id) {', '  // 6) Restore AI financial advisor card')
 const form = slice(app, '// ── Calm Minimal recurring form (atlas "แก้รายการประจำ")', '  App.openRecurringForm = function(id) {')
 const legacyForm = slice(app, '  App.openRecurringForm = function(id) {', '  App.saveRecurring = function(id) {')
 const save = slice(app, '  App.saveRecurring = function(id) {', '  App.snoozeRecurring = function(id, days = 7) {')
@@ -30,12 +30,12 @@ const overdue = slice(app, 'const _prevPostRecurringNow = App.postRecurringNow?.
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Recurring')))
 const EMOJI = /\p{Extended_Pictographic}/u
 
-test('recurring: Calm screen, menu and form dispatch under the flag only', () => {
-  assert.match(list, /const isCalmRec = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
-  assert.match(legacyScreen, /^\s*App\.openRecurringScreen = function\(\) \{\n\s*if \(isCalmRec\(\)\) return openRecurringScreenCalm\(\)/)
-  assert.match(legacyActions, /if \(!r\) return\n\s*if \(isCalmRec\(\) && App\.openActionSheet\) return openRecurringActionsCalm\(r\)/)
-  assert.match(legacyForm, /if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons\) return openRecurringFormCalm\(id, r\)/)
-  assert.ok(legacyScreen.includes('class="recurring-item'), 'flag-off list unchanged')
+test('recurring: the screen, menu and form open the Calm versions directly', () => {
+  assert.ok(!/isCalmRec/.test(app), 'no Calm/legacy fork')
+  assert.match(legacyScreen, /^\s*App\.openRecurringScreen = function\(\) \{\n\s*return openRecurringScreenCalm\(\)/)
+  assert.match(legacyActions, /if \(!r\) return\n\s*return openRecurringActionsCalm\(r\)/)
+  assert.match(legacyForm, /return openRecurringFormCalm\(id, r\)/)
+  assert.ok(!legacyScreen.includes('class="recurring-item'), 'no legacy list markup')
 })
 
 test('recurring list: per-month totals and one action per row', () => {
@@ -91,7 +91,7 @@ test('saveRecurring reads amounts without the thousands comma', () => {
 
 test('overdue post: Calm dialog names both dates, same two outcomes', () => {
   assert.match(overdue, /const postOnDueDate = \(\) => \{/)
-  const calm = slice(overdue, "if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {", 'return\n    }')
+  const calm = slice(overdue, "App.showConfirm({", 'onExtra: postOnDueDate')+'onExtra: postOnDueDate'
   assert.match(calm, /App\.showConfirm\(\{/)
   assert.match(calm, /icon: 'calendar'/)
   assert.match(calm, /confirmLabel: `วันนี้ \(\$\{thaiDateP2\(todayStr\)\}\)`/)
@@ -99,7 +99,7 @@ test('overdue post: Calm dialog names both dates, same two outcomes', () => {
   assert.match(calm, /onConfirm: \(\) => \{ if \(_prevPostRecurringNow\) _prevPostRecurringNow\(id\) \}/)
   assert.match(calm, /onExtra: postOnDueDate/)
   assert.doesNotMatch(calm, EMOJI)
-  assert.match(overdue, /el\.querySelector\('#p2-rec-orig'\)\.onclick = \(\) => \{\n\s*el\.remove\(\)\n\s*postOnDueDate\(\)/, 'flag-off path shares the same handler')
+  assert.doesNotMatch(overdue, /p2-rec-orig/, 'no legacy overlay path')
 })
 
 test('Calm recurring slices: no emoji', () => {

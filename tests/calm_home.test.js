@@ -21,7 +21,7 @@ const noEmoji = (part, label) => assert.doesNotMatch(part, /\p{Extended_Pictogra
 const calm = slice(app, 'function renderDashboardCalm(d) {', '  App.renderDashboard = function() {')
 const dash = slice(app, '  App.renderDashboard = function() {', '// Sync offline indicator without full re-render')
 const branch = slice(dash, 'if (isCalmHome()) {', 'document.querySelector(\'#page-dashboard > .cm-collapsed-bar\')?.remove()')
-const upcoming = slice(app, "const calmNeeds = document.documentElement.classList.contains('ui-v2') && window.MTIcons ? container.querySelector('#home-needs') : null", "calmNeeds.hidden = !(list && list.querySelector('.home-need-row'))")
+const upcoming = slice(app, "const calmNeeds = container.querySelector('#home-needs')", "calmNeeds.hidden = !(list && list.querySelector('.home-need-row'))")
 const privileges = slice(app, "block.className = 'dashboard-privilege-alerts home-privileges'", "(container.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', block)")
 const insights = slice(app, "section.className = 'ins-dashboard-section home-insights'", "(content.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', section)")
 const insightCard = slice(app, '  function insightCardCalmHtml(ins) {', '  function insightCardHtml(ins) {')
