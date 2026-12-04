@@ -137,3 +137,47 @@ test('wiring: Calm branch in _renderCCCycleContent, reward animation hook, style
   assert.doesNotMatch(rules, /#[0-9a-fA-F]{3,8}\b/)
   assert.doesNotMatch(block, /\p{Extended_Pictographic}/u)
 })
+
+test('record sheet (Calm): same field ids, destination segment, Calm duplicate dialog, closes through the overlay stack', () => {
+  const from = app.indexOf('  const REWARD_DEST = {')
+  const to = app.indexOf('  App._confirmRecordRewards = function(cardId, statementId) {')
+  assert.ok(from > 0 && to > from)
+  const sheet = app.slice(from, to)
+  assert.doesNotMatch(sheet, /\p{Extended_Pictographic}|✓|✕/u, 'no emoji or symbol glyphs')
+  let opened = null
+  const nodes = {}
+  const classes = new Set()
+  const ctx = {
+    App: { openDynamicSheet: (id, title, body) => { opened = { id, title, body } } },
+    MTSafeRender: { jsArg: v => JSON.stringify(v) },
+    MTIcons: { glyph: k => `[gl:${k}]` },
+    esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'),
+    money: n => `฿${Number(n).toFixed(2)}`,
+    thaiDate: iso => iso,
+    today: () => '2026-12-04',
+    document: {
+      getElementById: id => nodes[id] || (id === 'v50-record-rewards-dlg' ? { remove () {}, classList: { add: c => classes.add(c), contains: c => classes.has(c) } } : null),
+      querySelectorAll: () => [],
+    },
+  }
+  vm.runInNewContext(`${sheet}\nthis.open = recordActualRewardsCalm`, ctx)
+  ctx.open({ id: 'c1', name: 'KTC' }, { id: 's1', start: '2026-11-26', end: '2026-12-25' }, 76, 19.3, true, [{ id: 'w1', name: 'SCB', balance: 100 }])
+  assert.equal(opened.id, 'v50-record-rewards-dlg')
+  assert.equal(opened.title, 'บันทึกสิทธิประโยชน์ที่ได้จริง')
+  for (const id of ['v50-actual-cashback', 'v50-actual-points', 'v50-actual-date', 'v50-income-wallet', 'v50-dest-value']) assert.ok(opened.body.includes(`id="${id}"`), id)
+  assert.match(opened.body, /class="cm-banner reward-record-dup"/)
+  assert.match(opened.body, /<input type="hidden" id="v50-dest-value" value="income">/)
+  assert.match(opened.body, /data-dest="income" aria-pressed="true"[^>]*>รายรับ<\/button><button type="button" data-dest="statement_credit" aria-pressed="false"[^>]*>ลดหนี้บัตร<\/button><button type="button" data-dest="history_only" aria-pressed="false"[^>]*>เก็บประวัติ<\/button>/)
+  assert.match(opened.body, /<button type="button" class="cm-btn reward-record-save" onclick="App\._confirmRecordRewards\("c1", "s1"\)">บันทึก<\/button>/)
+  assert.ok(classes.has('reward-record-sheet'))
+  // Points only, no other wallets: no destination block.
+  ctx.open({ id: 'c1', name: 'KTC' }, { id: 's1', start: 'a', end: 'b' }, 76, 0, false, [])
+  assert.doesNotMatch(opened.body, /v50-dest-value|reward-record-dup/)
+  // _confirmRecordRewards reads the Calm destination, asks with a Calm dialog, closes via the overlay stack.
+  const confirm = app.slice(to, app.indexOf('  App._forceRecordRewards = function', to))
+  assert.match(confirm, /document\.querySelector\('input\[name="v50-dest"\]:checked'\)\?\.value \|\| document\.getElementById\('v50-dest-value'\)\?\.value \|\| 'history_only'/)
+  assert.match(confirm, /App\.showConfirm\(\{\n\s*title: 'บันทึกซ้ำ\?',[\s\S]*?onConfirm: \(\) => App\._forceRecordRewards\(cardId, statementId\),/)
+  assert.match(confirm, /closeRecordRewardsSheet\(\)/)
+  assert.doesNotMatch(confirm, /getElementById\('v50-record-rewards-dlg'\)\?\.remove\(\)/)
+  assert.match(app, /if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons\) return recordActualRewardsCalm\(card, st, calcPoints, calcCashback, alreadyRecorded, otherWallets\)/)
+})
