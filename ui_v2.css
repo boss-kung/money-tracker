@@ -72,7 +72,6 @@
    → attention cluster (everything at default order 0, in DOM order) → budgets
    → recent. Only the top blocks need explicit negative order; the attention
    cards, budgets and recent already fall in the right DOM sequence at order 0. */
-.ui-v2 #dashboard-content > .mt-net-card       { order: -11; }
 
 /* P1 — brand header card + sheet overlap.
    The net-card becomes a full-bleed colored header band carrying the greeting
@@ -84,24 +83,6 @@
 html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 #dashboard-content { padding-top: 0 !important; }
 
-.ui-v2 .mt-net-card {
-  margin: 0 calc(var(--app-gutter) * -1) 0 !important;
-  border-radius: 0;
-  padding: calc(var(--safe-t) + 14px) calc(var(--app-gutter) + 4px) 22px;
-  overflow: visible;
-  box-shadow: none !important;
-  border: 0 !important;
-}
-.ui-v2 .mt-net-card::after {
-  content: '';
-  position: absolute;
-  left: 0; right: 0; bottom: -1px;
-  height: 18px;
-  background: var(--bg);
-  border-radius: 20px 20px 0 0;
-  z-index: 2;
-}
-
 /* Greeting row inside the header card */
 
 /* Month nav chips inside header card (v2) */
@@ -112,11 +93,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 /* Stat bento (health / debt / unpaid-bill) sits in the body sheet */
 
 /* Net metrics → header bento (inside the blue card) */
-.ui-v2 .mt-net-metric { flex: 1 1 calc(50% - 4px); background: #ffffff1f; border-radius: 10px; padding: 8px 10px; margin: 0; border: 0; }
-.ui-v2 .mt-net-metric::before, .ui-v2 .mt-net-metric::after { display: none; }
-.ui-v2 .mt-net-metric small { color: rgba(255,255,255,.82); }
-.ui-v2 .mt-net-metric strong { color: #fff; }
-.ui-v2 .mt-net-metric em { color: rgba(255,255,255,.72); font-style: normal; }
 
 /* AI bar + quick actions block (JS-injected) */
 
@@ -149,13 +125,11 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 /* Summary → bento on blue */
 
 /* Tab bar → seg-pill on blue */
-.ui-v2 .wallet-tab { opacity: 1; }
 
 /* Content + section labels */
 .ui-v2 #wallets-content { padding-top: 14px; }
 
 /* Wallet cards (already gradient) — v2 radius/shadow polish */
-.ui-v2 .wallet-card { border-radius: 16px; box-shadow: var(--shadow-sm); }
 
 /* PHASE 1 — More: the CSS-only reskin was retired; under the flag App.renderMore
    now renders Calm Minimal markup (see "Calm Minimal — More" at the end). */
@@ -194,7 +168,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 .sub-scroll .card { border-radius: 16px; }
 .ui-v2 .sub-scroll .card-pad { border-radius: 16px; }
 .ui-v2 .detail-row { padding: 11px 0; }
-.ui-v2 .list-item { border-radius: 0; }
 
 /* Add-tx sheet (#add-tx-content) — type tabs already coloured by type */
 .ui-v2 #add-tx-content .type-tab { border-radius: 12px; }
@@ -206,9 +179,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 #add-tx-content .add-detail-actions .cm-btn { border-radius: 14px; }
 
 /* CC detail / benefits reward tiles → purple bento */
-.ui-v2 .reward-grid { gap: 8px; }
-.ui-v2 .reward-tile { background: var(--purple-soft); border-radius: 12px; border: 0; }
-.ui-v2 .reward-tile strong { color: var(--purple); }
 .ui-v2 .cc-cycle { border-radius: 12px; }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -218,7 +188,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
    ════════════════════════════════════════════════════════════════════════════ */
 
 /* Shared sub-screen content polish (benefits all cluster screens) */
-.ui-v2 .sub-scroll .sec-title { font-size: 11px !important; font-weight: 500 !important; color: var(--muted) !important; letter-spacing: .4px; margin: 16px 0 8px !important; }
 .ui-v2 .sub-scroll .chips .chip { background: var(--elevated); color: var(--muted); border: 0; border-radius: 999px; font-size: 11px; padding: 5px 12px; font-weight: 400; }
 .ui-v2 .sub-scroll .chips .chip.active { background: var(--primary); color: #fff; font-weight: 500; }
 
@@ -262,11 +231,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 /* ── Ask My Money ─────────────────────────────────────────────────────── */
 /* Preset buttons → pill grid */
 /* Answer bubble */
-.ui-v2 .finance-ask-bubble {
-  border-radius: 18px 18px 6px 18px;
-  background: color-mix(in srgb, var(--primary) 7%, var(--card));
-  border-color: color-mix(in srgb, var(--primary) 22%, var(--border));
-}
 /* Animated answer blocks already have animation from style_v2.css — no override needed */
 
 /* ── Dashboard insight cards (.ins-*) ────────────────────────────────── */
@@ -292,22 +256,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 
 /* ── Wallets page — tab bar → v2 seg-pill ────────────────────────────── */
 /* Make the wallet-tab-bar look like the Phase 1 .v2-seg strip */
-.ui-v2 .wallet-tab {
-  border: 0 !important;
-  background: transparent;
-  color: rgba(255,255,255,.78);
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 500;
-  padding: 6px 12px;
-  transition: background .15s, color .15s;
-}
-.ui-v2 .wallet-tab.active,
-.ui-v2 .wallet-tab:active {
-  background: #fff !important;
-  color: var(--primary) !important;
-  font-weight: 700;
-}
 
 /* Wallet summary bento cards */
 
@@ -333,15 +281,12 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 .ui-v2 .budget-row .form-input { border-radius: 12px; }
 
 /* ── Recurring ───────────────────────────────────────────────────────── */
-.ui-v2 .recurring-item { border-radius: 12px; padding: 10px 12px; margin-bottom: 4px; border: 1px solid var(--border); background: var(--card); }
-.ui-v2 .recurring-item:last-child { margin-bottom: 0; }
 /* Icon chip inside recurring item */
 /* Actions sheet */
 
 /* ── Upcoming (calendar / bills) ─────────────────────────────────────── */
 /* Upcoming items on openUpcomingScreen use .list-item */
 /* upcoming-bills screen */
-.ui-v2 .upcoming-bill-card      { border-radius: 14px !important; }
 .ui-v2 .status-pill             { border-radius: 999px; }
 
 /* ── Installments ────────────────────────────────────────────────────── */
@@ -514,63 +459,29 @@ html.ui-v2 body.is-dashboard #dashboard-content,
   box-shadow: none !important;
   padding: 10px 12px !important;
 }
-.ui-v2 .dashboard-privilege-alert-head {
-  background: none; border: 0; padding: 0; width: 100%;
-  display: flex; align-items: center; justify-content: space-between; cursor: pointer;
-}
-.ui-v2 .dashboard-privilege-alert-title { font-size: 12px; font-weight: 500; color: var(--purple); }
-.ui-v2 .dashboard-privilege-alert-arrow { color: var(--purple); opacity: .7; font-size: 16px; }
-.ui-v2 .dashboard-privilege-alert-list { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
 .ui-v2 .dashboard-privilege-row {
   background: none !important; border: 0 !important;
   padding: 4px 0 !important; width: 100%;
   display: flex; align-items: center; justify-content: space-between;
   text-align: left; cursor: pointer;
 }
-.ui-v2 .dashboard-privilege-row-name { font-size: 12px; color: var(--text); }
-.ui-v2 .dashboard-privilege-row-sub  { font-size: 10px; color: var(--muted); }
 .ui-v2 .dashboard-privilege-row strong { font-size: 12px; color: var(--purple); flex-shrink: 0; margin-left: 8px; }
 
 /* P2-9  Mini wallet cards → bento layout */
-.ui-v2 .mt-wallet-mini {
-  flex: 1; min-width: 0;
-  background: var(--surface);
-  border-radius: 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
-  transition: transform .12s;
-}
-.ui-v2 .mt-wallet-mini:active { transform: scale(.96); }
-.ui-v2 .mt-wallet-mini .icon {
-  font-size: 18px; color: var(--primary); line-height: 1; margin-bottom: 2px;
-}
-.ui-v2 .mt-wallet-mini .value {
-  font-size: 13px; font-weight: 600; color: var(--text);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%;
-}
-.ui-v2 .mt-wallet-mini .name { font-size: 10px; color: var(--muted); }
 
 /* P3-11  Section header label tokens */
 
 /* P3-12  Day label for grouped recent transactions */
 
 /* P4-16  hide-money blur — net-value and mini wallet values */
-.ui-v2.hide-money .mt-net-value          { filter: blur(7px); }
-.ui-v2.hide-money .mt-wallet-mini .value { filter: blur(7px); }
 /* Stat bento already covered: .v2-bento-card .val.big (line ~191) */
 
 /* P4-17  Shadow reduction — lighter, calmer surfaces */
-.ui-v2 .mt-wallet-mini { box-shadow: none; }
 .ui-v2 #dashboard-content .card { box-shadow: none !important; border: 1px solid var(--border) !important; }
 
 /* P4-18  Spacing rhythm tweaks */
 
 /* P4-19  Micro-interactions — tap feedback */
-.ui-v2 .mt-net-metric              { transition: transform .1s; }
-.ui-v2 .mt-net-metric:active       { transform: scale(.97); }
 
 /* P4-20  Motion stagger — sections slide up on dashboard load */
 @media (prefers-reduced-motion: reduce) {
@@ -578,7 +489,6 @@ html.ui-v2 body.is-dashboard #dashboard-content,
 }
 
 /* P4-21  Empty state for new layout */
-.ui-v2 .empty-state { padding: 28px 16px; text-align: center; color: var(--muted); font-size: 13px; }
 
 /* P4-23  Insight card severity — correct class names from ai_insights.js */
 .ui-v2 .ins-card.severity-critical { background: var(--expense-soft) !important; border-left: 3px solid var(--expense) !important; border-top: 0; border-right: 0; border-bottom: 0; border-radius: 12px; }
@@ -648,15 +558,6 @@ html.dark.ui-v2 .mt-alert-title { color: var(--amber) !important; }
 /* ── B. Overview — two unified bento rows under one "ภาพรวม" label ─────────── */
 /* Both rows share one chrome: surface + hairline border, value 20/500, small
    label. Colour lives only in the label/icon — calm, banking-like, consistent. */
-.ui-v2 #dashboard-content .mt-wallet-mini {
-  display: flex; flex-direction: row !important; flex-wrap: wrap;
-  align-items: center; gap: 3px 6px;
-  padding: 11px 12px; border-radius: 14px;
-  background: var(--surface); border: 1px solid var(--border);
-}
-.ui-v2 #dashboard-content .mt-wallet-mini .icon  { order: 0; margin: 0 !important; font-size: 14px !important; line-height: 1; color: var(--primary); }
-.ui-v2 #dashboard-content .mt-wallet-mini .name  { order: 1; font-size: 10px !important; font-weight: 500; color: var(--muted); }
-.ui-v2 #dashboard-content .mt-wallet-mini .value { order: 2; flex: 1 0 100%; font-size: 16px !important; font-weight: 500 !important; margin-top: 4px; }
 
 /* ── C. Attention cluster — ONE card chrome (soft tint + 3px semantic edge) ── */
 /* Shared shell for every "needs attention" surface, whatever injector made it. */
@@ -685,27 +586,18 @@ html.dark.ui-v2 .mt-alert-title { color: var(--amber) !important; }
 .ui-v2 #dashboard-content .ins-card.severity-positive { background: var(--income-soft)  !important; border-left-color: var(--income)  !important; }
 /* unified inner type — calm text titles, semantic carried by the edge */
 .ui-v2 #dashboard-content .mt-alert-title,
-.ui-v2 #dashboard-content .dashboard-privilege-alert-title,
 .ui-v2 #dashboard-content .ins-title {
   font-size: 13.5px !important; font-weight: 500 !important; color: var(--text) !important;
 }
-.ui-v2 #dashboard-content .mt-alert-row-name,
-.ui-v2 #dashboard-content .dashboard-privilege-row-name { font-size: 13px !important; font-weight: 500 !important; color: var(--text) !important; }
+.ui-v2 #dashboard-content .mt-alert-row-name { font-size: 13px !important; font-weight: 500 !important; color: var(--text) !important; }
 .ui-v2 #dashboard-content .mt-alert-row-amt,
 .ui-v2 #dashboard-content .dashboard-privilege-row strong { font-size: 14px !important; font-weight: 600 !important; }
-.ui-v2 #dashboard-content .ins-body,
-.ui-v2 #dashboard-content .dashboard-privilege-row-sub { font-size: 11px !important; color: var(--muted) !important; }
+.ui-v2 #dashboard-content .ins-body { font-size: 11px !important; color: var(--muted) !important; }
 /* keep the count/total pills readable but quiet */
 .ui-v2 #dashboard-content .mt-alert-title em { font-weight: 500 !important; }
 
 /* ── D. Section headers & vertical rhythm ─────────────────────────────────── */
 /* The injected insight/recurring use .sec-title — make it the same quiet label */
-.ui-v2 #dashboard-content .sec-title {
-  font-size: 14px !important; font-weight: 500 !important;
-  color: var(--muted) !important; letter-spacing: .4px;
-  margin: 18px 0 8px !important;
-}
-.ui-v2 #dashboard-content .ins-dashboard-section .sec-title { margin-top: 18px !important; }
 
 /* ── E. Budget rows — tokenized, no crowding ──────────────────────────────── */
 
@@ -715,13 +607,6 @@ html.dark.ui-v2 .mt-alert-title { color: var(--amber) !important; }
 /* ── G. Header polish — normalize action-icon optical size ────────────────── */
 
 /* P4-24  Dark mode — brand header stays vivid, not washed out */
-html.dark.ui-v2 .mt-net-card {
-  background:
-    radial-gradient(circle at 84% 16%, rgba(45,212,191,.18), transparent 30%),
-    radial-gradient(circle at 18% 0%,  rgba(37,99,235,.28),  transparent 34%),
-    linear-gradient(135deg, #1355c9 0%, #0a3d99 48%, #072a70 100%) !important;
-}
-html.dark.ui-v2 .mt-net-card::after { background: var(--bg); }
 
 /* Shortcut transaction inbox — review-first, touch friendly, and safe on iOS. */
 .shortcut-inbox-screen,
@@ -1113,20 +998,6 @@ html.ui-v2.dark {
 .ui-v2 .overlay .sub-header .btn-icon { min-width: 44px; min-height: 44px; -webkit-touch-callout: none; user-select: none; }
 .ui-v2 #sub-screen .card,
 .ui-v2 .overlay .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-xs); }
-.ui-v2 #sub-screen .sec-title,
-.ui-v2 .overlay .sec-title { margin: 20px 4px 8px !important; font-size: 13.5px !important; font-weight: 400 !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--muted) !important; }
-.ui-v2 #sub-screen .settings-row,
-.ui-v2 .overlay .settings-row { min-height: 56px; gap: 12px; color: var(--text); }
-.ui-v2 #sub-screen .settings-row + .settings-row,
-.ui-v2 .overlay .settings-row + .settings-row { border-top: 1px solid var(--border); }
-.ui-v2 #sub-screen .s-icon,
-.ui-v2 .overlay .s-icon { flex: none; display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; background: var(--elevated); font-size: 20px; }
-.ui-v2 #sub-screen .s-label,
-.ui-v2 .overlay .s-label { font-size: 15px; font-weight: 400; color: var(--text); }
-.ui-v2 #sub-screen .s-value,
-.ui-v2 .overlay .s-value { font-size: 14px; font-weight: 400; color: var(--muted-2); }
-.ui-v2 #sub-screen .s-arrow,
-.ui-v2 .overlay .s-arrow { color: var(--muted-2); opacity: 1; }
 .ui-v2 #sub-screen .btn-icon:focus-visible,
 .ui-v2 .overlay .btn-icon:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .ui-v2 #sub-screen .form-label,
@@ -1167,10 +1038,6 @@ html.ui-v2.dark {
 .ui-v2 .overlay .chip { min-height: 36px; border: 1px solid var(--border) !important; border-radius: 999px !important; background: var(--surface) !important; color: var(--text) !important; font-size: 14px; font-weight: 400; box-shadow: none !important; }
 .ui-v2 #sub-screen .chip.active,
 .ui-v2 .overlay .chip.active { border-color: var(--text) !important; background: var(--elevated) !important; color: var(--text) !important; font-weight: 700; }
-.ui-v2 #sub-screen .empty-state,
-.ui-v2 .overlay .empty-state { color: var(--muted); }
-.ui-v2 #sub-screen .empty-state h3,
-.ui-v2 .overlay .empty-state h3 { font-size: 17px; font-weight: 700; color: var(--text); }
 
 /* ════════════════════════════════════════════════════════════════════════════
    Calm Minimal — Toast, undo toast and dialog (spec §3 Toast / Dialog, §3.9, §6)
@@ -1532,7 +1399,6 @@ html.ui-v2.dark {
 .ui-v2 #cc-pay-content .cc-pay-hero { display: grid; justify-items: center; gap: 4px; margin: 4px 0 20px; text-align: center; }
 .ui-v2 #cc-pay-content .cc-pay-owed { color: var(--expense); font-weight: 700; overflow-wrap: anywhere; }
 .ui-v2 #cc-pay-content .cc-pay-clear-btn { display: inline-grid; place-items: center; color: var(--muted); }
-.ui-v2 #cc-pay-content .settings-row { gap: 12px; }
 .ui-v2 #cc-pay-content .amount-summary-card { display: block; padding: 14px 16px !important; margin-bottom: 16px !important; border: 0 !important; border-radius: 16px; background: var(--elevated) !important; box-shadow: none !important; color: var(--text); }
 .ui-v2 #cc-pay-content .amount-summary-card small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); }
 .ui-v2 #cc-pay-content .amount-summary-card strong { display: inline; margin: 0; font-size: 15px !important; font-weight: 700; color: var(--text); }

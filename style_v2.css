@@ -64,7 +64,6 @@
   fill: none; stroke: currentColor;
   stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
-.nav-fab-space { flex: 1; pointer-events: none; }
 
 /* ── FAB (fixed bottom-right, dashboard only) ────────────── */
 #fab {
@@ -84,12 +83,10 @@
 
 button:focus,
 .btn-icon:focus,
-.icon-btn:focus,
 .chip:focus,
 .nav-btn:focus,
 .type-tab:focus,
 .flag-pill:focus,
-.wallet-chip-btn:focus,
 .cat-btn:focus,
 .toggle:focus {
   outline: none;
@@ -98,12 +95,10 @@ button:focus,
 @media (hover: hover) and (pointer: fine) {
   button:focus-visible,
   .btn-icon:focus-visible,
-  .icon-btn:focus-visible,
   .chip:focus-visible,
   .nav-btn:focus-visible,
   .type-tab:focus-visible,
   .flag-pill:focus-visible,
-  .wallet-chip-btn:focus-visible,
   .cat-btn:focus-visible,
   .toggle:focus-visible {
     outline: 3px solid color-mix(in srgb, var(--primary) 26%, transparent);
@@ -114,12 +109,10 @@ button:focus,
 @media (hover: none), (pointer: coarse) {
   button:focus-visible,
   .btn-icon:focus-visible,
-  .icon-btn:focus-visible,
   .chip:focus-visible,
   .nav-btn:focus-visible,
   .type-tab:focus-visible,
   .flag-pill:focus-visible,
-  .wallet-chip-btn:focus-visible,
   .cat-btn:focus-visible,
   .toggle:focus-visible {
     outline: none;
@@ -273,12 +266,6 @@ select.form-input  { appearance: none; cursor: pointer; }
 .tx-right { text-align: right; flex-shrink: 0; }
 
 /* ── Wallet Card ─────────────────────────────────────────── */
-.wallet-card {
-  color: #fff;
-  cursor: pointer;
-  transition: transform .15s;
-}
-.wallet-card:active { transform: scale(.98); }
 
 /* Wallet drag-to-reorder */
 .wallet-drag-item { cursor: default !important; position: relative !important; transition: opacity .2s !important; }
@@ -293,57 +280,25 @@ select.form-input  { appearance: none; cursor: pointer; }
   z-index: 2;
 }
 .wallet-drag-handle:active { cursor: grabbing; color: rgba(255,255,255,.9); }
-.wallet-drag-item .wc-header { padding-left: 28px; }
 .wallet-drag-over { outline: 2.5px solid rgba(255,255,255,.85) !important; outline-offset: 2px; }
 .wallet-drag-ghost { will-change: top; }
-
-.wc-header  { display: flex; justify-content: space-between; align-items: flex-start; }
-.wc-name    { opacity: .9; }
-.wc-type    { margin-top: 2px; }
-
-.wc-limit   { margin-top: 12px; }
-.wc-prog-bar{ height: 6px; border-radius: 3px; background: rgba(255,255,255,.2); overflow: hidden; margin: 6px 0; }
-.wc-prog-fill{ height: 100%; border-radius: 3px; }
-.wc-prog-info{ display: flex; justify-content: space-between; font-size: 11px; opacity: .75; }
-.wc-no-limit-warn { margin-top: 10px; font-size: 11px; font-weight: 600; color: #FEF3C7; background: rgba(245,158,11,.25); border: 1px solid rgba(245,158,11,.4); border-radius: 6px; padding: 4px 10px; cursor: pointer; display: inline-block; }
 
 /* ── Progress Bar ────────────────────────────────────────── */
 .progress-bar  { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
 .progress-fill { height: 100%; border-radius: 4px; transition: width .4s; }
 
 /* ── Section Title ───────────────────────────────────────── */
-.sec-title {
-  text-transform: uppercase;
-}
 
 /* ── Empty State ─────────────────────────────────────────── */
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; }
 
 /* ── Color Picker ────────────────────────────────────────── */
-.color-dot {
-  cursor: pointer;
-  transition: transform .15s, box-shadow .15s;
-}
 
 /* ── Settings Rows ───────────────────────────────────────── */
-.settings-row {
-  display: flex; align-items: center; gap: 14px;
-  padding: 14px 0; border-bottom: 1px solid var(--border); cursor: pointer;
-}
-.settings-row:last-child { border-bottom: none; }
-.s-icon {
-  width: 38px; height: 38px; border-radius: 11px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 19px; flex-shrink: 0; background: var(--elevated);
-}
-.s-label { flex: 1; font-weight: 600; }
-.s-value { color: var(--muted); }
-.s-arrow { color: var(--muted); font-size: 20px; line-height: 1; }
 
 /* ── Net Worth Card ──────────────────────────────────────── */
 
 /* Net Worth Trend Chart */
-.insight-body  { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
 /* ── Detail Grid ─────────────────────────────────────────── */
 .detail-row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); }
@@ -352,7 +307,6 @@ select.form-input  { appearance: none; cursor: pointer; }
 .detail-value { font-weight: 600; text-align: right; }
 
 /* ── Misc ────────────────────────────────────────────────── */
-.flex-1 { flex: 1; }
 
 /* ── Animations ──────────────────────────────────────────── */
 @keyframes fadeIn       { from { opacity: 0 }             to { opacity: 1 } }
@@ -362,40 +316,8 @@ select.form-input  { appearance: none; cursor: pointer; }
 
 /* ── Wallet Sections ─────────────────────────────────────── */
 /* ── Wallet tab bar ──────────────────────────────────────── */
-.wallet-tab {
-  flex-shrink: 0;
-  /* Real padding, not a hit-area pseudo-element: .wallet-tab-bar has
-     overflow-x:auto, which computes overflow-y to auto too, so an
-     absolutely-positioned ::before expanding past the tab's own box
-     would get clipped by the scroll container. */
-  padding: 10px 14px;
-  min-height: 44px;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  border: 1.5px solid var(--border);
-  background: var(--elevated);
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: background .15s, color .15s, border-color .15s;
-}
-.wallet-tab.active,
-.wallet-tab:active {
-  background: var(--primary);
-  color: #fff;
-  border-color: var(--primary);
-}
 
 /* ── Insight Card ────────────────────────────────────────── */
-#reports-content .insight-row {
-  border-radius: 14px; padding: 12px 14px; margin-bottom: 8px;
-  display: flex; gap: 10px; align-items: flex-start;
-}
 
 /* ── Tab Strip ───────────────────────────────────────────── */
 .tab-strip {
@@ -410,22 +332,8 @@ select.form-input  { appearance: none; cursor: pointer; }
 .tab-btn.active { color: var(--primary); border-bottom-color: var(--primary); }
 
 /* ── Recurring Items ─────────────────────────────────────── */
-.recurring-item {
-  display: flex; align-items: center; gap: 12px;
-  padding: 14px 0; border-bottom: 1px solid var(--border);
-}
-.recurring-item:last-child { border-bottom: none; }
-.recurring-item.paused { opacity: .5; }
-.icon-btn {
-  display: flex; align-items: center; justify-content: center;
-}
 
 /* ── Merchant / Category Item ────────────────────────────── */
-.list-item {
-  display: flex; align-items: center; gap: 12px;
-  padding: 12px 0; border-bottom: 1px solid var(--border);
-}
-.list-item:last-child { border-bottom: none; }
 .list-item-name { font-weight: 600; }
 .list-item-sub  { color: var(--muted); margin-top: 1px; }
 
@@ -510,11 +418,6 @@ select.form-input  { appearance: none; cursor: pointer; }
   backdrop-filter: blur(16px);
 }
 
-
-.sec-title {
-  color: var(--muted);
-}
-
 .form-label {
   letter-spacing: .01em;
 }
@@ -534,16 +437,6 @@ select.form-input  { appearance: none; cursor: pointer; }
 
 
 .cc-detail-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.reward-grid {
-  display: grid;
-}
-.reward-tile {
-  padding: 12px;
-  border-width: 1px;
-  border-style: solid;
-}
-.reward-tile span { display: block; opacity: .78; }
-.reward-tile strong { display: block; margin-top: 2px; }
 
 /* Transaction row */
 
@@ -558,18 +451,6 @@ select.form-input  { appearance: none; cursor: pointer; }
 
 
 /* Wallet */
-
-
-.wc-name { font-weight: 800; }
-.wc-type { opacity: .72; }
-.wc-action-row { display: flex; }
-.wallet-chip-btn {
-  border: 1px solid rgba(255,255,255,.46);
-  background: rgba(255,255,255,.17);
-  color: #fff;
-  font-weight: 800;
-  cursor: pointer;
-}
 .wallet-detail-hero,
 .cc-hero {
   background: var(--surface);
@@ -616,8 +497,7 @@ select.form-input  { appearance: none; cursor: pointer; }
 
 
 /* Core components */
-.btn-icon,
-.icon-btn {
+.btn-icon {
   width: 38px;
   height: 38px;
   color: var(--muted);
@@ -657,106 +537,10 @@ select.form-input  { appearance: none; cursor: pointer; }
   line-height: 1.4;
 }
 .mt-offline-dot[hidden] { display: none !important; }
-.mt-net-card {
-  margin-top: 8px;
-  color: #fff;
-  padding: 22px 24px 20px;
-  overflow: hidden;
-  isolation: isolate;
-  background:
-    radial-gradient(circle at 86% 18%, rgba(125, 211, 252, .24), transparent 28%),
-    radial-gradient(circle at 20% 0%, rgba(59, 130, 246, .34), transparent 30%),
-    linear-gradient(135deg, #1065dc 0%, #0751bd 42%, #032b79 100%);
-  border: 1px solid rgba(255,255,255,.18);
-  box-shadow: 0 18px 36px rgba(15,23,42,.18), 0 4px 14px rgba(37,99,235,.22);
-}
-.mt-net-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background:
-    radial-gradient(circle at 72% 18%, rgba(255,255,255,.12), transparent 22%),
-    linear-gradient(135deg, rgba(255,255,255,.18), transparent 28%, rgba(134,239,172,.12) 58%, rgba(96,165,250,.16));
-  background-size: 220% 220%, 300% 300%;
-  pointer-events: none;
-  z-index: 0;
-}
 .mt-net-value {
   margin-top: 6px;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 6px 18px rgba(15,23,42,.24);
-}
-.mt-net-metric {
-  min-width: 0;
-  flex: 1 1 0;
-  overflow: hidden;
-  padding: 0 10px;
-}
-.mt-net-metric:first-child { padding-left: 0; }
-.mt-net-metric:last-child { padding-right: 0; }
-.mt-net-metric small {
-  display: block;
-  font-size: 13px;
-  line-height: 1.25;
-  color: rgba(232,244,255,.86);
-  font-weight: 600;
-}
-.mt-net-metric strong {
-  display: block;
-  font-size: clamp(13px, 3.4vw, 17px);
-  font-weight: 900 !important;
-  margin-top: 4px;
-  letter-spacing: 0;
-  line-height: 1.05;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.mt-net-metric em {
-  display: block;
-  margin-top: 7px;
-  font-style: normal;
-  color: rgba(232,244,255,.76);
-  font-size: 11px;
-  line-height: 1.25;
-  white-space: nowrap;
-}
-html.dark .mt-net-card {
-  background:
-    radial-gradient(circle at 84% 16%, rgba(45, 212, 191, .16), transparent 30%),
-    radial-gradient(circle at 18% 0%, rgba(37, 99, 235, .25), transparent 34%),
-    linear-gradient(135deg, #0b3a88 0%, #082760 48%, #06183f 100%);
-  border-color: rgba(147,197,253,.22);
-  box-shadow: 0 20px 42px rgba(0,0,0,.42), 0 0 0 1px rgba(96,165,250,.08);
-}
-@media (max-width: 560px) {
-  .mt-net-card {
-    padding: 18px 18px 6px;
-  }
-  .mt-net-metric {
-    display: grid;
-    grid-template-columns: 40px minmax(0, 1fr);
-    align-items: center;
-    column-gap: 10px;
-    row-gap: 2px;
-    padding: 10px;
-    padding-left: 0px;
-  }
-  .mt-net-metric small,
-  .mt-net-metric strong,
-  .mt-net-metric em {
-    grid-column: 2;
-    min-width: 0;
-  }
-  .mt-net-metric small { align-self: end; }
-  .mt-net-metric strong {
-    font-size: 15px;
-    margin-top: 0;
-  }
-  .mt-net-metric em {
-    margin-top: 0;
-    white-space: normal;
-  }
 }
 .mt-alert-card {
   margin-top: 12px;
@@ -799,12 +583,6 @@ html.dark .mt-alert-title { color: #FDE68A; }
 .mt-alert-row-name { font-size: 14px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mt-alert-row-amt { font-size: 16px; font-weight: 800; color: var(--expense); }
 html.dark .mt-alert-row-name { color: var(--text); }
-.mt-wallet-mini {
-  min-width: 0;
-}
-.mt-wallet-mini .icon { font-size: 14px; }
-.mt-wallet-mini .value { font-size: 13px; font-weight: 800; color: var(--text); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mt-wallet-mini .name { font-size: 10px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Transaction list rows */
 .tx-row {
@@ -987,11 +765,6 @@ html.dark .mt-alert-row-name { color: var(--text); }
 .installment-month-grid button.active { border-color:var(--purple); background:var(--purple-soft); color:var(--purple); }
 
 /* Wallet / credit / investment polish */
-.reward-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-.reward-tile { background:var(--surface-soft); border-color:var(--border); }
-.reward-tile strong { font-weight: 800; color:var(--primary); }
-
-.empty-icon { opacity:.75; }
 
 @media (max-width: 360px) {
   .page-scroll { padding-left:16px; padding-right:16px; }
@@ -1400,8 +1173,6 @@ html.dark #bottom-nav {
   background: var(--elevated) !important;
 }
 
-.nav-fab-space { display: none !important; }
-
 #fab {
   position: absolute !important;
   left: auto !important;
@@ -1503,39 +1274,15 @@ body.is-transactions #fab-shortcut:active {
   height: 24px;
 }
 
-#fab-shortcut .shortcut-inbox-badge {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  top: -4px;
-  right: -4px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--expense);
-  color: white;
-  font-size: 11px;
-  line-height: 1;
-  text-align: center;
-}
-
-#fab-shortcut .shortcut-inbox-badge[hidden] { display: none; }
-
 .card,
-.wallet-card,
 .mt-alert-card,
-.mt-wallet-mini,
 .amount-summary-card {
   border: 1px solid rgba(226,232,240,.86) !important;
   background: var(--surface) !important;
 }
 
 html.dark .card,
-html.dark .wallet-card,
 html.dark .mt-alert-card,
-html.dark .mt-wallet-mini,
 html.dark .amount-summary-card {
   border-color: rgba(43,58,82,.90) !important;
 }
@@ -1543,8 +1290,7 @@ html.dark .amount-summary-card {
 .chip:active,
 .cat-btn:active,
 .type-tab:active,
-.flag-pill:active,
-.wallet-chip-btn:active {
+.flag-pill:active {
   transform: scale(.975) !important;
 }
 
@@ -1571,7 +1317,6 @@ textarea.form-input:focus {
 .chip,
 .type-tab,
 .flag-pill,
-.wallet-chip-btn,
 .cat-btn,
 .installment-month-grid button,
 .numpad-key {
@@ -1633,8 +1378,6 @@ textarea.form-input:focus {
    ============================================================ */
 
 body { font-feature-settings: "tnum" 1; }
-
-.wc-balance { font-variant-numeric: tabular-nums; }
 
 
 /* Put sheets above sub-screens when launched from a detail page. */
@@ -1770,34 +1513,24 @@ body.is-dashboard #dashboard-content {
 /* Clear hierarchy: compact labels, readable content, large only for money/hero */
 .form-label,
 .detail-label,
-.wc-type,
 .tx-date,
 .list-item-sub,
-.s-value,
-.reward-tile span,
 .budget-row-used {
   font-size: var(--label-fs) !important;
 }
 .form-label,
 .detail-label,
 .tx-date,
-.reward-tile span,
 .budget-row-used {
   line-height: 1.28 !important;
 }
 
 .tx-title,
 .list-item-name,
-.s-label,
-.wc-name,
-.sec-title,
-.settings-row,
 .detail-value,
 .budget-row-title {
   font-size: 15px !important;
 }
-.sec-title,
-.settings-row,
 .detail-value,
 .budget-row-title {
   line-height: 1.3 !important;
@@ -1807,15 +1540,6 @@ body.is-dashboard #dashboard-content {
 .tx-compact-top h1 {
   line-height: 1.18 !important;
   letter-spacing: -.03em !important;
-}
-
-.sec-title {
-  margin: 12px 0 6px !important;
-  padding: 0 !important;
-}
-.sec-title {
-  font-weight: 800 !important;
-  letter-spacing: -.01em !important;
 }
 
 .amount-display {
@@ -1830,7 +1554,6 @@ body.is-dashboard #dashboard-content {
   line-height: 1.05 !important;
   letter-spacing: -.045em !important;
 }
-.wc-balance,
 .wallet-detail-hero .big,
 .cc-hero .big {
   font-size: clamp(26px, 7.5vw, 32px) !important;
@@ -1841,54 +1564,41 @@ body.is-dashboard #dashboard-content {
 .tx-amount {
   font-size: 15.5px !important;
 }
-.tx-amount,
-.reward-tile strong {
+.tx-amount {
   line-height: 1.18 !important;
   letter-spacing: -.015em !important;
   font-variant-numeric: tabular-nums;
 }
-.reward-tile strong { font-size: 18px !important; }
 
 /* Card/list density */
 .card,
-.wallet-card,
 .mt-alert-card,
-.mt-wallet-mini,
-.amount-summary-card,
-.reward-tile {
+.amount-summary-card {
   box-shadow: var(--shadow-sm) !important;
 }
 .card,
 .mt-alert-card,
-.amount-summary-card,
-.reward-tile {
+.amount-summary-card {
   border-radius: var(--radius-lg) !important;
 }
 .card-pad { padding: 10px; }
 .form-group { margin-bottom: 6px !important; }
 .chips,
-.reward-grid,
 .cat-grid,
 .tx-flag-grid,
 .installment-month-grid,
 .budget-tabs {
   gap: var(--compact-gap) !important;
 }
-.mt-net-card {
-  border-radius: 24px !important;
-}
-.mt-wallet-mini { padding: 9px 10px !important; border-radius: 16px !important; }
 
 .tx-row {
   min-height: 56px !important;
   padding: 9px 0 !important;
   gap: 10px !important;
 }
-.list-item,
 .mt-merchant-item,
 .installment-mini-row,
-.installment-compact-row,
-.settings-row {
+.installment-compact-row {
   min-height: 54px !important;
 }
 .tx-icon {
@@ -1904,17 +1614,12 @@ body.is-dashboard #dashboard-content {
   padding: 1px 6px !important;
   border-radius: 8px !important;
 }
-
-.wallet-card { padding: 14px !important; margin-bottom: 10px !important; border-radius: 22px !important; }
-.wc-header { margin-bottom: 12px !important; }
-.wc-action-row { gap: 6px !important; margin-top: 10px !important; }
 .wallet-detail-hero,
 .cc-hero { padding: 16px !important; border-radius: 22px !important; margin-bottom: 10px !important; }
 .budget-tabs { margin-bottom: 10px !important; padding: 3px !important; border-radius: 16px !important; }
 .budget-row { padding: 10px 0 !important; }
 .budget-row-top { margin-bottom: 6px !important; gap: 10px !important; }
 .empty { padding: 30px 18px !important; gap: 8px !important; }
-.empty-icon { font-size: 36px !important; }
 
 /* Button/form density: smaller than previous round but still finger-safe */
 .form-input,
@@ -1929,14 +1634,12 @@ textarea.form-input {
 }
 textarea.form-input { min-height: 72px !important; }
 .chip,
-.wallet-chip-btn,
 .installment-month-grid button,
 .budget-tab {
   font-size: 12px !important;
   padding: 3px 11px !important;
   border-radius: 999px !important;
 }
-.wallet-chip-btn,
 .installment-month-grid button,
 .budget-tab {
   min-height: var(--touch-h-sm) !important;
@@ -2051,8 +1754,7 @@ textarea.form-input:focus { box-shadow: 0 0 0 3px rgba(37,99,235,.12) !important
   }
   .page-header h1 { font-size: 22px !important; }
   .tx-title,
-  .list-item-name,
-  .wc-name { font-size: 14.5px !important; }
+  .list-item-name { font-size: 14.5px !important; }
   .form-input,
   select.form-input,
   textarea.form-input { min-height: 42px !important; }
@@ -2277,7 +1979,6 @@ textarea.form-input:focus { box-shadow: 0 0 0 3px rgba(37,99,235,.12) !important
 .cc-due-strip span { font-size:11px; opacity:.86; font-weight:800; }
 .cc-due-strip strong { font-size:16px; line-height:1; font-weight: 800; letter-spacing:-.03em; }
 .cc-due-strip em { font-size:11px; font-style:normal; font-weight: 800; background:rgba(255,255,255,.22); padding:3px 7px; border-radius:999px; }
-.cc-due-strip.urgent { background:rgba(254,226,226,.24); }
 
 /* Add transaction: frequently used categories and sticky save */
 #sheet-add-tx #add-tx-content {
@@ -2389,7 +2090,6 @@ textarea.form-input:focus { box-shadow: 0 0 0 3px rgba(37,99,235,.12) !important
 .color-picker-row:not(.compact-colors) {
   flex-wrap:wrap !important;
 }
-.color-dot,
 .color-swatch,
 .color-picker-row .color-swatch,
 button.color-swatch,
@@ -2410,7 +2110,6 @@ label.color-swatch {
   border:3px solid var(--surface) !important;
   box-shadow:0 0 0 1px var(--border), 0 4px 10px rgba(15,23,42,.12) !important;
 }
-.color-dot.selected,
 .color-swatch.active {
   transform:scale(1.04) !important;
   box-shadow:0 0 0 3px var(--primary), 0 7px 14px rgba(15,23,42,.16) !important;
@@ -2428,38 +2127,9 @@ label.color-swatch {
    ============================================================ */
 #page-wallets.active { display:flex !important; flex-direction:column !important; }
 #wallets-content { display:block !important; visibility:visible !important; flex:1 1 auto !important; min-height:0 !important; overflow-y:auto !important; padding-bottom:var(--fab-clearance) !important; }
-.wallet-card.wallet-card-colored { color:#fff !important; background:linear-gradient(135deg, var(--wallet-color, #2563EB), var(--wallet-color-2, #1D4ED8)) !important; border:0 !important; box-shadow:0 12px 28px rgba(15,23,42,.13) !important; overflow:hidden !important; }
-.wallet-card.wallet-card-colored .wc-name,
-.wallet-card.wallet-card-colored .wc-type,
-.wallet-card.wallet-card-colored .wc-balance,
-.wallet-card.wallet-card-colored .wc-prog-info,
-.wallet-card.wallet-card-colored .wc-prog-info span,
-.wallet-card.wallet-card-colored .wc-limit,
-.wallet-card.wallet-card-colored .wc-header { color:#fff !important; }
-.wallet-card.wallet-card-colored .wc-type,
-.wallet-card.wallet-card-colored .wc-prog-info { opacity:.88 !important; }
-.wallet-card.wallet-card-colored .wc-prog-bar { background: rgba(255,255,255,.24) !important; }
-.wallet-card.wallet-card-colored .wc-prog-fill { background: rgba(255,255,255,.9) !important; }
-.wallet-card-credit .cc-due-strip { background:rgba(255,255,255,.16) !important; border:1px solid rgba(255,255,255,.22) !important; color:#fff !important; }
-.wallet-card-credit .cc-due-strip strong, .wallet-card-credit .cc-due-strip em, .wallet-card-credit .cc-due-strip span { color:#fff !important; }
-.wallet-card.wallet-card-colored .wallet-chip-btn,
-.wallet-card.wallet-card-colored .wc-card-pay-btn {
-  color:#fff !important;
-  background:rgba(255,255,255,.16) !important;
-  border:1px solid rgba(255,255,255,.22) !important;
-  border-radius:999px !important;
-  min-width:48px !important;
-  font-weight: 800 !important;
-}
-.wallet-card.wallet-card-colored .wallet-chip-btn {
-  min-height:32px !important;
-}
 /* Touch-target minimum for the pay button specifically (regular chip
    buttons on colored cards stay 32px — this is the only one that's a
    primary tappable action, not a label/badge). */
-.wallet-card.wallet-card-colored .wc-card-pay-btn {
-  min-height: 44px !important;
-}
 .wallet-market-note.compact { margin-top:10px !important; margin-bottom:0 !important; }
 
 /* ── Dashboard, recurring, wallet actions, reports, and more ─ */
@@ -2522,7 +2192,6 @@ label.color-swatch {
   position: absolute;
   inset: -6px -10px -5px -3px;
 }
-.wc-invest-units { opacity: .82; font-size: 12px; }
 
 
 /* ── Credit pay placement, report summaries, compact More ─── */
@@ -2558,11 +2227,6 @@ label.color-swatch {
   font-weight: 800;
   line-height: 1.2;
 }
-.mt-account-menu-wrap {
-  position: relative;
-  flex: 0 0 auto;
-  z-index: 30;
-}
 .mt-account-button {
   width: 38px;
   height: 38px;
@@ -2586,37 +2250,8 @@ label.color-swatch {
 .more-search-input {
   width: 100%;
 }
-
-#more-content .sec-title {
-  margin: 10px 0 5px !important;
-}
 #more-content .card.card-pad {
   padding: 0px 12px !important;
-}
-#more-content .settings-row {
-  padding: 8px 0px !important;
-  gap: 10px !important;
-  min-height: 42px !important;
-}
-#more-content .s-icon {
-  width: 32px !important;
-  height: 32px !important;
-  border-radius: 10px !important;
-  font-size: 16px !important;
-}
-#more-content .s-label {
-  font-size: 14px !important;
-  font-weight: 700 !important;
-}
-#more-content .s-value {
-  font-size: 11.5px !important;
-}
-#more-content .s-arrow {
-  font-size: 18px !important;
-}
-#more-content .color-dot {
-  width: 28px !important;
-  height: 28px !important;
 }
 #more-content [data-v23-gold-proxy] {
   margin-bottom: 10px !important;
@@ -2635,7 +2270,6 @@ button,
 input,
 select,
 textarea,
-.wallet-chip-btn,
 .wc-card-pay-btn,
 .type-tab,
 .flag-pill,
@@ -2652,14 +2286,9 @@ textarea,
 .tx-title,
 .tx-sub,
 .list-item-name,
-.list-item-sub,
-.s-label,
-.s-value,
-.wc-name,
-.wc-type {
+.list-item-sub {
   line-height: 1.38 !important;
 }
-.wallet-chip-btn,
 .wc-card-pay-btn,
 .chip {
   overflow: visible !important;
@@ -3445,22 +3074,6 @@ html.dark .v5-issuer-hint {
 /* ── Reward account info (CC detail) ─────────────────────────── */
 
 /* ── Small icon button ───────────────────────────────────────── */
-.icon-btn {
-  background: var(--elevated);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 5px 8px;
-  font-size: 15px;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background .12s;
-  line-height: 1;
-}
-
-.icon-btn:active {
-  transform: scale(.93);
-  background: var(--border);
-}
 
 /* ── Dark mode overrides ─────────────────────────────────────── */
 html.dark .v5-lm-tab {
@@ -3473,11 +3086,6 @@ html.dark .v5-lm-tab.active {
   background: var(--primary);
   color: #fff;
   border-color: var(--primary);
-}
-
-html.dark .icon-btn {
-  background: var(--elevated);
-  border-color: var(--border);
 }
 
 /* ── Per-transaction credit-card reward section ───────────── */
@@ -3531,17 +3139,14 @@ html.dark .icon-btn {
   textarea,
   label,
   .btn-icon,
-  .icon-btn,
   .chip,
   .nav-btn,
   .cat-btn,
   .type-tab,
   .flag-pill,
-  .wallet-chip-btn,
   .wc-card-pay-btn,
   .numpad-key,
   .toggle,
-  .color-dot,
   .color-swatch {
     touch-action: manipulation !important;
     -ms-touch-action: manipulation !important;
@@ -3996,11 +3601,6 @@ html.dark .v64-rec-tab.active {
   margin-bottom: 0px !important;
 }
 
-.upcoming-bill-card {
-  border: 1px solid var(--border);
-  padding: 12px 14px !important;
-}
-
 .status-pill.amber,
 .status-pill.info,
 .status-pill.muted,
@@ -4104,30 +3704,6 @@ html.dark .v64-rec-tab.active {
   max-height: min(85dvh, 760px);
 }
 
-.dashboard-privilege-alert-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  background: none;
-  border: none;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.dashboard-privilege-alert-title {
-  color: var(--text);
-}
-
-.dashboard-privilege-alert-arrow {
-  color: var(--muted);
-}
-
-.dashboard-privilege-alert-list {
-  display: grid;
-}
-
 .dashboard-privilege-row {
   display: flex;
   justify-content: space-between;
@@ -4158,28 +3734,9 @@ html.dark .v64-rec-tab.active {
 }
 
 /* ── 2. Privilege card header: match alert-title font metrics ── */
-.dashboard-privilege-alert-head {
-  gap: 10px !important;
-  padding: 0 !important;
-}
-.dashboard-privilege-alert-title {
-  font-size: 14px !important;
-  font-weight: 800 !important;
-  line-height: 1.26 !important;
-}
-.dashboard-privilege-alert-arrow {
-  font-size: 20px !important;
-  line-height: 1 !important;
-  align-self: center !important;
-  flex-shrink: 0 !important;
-}
 
 /* ── 3. Privilege rows: match .mt-alert-row visual rhythm ────── */
 /* Remove the "card-within-card" look; use separator lines instead */
-.dashboard-privilege-alert-list {
-  margin-top: 8px !important;
-  gap: 0 !important;
-}
 .dashboard-privilege-row {
   min-height: 44px !important;
   padding: 8px 10px !important;
@@ -4200,21 +3757,6 @@ html.dark .v64-rec-tab.active {
 .dashboard-privilege-row > div {
   flex: 1 !important;
   min-width: 0 !important;
-}
-.dashboard-privilege-row-name {
-  font-size: 14px !important;
-  font-weight: 700 !important;
-  line-height: 1.24 !important;
-  white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  color: var(--text) !important;
-}
-.dashboard-privilege-row-sub {
-  font-size: 11.5px !important;
-  color: var(--muted) !important;
-  margin-top: 2px !important;
-  line-height: 1.28 !important;
 }
 .dashboard-privilege-row strong {
   font-size: 15px !important;
@@ -4259,7 +3801,6 @@ html.dark .v64-rec-tab.active {
 
 /* ── 8. Right-side values: always nowrap + right-aligned ──────── */
 .detail-row .detail-value,
-.settings-row .s-value,
 .mt-alert-row-amt,
 .dashboard-privilege-row strong {
   white-space: nowrap !important;
@@ -4475,21 +4016,6 @@ h6,
 }
 
 /* Benefit rule wizard */
-.ccbr-step-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--border);
-  transition: all .25s ease;
-}
-.ccbr-step-dot.active {
-  background: var(--primary);
-  width: 22px;
-  border-radius: 4px;
-}
-.ccbr-step-dot.done {
-  background: color-mix(in srgb, var(--primary) 45%, var(--border));
-}
 .ccbr-input-unit { color: var(--muted); font-size: 13px; white-space: nowrap; flex-shrink: 0; }
 
 /* ================================================================
@@ -4612,10 +4138,6 @@ h6,
 }
 
 /* ── P3: Empty state icon gentle float ───────────────────────── */
-.empty-icon {
-  display: inline-block !important;
-  will-change: transform;
-}
 
 /* ── P3: Saved transaction row flash green ───────────────────── */
 @keyframes mt-tx-flash {
@@ -4698,12 +4220,8 @@ h6,
   50%  { background-position: 100% 50%; }
   100% { background-position: 0%   50%; }
 }
-.mt-net-card.mt-aurora-on::before {
-  animation: mt-aurora 10s ease infinite;
-}
 
 /* ── W3: removed ─────────────────────────────────────────────── */
-.wallet-card { overflow: hidden !important; }
 
 /* ── W4: Budget ring SVG ─────────────────────────────────────── */
 .mt-budget-ring-wrap {
@@ -4819,7 +4337,6 @@ body.is-transactions #fab.mt-magnetic:not(.hidden) {
 }
 
 /* ── W13: Canvas particles in net-worth card ─────────────────── */
-.mt-net-card { position: relative; }
 .mt-net-canvas {
   position: absolute;
   inset: 0;
@@ -4920,8 +4437,6 @@ body.is-transactions #fab.mt-magnetic:not(.hidden) {
 }
 
 /* ── N15: Settings / more-item tap ripple ───────────────────── */
-.more-item    { position: relative !important; overflow: hidden !important; }
-.settings-row { position: relative !important; overflow: hidden !important; }
 @keyframes mt-item-rip {
   from { transform: scale(0); opacity: .18; }
   to   { transform: scale(5); opacity: 0;   }
@@ -4963,8 +4478,8 @@ body.is-transactions #fab.mt-magnetic:not(.hidden) {
 }
 
 /* ── N21: Budget bar color zones ────────────────────────────── */
-.mt-bar-warn   .progress-fill, .mt-bar-warn   .wc-prog-fill { background: #F59E0B !important; }
-.mt-bar-danger .progress-fill, .mt-bar-danger .wc-prog-fill { background: #EF4444 !important; }
+.mt-bar-warn   .progress-fill { background: #F59E0B !important; }
+.mt-bar-danger .progress-fill { background: #EF4444 !important; }
 
 /* ── N22: Color swatch bounce ───────────────────────────────── */
 @keyframes mt-swatch-pop {
@@ -5003,9 +4518,6 @@ body.is-transactions #fab.mt-magnetic:not(.hidden) {
   58%  { transform: translateY(0)     rotate(-8deg)   scale(.97);  }
   70%  { transform: translateY(-5px)  rotate(0deg)    scale(1.02); }
   100% { transform: translateY(0)     rotate(0deg)    scale(1);    }
-}
-.empty-icon {
-  animation: mt-bounce-seq 3.4s cubic-bezier(.34, 1.56, .64, 1) infinite !important;
 }
 
 /* ================================================================
@@ -5138,9 +4650,6 @@ body.is-transactions #fab.mt-magnetic:not(.hidden) {
 }
 
 /* ── B22: Empty state entrance (CSS only) ────────────────────── */
-.empty-state {
-  animation: mt-card-in .42s ease both !important;
-}
 
 /* ── B25: Color swatch pop-in stagger ────────────────────────── */
 @keyframes mt-swatch-in {
@@ -5275,22 +4784,13 @@ body.is-transactions #fab.mt-magnetic:not(.hidden) {
   35% { opacity: 1; transform: scale(.985); }
   100% { opacity: .72; transform: scale(.985); }
 }
-.upcoming-bill-card.mt-paid-complete {
-  animation: mt-upcoming-paid .42s ease both !important;
-}
 @keyframes mt-recurring-state {
   from { opacity: .55; transform: translateX(-4px); }
   to { opacity: 1; transform: translateX(0); }
 }
-.recurring-item.mt-recurring-state {
-  animation: mt-recurring-state .24s ease both !important;
-}
 @keyframes mt-reward-replace {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
-}
-.reward-tile strong.mt-reward-replace {
-  animation: mt-reward-replace .24s ease both !important;
 }
 @keyframes mt-ccbr-panel-next {
   from { opacity: 0; transform: translateX(10px); }
@@ -5320,10 +4820,6 @@ body.is-transactions #fab.mt-magnetic:not(.hidden) {
 @keyframes mt-ask-dots {
   from { opacity: .45; transform: translateY(1px); }
   to { opacity: 1; transform: translateY(-1px); }
-}
-.ask-answer-block {
-  opacity: 0;
-  animation: mt-card-in .28s ease both;
 }
 @keyframes mt-review-out-next {
   to { opacity: 0; transform: translateX(-10px); }
@@ -5491,18 +4987,6 @@ html.dark .mt-undo-bar { background: #0f172a; }
   margin-top: 8px;
 }
 
-.finance-ask-bubble {
-  border-radius: 16px 16px 4px 16px;
-  background: color-mix(in srgb, var(--primary) 9%, var(--card));
-  border: 1px solid color-mix(in srgb, var(--primary) 20%, var(--border));
-  padding: 14px 16px;
-  font-size: 14px;
-  line-height: 1.65;
-  margin-top: 4px;
-}
-
-#more-content .settings-row { align-items: center !important; }
-
 /* ── Finance motion system ─────────────────────────────── */
 @property --pct {
   syntax: '<number>';
@@ -5565,7 +5049,6 @@ html.dark .mt-undo-bar { background: #0f172a; }
   animation: financePulse 1600ms ease-in-out 520ms 1;
 }
 
-#more-content .settings-row .s-icon,
 .chip,
 details > summary {
   transition: transform 150ms var(--finance-ease-out), background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
@@ -5573,7 +5056,6 @@ details > summary {
 
 @media (hover: hover) and (pointer: fine) {
   .chip:hover,
-  #more-content .settings-row:hover .s-icon,
   details > summary:hover {
     transform: translateY(-1px);
   }
@@ -5581,10 +5063,6 @@ details > summary {
   .finance-mini-stat:hover {
     transform: translateY(-1px);
     border-color: color-mix(in srgb, var(--finance-accent) 34%, var(--border));
-  }
-
-  #more-content .settings-row:hover {
-    background: color-mix(in srgb, var(--primary) 5%, transparent);
   }
 }
 
