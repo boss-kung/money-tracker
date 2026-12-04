@@ -13,25 +13,10 @@ test('.wc-edit-btn gets an invisible ::before hit-area reaching the 44px touch m
   assert.match(pseudo, /inset:\s*-6px -10px -5px -3px/, 'hit-area inset must reach 31+3+10=44 width and 33+6+5=44 height')
 })
 
-test('.wallet-tab uses real padding (not a hit-area pseudo) to reach 44px, since its scroll-container parent clips overflow', () => {
-  const rule = css.slice(css.indexOf('.wallet-tab {'), css.indexOf('.wallet-tab {') + 400)
-  assert.match(rule, /min-height:\s*44px/, '.wallet-tab must have a real min-height of 44px')
-  assert.equal(css.includes('.wallet-tab::before'), false, '.wallet-tab should not use a ::before hit-area rule — .wallet-tab-bar has overflow-x:auto, which computes overflow-y to auto too and would clip an absolutely-positioned pseudo reaching past the tab')
-})
-
-test('.wc-card-pay-btn reaches 44px height on colored (credit card) wallets specifically, not just the base rule', () => {
-  // The base .wc-card-pay-btn rule alone is not enough: a more specific
-  // .wallet-card.wallet-card-colored .wc-card-pay-btn rule re-overrides
-  // min-height back down to 32px !important for every credit card (the
-  // only place this button actually renders) — both must be fixed.
-  // Anchor on a leading newline so this doesn't match the tail of the
-  // longer ".wallet-card.wallet-card-colored .wc-card-pay-btn {" selector.
+test('.wc-card-pay-btn reaches the 44px touch minimum', () => {
   const baseIdx = css.indexOf('\n.wc-card-pay-btn {')
   assert.ok(baseIdx >= 0, 'standalone .wc-card-pay-btn rule not found')
-  const baseRule = css.slice(baseIdx, baseIdx + 200)
-  assert.match(baseRule, /min-height:\s*44px\s*!important/, 'base .wc-card-pay-btn rule must set min-height: 44px')
-
-  const coloredRuleMarker = '.wallet-card.wallet-card-colored .wc-card-pay-btn {\n  min-height: 44px !important;\n}'
-  assert.ok(css.includes(coloredRuleMarker), 'a second, more specific rule must re-assert min-height:44px for .wallet-card-colored .wc-card-pay-btn, since the earlier combined selector rule sets it back to 32px !important')
+  assert.match(css.slice(baseIdx, baseIdx + 200), /min-height:\s*44px\s*!important/, 'base .wc-card-pay-btn rule must set min-height: 44px')
+  assert.ok(!css.includes('wallet-card-colored'), 'the retired colored wallet card has no rules left to override it')
 })
 

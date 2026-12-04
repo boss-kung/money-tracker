@@ -136,11 +136,11 @@ if (walletPageHeader && !walletPageHeader.querySelector('.wallet-tab-bar')) { ..
 ```
 After deploy, existing sessions won't see new tabs until they hard-reload. When adding a tab, also remove the old injected tab bar so it re-renders: `walletPageHeader.querySelector('.wallet-tab-bar')?.remove()` before the guard check, or version the tab bar class name.
 
-### CSS Wallet Card Colors
+### Wallet Colors
 
-Wallet cards use CSS variables set via inline style, not inline `background:`. The class `.wallet-card-colored` applies `background: linear-gradient(135deg, var(--wallet-color), var(--wallet-color-2)) !important`. Always set:
+Wallets are Calm list rows (`cm-row wallet-row`), not colored cards; the old `.wallet-card-colored` gradient card is gone. A wallet's color only tints its dot (`MTIcons.tile(key, { dot: color })`, `.cm-dot`, `.wallet-split-bar`), set as a CSS variable in an inline style, never as an inline `background:`:
 ```html
-style="--wallet-color:#EE4D2D;--wallet-color-2:#EE4D2DBB"
+style="--wallet-color:#EE4D2D"
 ```
 
 ### `openWalletDetail` vs `openCCDetail`
