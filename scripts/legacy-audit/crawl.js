@@ -3,18 +3,27 @@
 //
 // usage: node scripts/legacy-audit/crawl.js [--theme light|dark] [--text 130]
 //          [--width 440 --height 956] [--base http://localhost:8765] [--coverage] [--shots DIR] [--tag NAME]
+//          [--state NAME] [--no-actions]
 //   --text 130      emulates 130% text: a 338px-wide viewport at devicePixelRatio 1.3
 //   --coverage      writes <OUT>/cov/<look>_<theme>.json (used by liveness.js)
 //   --shots DIR     writes one PNG per screen (s_<key>.png) and per action (a_<fn>_<k>.png); compare with shot_diff.js
+//   --state NAME    opens every screen in an app state from states.js (empty, fresh, rich, hidden, offline,
+//                   scrolled, reduced, landscape); default is the plain demo data
+//   --no-actions    screens only (the states run this way: actions are already covered by the default state)
 // Needs Playwright and a static server on --base (python3 -m http.server 8765).
 const { chromium } = require('playwright')
 const fs = require('fs')
 const { OUT } = require('./lib/paths')
 const { ID, SCREENS } = require('./screens')
+const { STATES } = require('./states')
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : (process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true) }
 const look = 'calm' // the retired look (?uiv2=0) was removed in Phase 2
 const theme = arg('theme', 'light')
+const stateName = arg('state', 'default')
+const state = STATES[stateName]
+if (!state) { console.error('unknown state ' + stateName + '; one of ' + Object.keys(STATES).join(', ')); process.exit(2) }
+const noActions = !!arg('no-actions', false)
 const text130 = arg('text', '') === '130'
 const width = text130 ? 338 : +arg('width', 440)
 const height = +arg('height', 956)
@@ -22,7 +31,7 @@ const dpr = text130 ? 1.3 : 1
 const base = arg('base', 'http://localhost:8765')
 const withCov = !!arg('coverage', false)
 const shots = arg('shots', '')
-const tag = arg('tag', `${look}_${theme}${text130 ? '_130' : ''}`)
+const tag = arg('tag', `${look}_${theme}${text130 ? '_130' : ''}${stateName === 'default' ? '' : '_' + stateName}`)
 const URL = base + '/demo/index.html'
 if (shots) fs.mkdirSync(shots, { recursive: true })
 
@@ -38,8 +47,11 @@ const boot = async p => {
   await p.goto(URL); await p.waitForTimeout(2400)
   await p.evaluate(async () => { for (const g of ['notifications', 'advanced', 'capture', 'onboarding']) { try { await MTFeatureLoader.load(g) } catch (_) {} } })
   if (theme === 'dark') await p.evaluate(() => { try { App.setThemeMode('dark') } catch (_) { document.documentElement.classList.add('dark') } })
+  if (state.offline) await p.context().setOffline(true)
+  if (state.setup) { await p.evaluate(state.setup); await p.waitForTimeout(300) }
 }
-const openScreen = (p, expr) => p.evaluate(`(async()=>{const I=${ID};try{const r=${expr};return 'ok'}catch(e){return 'THROW '+e.message}})()`)
+const afterOpen = async p => { if (state.after) { await p.evaluate(state.after); await p.waitForTimeout(500) } }
+const openScreen = (p, expr) => p.evaluate(`(async()=>{try{const I=${ID};const r=${expr};return 'ok'}catch(e){return 'THROW '+e.message}})()`)
 const ONCLICKS = () => {
   const vis = el => el.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) && el.getClientRects().length
   const res = []
@@ -59,7 +71,7 @@ const POOL = 6
   const b = await chromium.launch()
   const errors = []
   const newPage = async () => {
-    const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? Math.max(dpr, 1) : dpr })
+    const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? Math.max(dpr, 1) : dpr, ...(state.context || {}) })
     const p = await ctx.newPage()
     p.on('pageerror', e => errors.push(e.message.slice(0, 200)))
     return [ctx, p]
@@ -75,6 +87,7 @@ const POOL = 6
       try {
         await boot(p)
         await openScreen(p, expr); await p.waitForTimeout(900)
+        await afterOpen(p)
         found[key] = { expr, oc: await p.evaluate(ONCLICKS) }
         if (shots) await p.screenshot({ path: `${shots}/s_${key}.png` })
       } catch (_) { found[key] = { expr, oc: [], failed: true } }
@@ -92,7 +105,7 @@ const POOL = 6
   // Shot names use the function and its occurrence (a_<fn>_<k>.png), not a running number, so one action
   // appearing or disappearing between runs does not rename every file after it.
   const occurrence = {}
-  const acts = [...seen.values()].map(a => ({ ...a, n: String(occurrence[a.fn] = (occurrence[a.fn] || 0) + 1) }))
+  const acts = noActions ? [] : [...seen.values()].map(a => ({ ...a, n: String(occurrence[a.fn] = (occurrence[a.fn] || 0) + 1) }))
   const total = acts.length
   const q2 = acts.slice()
   await Promise.all(Array.from({ length: POOL }, async () => {
@@ -112,8 +125,8 @@ const POOL = 6
     }
   }))
   const failed = Object.entries(found).filter(([, v]) => v.failed).map(([k]) => k)
-  const summary = { look, theme, text130, width, screens: Object.keys(found).length, failedScreens: failed, actions: total, pageErrors: errors.length, errorMessages: [...new Set(errors)].slice(0, 20) }
-  if (withCov) { fs.mkdirSync(OUT + 'cov', { recursive: true }); fs.writeFileSync(OUT + `cov/${look}_${theme}.json`, JSON.stringify({ ...summary, used })) }
+  const summary = { look, theme, state: stateName, text130, width, screens: Object.keys(found).length, failedScreens: failed, actions: total, pageErrors: errors.length, errorMessages: [...new Set(errors)].slice(0, 20) }
+  if (withCov) { fs.mkdirSync(OUT + 'cov', { recursive: true }); fs.writeFileSync(OUT + `cov/${look}_${theme}${text130 ? '_130' : ''}${stateName === 'default' ? '' : '_' + stateName}.json`, JSON.stringify({ ...summary, used })) }
   fs.writeFileSync(OUT + `crawl_${tag}.json`, JSON.stringify(summary, null, 1))
   console.log(JSON.stringify(summary, null, 1))
   await b.close()
