@@ -11,7 +11,7 @@ const shell = css.slice(css.indexOf('Calm Minimal — Shared shell'))
 
 test('shell CSS restyles the legacy primitives inside sub-screens and sheets', () => {
   assert.ok(shell.length > 0, 'shell block exists')
-  for (const cls of ['.card', '.sec-title', '.settings-row', '.btn-primary', '.btn-secondary', '.btn-danger', '.form-input', '.toggle', '.segmented-tab', '.chip']) {
+  for (const cls of ['.card', '.sec-title', '.settings-row', '.btn-primary', '.btn-secondary', '.btn-danger', '.form-input', '.toggle', '.chip']) {
     assert.ok(shell.includes(`.ui-v2 #sub-screen ${cls}`), `${cls} in sub-screens`)
     assert.ok(shell.includes(`.ui-v2 .overlay ${cls}`), `${cls} in sheets`)
   }

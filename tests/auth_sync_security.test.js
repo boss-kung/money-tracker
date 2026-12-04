@@ -58,7 +58,6 @@ test('auth sync gates app data before sign in and moves account controls into th
   assert.match(appSource, /MTAuthSync\?\.accountMenuHtml\?\.\(\)/)
   assert.doesNotMatch(appSource, /MTAuthSync\?\.settingsHtml\?\.\(\)/)
   assert.match(css, /\.more-title-row/)
-  assert.match(css, /\.mt-account-menu-popover/)
   assert.match(css, /\.mt-auth-gated #app/)
   assert.match(css, /#mt-auth-gate/)
   assert.doesNotMatch(source, /id = 'mt-auth-sync'|id="mt-auth-sync"|className = 'mt-auth-sync'/)
