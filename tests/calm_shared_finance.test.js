@@ -22,7 +22,7 @@ function slice (text, startMarker, endMarker) {
 }
 
 const calm = slice(sb, '  // ── Calm shared money', '  //  HOME / HISTORY')
-const legacy = slice(app, '  App.openSharedFinanceDashboard = function() {', '  App.openLifePlanning = function(')
+const legacy = slice(app, '  App.openSharedFinanceDashboard = function() {', '\n  }\n')
 const choice = slice(app, '  function openDeleteSharedSourceChoice(tx, context = {}) {', "  App.registerDeleteTxMiddleware?.('confirm', 'shared-reimbursement'")
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Shared money')))
 const EMOJI = /\p{Extended_Pictographic}/u

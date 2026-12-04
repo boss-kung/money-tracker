@@ -35,21 +35,14 @@ const ITEMS = [
 
 test('screens render the Calm markup directly, with no legacy fork', () => {
   assert.ok(!/isCalmSc/.test(src), 'no Calm/legacy fork')
-  for (const [fn, call] of [
-    ['function renderNeedsReviewMarkup(payload, id) {', 'return renderNeedsReviewCalm(payload, id)'],
-    ['function renderInboxMarkup(state = snapshot(), view = inboxView, error = inboxError) {', 'return renderInboxCalm(state, view, error)'],
-    ['function renderTokenMarkup(result = {}, issue = null) {', 'return renderTokenCalm(result, issue)'],
-    ['function injectReviewDisclosure() {', 'return injectReviewCalm()'],
-  ]) {
-    const at = src.indexOf(fn)
-    assert.ok(at >= 0, fn)
-    assert.ok(src.slice(at, at + fn.length + 70).includes(call), call)
-  }
+  // the markup functions are the Calm renderers themselves, with no forwarders
+  for (const fn of ['function renderNeedsReviewMarkup(payload, id) {', 'function renderInboxMarkup(state = snapshot(), view = inboxView, error = inboxError) {', 'function renderTokenMarkup(result = {}, issue = null) {', 'function injectReviewDisclosure() {']) assert.ok(src.includes(fn), fn)
+  assert.doesNotMatch(src, /function \w+\([^)]*\) \{\n\s*return \w+Calm\([^)]*\)\n\s*\}/, 'no forwarders to a *Calm helper')
   assert.match(t.renderInboxMarkup({ summaries: ITEMS, loaded: true }, 'pending', ''), /sc-calm/)
 })
 
 test('inbox: ต้องตรวจเอง first, then พร้อมบันทึก; each pending row is one tap target with the same hook', () => {
-  const html = t.renderInboxCalm({ summaries: ITEMS, loaded: true }, 'pending', '')
+  const html = t.renderInboxMarkup({ summaries: ITEMS, loaded: true }, 'pending', '')
   assert.match(html, /class="shortcut-inbox-screen sc-calm"/)
   assert.ok(html.indexOf('<span>ต้องตรวจเอง</span>') < html.indexOf('<span>พร้อมบันทึก</span>'), 'needs review first')
   assert.ok(html.indexOf('data-shortcut-inbox-id="n1"') < html.indexOf('data-shortcut-inbox-id="r1"'), 'needs-review row first')
@@ -69,17 +62,17 @@ test('inbox: ต้องตรวจเอง first, then พร้อมบั
 })
 
 test('inbox: hidden view restores with one right-aligned button; empty, loading and error states', () => {
-  const hidden = t.renderInboxCalm({ summaries: [ITEMS[0]], loaded: true }, 'dismissed', '')
+  const hidden = t.renderInboxMarkup({ summaries: [ITEMS[0]], loaded: true }, 'dismissed', '')
   assert.match(hidden, /<span>ที่ซ่อนไว้<\/span>/)
   assert.match(hidden, /<div class="cm-row sc-row" data-shortcut-inbox-id="r1">[\s\S]*<button type="button" class="cm-btn sm ghost" data-shortcut-inbox-action="restore" data-shortcut-inbox-id="r1"/)
   assert.equal((hidden.match(/data-shortcut-inbox-action="restore"/g) || []).length, 1)
-  assert.match(t.renderInboxCalm({ summaries: [], loaded: true }, 'pending', ''), /<b>ไม่มีรายการรอตรวจ<\/b>/)
-  assert.match(t.renderInboxCalm({ summaries: [], loaded: false }, 'pending', ''), /กำลังโหลดรายการ…/)
-  assert.match(t.renderInboxCalm({ summaries: [], loaded: true }, 'dismissed', ''), /<b>ไม่มีรายการที่ซ่อน<\/b>/)
-  const error = t.renderInboxCalm({ summaries: [], loaded: true }, 'pending', { code: 'server_error', message: 'server_error' })
+  assert.match(t.renderInboxMarkup({ summaries: [], loaded: true }, 'pending', ''), /<b>ไม่มีรายการรอตรวจ<\/b>/)
+  assert.match(t.renderInboxMarkup({ summaries: [], loaded: false }, 'pending', ''), /กำลังโหลดรายการ…/)
+  assert.match(t.renderInboxMarkup({ summaries: [], loaded: true }, 'dismissed', ''), /<b>ไม่มีรายการที่ซ่อน<\/b>/)
+  const error = t.renderInboxMarkup({ summaries: [], loaded: true }, 'pending', { code: 'server_error', message: 'server_error' })
   assert.match(error, /class="cm-banner error sc-banner" role="alert"/)
   assert.match(error, /โหลด Inbox ไม่สำเร็จ · ลองใหม่อีกครั้ง/, 'raw codes are not shown')
-  assert.match(t.renderInboxCalm({ summaries: [], loaded: true }, 'pending', { code: 'OFFLINE', message: 'offline' }), /ไม่มีอินเทอร์เน็ต/)
+  assert.match(t.renderInboxMarkup({ summaries: [], loaded: true }, 'pending', { code: 'OFFLINE', message: 'offline' }), /ไม่มีอินเทอร์เน็ต/)
   assert.match(error, /data-shortcut-inbox-action="refresh">ลองอีกครั้ง/)
 })
 
@@ -88,7 +81,7 @@ test('อาจซ้ำ: amber badge on both rows, label only (no merge, no aut
     { capture_id: 'a', parse_status: 'complete', amount: 1500, currency: 'THB', direction: 'debit', capture_method: 'slip_image', captured_at: '2026-12-03T03:14:00Z', transaction_datetime: '2026-12-03T03:14:00Z' },
     { capture_id: 'b', parse_status: 'complete', amount: 1500, currency: 'THB', direction: 'debit', capture_method: 'line_notification', captured_at: '2026-12-03T03:16:00Z', transaction_datetime: '2026-12-03T03:16:00Z' },
   ]
-  const html = t.renderInboxCalm({ summaries: pair, loaded: true }, 'pending', '')
+  const html = t.renderInboxMarkup({ summaries: pair, loaded: true }, 'pending', '')
   assert.equal((html.match(/<span class="cm-badge amber">อาจซ้ำ<\/span>/g) || []).length, 2)
   assert.match(html, /<span class="cm-caption">กับรายการจากแจ้งเตือน<\/span>/)
   assert.match(html, /<span class="cm-caption">กับรายการจากสลิป<\/span>/)
@@ -96,7 +89,7 @@ test('อาจซ้ำ: amber badge on both rows, label only (no merge, no aut
 })
 
 test('ต้องตรวจเอง detail: tile, reason badge, raw text open when unrecognized, three actions with the same hooks', () => {
-  const html = t.renderNeedsReviewCalm({ source: 'unrecognized', reason: 'unrecognized_format', raw_text: '<script>x</script> 89.00 บาท', amount_hint: 89, direction_hint: 'debit', capture_method: 'line_notification' }, 'n1')
+  const html = t.renderNeedsReviewMarkup({ source: 'unrecognized', reason: 'unrecognized_format', raw_text: '<script>x</script> 89.00 บาท', amount_hint: 89, direction_hint: 'debit', capture_method: 'line_notification' }, 'n1')
   assert.match(html, /class="shortcut-needs-review sc-calm" data-shortcut-needs-review-id="n1"/)
   assert.match(html, /<span class="cm-badge amber" role="status">ยังไม่รู้จักรูปแบบแจ้งเตือนนี้<\/span>/)
   assert.match(html, /<details class="shortcut-inbox-raw sc-raw" open>/)
@@ -106,13 +99,13 @@ test('ต้องตรวจเอง detail: tile, reason badge, raw text ope
   assert.match(html, /<button type="button" class="cm-btn ghost" data-needs-review-action="edit-profile">สอนรูปแบบนี้<\/button>/)
   assert.match(html, /<button type="button" class="cm-btn text danger" data-needs-review-action="dismiss">ทิ้งรายการ<\/button>/)
   assert.match(html, /data-needs-review-action="back"/)
-  const profile = t.renderNeedsReviewCalm({ source: 'custom_profile', profile_name: 'UCHOOSE', reason: 'incomplete_fields', raw_text: 'x' }, 'n2')
+  const profile = t.renderNeedsReviewMarkup({ source: 'custom_profile', profile_name: 'UCHOOSE', reason: 'incomplete_fields', raw_text: 'x' }, 'n2')
   assert.match(profile, />ปรับรูปแบบโปรไฟล์</)
   assert.doesNotMatch(profile, /<details[^>]* open>/)
 })
 
 test('review sheet: source header, guess note for manual review, highlighted source text, hide is not a red button', () => {
-  const review = slice(calm, '  function injectReviewCalm() {', '\n  }\n')
+  const review = slice(calm, '  function injectReviewDisclosure() {', '\n  }\n')
   assert.match(review, /#overlay-add-tx \.add-detail-scroll/)
   assert.match(review, /ยอดและประเภทเดาจากข้อความ ตรวจก่อนบันทึก/)
   assert.match(review, /duplicateHint\(duplicate\)/)
@@ -129,7 +122,7 @@ test('review sheet: source header, guess note for manual review, highlighted sou
 })
 
 test('token screen: same form and revoke hooks, outcome badges, never-received banner, next steps', () => {
-  const html = t.renderTokenCalm({ tokens: [
+  const html = t.renderTokenMarkup({ tokens: [
     { id: 'k1', label: 'iPhone', secret_prefix: 'mtsc_9f', last_used_at: '2026-12-03T05:58:00Z', last_outcome_at: '2026-12-03T05:58:00Z', last_outcome: 'queued', last_queued_at: '2026-12-03T05:58:00Z' },
     { id: 'k2', label: 'iPad', secret_prefix: 'mtsc_2b', last_outcome_at: '2026-12-03T04:00:00Z', last_outcome: 'server_error' },
     { id: 'k3', label: 'Old', secret_prefix: 'mtsc_x8', revoked_at: '2026-11-01T00:00:00Z' },
@@ -145,10 +138,10 @@ test('token screen: same form and revoke hooks, outcome badges, never-received b
   assert.match(html, /<span>อ่านผลล่าสุด<\/span>/)
   for (const call of ["App.openShortcutGuide('notify','token')", "App.openShortcutGuide('slip','token')", 'App.openShortcutProfileSettings()', "App.openShortcutGuide('trouble','token')", 'App.openShortcutInbox()']) assert.ok(html.includes(call), call)
   assert.doesNotMatch(html, /ยังไม่เคยได้รับข้อมูล ตั้ง Automation/)
-  const never = t.renderTokenCalm({ tokens: [{ id: 'k1', label: 'iPhone', secret_prefix: 'mtsc_9f' }] })
+  const never = t.renderTokenMarkup({ tokens: [{ id: 'k1', label: 'iPhone', secret_prefix: 'mtsc_9f' }] })
   assert.match(never, /class="cm-banner info sc-banner" role="status">[\s\S]*ยังไม่เคยได้รับข้อมูล ตั้ง Automation/)
   assert.match(never, /ยังไม่เคยได้รับข้อมูลจาก Shortcut นี้/)
-  assert.match(slice(calm, '  function renderTokenCalm(', '  // In-app guides'), /data-shortcut-token-copy="\$\{escapeHtml\(tokenResult\.token\)\}"/)
+  assert.match(slice(calm, '  function renderTokenMarkup(', '  // In-app guides'), /data-shortcut-token-copy="\$\{escapeHtml\(tokenResult\.token\)\}"/)
 })
 
 test('in-app guides: notify 4 steps, slip 4 steps, trouble 6-item checklist with fallbacks; back returns to its caller', () => {
@@ -203,9 +196,9 @@ test('bank profiles: Calm icons instead of emoji, same data-profile hooks', () =
 test('Calm slices: no emoji, icons exist, CSS tokens only under .ui-v2', () => {
   assert.doesNotMatch(calm, /\p{Extended_Pictographic}/u)
   for (const html of [
-    t.renderInboxCalm({ summaries: ITEMS, loaded: true }, 'pending', ''),
-    t.renderNeedsReviewCalm({ source: 'unrecognized', raw_text: 'x' }, 'n'),
-    t.renderTokenCalm({ tokens: [] }),
+    t.renderInboxMarkup({ summaries: ITEMS, loaded: true }, 'pending', ''),
+    t.renderNeedsReviewMarkup({ source: 'unrecognized', raw_text: 'x' }, 'n'),
+    t.renderTokenMarkup({ tokens: [] }),
     ...Object.keys(t.GUIDES_CALM).map(key => t.renderGuideCalm(key, 'token')),
   ]) assert.doesNotMatch(html.replace(/<svg[\s\S]*?<\/svg>/g, ''), /\p{Extended_Pictographic}/u)
   for (const [, name] of calm.matchAll(/I\.tile\('([a-z]+)'/g)) assert.ok(icons.has(name), name)

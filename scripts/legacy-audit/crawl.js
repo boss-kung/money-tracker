@@ -5,7 +5,7 @@
 //          [--width 440 --height 956] [--base http://localhost:8765] [--coverage] [--shots DIR] [--tag NAME]
 //          [--state NAME] [--no-actions]
 //   --text 130      emulates 130% text: a 338px-wide viewport at devicePixelRatio 1.3
-//   --coverage      writes <OUT>/cov/<look>_<theme>.json (used by liveness.js)
+//   --coverage      writes <OUT>/cov/<tag>.json (used by liveness.js; the default tag starts with the look)
 //   --shots DIR     writes one PNG per screen (s_<key>.png) and per action (a_<fn>_<k>.png); compare with shot_diff.js
 //   --state NAME    opens every screen in an app state from states.js (empty, fresh, rich, hidden, offline,
 //                   scrolled, reduced, landscape); default is the plain demo data
@@ -126,7 +126,7 @@ const POOL = 6
   }))
   const failed = Object.entries(found).filter(([, v]) => v.failed).map(([k]) => k)
   const summary = { look, theme, state: stateName, text130, width, screens: Object.keys(found).length, failedScreens: failed, actions: total, pageErrors: errors.length, errorMessages: [...new Set(errors)].slice(0, 20) }
-  if (withCov) { fs.mkdirSync(OUT + 'cov', { recursive: true }); fs.writeFileSync(OUT + `cov/${look}_${theme}${text130 ? '_130' : ''}${stateName === 'default' ? '' : '_' + stateName}.json`, JSON.stringify({ ...summary, used })) }
+  if (withCov) { fs.mkdirSync(OUT + 'cov', { recursive: true }); fs.writeFileSync(OUT + `cov/${tag}.json`, JSON.stringify({ ...summary, used })) }
   fs.writeFileSync(OUT + `crawl_${tag}.json`, JSON.stringify(summary, null, 1))
   console.log(JSON.stringify(summary, null, 1))
   await b.close()

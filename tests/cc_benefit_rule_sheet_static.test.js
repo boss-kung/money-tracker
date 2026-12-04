@@ -68,7 +68,7 @@ test('selected benefit estimate starts its cycle from the effective benefit date
 
 test('cashback benefit rules can round eligible spend down to every-Baht blocks', () => {
   const normalizeBody = namedFunctionBody('normalizeBenefitRule')
-  const formBody = functionBody('App._ccbrStep1Calm')
+  const formBody = functionBody('App._ccbrStep1Html')
   const readBody = functionBody('App._ccbrReadStep')
   const applyBody = functionBody('App.applyBenefitRule')
 
@@ -82,7 +82,7 @@ test('cashback benefit rules can round eligible spend down to every-Baht blocks'
 
 test('benefit rule form persists explicit merchant/channel OR matching', () => {
   const normalizeBody = namedFunctionBody('normalizeBenefitRule')
-  const formBody = functionBody('App._ccbrStep2Calm')
+  const formBody = functionBody('App._ccbrStep2Html')
   const readBody = functionBody('App._ccbrReadStep')
   const saveBody = functionBody('App.saveCCBenefitRule')
 

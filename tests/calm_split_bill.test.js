@@ -28,7 +28,8 @@ test('split bill screens open the Calm screens directly, with no legacy fork', (
   assert.ok(!/isCalmSb/.test(src), 'no Calm/legacy fork')
   assert.match(src, /const all = SbStore\.loadBills\(\)\n\s*return openSplitBillScreenCalm\(all\.filter\(b => !b\.archived\), all\.filter\(b => b\.archived\)\)/)
   assert.match(src, /if \(!bill\) return notify\('ไม่พบบิล', 'error'\)\n\s*return openSplitBillDetailCalm\(bill\)/)
-  assert.match(src, /App\.openSplitPeopleScreen = function \(_editingId\) \{\n\s*return openSplitPeopleScreenCalm\(\)/)
+  assert.match(src, /App\.openSplitPeopleScreen = function\(\) \{\n/)
+  assert.doesNotMatch(src, /openSplitPeopleScreenCalm/)
 })
 
 test('list: totals use the pipeline total; active rows have no buttons; archived rows have one', () => {
@@ -58,7 +59,7 @@ test('detail: person rows carry at most one action, linked payment row, menu', (
   const detail = slice(calm, 'function openSplitBillDetailCalm(bill) {', 'App._sbDetailActionsCalm = ')
   assert.match(detail, /id="sb-detail-copy" class="sb-copy-buffer"/)
   for (const text of ['ยอดบิล', "'ทั้งบิล'", 'รอรับ', 'ได้คืนแล้ว', 'ผูกกับรายการจ่าย']) assert.ok(detail.includes(text), text)
-  const menu = slice(calm, 'App._sbDetailActionsCalm = function (billId) {', 'function openSplitPeopleScreenCalm')
+  const menu = slice(calm, 'App._sbDetailActionsCalm = function (billId) {', 'App.openSplitPeopleScreen = function(')
   for (const label of ['แก้ไขบิล', 'คัดลอกข้อความสรุป', 'ทำซ้ำบิล', 'เก็บบิล']) assert.ok(menu.includes(`'${label}'`), label)
   assert.match(menu, /label: `บันทึกรับคืน \$\{fmt\(rec\.remaining\)\}`/)
   assert.match(menu, /\]\.filter\(Boolean\)/)
@@ -67,7 +68,7 @@ test('detail: person rows carry at most one action, linked payment row, menu', (
 })
 
 test('people: row menu, rename through askText, archive and restore', () => {
-  const view = slice(calm, 'function openSplitPeopleScreenCalm() {', 'App._sbPersonActionsCalm = ')
+  const view = slice(calm, 'App.openSplitPeopleScreen = function() {', 'App._sbPersonActionsCalm = ')
   assert.match(view, /id="sbp-newname"/)
   assert.match(view, /onclick="App\._sbPersonActionsCalm\(\$\{jsArg\(p\.id\)\}\)"/)
   assert.equal((view.match(/<button/g) || []).length, 2, 'back + add only')

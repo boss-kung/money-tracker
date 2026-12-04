@@ -654,12 +654,8 @@
   const STEP_TITLES = ['','ข้อมูลบิล & คน','รายการอาหาร','ส่วนลด / ค่าบริการอื่น','ระบุคนจ่าย','สรุป']
   const noAnim = { animate: false }
 
-  function _lineText(bill, result) {
-    return _lineTextCalm(bill, result)
-  }
-
   // Calm: the same message without emoji (the copy people paste in chat).
-  function _lineTextCalm(bill, result) {
+  function _lineText(bill, result) {
     const transferLines = result.transfers.length
       ? result.transfers.map(t => `• ${t.fromName} โอนให้ ${t.toName} ${fmt(t.amount)}`).join('\n')
       : 'ทุกคนจ่ายครบแล้ว ไม่ต้องโอนกัน'
@@ -879,7 +875,7 @@
     })
   }
 
-  function openSplitPeopleScreenCalm() {
+  App.openSplitPeopleScreen = function() {
     const I = window.MTIcons
     const people = SbStore.loadPeople()
     const active = people.filter(p => !p.archived)
@@ -1128,9 +1124,6 @@
   // ══════════════════════════════════════════════════════════════
   //  STEP 1 — ข้อมูลบิล + คน (merged)
   // ══════════════════════════════════════════════════════════════
-  function _sbStep1(opts) {
-    return _sbStep1Calm(opts)
-  }
 
   App._sbNext1 = function () {
     _draft.title       = document.getElementById('sb1-title')?.value.trim() || 'บิลใหม่'
@@ -1210,9 +1203,6 @@
   // ══════════════════════════════════════════════════════════════
   //  STEP 3 — รายการอาหาร (inline form, no sub-screen)
   // ══════════════════════════════════════════════════════════════
-  function _sbStep3(opts) {
-    return _sbStep3Calm(opts)
-  }
 
   App._sbAddItem = function () {
     if (!_draft.items) _draft.items = []
@@ -1323,9 +1313,6 @@
   // ══════════════════════════════════════════════════════════════
   //  STEP 4 — ส่วนลด / ค่าบริการอื่น SC / VAT + rounding
   // ══════════════════════════════════════════════════════════════
-  function _sbBuildPreviewRows() {
-    return _sbPreviewRowsCalm()
-  }
 
   App._sbUpdatePreview = function () {
     const card = document.getElementById('sb-preview-card')
@@ -1337,10 +1324,6 @@
       _draft.rounding.amount = sign * (Math.abs(Number(el.value)) / 100 || 0)
     }
     card.innerHTML = _sbBuildPreviewRows()
-  }
-
-  function _sbStep4(opts) {
-    return _sbStep4Calm(opts)
   }
 
   App._sbToggleRounding = function () {
@@ -1408,9 +1391,6 @@
   // ══════════════════════════════════════════════════════════════
   //  STEP 5 — ใครจ่ายไปแล้ว
   // ══════════════════════════════════════════════════════════════
-  function _sbStep5(opts) {
-    return _sbStep5Calm(opts)
-  }
 
   App._sbPayAll = function (personId) {
     _sbSavePayments()
@@ -1463,9 +1443,6 @@
   // ══════════════════════════════════════════════════════════════
   //  STEP 6 — สรุป
   // ══════════════════════════════════════════════════════════════
-  function _sbStep6(opts) {
-    return _sbStep6Calm(opts)
-  }
 
   App._sbCopyLine = function () {
     const el = document.getElementById('sb6-copy-text')
@@ -1518,7 +1495,7 @@
     App.openSubScreen(html, opts)
   }
 
-  function _sbStep1Calm(opts) {
+  function _sbStep1(opts) {
     const I = window.MTIcons
     const selected = _draft.peopleIds
     const people = SbStore.loadPeople().filter(p => !p.archived || selected.includes(p.id))
@@ -1579,7 +1556,7 @@
     </div>`
   }
 
-  function _sbStep3Calm(opts) {
+  function _sbStep3(opts) {
     const I = window.MTIcons
     const items = _draft.items || []
     const sub = itemSubtotal(_draft)
@@ -1608,7 +1585,7 @@
     if (editing) setTimeout(() => document.getElementById('sbi-name')?.focus({ preventScroll: true }), 80)
   }
 
-  function _sbPreviewRowsCalm() {
+  function _sbBuildPreviewRows() {
     const sub = itemSubtotal(_draft)
     const { finalTotal, steps, roundingDelta } = runPipeline(sub, _draft.pipeline, _draft.rounding)
     const line = (label, value, cls = '') => `<div class="sb-fact${cls}"><span>${label}</span><b class="cm-num">${value}</b></div>`
@@ -1620,7 +1597,7 @@
     ].join('')
   }
 
-  function _sbStep4Calm(opts) {
+  function _sbStep4(opts) {
     const I = window.MTIcons
     const sub = itemSubtotal(_draft)
     const pipeline = _draft.pipeline
@@ -1660,12 +1637,12 @@
           </div>
         </div>
         <div class="cm-label"><span>ยอดหลังค่าบริการ</span></div>
-        ${sub > 0 ? `<div id="sb-preview-card" class="cm-card sb-preview">${_sbPreviewRowsCalm()}</div>` : '<p class="cm-hint sb-hint">ยังไม่มีรายการอาหาร ยอดจะคำนวณเมื่อเพิ่มรายการแล้ว</p>'}
+        ${sub > 0 ? `<div id="sb-preview-card" class="cm-card sb-preview">${_sbBuildPreviewRows()}</div>` : '<p class="cm-hint sb-hint">ยังไม่มีรายการอาหาร ยอดจะคำนวณเมื่อเพิ่มรายการแล้ว</p>'}
         ${sbWizFootCalm('ถัดไป: ใครจ่ายไปแล้ว', 'App._sbNext4()')}
       </div>`, opts)
   }
 
-  function _sbStep5Calm(opts) {
+  function _sbStep5(opts) {
     const I = window.MTIcons
     const { finalTotal } = runPipeline(itemSubtotal(_draft), _draft.pipeline, _draft.rounding)
     const { shares } = calcShares(_draft)
@@ -1693,7 +1670,7 @@
     App._sbUpdatePayRemaining()
   }
 
-  function _sbStep6Calm(opts) {
+  function _sbStep6(opts) {
     const I = window.MTIcons
     const result = calcResult(_draft)
     const copyText = _lineText(_draft, result)
@@ -1733,9 +1710,6 @@
   // ══════════════════════════════════════════════════════════════
   //  PEOPLE MANAGEMENT
   // ══════════════════════════════════════════════════════════════
-  App.openSplitPeopleScreen = function (_editingId) {
-    return openSplitPeopleScreenCalm()
-  }
 
   App._sbAddPerson = function () {
     const name = document.getElementById('sbp-newname')?.value.trim()

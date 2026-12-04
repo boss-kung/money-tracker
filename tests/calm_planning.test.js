@@ -20,31 +20,24 @@ function slice (src, startMarker, endMarker) {
   return src.slice(start, end)
 }
 
-const calm = slice(app, '  // ── Calm Minimal planning', "  App.openPlanningLab = function(mode = 'try', animate = true) {")
-const legacy = slice(app, "  App.openPlanningLab = function(mode = 'try', animate = true) {", '  App.openFinanceActionPreview = function(actionId) {')
+const calm = slice(app, '  // ── Calm Minimal planning', '  App.openSharedFinanceDashboard = function() {')
+const legacy = slice(app, '  App.openSharedFinanceDashboard = function() {', '  App.openFinanceActionPreview = function(actionId) {')
 const cssStart = css.indexOf('Calm Minimal — Planning')
 const cssBlock = css.slice(css.lastIndexOf('/*', cssStart))
 
-test('planning screens dispatch to Calm under the flag only', () => {
-  for (const [fn, call] of [
-    ["App.openPlanningLab = function(mode = 'try', animate = true) {", 'return openPlanningLabCalm(mode, animate)'],
-    ['App.openLifePlanning = function(animate = true) {', 'return openLifePlanningCalm(animate)'],
-    ["App.openAddLifePlanForm = function(id = '') {", 'return openLifePlanFormCalm(id)'],
-  ]) {
-    const at = legacy.indexOf(fn)
-    assert.ok(at >= 0, fn)
-    assert.ok(legacy.slice(at, at + fn.length + 80).includes(call), call)
-  }
+test('planning screens are the Calm screens, with no forwarders', () => {
+  for (const fn of ["App.openPlanningLab = function(mode = 'try', animate = true) {", 'App.openLifePlanning = function(animate = true) {', "App.openAddLifePlanForm = function(id = '') {"]) assert.ok(calm.includes(fn), fn)
+  assert.doesNotMatch(legacy, /= function\([^)]*\) \{\n\s*return \w+Calm\([^)]*\)\n\s*\}/, 'no one-line forwarders to a *Calm helper')
   assert.match(legacy, /if \(!box\) return\n\s*if \(box\.dataset\.calm\) return renderScenarioPreviewCalm\(box, ctx, sim\)/)
 })
 
 test('life planning: year timeline, one tap target per plan, actions behind a menu with confirm', () => {
-  const view = slice(calm, '  function openLifePlanningCalm(animate) {', '  App._lifePlanDeleteCalm = ')
+  const view = slice(calm, '  App.openLifePlanning = function(animate = true) {', '  App._lifePlanDeleteCalm = ')
   assert.match(view, /\$\{plans\.length\} แผน\$\{lastYear \? ` · ถึงปี \$\{lastYear\}` : ''\}/)
   assert.match(view, /ออมรวมที่ต้องใช้ \$\{moneyC\(sum\.requiredMonthlyTotal\)\}\/เดือน/)
   assert.match(view, /<ol class="life-timeline">/)
   assert.match(view, /aria-label="เพิ่มแผน" onclick="App\.openAddLifePlanForm\(\)"/)
-  const card = slice(calm, '  function lifePlanCardCalm(p, feasible) {', '  function openLifePlanningCalm')
+  const card = slice(calm, '  function lifePlanCardCalm(p, feasible) {', '  App.openLifePlanning = function(')
   assert.equal((card.match(/<button/g) || []).length, 1, 'the card is the only button')
   assert.match(card, /onclick="App\._lifePlanActionsCalm\(\$\{jsArgF\(p\.id\)\}\)"/)
   for (const text of ['ครบแล้ว', 'ยังไม่เริ่ม', 'มีแล้ว']) assert.ok(card.includes(text), text)
@@ -56,14 +49,14 @@ test('life planning: year timeline, one tap target per plan, actions behind a me
 })
 
 test('life plan form: same input ids, tile type grid, live monthly hint, edit keeps the plan', () => {
-  const form = slice(calm, '  function openLifePlanFormCalm(id) {', '  // ── Planning lab')
+  const form = slice(calm, '  App.openAddLifePlanForm = function(id = \'\') {', '  // ── Planning lab')
   for (const id of ['life-id', 'life-type', 'life-title', 'life-target', 'life-current', 'life-date', 'life-hint']) assert.ok(form.includes(`id="${id}"`), id)
   assert.match(form, /App\.openDynamicSheet\('life-plan-sheet', p \? 'แก้ไขแผนชีวิต' : 'เพิ่มแผนชีวิต'/)
   assert.match(form, /role="radiogroup" aria-label="ประเภทแผน"/)
   const types = slice(calm, '  const LIFE_TYPES_CALM = [', '  ]\n')
   for (const t of ['home', 'car', 'family', 'education', 'retirement', 'travel', 'health', 'other']) assert.ok(types.includes(`['${t}'`), t)
   for (const [, tile] of types.matchAll(/', '[^']+', '([a-z]+)'\]/g)) assert.ok(icons.has(tile), tile)
-  const hint = slice(calm, '  App._lifeHintCalm = function() {', '  function openLifePlanFormCalm')
+  const hint = slice(calm, '  App._lifeHintCalm = function() {', '  App.openAddLifePlanForm = function(')
   assert.match(hint, /readNumberInput\('life-target', 0\)/)
   assert.match(hint, /`ต้องออมเดือนละ \$\{moneyC\(need \/ months\)\} จึงทัน`/)
   // Same month count as lifePlanningSummary so the hint matches the screen.
@@ -81,7 +74,7 @@ test('life plan ids do not collide when saved in the same millisecond', () => {
 })
 
 test('planning lab: segmented tabs, presets mark themselves, previews keep the legacy ids', () => {
-  const lab = slice(calm, '  function openPlanningLabCalm(mode, animate) {', '  function renderScenarioPreviewCalm')
+  const lab = slice(calm, '  App.openPlanningLab = function(mode = \'try\', animate = true) {', '  function renderScenarioPreviewCalm')
   assert.match(lab, /class="cm-seg scn-tabs" role="group"/)
   assert.match(lab, /aria-pressed="\$\{key === tab\}" onclick="App\.openPlanningLab\('\$\{key\}', false\)"/)
   for (const [k, l] of [['try', 'ลองดู'], ['compare', 'เทียบกัน'], ['decision', 'แนะให้'], ['goals', 'เป้าหมาย']]) assert.ok(calm.includes(`['${k}', '${l}']`), l)
@@ -99,7 +92,7 @@ test('planning lab: segmented tabs, presets mark themselves, previews keep the l
   const preview = slice(calm, '  function renderScenarioPreviewCalm(box, ctx, sim) {', '\n  }\n')
   assert.match(preview, /preset\[4\]\.every\(\(v, i\) => v === vals\[i\]\)/)
   assert.match(preview, /FinanceIntelligence\.runScenario\(ctx, \{\}\)\.monthEndCash/)
-  const goals = slice(calm, '  function planGoalsCalm(ctx) {', '  function openPlanningLabCalm')
+  const goals = slice(calm, '  function planGoalsCalm(ctx) {', '  App.openPlanningLab = function(')
   assert.match(goals, /onclick="App\.openGoalRebalanceCompare\(\)"/)
 })
 

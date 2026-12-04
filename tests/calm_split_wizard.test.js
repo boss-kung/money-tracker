@@ -27,10 +27,10 @@ const EMOJI = /\p{Extended_Pictographic}/u
 
 test('each wizard step renders Calm directly, with no legacy fork', () => {
   assert.ok(!/isCalmSb/.test(src), 'no Calm/legacy fork')
-  for (const n of [1, 3, 4, 5, 6]) {
-    assert.match(src, new RegExp(`function _sbStep${n}\\(opts\\) \\{\\n\\s*return _sbStep${n}Calm\\(opts\\)`), `step ${n}`)
-  }
-  assert.match(src, /function _lineText\(bill, result\) \{\n\s*return _lineTextCalm\(bill, result\)/)
+  // each step function is the Calm renderer itself, with no forwarders
+  for (const n of [1, 3, 4, 5, 6]) assert.ok(wiz.includes(`function _sbStep${n}(opts) {`), `step ${n}`)
+  assert.match(src, /function _lineText\(bill, result\) \{\n/)
+  assert.doesNotMatch(src, /function \w+\([^)]*\) \{\n\s*return \w+Calm\([^)]*\)\n\s*\}/, 'no forwarders to a *Calm helper')
   assert.match(src, /notify\('บันทึกบิลแล้ว', 'success'\)/)
 })
 
@@ -47,7 +47,7 @@ test('header: back, title, step count and a 5-part progress bar; one sticky next
 })
 
 test('step 1 keeps the legacy ids so _sbNext1 reads the same fields', () => {
-  const s1 = slice(wiz, 'function _sbStep1Calm(opts) {', 'function _sbItemFormCalm')
+  const s1 = slice(wiz, 'function _sbStep1(opts) {', 'function _sbItemFormCalm')
   for (const id of ['sb1-title', 'sb1-date', 'sb1-total', 'sb1-owner', 'sb2-newname']) assert.ok(s1.includes(`id="${id}"`), id)
   assert.match(s1, /class="cm-chip sb-person-chip" aria-pressed="\$\{on\}" onclick="App\._sbTogglePerson\(/)
   assert.match(s1, /App\._sbQuickAdd\(\)/)
@@ -64,12 +64,12 @@ test('people changes keep what was typed in step 1 (flag on and off)', () => {
 })
 
 test('items: rows have no buttons, tap edits; the item card holds delete, cancel and save', () => {
-  const s3 = slice(wiz, 'function _sbStep3Calm(opts) {', 'function _sbPreviewRowsCalm')
+  const s3 = slice(wiz, 'function _sbStep3(opts) {', 'function _sbBuildPreviewRows')
   const row = slice(s3, 'const rowCalm = (item, i) => {', '\n    }\n')
   assert.doesNotMatch(row, /<button/)
   assert.match(row, /onclick="App\._sbEditItem\(\$\{i\}\)"/)
   assert.match(s3, /App\._sbAddItem\(\)/)
-  const form = slice(wiz, 'function _sbItemFormCalm(item, index) {', 'function _sbStep3Calm')
+  const form = slice(wiz, 'function _sbItemFormCalm(item, index) {', 'function _sbStep3')
   for (const id of ['sbi-name', 'sbi-price', 'sbi-disc-mode', 'sbi-disc-val']) assert.ok(form.includes(`id="${id}"`), id)
   assert.match(form, /id="sbi-ratio-\$\{esc\(p\.personId\)\}"/)
   assert.match(form, /class="cm-toggle" role="switch"/)
@@ -81,19 +81,19 @@ test('items: rows have no buttons, tap edits; the item card holds delete, cancel
 })
 
 test('charges: one switch per step, same pipe-mode/pipe-val ids, live preview card', () => {
-  const s4 = slice(wiz, 'function _sbStep4Calm(opts) {', 'function _sbStep5Calm')
+  const s4 = slice(wiz, 'function _sbStep4(opts) {', 'function _sbStep5')
   assert.match(s4, /id="pipe-mode-\$\{i\}"/)
   assert.match(s4, /id="pipe-val-\$\{i\}"/)
   assert.match(s4, /class="cm-toggle" role="switch"[^>]*onclick="App\._sbPipeToggle\(\$\{i\}\)"/)
   assert.match(s4, /App\._sbPipeMove\(\$\{i\}, ?-1\)/)
   assert.match(s4, /App\._sbToggleRounding\(\)/)
   assert.match(s4, /id="sb-preview-card" class="cm-card sb-preview"/)
-  assert.match(src, /function _sbBuildPreviewRows\(\) \{\n\s*return _sbPreviewRowsCalm\(\)/)
+  assert.ok(wiz.includes('function _sbBuildPreviewRows() {'))
   for (const g of ['up', 'down']) assert.ok(icons.glyph(g, 16).length > icons.glyph('no-such-glyph', 16).length, g)
 })
 
 test('payments: the amount field is the one action; pay-all sits under the name', () => {
-  const s5 = slice(wiz, 'function _sbStep5Calm(opts) {', 'function _sbStep6Calm')
+  const s5 = slice(wiz, 'function _sbStep5(opts) {', 'function _sbStep6')
   const row = slice(s5, 'return `<div class="cm-row sb-pay-row">', '</div>`')
   const [main, after] = row.split('<div class="sb-pay-input">')
   assert.match(main, /class="cm-row-main"[\s\S]*class="sb-pay-all" onclick="App\._sbPayAll\(\$\{jsId\}\)">จ่ายทั้งบิล<\/button><\/div>/)
@@ -105,11 +105,11 @@ test('payments: the amount field is the one action; pay-all sits under the name'
 })
 
 test('summary: transfers, shares, the emoji-free message, copy and save', () => {
-  const s6 = slice(wiz, 'function _sbStep6Calm(opts) {', '\n  }\n\n')
+  const s6 = slice(wiz, 'function _sbStep6(opts) {', '\n  }\n\n')
   assert.match(s6, /id="sb6-copy-text"/)
   assert.match(s6, /App\._sbCopyLine\(\)/)
   assert.match(s6, /App\._sbSaveBill\(\)/)
-  const msg = slice(src, '  function _lineTextCalm(bill, result) {', '\n  }\n')
+  const msg = slice(src, '  function _lineText(bill, result) {', '\n  }\n')
   assert.doesNotMatch(msg, EMOJI)
   for (const text of ['สรุปการโอน', 'ยอดของแต่ละคน', 'ยอดรวม']) assert.ok(msg.includes(text), text)
 })
