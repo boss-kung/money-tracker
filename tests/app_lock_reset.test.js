@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
+const { calmDocumentElement, withCalmIcons } = require('./helpers/calm_env')
 
 // Forgot PIN (spec §4.9): a Google sign-in started from the lock screen is adopted
 // only for the data owner. Any other account is dropped and the owner session stays.
@@ -28,7 +29,7 @@ function harness({ hash = '', callbackUser = 'owner', pendingReset = true, start
   }
   const document = {
     title: 'Money Tracker', visibilityState: 'visible',
-    documentElement: { classList: { add() {}, remove() {} } },
+    documentElement: calmDocumentElement(),
     getElementById: () => null,
     createElement: () => ({ style: {}, innerHTML: '', querySelector: () => null, remove() {} }),
     body: { appendChild() {} },
@@ -51,6 +52,7 @@ function harness({ hash = '', callbackUser = 'owner', pendingReset = true, start
     addEventListener() {},
   })
   context.window = context
+  withCalmIcons(context)
   vm.runInContext(source, context)
   return {
     api: context.MTAuthSync, calls, results,

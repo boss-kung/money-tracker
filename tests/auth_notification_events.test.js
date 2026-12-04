@@ -1,11 +1,12 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm')
+const { calmDocumentElement, withCalmIcons } = require('./helpers/calm_env')
 function authFixture() {
   const store = new Map(), events = []
   const gate = { innerHTML: '', querySelector: () => null, remove() {} }
   const context = {
     console, URL, URLSearchParams, TextEncoder, Event, Date,
     location: { href: 'https://app.example/', hash: '', search: '', reload() {} },
-    document: { title: 'Test', documentElement: { classList: { add() {}, remove() {} } }, getElementById: id => id === 'mt-auth-gate' ? gate : null,
+    document: { title: 'Test', documentElement: calmDocumentElement(), getElementById: id => id === 'mt-auth-gate' ? gate : null,
       querySelector: () => null, addEventListener() {}, body: { appendChild() {} }, createElement: () => gate },
     localStorage: { getItem: key => store.get(key) || null, setItem: (key, value) => store.set(key, value), removeItem: key => store.delete(key) },
     setTimeout: () => 0, clearTimeout() {}, addEventListener() {}, dispatchEvent: event => { events.push({ type: event.type, userId: context.MTAuthSync.state.user?.id || null }) },
@@ -14,6 +15,7 @@ function authFixture() {
     fetch: () => new Promise(() => {}),
   }
   context.window = context
+  withCalmIcons(context)
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../auth_sync.js'), 'utf8'), context)
   return { context, store, events }
 }
