@@ -24,6 +24,7 @@
 - `tests/legacy_ratchet.test.js`: ทุกไฟล์ที่รันจริงเป็น 0 ไฟล์ใหม่เริ่มที่ 0 จึงเพิ่มทางแยกใหม่ไม่ได้
 - CSS: ลบประมาณ 1,000 rules และ 11 `@keyframes` ที่ไม่มี class ใดถูก emit (Phase 5) พร้อม pixel diff เท่า baseline ใน light, dark, 130% และ iPad
 - ปุ่ม: `btn btn-primary` / `btn-secondary` / `btn-outline` / `btn-danger` / `btn-sm` ทุกจุดย้ายไป `cm-btn` (`ghost`, `danger-soft`, `danger`, `sm`) แล้วลบ rule `.btn*` ทั้งหมด (r224) pixel diff เท่า baseline ทั้ง 4 แบบ
+- CSS ที่ฉีดจาก JS: ลบ `#sb-styles` (`split_bill.js`) และ style ที่ `app_v2.js` ฉีดเอง (ตัวบอก back gesture + แถบแท็บ More); ส่วนที่ยังใช้จริง (ปุ่มกลับ 44px, กดค้างไม่เปิด callout ของ iOS) ย้ายไป `ui_v2.css` (r225) pixel diff เท่า baseline ทั้ง 14 run (4 layout + 10 state)
 
 ## ที่ตั้งใจเก็บไว้
 
@@ -35,7 +36,6 @@
 ## ยังไม่ได้ทำ
 
 - CSS ที่ class ยังถูก emit แต่ crawl ไปไม่ถึง และการทบทวน `!important` ใน section Calm (ต้องเพิ่ม state เข้า crawl ก่อน)
-- CSS ที่ฉีดจาก JS (`#sb-styles` ใน `split_bill.js`) ยังอยู่ที่เดิม (บล็อกเล็ก)
 
 ## Phase 6
 
