@@ -5,7 +5,7 @@
   if (root) root.MT_RELEASE = manifest
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict'
-  const version = '2026.12.04-header-rest-r210'
+  const version = '2026.12.04-cc-cycle-calm-r211'
   const coreAssets = Object.freeze([
     './',
     './index.html',

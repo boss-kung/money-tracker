@@ -1762,11 +1762,37 @@ html.ui-v2.dark {
 .ui-v2 .cc-inst { padding: 0 16px; }
 .ui-v2 .cc-inst-empty { margin: 0; padding: 18px 0; text-align: center; }
 .ui-v2 .cc-inst-row { display: flex; align-items: center; gap: 12px; min-height: 60px; }
-/* Legacy cycle panels (pager, statement, rewards) inside the Calm screen */
-.ui-v2 .cc-detail-calm .reward-tile { background: var(--elevated) !important; border: 0 !important; box-shadow: none !important; }
-.ui-v2 .cc-detail-calm .reward-tile span { color: var(--muted) !important; }
-.ui-v2 .cc-detail-calm .reward-tile strong { color: var(--text) !important; }
-.ui-v2 .cc-detail-calm .v5-reward-acct-info { background: var(--elevated) !important; border: 0 !important; color: var(--text) !important; }
+/* Cycle section: pager in the summary card's head, stat row, detail lines,
+   one "จัดการรอบนี้" row; benefits as rows (App._renderCCCycleCalm) */
+.ui-v2 .cc-cycle-card, .ui-v2 .cc-benefit-card { overflow: hidden; }
+.ui-v2 .cc-cycle-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; padding: 8px 4px 0; }
+.ui-v2 .cc-cycle-nav { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--muted); }
+.ui-v2 .cc-cycle-nav:active:not(:disabled) { background: var(--elevated); }
+.ui-v2 .cc-cycle-nav:disabled { opacity: .3; }
+.ui-v2 .cc-cycle-mid { display: grid; justify-items: center; gap: 4px; text-align: center; }
+.ui-v2 .cc-cycle-range { font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+.ui-v2 .cc-cycle-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 6px; font-size: 13px; color: var(--muted-2); }
+.ui-v2 .cc-cycle-stats { padding: 12px 0 14px; }
+.ui-v2 .cc-cycle-stats { flex-wrap: nowrap; }
+.ui-v2 .cc-cycle-stats .cm-stat { flex: 1 1 0; padding: 4px 12px; }
+.ui-v2 .cc-cycle-due.is-amber { color: var(--amber); }
+.ui-v2 .cc-cycle-due.is-expense { color: var(--expense); }
+.ui-v2 .cc-cycle-due.is-dim { color: var(--muted-2); }
+.ui-v2 .cc-cycle-lines { padding: 8px 16px; border-top: 1px solid var(--border); }
+.ui-v2 .cc-cycle-line { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 13.5px; color: var(--muted); }
+.ui-v2 .cc-cycle-line b { flex: none; color: var(--text); font-weight: 500; white-space: nowrap; }
+.ui-v2 .cc-cycle-card > .cm-row,
+.ui-v2 .cc-cycle-card > .cm-empty { border-top: 1px solid var(--border); }
+.ui-v2 .cc-cycle-manage, .ui-v2 .cc-benefit-acct { cursor: pointer; }
+.ui-v2 .cc-benefit-acct, .ui-v2 .cc-cycle-manage, .ui-v2 .cc-benefit-recorded { flex-wrap: nowrap; }
+.ui-v2 .cc-benefit-acct .cm-row-main, .ui-v2 .cc-benefit-recorded .cm-row-main { flex: 1 1 auto; }
+.ui-v2 .cc-benefit-none { margin: 0; padding: 14px 16px; }
+.ui-v2 .cc-benefit-none + .cm-row { border-top: 1px solid var(--border); }
+.ui-v2 .cc-benefit-recorded { border-top: 1px solid var(--border); }
+.ui-v2 .cc-benefit-recorded .cm-btn { width: auto; }
+.ui-v2 .cc-benefit-foot { padding: 4px 16px 16px; }
+.ui-v2 .cc-benefit-foot .cm-btn { min-height: 48px; }
+.ui-v2 .cc-benefit-value.mt-reward-replace { animation: mt-reward-replace .24s ease both; }
 
 /* ════════════════════════════════════════════════════════════════════════════
    Calm Minimal — Wallet form (openWalletForm under the flag)
