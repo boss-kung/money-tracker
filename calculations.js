@@ -142,6 +142,26 @@ const Calc = {
     return Date.now().toString(36) + Math.random().toString(36).slice(2)
   },
 
+  // Recurring rules carry their cadence as recurrenceType 'monthly' (or the
+  // monthly-only fields) or as 'days' with everyDays; there is no frequency
+  // field. Returns the monthly equivalent of one rule's amount.
+  recurringMonthlyAmount(r) {
+    const amount = Math.abs(Number(r?.amount || 0)) || 0
+    if (!amount) return 0
+    const monthly = r.recurrenceType === 'monthly' || !!r.recurringDayOfMonth || !!r.durationMonths || !!r.totalOccurrences
+    if (monthly) return amount
+    const everyDays = Math.max(1, Number(r.everyDays || 30) || 30)
+    return amount * (365 / 12) / everyDays
+  },
+
+  // Fixed monthly outflow from active recurring expenses. Income rules are not
+  // a fixed expense, and paused or ended rules no longer cost anything.
+  getRecurringMonthlyExpense(recurring = []) {
+    return (Array.isArray(recurring) ? recurring : [])
+      .filter(r => r && (r.type || 'expense') === 'expense' && !r.paused && !['inactive', 'cancelled'].includes(r.status))
+      .reduce((sum, r) => sum + Calc.recurringMonthlyAmount(r), 0)
+  },
+
   todayLocalISO() {
     if (typeof getTODAY === 'function') return getTODAY()
     const d = new Date()

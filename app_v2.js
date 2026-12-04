@@ -2493,7 +2493,25 @@ setTimeout(() => {
     document.getElementById('mt-undo-bar')?.remove()
     App._undoState._undo()
     App._undoState = null
+    // Any other save in the undo window already wrote the deleted state to
+    // storage, so the restored item must be written too, or a reload brings
+    // the deletion back.
+    if (typeof persist === 'function' && persist('undo') === false) return
     toast('ยกเลิกแล้ว', 'success')
+  }
+
+  // The 5-second timer does not run once the app is hidden (iOS can then kill
+  // the PWA), so a pending delete is committed as soon as the page is hidden.
+  App._commitPendingUndo = function() {
+    if (!App._undoState) return
+    clearTimeout(App._undoState._timer)
+    App._undoState._commit()
+  }
+  if (typeof document !== 'undefined' && typeof window !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') App._commitPendingUndo()
+    })
+    window.addEventListener('pagehide', () => App._commitPendingUndo())
   }
 
   App._showFieldError = function(fieldId, msg) {
@@ -13051,6 +13069,19 @@ App._pickMerchant = function(name, opts = {}) {
       return true
     })
   }
+  // Removes a received-cashback row with its transaction and returns what it
+  // removed, so an undo can put exactly those rows back.
+  function takeRewardReceivedRows(tx) {
+    const before = S.rewardLedger || []
+    cleanupRewardReceived(tx)
+    const kept = new Set(S.rewardLedger || [])
+    return before.filter(row => !kept.has(row))
+  }
+  function restoreRewardReceivedRows(rows) {
+    if (!rows?.length) return
+    const ids = new Set((S.rewardLedger || []).map(row => row?.id).filter(Boolean))
+    S.rewardLedger = [...(S.rewardLedger || []), ...rows.filter(row => !row?.id || !ids.has(row.id))]
+  }
   function deleteOnlyTx(tx) {
     cleanupRewardReceived(tx)
     S.transactions = (S.transactions || []).filter(t => t.id !== tx.id)
@@ -13324,6 +13355,8 @@ App._pickMerchant = function(name, opts = {}) {
     const previousTransactions = S.transactions
     const previousWallets = cloneCommitValue(S.wallets || [])
     const previousBnplPlans = cloneCommitValue(S.bnplPlans || [])
+    const previousRewardLedger = S.rewardLedger
+    const removedRewardRows = takeRewardReceivedRows(removed)
     const _removedBNPLPlan = typeof BNPL !== 'undefined' ? (S.bnplPlans || []).find(p => p.txId === removed.id) : null
     const _bnplUnlink = typeof BNPL !== 'undefined' ? BNPL.store.unlinkPaymentByTxId(removed.id) : null
     S.transactions.splice(idx, 1)
@@ -13337,6 +13370,7 @@ App._pickMerchant = function(name, opts = {}) {
       `ลบ "${label}" แล้ว`,
       () => {
         S.transactions.splice(idx, 0, removed)
+        restoreRewardReceivedRows(removedRewardRows)
         if (_removedBNPLPlan) S.bnplPlans = [_removedBNPLPlan, ...(S.bnplPlans || [])]
         if (_bnplUnlink) BNPL.store.relinkPayment(_bnplUnlink, removed.id)
         App.refreshTransactionRewardEstimates?.()
@@ -13350,6 +13384,7 @@ App._pickMerchant = function(name, opts = {}) {
             S.transactions = previousTransactions
             S.wallets = previousWallets
             S.bnplPlans = previousBnplPlans
+            S.rewardLedger = previousRewardLedger
             if (_bnplUnlink) BNPL.store.relinkPayment(_bnplUnlink, removed.id)
             App.refreshTransactionRewardEstimates?.()
             App.render?.()
@@ -13371,7 +13406,8 @@ App._pickMerchant = function(name, opts = {}) {
     const previousTransactions = S.transactions
     const previousWallets = cloneCommitValue(S.wallets || [])
     const previousBnplPlans = cloneCommitValue(S.bnplPlans || [])
-    cleanupRewardReceived(removed)
+    const previousRewardLedger = S.rewardLedger
+    const removedRewardRows = takeRewardReceivedRows(removed)
     const _removedBNPLPlan = typeof BNPL !== 'undefined' ? (S.bnplPlans || []).find(p => p.txId === removed.id) : null
     const _bnplUnlink = typeof BNPL !== 'undefined' ? BNPL.store.unlinkPaymentByTxId(removed.id) : null
     S.transactions.splice(idx, 1)
@@ -13385,6 +13421,7 @@ App._pickMerchant = function(name, opts = {}) {
       `ลบ "${label}" แล้ว`,
       () => {
         S.transactions.splice(idx, 0, removed)
+        restoreRewardReceivedRows(removedRewardRows)
         if (_removedBNPLPlan) S.bnplPlans = [_removedBNPLPlan, ...(S.bnplPlans || [])]
         if (_bnplUnlink) BNPL.store.relinkPayment(_bnplUnlink, removed.id)
         App.refreshTransactionRewardEstimates?.()
@@ -13399,6 +13436,7 @@ App._pickMerchant = function(name, opts = {}) {
             S.transactions = previousTransactions
             S.wallets = previousWallets
             S.bnplPlans = previousBnplPlans
+            S.rewardLedger = previousRewardLedger
             if (_bnplUnlink) BNPL.store.relinkPayment(_bnplUnlink, removed.id)
             App.refreshTransactionRewardEstimates?.()
           },
@@ -17804,7 +17842,10 @@ App._pickMerchant = function(name, opts = {}) {
     if (normalizeCreditCardWallets()) {}
     App.ensureCryptoState?.()
     App.migrateLegacyCryptoWallets?.()
-    App.ensureLedgerBaselines?.(true)
+    // A backup's openingBalance is its Ledger truth; only wallets saved before
+    // openingBalance existed get one derived from their balance. Forcing it
+    // would absorb transactions dated after the backup into the baseline.
+    App.ensureLedgerBaselines?.(false)
     App.repairSharedExpenseData?.({ save:false })
     App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
     const saved = persist()
@@ -18515,7 +18556,10 @@ App._pickMerchant = function(name, opts = {}) {
     }
     App.ensurePrivilegesState?.()
     App.ensureCryptoState?.()
-    App.ensureLedgerBaselines?.(true)
+    // Keep every existing wallet's openingBalance so the merged transactions
+    // move its balance; a forced rebase would absorb them and leave the
+    // balance where it was.
+    App.ensureLedgerBaselines?.(false)
     App.repairSharedExpenseData?.({ save:false })
     App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
     const saved = persist()

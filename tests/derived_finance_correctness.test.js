@@ -12,6 +12,7 @@ function insightTestGlobals() {
   }
   global.THIS_MONTH = '2026-06'
   global.Calc = {
+    getRecurringMonthlyExpense: require('../calculations.js').getRecurringMonthlyExpense,
     getPreviousMonth: () => '2026-05',
     getMonths: () => ['2026-06'],
     getMonthlyIncomeExpense: () => ({ income:50000, expense:10000, netCashflow:40000, savingsRate:80 }),
