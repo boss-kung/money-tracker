@@ -1874,7 +1874,38 @@ const App = {
     const I = calm ? window.MTIcons : null
     const srcIcon = w => calm || !w.icon ? '' : `${esc(w.icon)} `
 
-    document.getElementById('cc-pay-content').innerHTML = `
+    const calmStatementOptions = (billing?.statements || []).filter(st=>st.balanceDue>0 || st.id===selected?.id).map(st=>`<option value="${esc(st.id)}"${st.id===selected?.id?' selected':''}>${App._ccRangeLabel ? App._ccRangeLabel(st.start, st.end) : `${esc(st.start)} – ${esc(st.end)}`} · ${Calc.fmt(st.balanceDue)}</option>`).join('')
+    const quickAmounts = [owed, Math.min(owed, 1000), Math.min(owed, 500)].filter((v,i,a) => a.indexOf(v)===i && v > 0)
+    // Calm (r215): pick rows, amount with its quick chips, a plain switch row,
+    // the summary as lines, and a button that names the amount. Same ids.
+    const calmHtml = calm ? `
+      <div class="cc-pay-hero">
+        <div class="cm-caption">${esc(card.name)} · ยอดค้างชำระ</div>
+        <div class="cm-hero md cc-pay-owed">${Calc.fmt(owed)}</div>
+      </div>
+      <div class="cm-card cc-pay-card">
+        <label class="cm-row cc-pay-pick">${I.tile('calendar', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-sub">รอบที่ชำระ</span><select class="cc-pay-select" id="cc-pay-statement" onchange="App.selectCCPayStatement(this.value)">${calmStatementOptions}</select></span><span class="cm-chev">${I.glyph('chevR', 20)}</span></label>
+        <label class="cm-row cc-pay-pick">${I.tile('wallet', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-sub">จ่ายจาก</span><select class="cc-pay-select" id="cc-pay-wallet"><option value="">เลือกกระเป๋า</option>${sources.map(w => `<option value="${esc(w.id)}"${editingTx?.walletId === w.id ? ' selected' : ''}>${esc(w.name)} (${Calc.fmt(w.balance)})</option>`).join('')}</select></span><span class="cm-chev">${I.glyph('chevR', 20)}</span></label>
+      </div>
+      <div class="cm-card pad cc-pay-card cc-pay-amount">
+        <label class="form-label" for="cc-pay-amount">ยอดที่ชำระ</label>
+        <div class="cc-pay-clearable-input">
+          <input class="form-input" type="text" inputmode="decimal" id="cc-pay-amount" placeholder="0" value="${owed}" oninput="App.updateCCPayPreview()">
+          <button type="button" class="cc-pay-clear-btn" aria-label="ล้างยอดที่ต้องการตัดจากบัตร" onclick="App.clearCCPayAmount()">${I.glyph('x', 16)}</button>
+        </div>
+        ${quickAmounts.length ? `<div class="cm-chips cc-pay-chips">${quickAmounts.map(v => `<button type="button" class="cm-chip" onclick="document.getElementById('cc-pay-amount').value='${v}';App.updateCCPayPreview()">${v===owed?'เต็มยอดรอบนี้':Calc.fmt(v)}</button>`).join('')}</div>` : ''}
+      </div>
+      <div class="cm-card cc-pay-card">
+        <div class="cm-row cc-pay-discount-row"><span class="cm-row-main"><span class="cm-row-title" id="cc-pay-discount-label">มีส่วนลดตอนชำระ</span></span><button type="button" id="cc-pay-has-discount" class="cm-toggle${hasDiscount ? ' on' : ''}" role="switch" aria-checked="${hasDiscount ? 'true' : 'false'}" aria-labelledby="cc-pay-discount-label" onclick="App.toggleCCPayDiscount()"></button></div>
+        <div id="cc-pay-discount-fields" class="cc-pay-discount-fields" style="display:${hasDiscount ? '' : 'none'}">
+          <div class="form-group"><label class="form-label" for="cc-pay-discount">ส่วนลด (฿)</label><input class="form-input" type="text" inputmode="decimal" id="cc-pay-discount" placeholder="0" value="${discountAmount}" oninput="App.updateCCPayPreview()"></div>
+          <div class="form-group"><label class="form-label" for="cc-pay-cash-amount">เงินที่จ่ายจริง (฿)</label><input class="form-input" type="text" inputmode="decimal" id="cc-pay-cash-amount" placeholder="0" value="${cashAmount}" oninput="App.updateCCPayPreview('cash')"></div>
+        </div>
+      </div>
+      <div class="cc-pay-summary" id="cc-pay-preview" aria-live="polite"></div>
+      <button type="button" class="cm-btn cc-pay-submit" id="cc-pay-submit" data-editing="${editingTx ? '1' : ''}" onclick="App.saveCCPay()">${title}</button>` : ''
+
+    document.getElementById('cc-pay-content').innerHTML = calmHtml || `
       ${calm ? `<div class="cc-pay-hero">
         <div class="cm-caption">${esc(card.name)} · ยอดค้างชำระ</div>
         <div class="cm-hero md cc-pay-owed">${Calc.fmt(owed)}</div>
@@ -1971,7 +2002,15 @@ const App = {
     const remainingDebt = Number(App.getCreditCardBillingState?.(card)?.postedDebt || 0) + (old && App._isPostedTx(old) ? Number(old.amount || 0) : 0)
     const carryCredit = Math.max(0, Math.round((amount-remainingDebt)*100)/100)
     const finalDiscount = hasDiscount ? Math.max(0, Math.min(amount, amount - cashAmount)) : 0
-    if (preview) {
+    const submit = document.getElementById('cc-pay-submit')
+    if (submit && !submit.dataset.editing) submit.textContent = cashAmount > 0 ? `ชำระ ${Calc.fmt(cashAmount)}` : 'ชำระบัตรเครดิต'
+    if (preview && preview.classList.contains('cc-pay-summary')) {
+      const line = (label, value, cls = '') => `<div class="cc-pay-line${cls}"><span>${label}</span><b>${value}</b></div>`
+      preview.innerHTML = line('บัตรเครดิตลดลง', Calc.fmt(amount))
+        + line('เงินออกจากกระเป๋า', Calc.fmt(cashAmount))
+        + (finalDiscount > 0 ? line('ประหยัดจากโปร', Calc.fmt(finalDiscount), ' is-income') : '')
+        + (carryCredit > 0 ? line('เครดิตล่วงหน้า', Calc.fmt(carryCredit), ' is-note') : '')
+    } else if (preview) {
       preview.innerHTML = `
         <small>สรุปการชำระ</small>${carryCredit>0?`<div class="form-hint">เครดิตล่วงหน้า ${Calc.fmt(carryCredit)}</div>`:''}
         <div style="display:grid;gap:6px;margin-top:8px;font-size:13px">
@@ -1987,7 +2026,7 @@ const App = {
     if (!btn) return
     const on = !btn.classList.contains('on')
     btn.classList.toggle('on', on)
-    btn.setAttribute('aria-pressed', on ? 'true' : 'false')
+    btn.setAttribute(btn.classList.contains('cm-toggle') ? 'aria-checked' : 'aria-pressed', on ? 'true' : 'false')
     App.updateCCPayPreview()
   },
 
@@ -18266,6 +18305,13 @@ App._pickMerchant = function(name, opts = {}) {
       const active = String(S.tx.benefitDateOverride || '') === String(option.nextCycleStart || '')
       const panel = document.createElement('div')
       panel.className = 'benefit-cycle-shift-panel'
+      if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
+        // Calm (r215): a switch row like the form's others; the sub-line says
+        // which cycle the benefit lands in once it is on.
+        panel.innerHTML = `<div class="cm-card benefit-cycle-shift-calm"><div class="cm-row"><span class="cm-row-main"><span class="cm-row-title" id="benefit-cycle-shift-label">${esc(option.label || 'นับสิทธิ์ในรอบบิลถัดไป')}</span><span class="cm-row-sub">${active ? `ใช้จ่าย ${esc(option.spendDateLabel)} · นับสิทธิ์ ${esc(option.benefitDateLabel)}` : 'ใช้เมื่อรายการใกล้วันตัดรอบและธนาคารอาจโพสต์เข้ารอบถัดไป'}</span></span><button type="button" class="cm-toggle" role="switch" aria-checked="${active ? 'true' : 'false'}" aria-labelledby="benefit-cycle-shift-label" onclick="App.setBenefitCycleShiftNext(${active ? 'false' : 'true'})"></button></div></div>`
+        box.querySelector('.form-split-row')?.insertAdjacentElement('afterend', panel)
+        return
+      }
       panel.innerHTML = `<div class="card card-pad" style="margin:8px 0 12px;padding:12px;border-radius:12px!important">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
           <div style="min-width:0;flex:1">
@@ -19820,6 +19866,7 @@ App._pickMerchant = function(name, opts = {}) {
     const ya = a.split(' ').pop(), yb = b.split(' ').pop()
     return ya === yb ? `${a.slice(0, -ya.length - 1)} – ${b}` : `${a} – ${b}`
   }
+  App._ccRangeLabel = ccRange
 
   App._ccCycleActions = function(cardId, st) {
     const card = walletById(cardId)
@@ -27177,6 +27224,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const overlay = document.getElementById('overlay-cc-pay')
     if (!overlay) return
     overlay.addEventListener('input', function (e) {
+      if (document.documentElement.classList.contains('ui-v2')) return // Calm: the summary lines carry this
       const val = parseFloat(e.target.value) || 0
       let ring = overlay.querySelector('.mt-cc-ring-wrap')
       if (!ring) {
