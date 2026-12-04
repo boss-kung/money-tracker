@@ -2658,6 +2658,10 @@ html.ui-v2.dark {
 .ui-v2 .reward-form-calm .reward-suffix > .form-input { padding-right: 64px; }
 .ui-v2 .reward-form-calm .reward-suffix > span { position: absolute; top: 50%; right: 14px; transform: translateY(-50%); font-size: 14px; color: var(--muted); pointer-events: none; }
 .ui-v2 .reward-form-calm .reward-form-delete { margin-top: 4px; }
+.ui-v2 .reward-record-calm .reward-record-dup { margin: 0 0 14px; }
+.ui-v2 .reward-record-calm .reward-dest-seg { display: flex; }
+.ui-v2 .reward-record-calm .reward-dest-seg > button { flex: 1 1 0; min-width: 0; padding: 0 8px; }
+.ui-v2 .reward-record-calm .reward-record-save { margin-top: 6px; }
 .ui-v2 .limit-calm-card { padding: 16px; }
 .ui-v2 .limit-calm-card .limit-calm-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
 .ui-v2 .limit-calm-card .limit-calm-top b { min-width: 0; font-size: 15px; overflow-wrap: anywhere; }

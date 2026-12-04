@@ -13533,6 +13533,7 @@ App._pickMerchant = function(name, opts = {}) {
 
     const alreadyRecorded = statementRewardRecorded(st.id)
     const otherWallets    = (S.wallets||[]).filter(w => w.id !== cardId && w.type !== 'credit')
+    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) return recordActualRewardsCalm(card, st, calcPoints, calcCashback, alreadyRecorded, otherWallets)
 
     // Wallet dropdown for "income" destination
     const walletOpts = otherWallets.map(w =>
@@ -13609,10 +13610,56 @@ App._pickMerchant = function(name, opts = {}) {
     }, 80)
   }
 
+  // Calm Minimal record sheet: same field ids as the legacy dialog so
+  // App._confirmRecordRewards reads either. The destination is a segmented
+  // control backed by #v50-dest-value; the duplicate warning is a Calm dialog.
+  const REWARD_DEST = {
+    income: ['รายรับ', 'สร้างรายการรายรับเข้ากระเป๋าที่เลือก'],
+    statement_credit: ['ลดหนี้บัตร', 'เครดิตคืนเข้าบัตร ลดยอดค้างชำระ ไม่นับเป็นรายรับ'],
+    history_only: ['เก็บประวัติ', 'บันทึกไว้ดูย้อนหลัง ไม่กระทบยอดเงินใด'],
+  }
+  function recordActualRewardsCalm(card, st, calcPoints, calcCashback, alreadyRecorded, otherWallets) {
+    const id = 'v50-record-rewards-dlg'
+    const arg = MTSafeRender.jsArg
+    document.getElementById(id)?.remove()
+    const dest = otherWallets.length ? 'income' : 'history_only'
+    const walletOpts = otherWallets.map(w => `<option value="${esc(w.id)}">${esc(`${w.name} (${money(w.balance || 0)})`)}</option>`).join('')
+    const body = `<div class="reward-form-calm reward-record-calm">
+      <p class="cm-caption reward-record-sub">${esc(`${card.name} · รอบ ${thaiDate(st.start)} – ${thaiDate(st.end)}`)}</p>
+      ${alreadyRecorded ? `<div class="cm-banner reward-record-dup">${MTIcons.glyph('warn', 18)}<span>รอบนี้บันทึกแล้ว ถ้าบันทึกอีกครั้งจะเพิ่มเป็นอีกรายการ</span></div>` : ''}
+      ${calcCashback ? `<div class="form-group"><label class="form-label" for="v50-actual-cashback">เงินคืนที่ได้จริง</label><div class="reward-suffix"><input class="form-input" type="number" inputmode="decimal" min="0" step="0.01" id="v50-actual-cashback" value="${calcCashback.toFixed(2)}"><span>บาท</span></div><span class="cm-hint">${esc(`ระบบคำนวณได้ ${money(calcCashback)}`)}</span></div>` : ''}
+      ${calcPoints ? `<div class="form-group"><label class="form-label" for="v50-actual-points">คะแนนที่ได้จริง</label><div class="reward-suffix"><input class="form-input" type="number" inputmode="numeric" min="0" step="1" id="v50-actual-points" value="${calcPoints}"><span>คะแนน</span></div><span class="cm-hint">${esc(`ระบบคำนวณได้ ${calcPoints.toLocaleString('en-US')} คะแนน`)}</span></div>` : ''}
+      <div class="form-group"><label class="form-label" for="v50-actual-date">วันที่ได้รับ</label><input class="form-input" type="date" id="v50-actual-date" value="${today()}"></div>
+      ${calcCashback ? `<div class="form-group"><span class="form-label" id="v50-dest-label">เงินคืนบันทึกเป็น</span>
+        <input type="hidden" id="v50-dest-value" value="${dest}">
+        <div class="cm-seg reward-dest-seg" role="group" aria-labelledby="v50-dest-label">${Object.entries(REWARD_DEST).map(([v, [label]]) => `<button type="button" data-dest="${v}" aria-pressed="${v === dest}" onclick="App._setRewardDestCalm(${arg(v)})">${label}</button>`).join('')}</div>
+        <span class="cm-hint" id="v50-dest-hint">${REWARD_DEST[dest][1]}</span></div>
+      <div class="form-group" id="v50-income-wallet-row"${dest === 'income' ? '' : ' hidden'}><label class="form-label" for="v50-income-wallet">กระเป๋าที่รับเงินคืน</label><select class="form-input" id="v50-income-wallet">${walletOpts}</select></div>` : ''}
+      <button type="button" class="cm-btn reward-record-save" onclick="App._confirmRecordRewards(${arg(card.id)}, ${arg(st.id)})">บันทึก</button>
+    </div>`
+    App.openDynamicSheet(id, 'บันทึกสิทธิประโยชน์ที่ได้จริง', body)
+    document.getElementById(id)?.classList.add('reward-record-sheet')
+  }
+  App._setRewardDestCalm = function(value) {
+    if (!REWARD_DEST[value]) return
+    const input = document.getElementById('v50-dest-value')
+    if (input) input.value = value
+    document.querySelectorAll('.reward-dest-seg [data-dest]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dest === value)))
+    const hint = document.getElementById('v50-dest-hint')
+    if (hint) hint.textContent = REWARD_DEST[value][1]
+    const row = document.getElementById('v50-income-wallet-row')
+    if (row) row.hidden = value !== 'income'
+  }
+  function closeRecordRewardsSheet() {
+    const el = document.getElementById('v50-record-rewards-dlg')
+    if (el?.classList.contains('reward-record-sheet')) App.closeDynamicSheet('v50-record-rewards-dlg')
+    else el?.remove()
+  }
+
   App._confirmRecordRewards = function(cardId, statementId) {
     const actualPoints   = parseInt(document.getElementById('v50-actual-points')?.value)   || 0
     const actualCashback = parseFloat(document.getElementById('v50-actual-cashback')?.value) || 0
-    const destination    = document.querySelector('input[name="v50-dest"]:checked')?.value || 'history_only'
+    const destination    = document.querySelector('input[name="v50-dest"]:checked')?.value || document.getElementById('v50-dest-value')?.value || 'history_only'
     const incomeWalletId = document.getElementById('v50-income-wallet')?.value || ''
     const recordDate     = document.getElementById('v50-actual-date')?.value || today()
 
@@ -13624,6 +13671,16 @@ App._pickMerchant = function(name, opts = {}) {
       (r.type === 'cashback_received' || r.type === 'points_earned' ||
        r.type === 'cashback_statement_credit' || r.type === 'points_received')
     )
+    if (alreadyRecorded && document.getElementById('v50-record-rewards-dlg')?.classList.contains('reward-record-sheet')) {
+      App.showConfirm({
+        title: 'บันทึกซ้ำ?',
+        body: 'รอบนี้บันทึกสิทธิประโยชน์แล้ว ถ้าบันทึกอีกครั้งจะนับคะแนนหรือเงินคืนเพิ่มอีกรายการ',
+        confirmLabel: 'บันทึกซ้ำ',
+        danger: true,
+        onConfirm: () => App._forceRecordRewards(cardId, statementId),
+      })
+      return
+    }
     if (alreadyRecorded) {
       const dlgId = 'v50-record-rewards-dlg'
       const confirmBanner = document.getElementById('v50-duplicate-confirm-row')
@@ -13645,7 +13702,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (actualCashback > 0 && destination === 'income' && !incomeWalletId) { notify('กรุณาเลือกกระเป๋าที่รับเงินคืน', 'error'); return }
     const previousTransactions = S.transactions.slice()
     const previousRewardLedger = (S.rewardLedger || []).slice()
-    document.getElementById('v50-record-rewards-dlg')?.remove()
+    closeRecordRewardsSheet()
 
     const card       = walletById(cardId)
     const rewardAcct = App.getRewardAccountForCard(cardId)
