@@ -246,7 +246,9 @@
     const body = result.loading
       ? '<div class="shortcut-profile-skeleton-list"><div></div><div></div></div>'
       : error
-        ? `<div class="shortcut-profile-state is-error" role="alert"><strong>โหลดโปรไฟล์เดิมไม่สำเร็จ</strong><p>${escape(errorMessage(error))} คุณยังเพิ่มแอปธนาคารใหม่และวางตัวอย่างได้</p><button type="button" class="btn btn-secondary" data-profile-action="retry">ลองอีกครั้ง</button></div>`
+        ? isCalm()
+          ? `<div class="cm-card shortcut-profile-state is-error is-calm" role="alert">${root.MTIcons.tile('warn', { size: 'lg' })}<strong>โหลดโปรไฟล์เดิมไม่สำเร็จ</strong><p>${escape(errorMessage(error))} เพิ่มแอปธนาคารใหม่ได้เลย</p><button type="button" class="cm-btn outline sm" data-profile-action="retry">ลองอีกครั้ง</button></div>`
+          : `<div class="shortcut-profile-state is-error" role="alert"><strong>โหลดโปรไฟล์เดิมไม่สำเร็จ</strong><p>${escape(errorMessage(error))} คุณยังเพิ่มแอปธนาคารใหม่และวางตัวอย่างได้</p><button type="button" class="btn btn-secondary" data-profile-action="retry">ลองอีกครั้ง</button></div>`
         : profiles.length
           ? `<div class="shortcut-profile-list">${profiles.map(profile => `<button type="button" class="shortcut-profile-row" data-profile-open="${escape(profile.id)}"><span class="shortcut-profile-row-icon" aria-hidden="true">${bankIcon()}</span><span class="shortcut-profile-row-main"><strong>${escape(profile.name)}</strong><small>${escape(profile.app_label || profile.short_code || '')}</small></span><span class="shortcut-profile-row-status${profile.enabled ? ' is-enabled' : ''}">${profile.enabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span><span aria-hidden="true">${isCalm() ? root.MTIcons.glyph('chevR', 18) : '›'}</span></button>`).join('')}</div>`
           : `<div class="shortcut-profile-empty"><div aria-hidden="true">${bankIcon('xl')}</div><strong>ยังไม่มีแอปธนาคาร</strong><p>เพิ่มตัวอย่างแจ้งเตือน 2 รายการ แล้วให้ Money Tracker เรียนรู้รูปแบบ</p></div>`
