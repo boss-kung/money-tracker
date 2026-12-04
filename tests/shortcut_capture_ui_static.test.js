@@ -3,34 +3,31 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
+const { calmDocumentElement, withCalmIcons } = require('./helpers/calm_env')
 
 const root = path.join(__dirname, '..')
 const quick = fs.readFileSync(path.join(root, 'quick_capture.js'), 'utf8')
 const capture = fs.readFileSync(path.join(root, 'shortcut_capture.js'), 'utf8')
 const css = fs.readFileSync(path.join(root, 'style_v2.css'), 'utf8')
 
-test('one icon-only accessible launcher opens Shortcut Inbox instead of Quick Capture', async () => {
-  let button, opened, insertions = 0
-  const handlers = {}
+test('Calm: no floating Shortcut launcher; a leftover one is removed and Quick Capture stays gone', () => {
+  let removed = 0, insertions = 0
   const hooks = {}
   const doc = {
-    getElementById: id => id === 'fab' ? { insertAdjacentElement: (_, value) => { button = value; insertions++ } } : button,
-    createElement: () => ({ setAttribute: (key, value) => { handlers[key] = value }, addEventListener: (key, value) => { handlers[key] = value } }),
+    documentElement: calmDocumentElement(),
+    getElementById: id => id === 'fab' ? { insertAdjacentElement: () => { insertions++ } } : id === 'fab-shortcut' ? { remove: () => { removed++ } } : null,
+    createElement: () => ({ setAttribute () {}, addEventListener () {} }),
+    querySelector: () => null,
     addEventListener: () => {},
   }
-  vm.runInNewContext(capture, {
-    document: doc, App: { openSubScreen: html => { opened = html } },
+  vm.runInNewContext(capture, withCalmIcons({
+    document: doc, App: { openSubScreen: () => {} }, setTimeout: () => 0,
     MTShortcutCaptureCore: require('../shortcut_capture_core.js'),
     MTScreenHooks: { register: (screen, id, callback) => { hooks[id] = callback } },
-  })
-  assert.equal(button.id, 'fab-shortcut')
-  assert.equal(handlers['aria-label'], 'รายการจาก Shortcut')
-  assert.match(button.innerHTML, /<svg[^>]*aria-hidden="true"/)
-  assert.doesNotMatch(button.innerHTML, /รายการจาก Shortcut/)
-  await handlers.click()
-  assert.match(opened, /Shortcut Inbox/)
+  }))
   hooks['shortcut-capture.inbox-button']()
-  assert.equal(insertions, 1)
+  assert.equal(insertions, 0, 'the entry is the row in the home action list, not a button above +')
+  assert.ok(removed >= 1, 'a floating launcher left from an older build is removed')
   assert.doesNotMatch(quick, /openQuickCapture|overlay-quick-capture|qc-mic-btn|บันทึกเร็ว/)
 })
 

@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
+const { withCalmIcons } = require('./helpers/calm_env')
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'auth_sync.js'), 'utf8')
 const savedSession = { accessToken: 'old-access', refreshToken: 'saved-refresh', expiresAt: 1, userId: 'owner', email: 'owner@example.test' }
@@ -10,6 +11,8 @@ const googleUser = { id: 'owner', email: 'owner@example.test', app_metadata: { p
 const refreshedSession = { access_token: 'new-access', refresh_token: 'new-refresh', expires_in: 3600, token_type: 'bearer' }
 const response = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body })
 const pending = () => new Promise(() => {})
+// The Calm recovery sheet shows the key as one cell per dash-separated group.
+const sheetShowsKey = (sheet, key) => sheet.innerHTML.replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean).join('-').includes(key)
 
 // Only time, network, and browser boundaries are replaced; auth/restore/render run unchanged.
 function harness(fetch, { saved = savedSession, hash = '', payload = { wallets: [], transactions: [] }, cryptoVault, demo = false, recoveryKey = '', storageMap, failPendingStorage = false, failConfirmedStorage = false } = {}) {
@@ -22,11 +25,11 @@ function harness(fetch, { saved = savedSession, hash = '', payload = { wallets: 
   let resets = 0
   let reloads = 0
   let applied = 0
-  const classes = new Set()
+  const classes = new Set(['ui-v2'])
   const elements = new Map(['mt-boot-subtitle', 'mt-boot-bar', 'mt-boot-actions'].map(id => [id, { style: {}, innerHTML: '', textContent: '', querySelector: () => null }]))
   const document = {
     title: 'Money Tracker', visibilityState: 'visible',
-    documentElement: { classList: { add: c => classes.add(c), remove: c => classes.delete(c) } },
+    documentElement: { classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) } },
     getElementById: id => elements.get(id) || null,
     createElement: () => {
       const element = { style: {}, innerHTML: '', querySelector: () => null, remove: () => elements.delete(element.id) }
@@ -60,6 +63,7 @@ function harness(fetch, { saved = savedSession, hash = '', payload = { wallets: 
     addEventListener() {},
   })
   context.window = context
+  withCalmIcons(context)
   vm.runInContext(source, context)
   async function flush() { for (let i = 0; i < 40; i++) await Promise.resolve() }
   async function advance(ms) {
@@ -311,7 +315,7 @@ test('deferred first vault completion saves its original recovery key and prompt
   assert.equal(h.api.state.vaultMeta.ciphertext, 'ciphertext')
   assert.equal(h.recovery().key, boundary.derivedKey())
   assert.equal(h.recovery().userId, 'owner')
-  assert.ok(h.elements.get('mt-recovery-key-sheet').innerHTML.includes(boundary.derivedKey()))
+  assert.ok(sheetShowsKey(h.elements.get('mt-recovery-key-sheet'), boundary.derivedKey()))
 })
 
 // Existing first-run demo clearing must finish before the authenticated UI is released.
@@ -421,7 +425,7 @@ test('logout while first POST is pending retains its key for matching remote rec
   assert.equal(reloaded.recovery().key, originalKey)
   assert.equal(reloaded.pendingCreation(), null)
   assert.equal(reloaded.api.state.locked, false)
-  assert.ok(reloaded.elements.get('mt-recovery-key-sheet').innerHTML.includes(originalKey))
+  assert.ok(sheetShowsKey(reloaded.elements.get('mt-recovery-key-sheet'), originalKey))
   assert.equal(reloadWrites, 0)
 })
 

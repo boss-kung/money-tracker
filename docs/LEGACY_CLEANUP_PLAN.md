@@ -199,7 +199,8 @@ test ที่ยังไม่ได้ไล่ (`auth_sync_security`, `auth_
   - commit เครื่องมือใน §9 ไว้ที่ `scripts/legacy-audit/` (dev-only ไม่อยู่ใน `coreAssets`)
   - commit รายชื่อ 98 จอสำหรับ crawl
   - เพิ่ม `tests/helpers/calm_env.js` สำหรับ VM: `document` ที่มี `ui-v2` และโหลด `icons_v2.js` ตัวจริง
-  - ย้าย test ใน VM 23 ไฟล์ที่ไม่ได้ตั้ง `ui-v2` (ภาคผนวก C) มาใช้ helper นี้ ทุกข้อต้องผ่านในโหมด Calm ก่อนเริ่มลบ
+  - ย้าย test ใน VM ที่ยังวิ่งเข้าโค้ดหน้าเดิมมาใช้ helper นี้ (ผลจริงดูใต้ภาคผนวก C): 5 ไฟล์ ได้แก่ `app_lock_reset`, `auth_notification_events`, `auth_sync_deadline`, `shortcut_capture_close_runtime`, `shortcut_capture_ui_static`
+  - **ทำแล้ว (Phase 0.1):** สคริปต์วัดอยู่ที่ `scripts/legacy-audit/` พร้อม README และ gate ต่อ PR, `dry_run.js` คัดลอก working tree (ไม่ใช่ HEAD) เพื่อให้ทดสอบ test ที่ยังไม่ commit ได้
 - **0.2 Legacy ratchet**
   - `tests/legacy_ratchet.test.js` เก็บงบต่อไฟล์ของจำนวนจุดแยกและฟังก์ชันที่ตายตาม (ตัวเลขใน §2.2) งบลดลงได้อย่างเดียว
   - ห้ามเพิ่ม `classList.contains('ui-v2')` ใหม่
@@ -389,7 +390,7 @@ test ที่ยังไม่ได้ไล่ (`auth_sync_security`, `auth_
   - app_lock_reset, auth_notification_events, bnpl_calm, shortcut_capture_close_runtime, shortcut_capture_ui_static, shortcut_profiles_ui
   - calm_add_tx, calm_auth_gate, calm_balance_repair, calm_benefit_overview, calm_benefits, calm_cc_pay_day_sheet, calm_dialogs, calm_header_motion, calm_loans, calm_privileges, calm_readiness, calm_reports, calm_shell, calm_split_wizard, calm_transactions, calm_tx_detail, calm_wallet_detail, calm_wallet_form
   - home_dialogs_calm
-- **test ใน VM ที่ไม่ได้ตั้ง `ui-v2` (23 ไฟล์, ย้ายไป `calm_env` ใน Phase 0.1):**
+- **test ใน VM ที่ไม่ได้ตั้ง `ui-v2` (23 ไฟล์; ตรวจแล้วมีแค่ 5 ที่ต้องย้ายไป `calm_env`):**
   - app_lock_reset, auth_notification_events, auth_sync_deadline
   - back_button_nav_confirm
   - credit_billing_migration, credit_card_benefits_runtime, credit_dashboard_alerts, credit_payment_flow
@@ -397,6 +398,8 @@ test ที่ยังไม่ได้ไล่ (`auth_sync_security`, `auth_
   - number_input_plain_read, p1_regressions, p2_regressions, phase2_integrity, runtime_cleanup
   - service_worker_update, shortcut_capture_close_runtime, shortcut_capture_transport, shortcut_capture_ui_static
   - storage_concurrency, storage_recovery, upcoming_obligations
+  - **ผลตรวจใน Phase 0.1:** อีก 18 ไฟล์ไม่เคยวิ่งเข้าโค้ดหน้าเดิม (tripwire 0) และไม่พังตอนลบ จึงไม่ต้องย้าย; `credit_card_benefits_runtime` และ `finance_app_background` พังเพราะเรียกฟังก์ชันหน้าเดิมโดยตรง ย้ายไปทำใน PR 3.8 และ 3.11a ตามตาราง
+  - หลังย้าย 5 ไฟล์แล้ว tripwire เหลือ 21 ไฟล์ ซึ่งเป็น test ของ Calm ที่ตั้งใจเช็กว่า flag-off ยังเป็นหน้าเดิม (เช่น `legacy toast unchanged`) ให้ลบ assertion เหล่านั้นใน PR ของส่วนนั้น
 - **พังเมื่อลบทั้งหมด (102 ข้อ, 58 ไฟล์):**
   - ไฟล์ test ของ Calm 41 ไฟล์ ส่วนใหญ่เป็น assertion "flag off keeps legacy" ซึ่งลบได้
   - ต้องย้ายไปตรวจทาง Calm:

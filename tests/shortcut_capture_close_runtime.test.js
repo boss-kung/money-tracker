@@ -3,6 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
+const { calmDocumentElement, withCalmIcons } = require('./helpers/calm_env')
 
 const root = path.join(__dirname, '..')
 const appSource = fs.readFileSync(path.join(root, 'app_v2.js'), 'utf8')
@@ -59,6 +60,7 @@ test('closing a reviewed Shortcut draft releases it but keeps it in the Inbox', 
     getTODAY: () => '2026-10-23',
     requestAnimationFrame: callback => callback(),
     document: {
+      documentElement: calmDocumentElement(),
       readyState: 'complete',
       visibilityState: 'visible',
       addEventListener: () => {},
@@ -86,6 +88,7 @@ test('closing a reviewed Shortcut draft releases it but keeps it in the Inbox', 
       return jsonResponse(200, { count: 1, items: [{ capture_id: captureId, amount: 59, merchant: 'SHOPEE*SHOPEEFOOD' }] })
     },
   })
+  withCalmIcons(context)
   context.App = {
     _getState: () => state,
     openOverlay: () => {},
