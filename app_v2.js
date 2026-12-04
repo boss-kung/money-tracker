@@ -17343,7 +17343,8 @@ App._pickMerchant = function(name, opts = {}) {
     const seg = WALLET_SEGMENTS.some(([k]) => k === S.walletSegment) ? S.walletSegment : 'all'
     const showBnpl = BNPL_FEATURE_ENABLED || bnpls.length
     const sum = list => list.reduce((t, w) => t + Number(w.balance || 0), 0)
-    const label = (text, total) => `<div class="cm-label"><span>${esc(text)}</span>${total == null ? '' : `<span class="cm-num">${total}</span>`}</div>`
+    // `anchor` is the id App._scrollToWalletSection() and the home/notification links aim at.
+    const label = (text, total, anchor) => `<div class="cm-label"${anchor ? ` id="${anchor}" data-wallet-group="${anchor.replace('wallet-anchor-', '')}"` : ''}><span>${esc(text)}</span>${total == null ? '' : `<span class="cm-num">${total}</span>`}</div>`
     const card = list => `<div class="cm-card wallet-list-card">${list.map(App._calmWalletRow).join('')}</div>`
     const empty = (text, action, onclick) => `<div class="cm-card pad wallet-empty-row"><span class="cm-row-sub">${esc(text)}</span>${action ? `<button type="button" class="cm-btn ghost sm" onclick="${onclick}">${esc(action)}</button>` : ''}</div>`
     const gold = (S.marketPrices || {}).thaiGold || (S.marketPrices || {}).auroraGold
@@ -17356,15 +17357,15 @@ App._pickMerchant = function(name, opts = {}) {
 
     const groups = []
     if (seg === 'all' || seg === 'account') {
-      groups.push(label('บัญชีและเงินสด', assets.length ? money(sum(assets)) : null)
+      groups.push(label('บัญชีและเงินสด', assets.length ? money(sum(assets)) : null, 'wallet-anchor-assets')
         + (assets.length ? card(assets) : empty('ยังไม่มีบัญชี', 'เพิ่มกระเป๋า', 'App.openWalletForm(null)')))
     }
     if (seg === 'all' || seg === 'card') {
-      groups.push(label('บัตรเครดิต') + (credits.length ? card(credits) : empty('ยังไม่มีบัตรเครดิต')))
-      if (showBnpl) groups.push(label('BNPL') + (bnpls.length ? card(bnpls) : empty(BNPL_FEATURE_ENABLED ? 'ยังไม่มีกระเป๋า BNPL' : 'พบข้อมูล BNPL เดิม')))
+      groups.push(label('บัตรเครดิต', null, 'wallet-anchor-credits') + (credits.length ? card(credits) : empty('ยังไม่มีบัตรเครดิต')))
+      if (showBnpl) groups.push(label('BNPL', null, 'wallet-anchor-bnpl') + (bnpls.length ? card(bnpls) : empty(BNPL_FEATURE_ENABLED ? 'ยังไม่มีกระเป๋า BNPL' : 'พบข้อมูล BNPL เดิม')))
     }
     if (seg === 'all' || seg === 'invest') {
-      groups.push(label('การลงทุน') + `<div class="cm-card wallet-list-card">${invests.map(App._calmWalletRow).join('')}${reorder ? '' : cryptoRow}</div>`
+      groups.push(label('การลงทุน', null, 'wallet-anchor-invest') + `<div class="cm-card wallet-list-card">${invests.map(App._calmWalletRow).join('')}${reorder ? '' : cryptoRow}</div>`
         + (invests.length ? '' : '<p class="cm-caption wallet-invest-hint">เพิ่มทองหรือเงินฝากต่างประเทศเพื่อดูราคาอ้างอิง</p>') + goldNote)
     }
 
@@ -17521,6 +17522,13 @@ App._pickMerchant = function(name, opts = {}) {
   }
 
   App._scrollToWalletSection = function(anchorId) {
+    // Calm has no crypto section: the portfolio row sits at the end of the investment group.
+    if (anchorId === 'wallet-anchor-crypto' && !document.getElementById(anchorId)) anchorId = 'wallet-anchor-invest'
+    // Calm shows one segment at a time; a group outside it is only on the "all" segment.
+    if (!document.getElementById(anchorId) && document.querySelector('#wallets-content .wallets-calm') && S.walletSegment && S.walletSegment !== 'all') {
+      S.walletSegment = 'all'
+      App.renderWallets()
+    }
     const target = document.getElementById(anchorId)
     const scrollEl = document.getElementById('wallets-content')
     if (!target || !scrollEl) return
