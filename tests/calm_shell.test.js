@@ -11,11 +11,12 @@ const shell = css.slice(css.indexOf('Calm Minimal — Shared shell'))
 
 test('shell CSS restyles the legacy primitives inside sub-screens and sheets', () => {
   assert.ok(shell.length > 0, 'shell block exists')
-  for (const cls of ['.card', '.sec-title', '.settings-row', '.btn-primary', '.btn-secondary', '.btn-danger', '.form-input', '.toggle', '.chip']) {
+  for (const cls of ['.card', '.sec-title', '.settings-row', '.form-input', '.toggle', '.chip']) {
     assert.ok(shell.includes(`.ui-v2 #sub-screen ${cls}`), `${cls} in sub-screens`)
     assert.ok(shell.includes(`.ui-v2 .overlay ${cls}`), `${cls} in sheets`)
   }
-  assert.match(shell, /\.ui-v2 #sub-screen \.btn-primary[^{]*\{[^}]*var\(--ink\)/, 'primary action is ink (spec §3 buttons)')
+  assert.doesNotMatch(css, /\.btn(?:-primary|-secondary|-outline|-danger|-sm)?(?![\w-])/, 'legacy .btn rules are gone: buttons use cm-btn')
+  assert.match(css, /\.ui-v2 \.cm-btn \{[^}]*background: var\(--ink\)/, 'primary action is ink (spec §3 buttons)')
   assert.match(shell, /\.ui-v2 \.overlay \.sheet-handle/)
 })
 

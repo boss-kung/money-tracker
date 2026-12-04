@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const css = fs.readFileSync(path.join(__dirname, '../style_v2.css'), 'utf8')
+const ui = fs.readFileSync(path.join(__dirname, '../ui_v2.css'), 'utf8')
 
 function selector(name) {
   return new RegExp(`\\.${name.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')}\\s*\\{`)
@@ -24,7 +25,8 @@ test('profile controls use themed surfaces, touch targets and iOS-safe text size
   assert.match(css, /\.shortcut-profile-shell\s+input[^}]*font-size:\s*16px/s)
   assert.match(css, /\.shortcut-profile-shell\s+textarea[^}]*background:\s*var\(--surface-soft\)/s)
   assert.match(css, /\.shortcut-profile-shell\s+select[^}]*background:\s*var\(--surface-soft\)/s)
-  assert.match(css, /\.shortcut-profile-shell[^}]*\.btn[^}]*min-height:\s*44px/s)
+  assert.match(ui, /\.ui-v2 \.cm-btn \{[^}]*min-height:\s*52px/, 'profile buttons are cm-btn with a 52px touch target')
+  assert.match(css, /\.shortcut-profile-footer \.cm-btn \{ flex: 1 1 0; \}/)
   assert.match(css, /\.shortcut-profile-candidate[^}]*min-height:\s*(?:44|48)px/s)
 })
 
