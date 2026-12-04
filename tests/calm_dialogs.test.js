@@ -41,7 +41,6 @@ test('showConfirm is the one dialog: icon, cancel label and text input', () => {
 })
 
 test('former native dialogs now use the in-app dialog', () => {
-  assert.match(app, /App\.customEmoji = function\(prefix\) \{\s*App\.askText\(/)
   const lock = read('app_lock.js')
   assert.match(lock, /ask\(\{ title: 'ปิด App Lock\?'[^}]*danger: true, icon: 'lock' \}\)\.then\(ok =>/)
   assert.match(lock, /if \(!ok \|\| !readConfig\(\)\?\.enabled\) return/, 'disabling re-reads the config after the dialog')
@@ -54,12 +53,12 @@ test('former native dialogs now use the in-app dialog', () => {
   assert.equal((split.match(/App\.showConfirm\(\{ title:`เก็บ/g) || []).length, 2)
 })
 
-test('toast and undo bar render the Calm Minimal toast behind the flag', () => {
-  const toast = slice(app, "const el = document.createElement('div')\n  if (document.documentElement.classList.contains('ui-v2')", 'el.onclick = () => el.remove()')
+test('toast and undo bar render the Calm Minimal toast directly', () => {
+  const toast = slice(app, "const el = document.createElement('div')\n  // Calm Minimal toast", 'el.onclick = () => el.remove()')
   assert.match(toast, /el\.className = `toast \$\{type\} cm-toast\$\{tone\}`/, 'keeps .toast for the N4 hide animation')
   assert.match(toast, /querySelector\('\.cm-toast-body'\)\.textContent = text/, 'message text is never parsed as HTML')
-  assert.match(toast, /el\.className = `toast \$\{type\}`\s*el\.textContent = text/, 'legacy toast unchanged')
-  assert.match(app, /const undoLabel = document\.documentElement\.classList\.contains\('ui-v2'\) \? 'เลิกทำ' : 'ยกเลิก'/)
+  assert.doesNotMatch(toast, /el\.textContent = text/, 'legacy toast removed')
+  assert.match(app, /const undoLabel = 'เลิกทำ'/)
 })
 
 test('toast and dialog styles are tokens only and respect reduced motion', () => {

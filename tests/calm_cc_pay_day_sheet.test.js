@@ -18,7 +18,7 @@ function slice (src, startMarker, endMarker) {
 
 const pay = slice(app, "openCCPay(cardId, editingTxId = '', statementId = '') {", 'selectCCPayStatement(statementId) {')
 const day = slice(app, 'App.openDaySheet = function (dateStr) {', '// ── Report view extension: ปฏิทิน')
-const calmDay = slice(day, 'if (calmDay) {', 'const parts = [')
+const calmDay = day.slice(day.indexOf('// Calm Minimal: stat line'))
 
 test('CC payment: Calm hero, no emoji, no legacy fallback, same ids and handlers', () => {
   assert.doesNotMatch(pay, /const calm = /, 'no Calm check left')
@@ -33,11 +33,11 @@ test('CC payment: Calm hero, no emoji, no legacy fallback, same ids and handlers
 })
 
 test('day sheet: Calm stats with the spec sign, list card, rows still bound', () => {
-  assert.match(day, /const calmDay = !!document\.documentElement\?\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
+  assert.doesNotMatch(day, /const calmDay = /, 'no Calm check left')
   assert.match(calmDay, /<b class="cm-out">\\u2212\$\{money\(expense\)\}<\/b>/)
   assert.match(calmDay, /<b class="cm-in">\+\$\{money\(income\)\}<\/b>/)
   assert.match(calmDay, /<div class="cm-card tx-group-card">\$\{txs\.map\(t => App\._txRow\(t\)\)\.join\(''\)\}<\/div>/)
-  assert.match(calmDay, /setTimeout\(\(\) => App\._bindTxRows\?\.\('tx-detail-content'\), 0\)\n\s*return/)
+  assert.match(calmDay, /setTimeout\(\(\) => App\._bindTxRows\?\.\('tx-detail-content'\), 0\)/)
   assert.doesNotMatch(calmDay, /\p{Extended_Pictographic}(?!', 'ไม่มีรายการวันนี้')/u, 'only the empty-state key, which _emptyState maps to a tile')
 })
 

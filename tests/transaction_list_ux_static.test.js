@@ -13,7 +13,6 @@ test('transaction rows use configured merchant emoji as the primary row icon whe
   assert.match(appSource, /const merchant = findMerchantForTx\(tx\)/)
   assert.match(appSource, /const merchantIcon = merchant\?\.emoji/)
   assert.match(appSource, /const icon = merchantIcon \|\|/)
-  assert.match(appSource, /const bg = v\.merchant\?\.color/)
 })
 
 test('cloud auto-sync stays quiet on success but still warns on failures', () => {
@@ -22,14 +21,10 @@ test('cloud auto-sync stays quiet on success but still warns on failures', () =>
   assert.match(authSource, /syncNow\(\{ direction: 'push', silent: true \}\)[\s\S]{0,120}\.catch\(err => toastSafe\(`บันทึกข้อมูลอัตโนมัติล้มเหลว/)
 })
 
-test('transaction screen keeps only a thin sticky bar while filters open below it', () => {
-  assert.match(appSource, /<div class="tx-sticky-slim">/)
-  assert.match(appSource, /<div id="tx-filter-panel" class="tx-filter-panel/)
-  assert.match(css, /#page-transactions \.page-header\s*\{[\s\S]*position:\s*static/)
-  assert.match(css, /\.tx-sticky-slim\s*\{[\s\S]*position:\s*sticky/)
-  assert.match(css, /\.tx-sticky-slim\s*\{[\s\S]*display:\s*grid/)
+test('transaction screen keeps filters in a collapsible panel under the segmented controls', () => {
+  assert.match(appSource, /<div id="tx-filter-panel" class="tx-filter-panel cm-card\$\{S\.txFilterOpen \? ' open' : ''\}">/)
+  assert.doesNotMatch(appSource, /tx-sticky-slim/, 'the legacy sticky search bar markup is gone')
   assert.match(css, /\.tx-filter-panel\s*\{[\s\S]*position:\s*static/)
-  assert.match(css, /#page-transactions \.tx-summary-cards[\s\S]*position:\s*static/)
 })
 
 test('transaction list uses a bounded render window with an accessible load-more action', () => {

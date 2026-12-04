@@ -9,16 +9,14 @@ const css = fs.readFileSync(path.join(root, 'style_v2.css'), 'utf8')
 
 test('dashboard net card exposes approved finance-card regions', () => {
   const requiredAppTokens = [
-    'mt-net-hero',
-    'mt-net-main',
-    'mt-net-status',
-    'mt-net-ring',
-    'mt-net-sparkline',
-    'mt-net-metric-icon',
+    'home-net',
+    'home-net-value mt-net-value',
+    'home-usable',
+    'home-stats',
+    'home-health',
     'สินทรัพย์สุทธิ',
     'เงินพร้อมใช้',
-    'สถานะการเงิน',
-    'Healthy',
+    'สุขภาพการเงิน',
     'รายรับ',
     'รายจ่าย',
     'หนี้สิน',

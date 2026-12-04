@@ -13,7 +13,6 @@ const path = require('node:path')
 // The dead-function count needs a parser, so it lives in scripts/legacy-audit (run inventory.js per PR).
 const BUDGET = {
   'app_lock.js': { contains: 1, helper: 13, uiV2: 0 },
-  'app_v2.js': { contains: 38, helper: 13, uiV2: 0 },
   'auth_sync.js': { contains: 0, helper: 17, uiV2: 0 },
 }
 

@@ -20,12 +20,12 @@ const row = slice(app, 'const TX_FALLBACK_ICON', 'function getFrequentCategories
 const page = slice(app, '// ── Calm Minimal transactions page (spec §4.2)', 'function updateTxFilterToggleLabel')
 const render = slice(app, 'App.renderTransactions = function() {', 'App.loadMoreTransactions = function')
 
-test('the Calm tx row keeps every hook the lists rely on', () => {
-  assert.match(row, /if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons\) return calmTxRow\(tx, v, opts\)/)
+test('the tx row is the Calm row and keeps every hook the lists rely on', () => {
+  assert.match(row, /const v = txVisual\(tx\)\n\s*return calmTxRow\(tx, v, opts\)/)
   assert.match(row, /class="tx-row tx-row-modern tx-row-calm cm-row tx-row--\$\{esc\(tx\.type\)\}\$\{scheduled \? ' tx-row--scheduled' : ''\}" data-txid="\$\{esc\(tx\.id\)\}"/)
   assert.match(row, /\$\{esc\(v\.title\)\}/)
   assert.match(row, /<span class="cm-badge">ตามแผน<\/span>/)
-  assert.match(app, /delBtn\.innerHTML = document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons \? window\.MTIcons\.glyph\('trash', 20\) : '🗑'/)
+  assert.match(app, /delBtn\.innerHTML = window\.MTIcons\.glyph\('trash', 20\)/)
 })
 
 test('amounts follow the spec colours and sign', () => {
@@ -36,12 +36,12 @@ test('amounts follow the spec colours and sign', () => {
 })
 
 test('transactions page: search keeps its id and handlers, filter keeps its panel', () => {
-  assert.match(render, /if \(isCalmTx\(\)\) \{/)
+  assert.doesNotMatch(render, /isCalmTx/, 'no Calm check left')
   assert.match(render, /id="tx-search" type="search"/)
   assert.match(render, /class="search-field-wrap cm-search tx-compact-search"/)
   assert.match(render, /class="search-clear-btn mt-search-clear"/)
   assert.match(render, /class="tx-head-btn tx-filter-toggle/)
-  assert.match(render, /if \(calm\) \{[\s\S]*?class="cm-label tx-date-header"/)
+  assert.match(app, /class="cm-label tx-date-header"/)
   assert.match(page, /id="tx-filter-panel" class="tx-filter-panel cm-card/)
   for (const id of ['tx-income-total', 'tx-expense-total', 'tx-compact-summary', 'tx-month-chips', 'tx-type-chips']) assert.ok(page.includes(`id="${id}"`), id)
   assert.match(page, /\[\['all','ทั้งหมด'\],\['income','รายรับ'\],\['expense','รายจ่าย'\]\]/)

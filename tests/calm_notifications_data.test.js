@@ -27,13 +27,13 @@ const importCalm = slice(app, '  // ── Calm Minimal import preview', '  App.
 const cssStart = css.indexOf('Calm Minimal — Notification rules + data/system')
 const cssBlock = css.slice(css.lastIndexOf('/*', cssStart))
 
-test('screens dispatch to Calm under the flag only', () => {
+test('screens dispatch straight to Calm', () => {
   assert.ok(!/isCalmNotif/.test(notif), 'no Calm/legacy fork in the notification screens')
   assert.match(notif, /const rules = sortNotificationRulesForSummary\(getCustomRules\(\)\)\n\s*return openRulesScreenCalm\(rules, animate\)/)
   assert.match(notif, /\n\s*openRuleFormCalm\(\{/)
-  assert.match(app, /const report = Storage\.getUsageReport\(\)\n\s*if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons\) return openStorageCalm\(report\)/)
-  assert.match(app, /if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons\) \{\n\s*App\._openDataHealthCalm\(result, \{ transactions: txns\.length, wallets: wallets\.length \}\)\n\s*return result/)
-  assert.match(app, /App\.openImportPreview = function\(payload, checked = \{ warnings: \[\] \}, input = null\) \{\n\s*if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons\) \{\n\s*openImportPreviewCalm\(payload, checked, input\?\.files\?\.\[0\]\?\.name \|\| ''\)/)
+  assert.match(app, /const report = Storage\.getUsageReport\(\)\n\s*return openStorageCalm\(report\)/)
+  assert.match(app, /App\._openDataHealthCalm\(result, \{ transactions: txns\.length, wallets: wallets\.length \}\)\n\s*return result/)
+  assert.match(app, /App\.openImportPreview = function\(payload, checked = \{ warnings: \[\] \}, input = null\) \{\n\s*openImportPreviewCalm\(payload, checked, input\?\.files\?\.\[0\]\?\.name \|\| ''\)/)
 })
 
 test('rules list: one toggle per row, tap opens the form, sync and local test kept', () => {

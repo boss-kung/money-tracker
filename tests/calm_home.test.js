@@ -20,19 +20,18 @@ function slice (src, startMarker, endMarker) {
 const noEmoji = (part, label) => assert.doesNotMatch(part, /\p{Extended_Pictographic}/u, label)
 const calm = slice(app, 'function renderDashboardCalm(d) {', '  App.renderDashboard = function() {')
 const dash = slice(app, '  App.renderDashboard = function() {', '// Sync offline indicator without full re-render')
-const branch = slice(dash, 'if (isCalmHome()) {', 'document.querySelector(\'#page-dashboard > .cm-collapsed-bar\')?.remove()')
+const branch = slice(dash, 'const calmHtml = renderDashboardCalm({', 'window.MTBoot?.mark?.(\'app.renderDashboard.done\'')
 const upcoming = slice(app, "const calmNeeds = container.querySelector('#home-needs')", "calmNeeds.hidden = !(list && list.querySelector('.home-need-row'))")
 const privileges = slice(app, "block.className = 'dashboard-privilege-alerts home-privileges'", "(container.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', block)")
 const insights = slice(app, "section.className = 'ins-dashboard-section home-insights'", "(content.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', section)")
-const insightCard = slice(app, '  function insightCardCalmHtml(ins) {', '  function insightCardHtml(ins) {')
+const insightCard = slice(app, '  function insightCardCalmHtml(ins) {', '  // ── Dashboard: inject insight section')
 
-test('the Calm home sits behind the flag; the legacy dashboard is kept', () => {
-  assert.match(app, /const isCalmHome = \(\) => !!document\.documentElement\?\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
+test('the dashboard renders the Calm home only', () => {
+  assert.ok(!/isCalmHome/.test(app), 'no Calm check left')
   assert.match(branch, /const calmTarget = document\.getElementById\('dashboard-content'\)\n\s*if \(calmTarget\) calmTarget\.innerHTML = calmHtml/)
   assert.match(branch, /App\._bindTxRows\?\.\('dashboard-content'\)/)
   assert.match(branch, /recurringDue: isCurrentMonth \? getOverdueRecurring\(\) : \[\]/)
-  assert.match(branch, /\n\s*return\n\s*\}\s*$/, 'the calm branch returns before the legacy markup')
-  assert.ok(dash.includes('<div class="mt-net-card" aria-label="สรุปการเงิน">'), 'flag-off net card unchanged')
+  assert.ok(!dash.includes('<div class="mt-net-card" aria-label="สรุปการเงิน">'), 'legacy net card removed')
 })
 
 test('section order follows spec §4.1 and the hooks find their anchors', () => {
@@ -46,7 +45,7 @@ test('section order follows spec §4.1 and the hooks find their anchors', () => 
   // insights (priority 30) and privileges (20) both land right after ภาพรวม
   assert.match(app, /\(container\.querySelector\('\.home-overview'\) \|\| calmTop\)\.insertAdjacentElement\('afterend', block\)/)
   assert.match(app, /\(content\.querySelector\('\.home-overview'\) \|\| calmTop\)\.insertAdjacentElement\('afterend', section\)/)
-  assert.equal((app.match(/document\.querySelector\('#dashboard-content \.home-calm-top'\) \|\| document\.querySelector\('#dashboard-content \.mt-net-card'\)/g) || []).length, 1, 'phase-2 banner anchor')
+  assert.equal((app.match(/const netCard = document\.querySelector\('#dashboard-content \.home-calm-top'\)/g) || []).length, 1, 'phase-2 banner anchor')
   assert.match(onboarding, /\.home-calm-top/, 'checklist anchor')
 })
 

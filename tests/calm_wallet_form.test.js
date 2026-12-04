@@ -40,11 +40,10 @@ test('every wallet type keeps its id, handler and an MTIcons tile', () => {
   }
 })
 
-test('no emoji reach the form under the flag', () => {
+test('no emoji reach the form', () => {
   assert.doesNotMatch(form, /💡/)
-  assert.match(app, /hint\.innerHTML = mode !== 'shared' \? `<div class="form-hint v5-issuer-hint">\$\{document\.documentElement\.classList\.contains\('ui-v2'\) \? '' : '💡 '\}/)
-  const previews = app.match(/previewEl\.innerHTML = `\$\{document\.documentElement\.classList\.contains\('ui-v2'\) \? '' : '📅 '\}/g) || []
-  assert.equal(previews.length, 2)
+  assert.match(app, /hint\.innerHTML = mode !== 'shared' \? `<div class="form-hint v5-issuer-hint">พบบัตร/, 'issuer hint carries no emoji')
+  assert.doesNotMatch(app, /previewEl\.innerHTML = `[^`$]*📅/)
   assert.match(form, /class="cm-btn danger-soft wf-delete" onclick="App\.deleteWallet/)
 })
 

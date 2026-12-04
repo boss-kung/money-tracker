@@ -1329,20 +1329,15 @@ function toast(msg, type = 'info') {
   if (duplicateVisible || (lastToastMeta.msg === text && lastToastMeta.type === type && (now - Number(lastToastMeta.at || 0)) < 1200)) return
   lastToastMeta = { msg: text, type, at: now }
   const el = document.createElement('div')
-  if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
-    // Calm Minimal toast (spec §3): ink pill with a tone circle, above the nav.
-    const tone = type === 'success' ? ' ok' : type === 'error' ? ' error' : ''
-    const glyph = type === 'success' ? 'check' : type === 'error' ? 'x' : (type === 'warn' || type === 'warning') ? 'warn' : 'info'
-    el.className = `toast ${type} cm-toast${tone}`
-    el.setAttribute('role', type === 'error' ? 'alert' : 'status')
-    el.innerHTML = `<span class="cm-toast-ic">${MTIcons.glyph(glyph, 16)}</span><div class="cm-toast-body"></div>`
-    // The tone circle carries the meaning, so emoji in the message (literal or
-    // a category icon from data) is dropped (docs/EMOJI_ICON_MIGRATION.md).
-    el.querySelector('.cm-toast-body').textContent = text.replace(/\p{Extended_Pictographic}\uFE0F?\s*/gu, '').replace(/\s{2,}/g, ' ').trim() || text
-  } else {
-    el.className = `toast ${type}`
-    el.textContent = text
-  }
+  // Calm Minimal toast (spec §3): ink pill with a tone circle, above the nav.
+  const tone = type === 'success' ? ' ok' : type === 'error' ? ' error' : ''
+  const glyph = type === 'success' ? 'check' : type === 'error' ? 'x' : (type === 'warn' || type === 'warning') ? 'warn' : 'info'
+  el.className = `toast ${type} cm-toast${tone}`
+  el.setAttribute('role', type === 'error' ? 'alert' : 'status')
+  el.innerHTML = `<span class="cm-toast-ic">${MTIcons.glyph(glyph, 16)}</span><div class="cm-toast-body"></div>`
+  // The tone circle carries the meaning, so emoji in the message (literal or
+  // a category icon from data) is dropped (docs/EMOJI_ICON_MIGRATION.md).
+  el.querySelector('.cm-toast-body').textContent = text.replace(/\p{Extended_Pictographic}\uFE0F?\s*/gu, '').replace(/\s{2,}/g, ' ').trim() || text
   el.dataset.msg = text
   el.onclick = () => el.remove()
   c.appendChild(el)
@@ -1814,20 +1809,12 @@ const App = {
     const finalDiscount = hasDiscount ? Math.max(0, Math.min(amount, amount - cashAmount)) : 0
     const submit = document.getElementById('cc-pay-submit')
     if (submit && !submit.dataset.editing) submit.textContent = cashAmount > 0 ? `ชำระ ${Calc.fmt(cashAmount)}` : 'ชำระบัตรเครดิต'
-    if (preview && preview.classList.contains('cc-pay-summary')) {
+    if (preview) {
       const line = (label, value, cls = '') => `<div class="cc-pay-line${cls}"><span>${label}</span><b>${value}</b></div>`
       preview.innerHTML = line('บัตรเครดิตลดลง', Calc.fmt(amount))
         + line('เงินออกจากกระเป๋า', Calc.fmt(cashAmount))
         + (finalDiscount > 0 ? line('ประหยัดจากโปร', Calc.fmt(finalDiscount), ' is-income') : '')
         + (carryCredit > 0 ? line('เครดิตล่วงหน้า', Calc.fmt(carryCredit), ' is-note') : '')
-    } else if (preview) {
-      preview.innerHTML = `
-        <small>สรุปการชำระ</small>${carryCredit>0?`<div class="form-hint">เครดิตล่วงหน้า ${Calc.fmt(carryCredit)}</div>`:''}
-        <div style="display:grid;gap:6px;margin-top:8px;font-size:13px">
-          <div style="display:flex;justify-content:space-between;gap:12px"><span>บัตรเครดิตลดลง</span><strong>${Calc.fmt(amount)}</strong></div>
-          <div style="display:flex;justify-content:space-between;gap:12px"><span>เงินออกจากกระเป๋า</span><strong>${Calc.fmt(cashAmount)}</strong></div>
-          ${finalDiscount > 0 ? `<div style="display:flex;justify-content:space-between;gap:12px;color:var(--income)"><span>ประหยัดจากโปร</span><strong>${Calc.fmt(finalDiscount)}</strong></div>` : ''}
-        </div>`
     }
   },
 
@@ -1979,24 +1966,7 @@ Object.assign(App, {
   toggleRecurring(id) { const r = S.recurring.find(x => x.id === id); if (r) r.paused = !r.paused; persist(); App.openRecurringScreen() },
 
   openCategoryScreen(type='expense', q='') {
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons && App._openCategoryScreenCalm) return App._openCategoryScreenCalm(type, q)
-    const esc = MTSafeRender.escapeHtml
-    S.catManageType = type
-    const cats = (S.categories[type] || []).filter(c => !q || c.label.toLowerCase().includes(q.toLowerCase()))
-    const listHtml = cats.map(c => {
-      const color = String(c.color || '#64748B')
-      const icon = esc(c.icon || '📦')
-      const label = esc(c.label || 'ไม่มีชื่อหมวด')
-      const catId = esc(c.id || '')
-      return `<div class="list-item"${c.archived ? ' style="opacity:0.55"' : ''}><div class="list-item-icon" style="background:${color}66">${icon}</div><div class="list-item-info"><div class="list-item-name">${label}${c.archived ? ' <span style="font-size:10px;font-weight:600;color:#fff;background:#94a3b8;border-radius:4px;padding:1px 5px;vertical-align:middle">ซ่อนอยู่</span>' : ''}</div></div><div class="recurring-actions">${c.archived ? `<button class="icon-btn" onclick="App.unarchiveCategory('${catId}')" title="คืนค่า">↩️</button>` : `<button class="icon-btn" onclick="App.openCategoryForm('${catId}')">✏️</button>`}<button class="icon-btn icon-btn-danger" onclick="App.deleteCategory('${catId}')">🗑</button></div></div>`
-    }).join('') || App._emptyState('🏷️','ไม่พบหมวดหมู่','')
-    const existingList = document.getElementById('cat-list-items')
-    if (existingList && document.getElementById('sub-screen')?.classList.contains('open')) {
-      existingList.innerHTML = listHtml
-      document.querySelectorAll('#sub-screen .segmented-tab').forEach(btn => btn.classList.toggle('active', btn.textContent.trim() === (type === 'expense' ? 'รายจ่าย' : 'รายรับ')))
-      return
-    }
-    App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>จัดการหมวดหมู่</h2><button class="btn btn-primary btn-sm" onclick="App.openCategoryForm()" style="width:auto;padding:8px 14px">+ เพิ่ม</button></div><div class="sub-scroll" style="padding:12px 16px 40px"><div class="segmented-tabs segmented-tabs-2"><button class="segmented-tab ${type==='expense'?'active':''}" onclick="App.openCategoryScreen('expense')">รายจ่าย</button><button class="segmented-tab ${type==='income'?'active':''}" onclick="App.openCategoryScreen('income')">รายรับ</button></div><div class="search-field-wrap"><input class="search-input" id="cat-search" placeholder="ค้นหาหมวดหมู่" value="${esc(q)}" oninput="App._syncSearchClear(this); App.openCategoryScreen('${type}', this.value)"><button type="button" class="search-clear-btn" aria-label="ล้างการค้นหา"${q ? '' : ' hidden'} onclick="const input=this.parentElement.querySelector('input'); input.value=''; App._syncSearchClear(input); App.openCategoryScreen('${type}', ''); input.focus()">×</button></div><div class="card mt-12"><div id="cat-list-items" style="padding:0 16px">${listHtml}</div></div></div>`)
+    return App._openCategoryScreenCalm(type, q)
   },
   saveCategory(id) {
     const type = S.catManageType || 'expense'
@@ -2024,21 +1994,7 @@ Object.assign(App, {
   },
 
   openMerchantScreen(q='') {
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons && App._openMerchantScreenCalm) return App._openMerchantScreenCalm(q)
-    const esc = MTSafeRender.escapeHtml
-    App._ensureV2State()
-    const usage = Calc.getMerchantUsage(S.transactions || [])
-    const list = S.merchants.filter(m => !q || m.name.toLowerCase().includes(q.toLowerCase()))
-    const listHtml = list.map(m => {
-      const color = String(m.color || '#64748B')
-      const emoji = esc(m.emoji || '🏪')
-      const name = String(m.name || '')
-      const merchantId = esc(m.id || '')
-      return `<div class="list-item"><div class="list-item-icon" style="background:${color}66">${emoji}</div><div class="list-item-info"><div class="list-item-name">${esc(name || 'ไม่มีชื่อร้าน')}</div><div class="list-item-sub">ใช้จ่าย ${usage[name] || 0} ครั้ง</div></div><div class="recurring-actions"><button class="icon-btn" onclick="App.openMerchantForm('${merchantId}')">✏️</button><button class="icon-btn icon-btn-danger" onclick="App.deleteMerchant('${merchantId}')">🗑</button></div></div>`
-    }).join('') || App._emptyState('🏪','ไม่พบร้านค้า','')
-    const existingList = document.getElementById('merchant-list-items')
-    if (existingList && document.getElementById('sub-screen')?.classList.contains('open')) { existingList.innerHTML = listHtml; return }
-    App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>ร้านค้า / Platform</h2><button class="btn btn-primary btn-sm" onclick="App.openMerchantForm()" style="width:auto;padding:8px 14px">+ เพิ่ม</button></div><div class="sub-scroll" style="padding:12px 16px 40px"><div class="search-field-wrap"><input class="search-input" placeholder="ค้นหาร้านค้า" value="${esc(q)}" oninput="App._syncSearchClear(this); App.openMerchantScreen(this.value)"><button type="button" class="search-clear-btn" aria-label="ล้างการค้นหา"${q ? '' : ' hidden'} onclick="const input=this.parentElement.querySelector('input'); input.value=''; App._syncSearchClear(input); App.openMerchantScreen(''); input.focus()">×</button></div><div class="card mt-12"><div id="merchant-list-items" style="padding:0 16px">${listHtml}</div></div></div>`)
+    return App._openMerchantScreenCalm(q)
   },
   saveMerchant(id) {
     const data = {
@@ -2527,7 +2483,7 @@ setTimeout(() => {
     bar.id = 'mt-undo-bar'
     bar.className = 'mt-undo-bar'
     const escLabel = MTSafeRender.escapeHtml(label)
-    const undoLabel = document.documentElement.classList.contains('ui-v2') ? 'เลิกทำ' : 'ยกเลิก'
+    const undoLabel = 'เลิกทำ'
     bar.setAttribute('role', 'status')
     bar.innerHTML = `<span class="mt-undo-bar-label">${escLabel}</span><button class="mt-undo-bar-btn" onclick="App._doUndo()">${undoLabel}</button>`
     document.body.appendChild(bar)
@@ -2589,15 +2545,6 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     : Number(w?.balance || 0)
 }
 
-App.pickEmoji=(p,e)=>{
-  const hidden =
-    document.getElementById(p+'-emoji') ||
-    document.getElementById(p+'-icon')
-  if (hidden) hidden.value = e
-  const preview = document.getElementById(p+'-emoji-preview')
-  if (preview) preview.textContent = e
-  App.toggleEmojiPanel(p)
-};
 })();
 
 /* Wallet drilldown + investment valuation */
@@ -2735,7 +2682,7 @@ App.pickEmoji=(p,e)=>{
       delBtn.className = 'tx-row-delete-action'
       delBtn.setAttribute('aria-label', 'ลบรายการ')
       delBtn.setAttribute('role', 'button')
-      delBtn.innerHTML = document.documentElement.classList.contains('ui-v2') && window.MTIcons ? window.MTIcons.glyph('trash', 20) : '🗑'
+      delBtn.innerHTML = window.MTIcons.glyph('trash', 20)
       row.appendChild(delBtn)
     })
     if (root._txDelegatedBound) return
@@ -2804,18 +2751,14 @@ App.pickEmoji=(p,e)=>{
     if (type === 'transfer' || type === 'cc_payment' || type === 'bnpl_payment' || type === 'investment_buy' || type === 'investment_sell') return '↔ ' + Calc.fmt(n)
     return Calc.fmt(n)
   }
-  const cssAmountColor = type => type === 'income' ? 'var(--income)' : type === 'transfer' ? 'var(--primary)' : 'var(--expense)'
   const walletValue = w => App._walletValueTHB ? App._walletValueTHB(w) : Number(w?.balance || 0)
 
   App._esc = esc
 
   App._emptyState = function(icon, title, sub) {
     // Calm Minimal: the emoji maps to a 2.5D tile (spec §3 empty state).
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
-      const key = MTIcons.keyForEmoji(icon) || (MTIcons.has(icon) ? icon : 'other')
-      return `<div class="cm-empty">${MTIcons.tile(key, { size: 'xl' })}<b>${esc(title)}</b>${sub ? `<p>${esc(sub)}</p>` : ''}</div>`
-    }
-    return `<div class="empty"><div class="empty-icon">${esc(icon)}</div><div class="empty-title">${esc(title)}</div>${sub ? `<div class="empty-sub">${esc(sub)}</div>` : ''}</div>`
+    const key = MTIcons.keyForEmoji(icon) || (MTIcons.has(icon) ? icon : 'other')
+    return `<div class="cm-empty">${MTIcons.tile(key, { size: 'xl' })}<b>${esc(title)}</b>${sub ? `<p>${esc(sub)}</p>` : ''}</div>`
   }
 
   // ── Calm Minimal shell chrome ─────────────────────────────────────────
@@ -2825,7 +2768,6 @@ App.pickEmoji=(p,e)=>{
   // #sub-screen or an open sheet.
   const CALM_CHROME_GLYPHS = { '←': ['chevL', 'กลับ'], '✕': ['x', 'ปิด'], '×': ['x', 'ปิด'] }
   App._applyCalmChrome = function (root = document) {
-    if (!document.documentElement.classList.contains('ui-v2') || !window.MTIcons) return
     root.querySelectorAll?.('.sub-header .btn-icon, .sheet-header .btn-icon').forEach(btn => {
       if (btn.dataset.cmChrome) return
       const glyph = CALM_CHROME_GLYPHS[btn.textContent.trim()]
@@ -2879,7 +2821,6 @@ App.pickEmoji=(p,e)=>{
     const scroller = page?.querySelector(':scope > .page-scroll')
     if (!scroller) return
     let bar = page.querySelector(':scope > .cm-collapsed-bar')
-    if (!document.documentElement.classList.contains('ui-v2')) { bar?.remove(); return }
     if (!bar) {
       bar = document.createElement('div')
       bar.className = 'cm-collapsed-bar'
@@ -2934,10 +2875,6 @@ App.pickEmoji=(p,e)=>{
     bar.classList.toggle('is-collapsed', collapsed)
   }
 
-  App._sectionHeader = function(title, actionLabel, action) {
-    return `<div class="section-header"><h3>${esc(title)}</h3>${actionLabel ? `<button type="button" onclick="${action}">${esc(actionLabel)}</button>` : ''}</div>`
-  }
-
   App._toggleTxFlag = function(key) {
     S.tx[key] = !S.tx[key]
     if (key === 'isInstallment' && !S.tx[key]) S.tx.installmentMonths = ''
@@ -2956,7 +2893,7 @@ App.pickEmoji=(p,e)=>{
     // Card payments have a second amount (the cash actually debited when a
     // discount/promotion is used). Route them through the dedicated form so
     // editing cannot silently discard that relationship.
-    if ((tx.type === 'investment_buy' || tx.type === 'investment_sell') && App.openInvestTrade && document.documentElement.classList.contains('ui-v2')) {
+    if (((tx.type === 'investment_buy' || tx.type === 'investment_sell') && App.openInvestTrade)) {
       App.closeOverlay('overlay-tx-detail')
       App.openInvestTrade(tx.walletId, tx.type === 'investment_sell' ? 'sell' : 'buy', { txId: tx.id })
       return
@@ -2976,7 +2913,7 @@ App.pickEmoji=(p,e)=>{
   App.openDuplicateTx = function(id) {
     const tx = S.transactions.find(t => t.id === id)
     if (!tx) return
-    if ((tx.type === 'investment_buy' || tx.type === 'investment_sell') && App.openInvestTrade && document.documentElement.classList.contains('ui-v2')) {
+    if (((tx.type === 'investment_buy' || tx.type === 'investment_sell') && App.openInvestTrade)) {
       App.closeOverlay('overlay-tx-detail')
       App.openInvestTrade(tx.walletId, tx.type === 'investment_sell' ? 'sell' : 'buy', { copyFrom: tx.id })
       return
@@ -3040,13 +2977,11 @@ App.pickEmoji=(p,e)=>{
 
   App._txDetailRowsHtml = function(tx) {
     // Calm Minimal (spec §4.2 detail): tile hero, no emoji in rows; same data.
-    const calm = document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
-    const ico = e => calm || !e ? '' : `${esc(e)} `
     const cat = App._findCat(tx.categoryId)
     const wallet = S.wallets.find(w => w.id === tx.walletId)
     const toWal = S.wallets.find(w => w.id === tx.toWalletId)
     const r = App._rewardForTx ? App._rewardForTx(tx) : {points:0,cashback:0}
-    const transferLine = tx.type === 'transfer' && wallet && toWal ? (calm ? `${wallet.name} → ${toWal.name}` : `${wallet.icon} ${wallet.name} → ${toWal.icon} ${toWal.name}`) : ''
+    const transferLine = tx.type === 'transfer' && wallet && toWal ? (`${wallet.name} → ${toWal.name}`) : ''
     const todayNow = getTODAY()
     const isScheduledFuture = tx.scheduled === true && String(tx.date || '') > todayNow
     const ccCashAmount = tx.type === 'cc_payment' ? (App.getCCPaymentCashAmount ? App.getCCPaymentCashAmount(tx) : Number(tx.cashAmount || tx.amount || 0)) : 0
@@ -3085,15 +3020,9 @@ App.pickEmoji=(p,e)=>{
     const heroMeta = [
       esc(Calc.labelDate(tx.date)),
       esc(App._txTypeLabel(tx.type)),
-      cat ? `${ico(cat.icon)}${esc(cat.label)}` : '',
-      wallet ? `${ico(wallet.icon)}${esc(wallet.name)}` : '',
+      cat ? `${esc(cat.label)}` : '',
+      wallet ? `${esc(wallet.name)}` : '',
     ].filter(Boolean).join(' · ')
-    const heroBadges = [
-      isScheduledFuture ? '<span class="tx-detail-badge muted">ตามแผน</span>' : '',
-      tx.isRecurring ? '<span class="tx-detail-badge">ประจำ</span>' : '',
-      tx.isInstallment ? `<span class="tx-detail-badge purple">ผ่อน ${esc(tx.installmentNo || 1)}/${esc(tx.installmentMonths || '?')}</span>` : '',
-      shared ? '<span class="tx-detail-badge success">หาร/รับคืน</span>' : '',
-    ].filter(Boolean).join('')
     const section = (title, rows) => rows.filter(Boolean).length
       ? `<section class="tx-detail-section"><h3>${esc(title)}</h3>${rows.filter(Boolean).join('')}</section>`
       : ''
@@ -3109,9 +3038,9 @@ App.pickEmoji=(p,e)=>{
       transferLine ? detailRow('รายการโอน', esc(transferLine), 'wrap') : '',
       tx.type === 'cc_payment' ? detailRow('ตัดยอดบัตร', fmt(tx.amount)) + detailRow('เงินที่จ่ายจริง', fmt(ccCashAmount)) : '',
       ccDiscount > 0 ? detailRow('ส่วนลดตอนชำระ', fmt(ccDiscount), 'positive') : '',
-      cat ? detailRow('หมวดหมู่', `${ico(cat.icon)}${esc(cat.label)}`) : '',
-      wallet ? detailRow(tx.type === 'transfer' ? 'จากบัญชี' : 'กระเป๋าเงิน', `${ico(wallet.icon)}${esc(wallet.name)}`) : '',
-      toWal ? detailRow(tx.type === 'transfer' ? 'ไปบัญชี' : 'ไปยัง', `${ico(toWal.icon)}${esc(toWal.name)}`) : '',
+      cat ? detailRow('หมวดหมู่', `${esc(cat.label)}`) : '',
+      wallet ? detailRow(tx.type === 'transfer' ? 'จากบัญชี' : 'กระเป๋าเงิน', `${esc(wallet.name)}`) : '',
+      toWal ? detailRow(tx.type === 'transfer' ? 'ไปบัญชี' : 'ไปยัง', `${esc(toWal.name)}`) : '',
     ]
     const benefitRows = [
       tx.isInstallment ? detailRow('ผ่อนชำระ', `งวด ${esc(tx.installmentNo || 1)}/${esc(tx.installmentMonths || '?')}`) : '',
@@ -3127,20 +3056,19 @@ App.pickEmoji=(p,e)=>{
       tx.isRecurring ? detailRow('รายการประจำ', 'เปิดใช้') : '',
       detailRow('ประเภท', esc(App._txTypeLabel(tx.type))),
     ]
-    if (calm) {
-      const I = window.MTIcons
-      const v = App._txVisual ? App._txVisual(tx) : null
-      const reimb = App.isReimbursementTx?.(tx)
-      const fallback = reimb ? 'people' : ({ income: 'salary', transfer: 'transfer', cc_payment: 'card', bnpl_payment: 'installment', investment_buy: 'invest', investment_sell: 'invest' })[tx.type] || 'other'
-      const key = (v?.merchant && I.keyForEmoji(v.merchant.emoji)) || (cat ? I.iconFor(cat, fallback) : fallback)
-      const tone = isScheduledFuture ? '' : (reimb || tx.type === 'income') ? ' cm-in' : ['expense', 'cc_payment', 'bnpl_payment'].includes(tx.type) ? ' cm-out' : ''
-      const calmBadges = [
-        isScheduledFuture ? '<span class="cm-badge">ตามแผน</span>' : '',
-        tx.isRecurring ? '<span class="cm-badge">ประจำ</span>' : '',
-        tx.isInstallment ? `<span class="cm-badge primary">ผ่อน ${esc(tx.installmentNo || 1)}/${esc(tx.installmentMonths || '?')}</span>` : '',
-        shared ? '<span class="cm-badge income">หาร/รับคืน</span>' : '',
-      ].filter(Boolean).join('')
-      return `<div class="tx-detail-layout tx-detail-calm">
+    const I = window.MTIcons
+    const v = App._txVisual ? App._txVisual(tx) : null
+    const reimb = App.isReimbursementTx?.(tx)
+    const fallback = reimb ? 'people' : ({ income: 'salary', transfer: 'transfer', cc_payment: 'card', bnpl_payment: 'installment', investment_buy: 'invest', investment_sell: 'invest' })[tx.type] || 'other'
+    const key = (v?.merchant && I.keyForEmoji(v.merchant.emoji)) || (cat ? I.iconFor(cat, fallback) : fallback)
+    const tone = isScheduledFuture ? '' : (reimb || tx.type === 'income') ? ' cm-in' : ['expense', 'cc_payment', 'bnpl_payment'].includes(tx.type) ? ' cm-out' : ''
+    const calmBadges = [
+      isScheduledFuture ? '<span class="cm-badge">ตามแผน</span>' : '',
+      tx.isRecurring ? '<span class="cm-badge">ประจำ</span>' : '',
+      tx.isInstallment ? `<span class="cm-badge primary">ผ่อน ${esc(tx.installmentNo || 1)}/${esc(tx.installmentMonths || '?')}</span>` : '',
+      shared ? '<span class="cm-badge income">หาร/รับคืน</span>' : '',
+    ].filter(Boolean).join('')
+    return `<div class="tx-detail-layout tx-detail-calm">
       <section class="tx-detail-hero ${esc(tx.type)}">
         ${I.tile(key, { size: 'lg' })}
         <div class="tx-detail-title">${esc(merchantTitle)}</div>
@@ -3152,32 +3080,16 @@ App.pickEmoji=(p,e)=>{
       ${section('สิทธิประโยชน์และเงื่อนไข', benefitRows)}
       ${section('รายละเอียดเพิ่มเติม', extraRows)}
     </div>`
-    }
-    return `<div class="tx-detail-layout">
-      <section class="tx-detail-hero ${esc(tx.type)}">
-        <div class="tx-detail-amount" style="color:${cssAmountColor(tx.type)};${isScheduledFuture ? 'opacity:.62' : ''}">${signedFmt(headerAmount, tx.type)}</div>
-        <div class="tx-detail-title">${esc(merchantTitle)}</div>
-        <div class="tx-detail-meta">${heroMeta}</div>
-        ${heroBadges ? `<div class="tx-detail-badges">${heroBadges}</div>` : ''}
-      </section>
-      ${section('สรุป', summaryRows)}
-      ${section('สิทธิประโยชน์และเงื่อนไข', benefitRows)}
-      ${section('รายละเอียดเพิ่มเติม', extraRows)}
-    </div>`
   }
 
   App._renderTxDetail = function() {
     const tx = S.transactions.find(t => t.id === S.selectedTxId)
     const box = document.getElementById('tx-detail-content')
     if (!tx || !box) return
-    box.innerHTML = `<div class="tx-detail-scroll">${App._txDetailRowsHtml(tx)}${S.deleteConfirm ? (document.documentElement.classList.contains('ui-v2') ? `<div class="tx-detail-danger cm-card"><p class="cm-caption">ลบรายการนี้? ยอดกระเป๋าจะคำนวณใหม่</p><button type="button" class="cm-btn danger" onclick="App.confirmDeleteTx()">ยืนยันการลบ</button><button type="button" class="cm-btn ghost" onclick="App._cancelDelete()">ยกเลิก</button></div>` : `<div class="tx-detail-danger"><button class="btn btn-danger" onclick="App.confirmDeleteTx()">ยืนยันการลบ</button><button class="btn btn-secondary mt-8" onclick="App._cancelDelete()">ยกเลิก</button></div>`) : ''}</div>
-      ${document.documentElement.classList.contains('ui-v2') ? `<div class="tx-detail-actions tx-detail-actions-calm">
+    box.innerHTML = `<div class="tx-detail-scroll">${App._txDetailRowsHtml(tx)}${S.deleteConfirm ? (`<div class="tx-detail-danger cm-card"><p class="cm-caption">ลบรายการนี้? ยอดกระเป๋าจะคำนวณใหม่</p><button type="button" class="cm-btn danger" onclick="App.confirmDeleteTx()">ยืนยันการลบ</button><button type="button" class="cm-btn ghost" onclick="App._cancelDelete()">ยกเลิก</button></div>`) : ''}</div>
+      ${`<div class="tx-detail-actions tx-detail-actions-calm">
         <button type="button" class="cm-btn" onclick="App.openEditTx(${MTSafeRender.jsArg(tx.id)})">${tx.installmentGroupId ? 'แก้ไขชุดผ่อน' : 'แก้ไขรายการ'}</button>
         <div class="tx-detail-actions-row"><button type="button" class="cm-btn ghost" onclick="App.openDuplicateTx(${MTSafeRender.jsArg(tx.id)})">ทำซ้ำ</button>${S.deleteConfirm ? '' : `<button type="button" class="cm-btn danger-soft tx-detail-delete" onclick="App.deleteTx()">ลบรายการ</button>`}</div>
-      </div>` : `<div class="tx-detail-actions">
-        <button class="btn btn-secondary" onclick="App.openDuplicateTx(${MTSafeRender.jsArg(tx.id)})">⧉ ทำซ้ำ</button>
-        <button class="btn btn-primary" onclick="App.openEditTx(${MTSafeRender.jsArg(tx.id)})">${tx.installmentGroupId ? '✏️ แก้ไขชุดผ่อน' : '✏️ แก้ไขรายการ'}</button>
-        ${S.deleteConfirm ? '' : `<button class="btn btn-outline tx-detail-delete" onclick="App.deleteTx()">ลบรายการ</button>`}
       </div>`}`
   }
 })();
@@ -3222,7 +3134,6 @@ App.pickEmoji=(p,e)=>{
   }
 
   // Calm Minimal add-tx (spec §4.3): presentation only; calculator logic untouched.
-  const isCalmAddTx = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
 
   function syncAddTxAmountUI() {
     if (S.tx?.step !== 'amount') return false
@@ -3240,9 +3151,8 @@ App.pickEmoji=(p,e)=>{
     const color = typeColor(S.tx.type)
     const hasLeft = !!S.tx.calcOp && numericAmount(S.tx.calcLeft || '0') > 0
     const canNext = num > 0 || hasLeft
-    const calm = isCalmAddTx()
-    displayEl.style.color = (num > 0 || S.tx.calcOp) ? color : (calm ? 'var(--border-strong)' : '#D1D5DB')
-    displayEl.textContent = `${S.tx.type === 'income' ? '+' : S.tx.type === 'expense' ? (calm ? '\u2212' : '-') : ''}฿${display}`
+    displayEl.style.color = (num > 0 || S.tx.calcOp) ? color : ('var(--border-strong)')
+    displayEl.textContent = `${S.tx.type === 'income' ? '+' : S.tx.type === 'expense' ? ('\u2212') : ''}฿${display}`
     if (exprHint) {
       exprHint.textContent = S.tx.calcOp
         ? `฿${formatDraftAmount(S.tx.calcLeft || '0')} ${S.tx.calcOp}`
@@ -3256,14 +3166,8 @@ App.pickEmoji=(p,e)=>{
       clearBtn.disabled = !canNext
     }
     if (typeLabelEl) typeLabelEl.textContent = typeLabel(S.tx.type)
-    if (calm) {
-      nextBtn.textContent = canNext ? 'ถัดไป' : 'ใส่จำนวนเงิน'
-      nextBtn.classList.toggle('is-empty', !canNext)
-      return true
-    }
-    nextBtn.textContent = canNext ? 'ถัดไป →' : 'ใส่จำนวนเงิน'
-    nextBtn.style.background = canNext ? color : '#D1D5DB'
-    nextBtn.style.boxShadow = canNext ? `0 4px 16px ${color}44` : 'none'
+    nextBtn.textContent = canNext ? 'ถัดไป' : 'ใส่จำนวนเงิน'
+    nextBtn.classList.toggle('is-empty', !canNext)
     return true
   }
 
@@ -3339,11 +3243,10 @@ App.pickEmoji=(p,e)=>{
     const canNext = num > 0
     const box = document.getElementById('add-tx-content')
     if (!box) return
-    if (isCalmAddTx()) {
-      const I = window.MTIcons
-      const sign = S.tx.type === 'income' ? '+' : S.tx.type === 'expense' ? '\u2212' : ''
-      const labels = { expense: 'รายจ่าย', income: 'รายรับ', transfer: 'โอน' }
-      box.innerHTML = `<div class="add-amount-calm">
+    const I = window.MTIcons
+    const sign = S.tx.type === 'income' ? '+' : S.tx.type === 'expense' ? '\u2212' : ''
+    const labels = { expense: 'รายจ่าย', income: 'รายรับ', transfer: 'โอน' }
+    box.innerHTML = `<div class="add-amount-calm">
       <div class="sheet-header"><h2>${esc(title)}</h2><button type="button" class="btn-icon" aria-label="ปิด" onclick="App.closeAddTx()">${I.glyph('x', 20)}</button></div>
       <div class="type-tabs cm-seg tx-type-seg" role="group" aria-label="ประเภทรายการ">${tabs.map(([v]) => `<button type="button" class="type-tab type-${v}${S.tx.type === v ? ' active' : ''}" aria-pressed="${S.tx.type === v}" onclick="App._setTxType('${v}')">${labels[v]}</button>`).join('')}</div>
       <div class="add-amount-stage">
@@ -3357,25 +3260,6 @@ App.pickEmoji=(p,e)=>{
       <div class="add-amount-pad">
         <div class="numpad">${['7','8','9','4','5','6','1','2','3','.','0','⌫'].map(k => `<button type="button" class="numpad-key${k === '⌫' ? ' del' : ''}" data-numpad-key="${esc(k)}"${k === '⌫' ? ' aria-label="ลบตัวเลข"' : ''}>${k === '⌫' ? I.glyph('bs', 22) : k}</button>`).join('')}</div>
         <button type="button" class="btn btn-primary tx-next-btn${canNext ? '' : ' is-empty'}" data-role="tx-next-btn" onclick="App._goToDetail()">${canNext ? 'ถัดไป' : 'ใส่จำนวนเงิน'}</button>
-      </div>
-    </div>`
-      App._bindAddTxAmountEvents()
-      return
-    }
-    box.innerHTML = `<div style="display:flex;flex-direction:column;height:100%">
-      <div class="sheet-header"><h2>${esc(title)}</h2><button class="btn-icon" onclick="App.closeAddTx()">✕</button></div>
-      <div class="type-tabs">${tabs.map(([v,l,i]) => `<button class="type-tab type-${v}${S.tx.type === v ? ' active' : ''}" onclick="App._setTxType('${v}')"><span aria-hidden="true">${i}</span> ${l}</button>`).join('')}</div>
-      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 20px">
-        <div class="tx-amount-display-wrap">
-          <div class="amount-display" data-role="tx-amount-display" style="color:${canNext ? color : '#D1D5DB'}">${S.tx.type === 'income' ? '+' : S.tx.type === 'expense' ? '-' : ''}฿${display}</div>
-          <button type="button" class="tx-amount-clear" data-role="tx-amount-clear" aria-label="ล้างจำนวนเงิน" onclick="App._clearTxAmount()"${canNext ? '' : ' hidden disabled'}>×</button>
-        </div>
-        <div class="calc-expr-hint" data-role="calc-expr-hint">${S.tx.calcOp ? `฿${formatDraftAmount(S.tx.calcLeft || '0')} ${S.tx.calcOp}` : ''}</div>
-        <div class="calc-op-row">${['+','-','×','÷'].map(op => `<button type="button" class="calc-op-btn${S.tx.calcOp === op ? ' active' : ''}" data-calc-op="${op}">${op}</button>`).join('')}<button type="button" class="calc-op-btn calc-eval-btn${S.tx.calcOp ? ' ready' : ''}" data-calc-eval="1">=</button></div>
-      </div>
-      <div style="padding-bottom:calc(12px + var(--app-bottom-gap, 0px))">
-        <div class="numpad">${['7','8','9','4','5','6','1','2','3','.','0','⌫'].map(k => `<button type="button" class="numpad-key${k === '⌫' ? ' del' : ''}" data-numpad-key="${esc(k)}">${k}</button>`).join('')}</div>
-        <div style="padding:8px 16px 0"><button class="btn btn-primary" data-role="tx-next-btn" style="background:${canNext ? color : '#D1D5DB'};box-shadow:${canNext ? `0 4px 16px ${color}44` : 'none'}" onclick="App._goToDetail()">${canNext ? `ถัดไป →` : 'ใส่จำนวนเงิน'}</button></div>
       </div>
     </div>`
     App._bindAddTxAmountEvents()
@@ -3686,7 +3570,6 @@ App.pickEmoji=(p,e)=>{
 ;(function(){
   const esc = MTSafeRender.escapeHtml
   const fmt = n => moneyFmt(Number(n) || 0)
-  const EMOJIS = ['🍜','☕','🛒','🛍️','🚗','⛽','🏠','💡','📱','🎬','💊','🏥','🎁','💰','💼','📈','🍱','🥗','✈️','🚆','🐶','🎮','🧾','🏪','💳','🏦','🥇','₿','📦','✨','🔁','🛡️']
   const COLORS = ['#2563EB','#16A34A','#DC2626','#F59E0B','#7C3AED','#0891B2','#BE185D']
 
   // ── Transfer wallet helpers ─────────────────────────────────
@@ -3777,12 +3660,6 @@ App.pickEmoji=(p,e)=>{
     return { cat, merchant: merchantIcon ? merchant : null, wallet, toWallet, title, icon, meta }
   }
 
-  function renderEditorEmoji(prefix, current, targetId) {
-    return `<button type="button" class="emoji-current" onclick="App.toggleEmojiPanel('${prefix}')"><span id="${prefix}-emoji-preview">${esc(current)}</span><small>แตะเพื่อเปลี่ยน</small></button>
-      <input type="hidden" id="${targetId}" value="${esc(current)}">
-      <div class="emoji-grid" id="${prefix}-emoji-panel" style="display:none">${EMOJIS.map(e => `<button type="button" onclick="App.pickEmoji('${prefix}','${e}')">${e}</button>`).join('')}<button type="button" onclick="App.customEmoji('${prefix}')">＋</button></div>`
-  }
-
   function renderEditorColor(prefix, current, targetId) {
     const normalized = current || '#2563EB'
     return `<div class="color-picker-row compact-colors">${COLORS.map(c => `<button type="button" class="color-swatch${c.toLowerCase() === String(normalized).toLowerCase() ? ' active' : ''}" data-color="${c}" style="background:${c}" onclick="App.pickColor('${prefix}','${c}')" aria-label="เลือกสี ${c}"></button>`).join('')}<label class="color-swatch color-swatch-custom" style="--picked:${esc(normalized)}" aria-label="เลือกสีเอง"><input type="color" id="${prefix}-color-native" value="${esc(normalized)}" oninput="App.pickColor('${prefix}', this.value)"><span>＋</span></label></div>
@@ -3790,17 +3667,6 @@ App.pickEmoji=(p,e)=>{
   }
   App.renderEditorColor = renderEditorColor
 
-  App.toggleEmojiPanel = function(prefix) {
-    const panel = document.getElementById(prefix + '-emoji-panel')
-    if (!panel) return
-    panel.style.display = panel.style.display === 'grid' ? 'none' : 'grid'
-  }
-
-  App.customEmoji = function(prefix) {
-    App.askText({ title: 'ใส่อีโมจิที่ต้องการ', label: 'อีโมจิ', maxLength: 8, confirmLabel: 'ใช้' }).then(v => {
-      if (v) App.pickEmoji(prefix, v.slice(0, 4))
-    })
-  }
   App.pickColor = function(prefix, color) {
     const hiddenId = prefix === 'cat' ? 'cat-color' : prefix === 'mer' ? 'mer-color' : prefix === 'wf' ? 'wf-color' : `${prefix}-color`
     const hidden = document.getElementById(hiddenId)
@@ -3817,7 +3683,6 @@ App.pickEmoji=(p,e)=>{
   // Forms keep the legacy field ids (cat-name/cat-icon/cat-color,
   // mer-name/mer-emoji/mer-color) so saveCategory/saveMerchant are unchanged.
   // The 2.5D picker stores the emoji the icon map already reads.
-  const isCalmLists = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
   const CAT_ICONS_EXPENSE = [['🍜', 'อาหาร'], ['☕', 'กาแฟ'], ['🚗', 'รถ'], ['🚆', 'ขนส่งสาธารณะ'], ['🛍️', 'ช้อปปิ้ง'], ['🛒', 'ของใช้'], ['🏥', 'สุขภาพ'], ['🎬', 'บันเทิง'], ['⚡', 'ค่าไฟ'], ['💧', 'ค่าน้ำ'], ['🌐', 'อินเทอร์เน็ต'], ['📺', 'สตรีมมิง'], ['📱', 'มือถือ'], ['🏠', 'บ้าน'], ['✈️', 'ท่องเที่ยว'], ['🎁', 'ของขวัญ'], ['🎓', 'การศึกษา'], ['🐾', 'สัตว์เลี้ยง'], ['🛡️', 'ประกัน'], ['💻', 'อุปกรณ์'], ['🧾', 'บิล'], ['💳', 'บัตร'], ['👥', 'ครอบครัว'], ['📦', 'อื่น ๆ']]
   const CAT_ICONS_INCOME = [['💼', 'เงินเดือน'], ['💵', 'เงินสด'], ['💰', 'เงินเก็บ'], ['📈', 'ลงทุน'], ['🏦', 'ดอกเบี้ย'], ['🪙', 'ปันผล'], ['⭐', 'โบนัส'], ['🎁', 'ของขวัญ'], ['🥇', 'ทอง'], ['₿', 'คริปโต'], ['💱', 'ค่าเงิน'], ['🏪', 'ขายของ'], ['💻', 'ฟรีแลนซ์'], ['🏠', 'ค่าเช่า'], ['👥', 'ครอบครัว'], ['🔁', 'รายรับประจำ'], ['🎯', 'เป้าหมาย'], ['📦', 'อื่น ๆ']]
   const MERCHANT_ICONS = [['🏪', 'ร้านค้า'], ['🍜', 'ร้านอาหาร'], ['☕', 'คาเฟ่'], ['🛒', 'ซูเปอร์มาร์เก็ต'], ['🛍️', 'ช้อปปิ้ง'], ['🚗', 'เรียกรถ'], ['🚆', 'ขนส่ง'], ['✈️', 'สายการบิน'], ['🎬', 'โรงหนัง'], ['📺', 'สตรีมมิง'], ['🌐', 'อินเทอร์เน็ต'], ['📱', 'แอป / มือถือ'], ['🏥', 'โรงพยาบาล'], ['⚡', 'การไฟฟ้า'], ['💧', 'การประปา'], ['🏠', 'ที่พัก'], ['🎓', 'การศึกษา'], ['🐾', 'สัตว์เลี้ยง'], ['🛡️', 'ประกัน'], ['💳', 'บัตร'], ['🏦', 'ธนาคาร'], ['🎁', 'ของขวัญ'], ['💻', 'ไอที'], ['📦', 'อื่น ๆ']]
@@ -4056,59 +3921,11 @@ App.pickEmoji=(p,e)=>{
   }
 
   App.openCategoryForm = function(id) {
-    if (isCalmLists()) return openCategoryFormCalm(id)
-    const type = S.catManageType || 'expense'
-    const c = id ? (S.categories[type] || []).find(x => x.id === id) : null
-    const overlayId = 'category-form-overlay'
-    document.getElementById(overlayId)?.remove()
-    document.getElementById('app')?.insertAdjacentHTML('beforeend', `
-      <div id="${overlayId}" class="overlay open" role="dialog" aria-modal="true">
-        <div class="overlay-backdrop" onclick="document.getElementById('${overlayId}')?.remove()"></div>
-        <div class="sheet">
-          <div class="sheet-handle"></div>
-          <div class="sheet-header">
-            <h2>${c ? 'แก้ไข' : 'เพิ่ม'}หมวดหมู่</h2>
-            <div style="display:flex;align-items:center;gap:6px">
-              <button class="btn btn-primary btn-sm" onclick="App.saveCategory(${MTSafeRender.jsArg(id || '')})" style="width:auto">บันทึก</button>
-              <button class="btn-icon" onclick="document.getElementById('${overlayId}')?.remove()">✕</button>
-            </div>
-          </div>
-          <div class="sheet-body">
-            <div class="form-group"><label class="form-label">ชื่อหมวดหมู่</label><input class="form-input" id="cat-name" value="${esc(c?.label || '')}" placeholder="เช่น อาหาร, เดินทาง"></div>
-            <div class="form-group"><label class="form-label">อีโมจิ</label>${renderEditorEmoji('cat', c?.icon || '📦', 'cat-icon')}</div>
-            <div class="form-group"><label class="form-label">สี</label>${renderEditorColor('cat', c?.color || '#2563EB', 'cat-color')}</div>
-          </div>
-        </div>
-      </div>`)
-    setTimeout(() => document.getElementById('cat-name')?.focus(), 80)
+    return openCategoryFormCalm(id)
   }
 
   App.openMerchantForm = function(id) {
-    if (isCalmLists()) return openMerchantFormCalm(id)
-    App._ensureV2State?.()
-    const m = id ? S.merchants.find(x => x.id === id) : null
-    const overlayId = 'merchant-form-overlay'
-    document.getElementById(overlayId)?.remove()
-    document.getElementById('app')?.insertAdjacentHTML('beforeend', `
-      <div id="${overlayId}" class="overlay open" role="dialog" aria-modal="true">
-        <div class="overlay-backdrop" onclick="document.getElementById('${overlayId}')?.remove()"></div>
-        <div class="sheet">
-          <div class="sheet-handle"></div>
-          <div class="sheet-header">
-            <h2>${m ? 'แก้ไข' : 'เพิ่ม'}ร้านค้า</h2>
-            <div style="display:flex;align-items:center;gap:6px">
-              <button class="btn btn-primary btn-sm" onclick="App.saveMerchant(${MTSafeRender.jsArg(id || '')})" style="width:auto">บันทึก</button>
-              <button class="btn-icon" onclick="document.getElementById('${overlayId}')?.remove()">✕</button>
-            </div>
-          </div>
-          <div class="sheet-body">
-            <div class="form-group"><label class="form-label">ชื่อร้านค้า</label><input class="form-input" id="mer-name" value="${esc(m?.name || '')}" placeholder="เช่น Grab, Netflix"></div>
-            <div class="form-group"><label class="form-label">อีโมจิ</label>${renderEditorEmoji('mer', m?.emoji || '🏪', 'mer-emoji')}</div>
-            <div class="form-group"><label class="form-label">สี</label>${renderEditorColor('mer', m?.color || '#2563EB', 'mer-color')}</div>
-          </div>
-        </div>
-      </div>`)
-    setTimeout(() => document.getElementById('mer-name')?.focus(), 80)
+    return openMerchantFormCalm(id)
   }
 
   // Calm Minimal tx row (spec §3 list row): tile → title / one sub line →
@@ -4139,25 +3956,7 @@ App.pickEmoji=(p,e)=>{
   App._txVisual = txVisual
   App._txRow = function(tx, opts = {}) {
     const v = txVisual(tx)
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) return calmTxRow(tx, v, opts)
-    const bg = v.merchant?.color ? `${v.merchant.color}66` : (v.cat?.color ? `${v.cat.color}66` : 'rgba(37,99,235,.4)')
-    // Show a clear "ตามแผน" badge for future-scheduled transactions so the user
-    // always knows these rows have NOT yet reduced their real balance.
-    const todayNow = getTODAY()
-    const isScheduledFuture = tx.scheduled === true && String(tx.date || '') > todayNow
-    const scheduledPill = isScheduledFuture ? `<span class="tx-meta-pill tx-scheduled-pill" style="background:rgba(100,116,139,.15);color:var(--muted)">📅 ตามแผน</span>` : ''
-    const dateLabel = opts.showDate && tx.date ? (Calc.labelDate ? Calc.labelDate(tx.date) : tx.date) : ''
-    const datePill = dateLabel ? `<span class="tx-meta-pill tx-date-pill">${esc(dateLabel)}</span>` : ''
-    const amountColor = isScheduledFuture ? 'var(--muted)' : typeColor(tx.type)
-    const shared = tx.type === 'expense' && tx.sharedExpense?.enabled ? (App._sharedExpenseFromTx?.(tx) || tx.sharedExpense) : null
-    const notYetNote = isScheduledFuture
-      ? `<div style="font-size:10px;color:var(--muted);text-align:right;margin-top:2px">ยังไม่หัก</div>`
-      : (shared ? `<div style="font-size:10px;color:var(--muted);text-align:right;margin-top:2px">งบ ${fmt(shared.myShare || 0)}</div>` : '')
-    return `<div class="tx-row tx-row-modern tx-row--${esc(tx.type)}${isScheduledFuture ? ' tx-row--scheduled' : ''}" data-txid="${esc(tx.id)}">
-      <div class="tx-icon" style="background:${bg};${isScheduledFuture ? 'opacity:.6' : ''}">${esc(v.icon)}</div>
-      <div class="tx-info"><div class="tx-title">${esc(v.title)}</div><div class="tx-sub">${datePill}${v.meta.map(x => `<span class="tx-meta-pill">${esc(x)}</span>`).join('')}${scheduledPill}</div></div>
-      <div class="tx-right"><div class="tx-amount" style="color:${amountColor}">${signedAmount(tx)}</div>${notYetNote}</div>
-    </div>`
+    return calmTxRow(tx, v, opts)
   }
 
   function getFrequentCategories(type) {
@@ -4193,11 +3992,7 @@ App.pickEmoji=(p,e)=>{
   App.openChannelScreen = function() {
     S.settings ||= {}
     const allChannels = channelList()
-    if (isCalmLists()) return openChannelScreenCalm(allChannels)
-    const rows = allChannels.map(c =>
-      `<div class="list-item"><div class="list-item-info"><div class="list-item-name">${esc(c.label)}</div><div class="list-item-sub" style="font-family:monospace">${esc(c.value)}</div></div><div class="recurring-actions"><button class="icon-btn" onclick="App.renameChannel(${MTSafeRender.jsArg(c.value)},${MTSafeRender.jsArg(c.label)})" title="เปลี่ยนชื่อ">✏️</button>${c.isDefault ? '' : `<button class="icon-btn icon-btn-danger" onclick="App.deleteCustomChannel(${MTSafeRender.jsArg(c.value)})" title="ลบ">🗑</button>`}</div></div>`
-    ).join('')
-    App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>ช่องทางการใช้จ่าย</h2></div><div class="sub-scroll" style="padding:12px 16px 40px"><div class="card card-pad" style="margin-bottom:16px"><label class="form-label" style="margin-bottom:6px">เพิ่มช่องทางใหม่</label><div style="display:flex;gap:8px;align-items:center"><input class="form-input" id="new-channel-label" placeholder="เช่น PromptPay, Paotang" style="flex:1" onkeydown="if(event.key==='Enter')App.saveCustomChannel()"><button class="btn btn-primary" onclick="App.saveCustomChannel()" style="width:auto;padding:0 16px;height:44px;flex-shrink:0">+ เพิ่ม</button></div></div><div class="card"><div style="padding:0 16px">${rows}</div></div></div>`)
+    return openChannelScreenCalm(allChannels)
   }
 
   function applyChannelRename(value, trimmed) {
@@ -4302,14 +4097,12 @@ App.pickEmoji=(p,e)=>{
     const pickableWallets = isTransfer
       ? transferWallets
       : activeWallets.filter(w => !INVEST_TYPES.has(w.type) && (BNPL_FEATURE_ENABLED ? (type !== 'income' || w.type !== 'bnpl') : w.type !== 'bnpl'))
-    const optIcon = w => document.documentElement?.classList.contains('ui-v2') || !w.icon ? '' : `${esc(w.icon)} `
-    const walletOptions = pickableWallets.map(w => `<option value="${esc(w.id)}"${S.tx.walletId === w.id ? ' selected' : ''}>${optIcon(w)}${esc(w.name)}</option>`).join('')
-    const toWalletOptions = transferWallets.filter(w => w.id !== S.tx.walletId).map(w => `<option value="${esc(w.id)}"${S.tx.toWalletId === w.id ? ' selected' : ''}>${optIcon(w)}${esc(w.name)}</option>`).join('')
+    const walletOptions = pickableWallets.map(w => `<option value="${esc(w.id)}"${S.tx.walletId === w.id ? ' selected' : ''}>${esc(w.name)}</option>`).join('')
+    const toWalletOptions = transferWallets.filter(w => w.id !== S.tx.walletId).map(w => `<option value="${esc(w.id)}"${S.tx.toWalletId === w.id ? ' selected' : ''}>${esc(w.name)}</option>`).join('')
     const isExpense = type === 'expense'
     // Calm Minimal (spec §4.3): tiles instead of emoji, ink save; ids and handlers unchanged.
-    const calm = !!document.documentElement?.classList.contains('ui-v2') && !!window.MTIcons
-    const CI = calm ? window.MTIcons : null
-    const sign = type === 'income' ? '+' : type === 'expense' ? (calm ? '\u2212' : '-') : ''
+    const CI = window.MTIcons
+    const sign = type === 'income' ? '+' : type === 'expense' ? ('\u2212') : ''
     const box = document.getElementById('add-tx-content')
     if (!box) return
     const _scrollEl = box.querySelector('.add-detail-scroll')
@@ -4317,9 +4110,8 @@ App.pickEmoji=(p,e)=>{
     box.innerHTML = `<div class="sheet-header"><h2>${S.txMode === 'edit' ? 'แก้ไขรายละเอียด' : 'รายละเอียดรายการ'}</h2><button class="btn-icon" onclick="App.closeAddTx()">✕</button></div>
       <div class="add-detail-shell">
         <div class="add-detail-scroll">
-          <div class="amount-summary-card ${type === 'income' ? 'income' : type === 'transfer' ? 'transfer' : 'expense'}" onclick="App._backToAmount()"><div><small><b>${type === 'income' ? 'รายรับ' : type === 'transfer' ? 'โอนเงิน' : 'รายจ่าย'}</b><span> · แตะเพื่อแก้ไข</span></small><strong>${sign}฿${display}</strong></div>${calm ? `<span class="amount-summary-edit" aria-hidden="true">${CI.glyph('edit', 20)}</span>` : '<div style="font-size:20px">✏️</div>'}</div>
-          ${needsCat && calm ? `<div class="form-group"><label class="form-label">หมวดหมู่ที่ใช้บ่อย</label><div id="cat-grid" class="cat-strip-calm" role="group" aria-label="หมวดหมู่">${orderedCats.map(c => `<button type="button" data-catid="${esc(c.id)}" class="cat-btn${S.tx.categoryId === c.id ? ' active' : ''}" aria-pressed="${S.tx.categoryId === c.id}" onclick="App._selectCat(${MTSafeRender.jsArg(c.id)})"><span class="cat-icon">${CI.tile(CI.iconFor(c, 'other'))}</span><span class="cat-label">${esc(c.label)}</span></button>`).join('')}</div></div>` : ''}
-          ${needsCat && !calm ? `<div class="form-group"><label class="form-label">หมวดหมู่ที่ใช้บ่อย</label><div id="cat-grid" style="display:flex;flex-direction:row;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;padding:0 2px 6px;margin:0 -2px">${orderedCats.map(c => `<button type="button" data-catid="${esc(c.id)}" class="cat-btn${S.tx.categoryId === c.id ? ' active' : ''}" onclick="App._selectCat(${MTSafeRender.jsArg(c.id)})" style="flex:0 0 110px;width:110px;scroll-snap-align:start;font-size:12px;font-weight:600"><span class="cat-icon">${esc(c.icon)}</span><span>${esc(c.label)}</span></button>`).join('')}</div></div>` : ''}
+          <div class="amount-summary-card ${type === 'income' ? 'income' : type === 'transfer' ? 'transfer' : 'expense'}" onclick="App._backToAmount()"><div><small><b>${type === 'income' ? 'รายรับ' : type === 'transfer' ? 'โอนเงิน' : 'รายจ่าย'}</b><span> · แตะเพื่อแก้ไข</span></small><strong>${sign}฿${display}</strong></div>${`<span class="amount-summary-edit" aria-hidden="true">${CI.glyph('edit', 20)}</span>`}</div>
+          ${needsCat ? `<div class="form-group"><label class="form-label">หมวดหมู่ที่ใช้บ่อย</label><div id="cat-grid" class="cat-strip-calm" role="group" aria-label="หมวดหมู่">${orderedCats.map(c => `<button type="button" data-catid="${esc(c.id)}" class="cat-btn${S.tx.categoryId === c.id ? ' active' : ''}" aria-pressed="${S.tx.categoryId === c.id}" onclick="App._selectCat(${MTSafeRender.jsArg(c.id)})"><span class="cat-icon">${CI.tile(CI.iconFor(c, 'other'))}</span><span class="cat-label">${esc(c.label)}</span></button>`).join('')}</div></div>` : ''}
           ${isExpense ? `<div class="form-group"><label class="form-label">ช่องทางการใช้จ่าย</label><select class="form-input" id="tx-channel" onchange="App._txField('channel',this.value);App._renderAddTxDetail()">${(App.getBenefitChannelOptions?.() || [['','ไม่ระบุ'],['online','ออนไลน์'],['offline','หน้าร้าน / ออฟไลน์']]).map(([value,label]) => `<option value="${esc(value)}"${S.tx.channel === value ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></div>` : ''}
           <div class="form-group"><label class="form-label">${type === 'transfer' ? 'จากบัญชี' : 'บัญชีที่ใช้'}</label><select class="form-input" id="tx-wallet" onchange="App._txField('walletId',this.value);App._renderAddTxDetail()">${walletOptions}</select></div>
           ${type === 'transfer'
@@ -4367,7 +4159,7 @@ App.pickEmoji=(p,e)=>{
                 <div id="tx-bnpl-schedule-preview" style="font-size:12px;opacity:.65;margin-top:6px">${esc(_schedulePreview)}</div>
               </div>`
             }
-            return `<div class="form-group"><label class="form-label">ตัวเลือก</label><div class="tx-flag-grid"><button type="button" class="flag-pill${S.tx.isRecurring ? ' active' : ''}" onclick="App._toggleTxFlag('isRecurring')"${calm ? ` aria-pressed="${!!S.tx.isRecurring}"` : ''}>${calm ? CI.glyph('refresh', 16) : '🔁'} ประจำ</button><button type="button" class="flag-pill installment${S.tx.isInstallment ? ' active' : ''}" onclick="App._toggleTxFlag('isInstallment')"${calm ? ` aria-pressed="${!!S.tx.isInstallment}"` : ''}>${calm ? CI.glyph('cal', 16) : '📦'} ผ่อนชำระ</button></div></div>${S.tx.isRecurring ? (App._recurringInlineHtml?.() || '') : ''}${S.tx.isInstallment ? `<div class="form-group"><label class="form-label">จำนวนงวด</label><div class="installment-month-grid">${[3,6,10,12].map(m => `<button type="button" class="${String(S.tx.installmentMonths || '') === String(m) ? 'active' : ''}" onclick="App._txField('installmentMonths','${m}');App._renderAddTxDetail()">${m}</button>`).join('')}</div><input class="form-input" type="number" min="2" max="600" step="1" inputmode="numeric" value="${esc(S.tx.installmentMonths || '')}" placeholder="หรือกรอกจำนวนงวดเอง" oninput="App._txField('installmentMonths',this.value)" style="margin-top:8px"></div>` : ''}`
+            return `<div class="form-group"><label class="form-label">ตัวเลือก</label><div class="tx-flag-grid"><button type="button" class="flag-pill${S.tx.isRecurring ? ' active' : ''}" onclick="App._toggleTxFlag('isRecurring')"${` aria-pressed="${!!S.tx.isRecurring}"`}>${CI.glyph('refresh', 16)} ประจำ</button><button type="button" class="flag-pill installment${S.tx.isInstallment ? ' active' : ''}" onclick="App._toggleTxFlag('isInstallment')"${` aria-pressed="${!!S.tx.isInstallment}"`}>${CI.glyph('cal', 16)} ผ่อนชำระ</button></div></div>${S.tx.isRecurring ? (App._recurringInlineHtml?.() || '') : ''}${S.tx.isInstallment ? `<div class="form-group"><label class="form-label">จำนวนงวด</label><div class="installment-month-grid">${[3,6,10,12].map(m => `<button type="button" class="${String(S.tx.installmentMonths || '') === String(m) ? 'active' : ''}" onclick="App._txField('installmentMonths','${m}');App._renderAddTxDetail()">${m}</button>`).join('')}</div><input class="form-input" type="number" min="2" max="600" step="1" inputmode="numeric" value="${esc(S.tx.installmentMonths || '')}" placeholder="หรือกรอกจำนวนงวดเอง" oninput="App._txField('installmentMonths',this.value)" style="margin-top:8px"></div>` : ''}`
           })()}
           ${(() => {
             try {
@@ -4396,7 +4188,7 @@ App.pickEmoji=(p,e)=>{
                 const _selected = S.tx.rewardRuleIds.includes(rule.id)
                 const _disabled = !!rule.fullyUsed
                 const _typeText = rule.type === 'cashback' ? 'เงินคืน' : rule.type === 'points' ? 'คะแนน' : rule.type === 'both' ? 'เงินคืน + คะแนน' : 'ส่วนลดทันที'
-                const _meta = [_typeText, rule.suggested ? 'แนะนำ' : '', rule.fullyUsedReason || '', rule.trackLocked ? `${calm ? '' : '🔒 '}ยังไม่ถึงยอด` : '', rule.allowStacking ? '' : 'ใช้สิทธิ์ซ้อนกันไม่ได้'].filter(Boolean).join(' · ')
+                const _meta = [_typeText, rule.suggested ? 'แนะนำ' : '', rule.fullyUsedReason || '', rule.trackLocked ? `ยังไม่ถึงยอด` : '', rule.allowStacking ? '' : 'ใช้สิทธิ์ซ้อนกันไม่ได้'].filter(Boolean).join(' · ')
                 const _trackHint = rule.trackLocked ? `<span class="list-item-sub" style="color:var(--expense)">สะสมผ่าน${esc(rule.trackChannelLabel)}อีก ${esc(fmt(rule.trackRemaining))} ในรอบนี้เพื่อปลดล็อก</span>` : ''
                 const _disabledHint = _disabled ? `<span class="list-item-sub" style="color:var(--muted)">สิทธิ์นี้ครบแล้ว ไม่สามารถเลือกได้</span>` : ''
                 const _merchantCashbackRem = rule.merchantCashbackRemaining != null ? _normBenefitValue(rule.type, rule.merchantCashbackRemaining) : null
@@ -4470,7 +4262,7 @@ App.pickEmoji=(p,e)=>{
             }
           })()}
         </div>
-        ${calm ? `<div class="add-detail-actions add-detail-actions-calm"><button type="button" class="btn btn-secondary" onclick="App._backToAmount()">แก้จำนวน</button><button type="button" class="btn btn-primary tx-save-btn"${hasEnoughForTransfer ? '' : ' disabled'} onclick="App.saveTx()">${S.txMode === 'edit' ? 'บันทึก' : `บันทึก ${sign}฿${display}`}</button></div>` : `<div class="add-detail-actions"><button class="btn btn-secondary" onclick="App._backToAmount()">← แก้จำนวน</button><button class="btn btn-primary" ${hasEnoughForTransfer ? `style="background:${color};box-shadow:0 4px 16px ${color}44"` : 'disabled style="opacity:.45;cursor:not-allowed"'} onclick="App.saveTx()">${S.txMode === 'edit' ? 'บันทึก' : `บันทึก ${type === 'income' ? '+' : type === 'expense' ? '-' : ''}฿${display}`}</button></div>`}
+        ${`<div class="add-detail-actions add-detail-actions-calm"><button type="button" class="btn btn-secondary" onclick="App._backToAmount()">แก้จำนวน</button><button type="button" class="btn btn-primary tx-save-btn"${hasEnoughForTransfer ? '' : ' disabled'} onclick="App.saveTx()">${S.txMode === 'edit' ? 'บันทึก' : `บันทึก ${sign}฿${display}`}</button></div>`}
       </div>`
     if (_savedScroll > 0) {
       requestAnimationFrame(() => {
@@ -4657,12 +4449,6 @@ App.pickEmoji=(p,e)=>{
     return Calc.monthLabel ? Calc.monthLabel(ym) : ''
   }
 
-  function secHdr(title, actionLabel, action) {
-    return App._sectionHeader
-      ? App._sectionHeader(title, actionLabel, action)
-      : `<div class="section-header"><h3>${ESC(title)}</h3>${actionLabel ? `<button type="button" onclick="${action}">${ESC(actionLabel)}</button>` : ''}</div>`
-  }
-
   function createStarterWallet() {
     return {
       id: Calc.genId ? Calc.genId() : `w_${Date.now()}`,
@@ -4719,14 +4505,13 @@ App.pickEmoji=(p,e)=>{
   // action; the buttons then stack: confirm, extra, cancel.
   App.showConfirm = function({ title = 'ยืนยัน', body = '', bodyHtml = false, confirmLabel = 'ยืนยัน', cancelLabel = 'ยกเลิก', danger = false, requireText = '', input = null, icon = '', choices = null, choice = '', note = '', extraLabel = '', extraDanger = false, hideCancel = false, onExtra, onConfirm, onCancel } = {}) {
     document.getElementById('v23-confirm-overlay')?.remove()
-    const calm = document.documentElement.classList.contains('ui-v2') && Boolean(window.MTIcons)
     const el = document.createElement('div')
     el.id = 'v23-confirm-overlay'
-    el.className = `v23-confirm-overlay${calm ? ' cm-dialog' : ''}`
+    el.className = `v23-confirm-overlay${' cm-dialog'}`
     const inputAttrs = input ? `type="text" placeholder="${ESC(input.placeholder || '')}" value="${ESC(input.value || '')}"${input.maxLength ? ` maxlength="${Number(input.maxLength)}"` : ''} autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="${ESC(input.label || title)}"` : ''
     el.innerHTML = `
       <div class="v23-confirm-sheet" role="alertdialog" aria-modal="true" aria-labelledby="v23-confirm-title">
-        ${calm && icon && MTIcons.has(icon) ? `<div class="cm-dialog-icon">${MTIcons.tile(icon, { size: 'lg' })}</div>` : ''}
+        ${icon && MTIcons.has(icon) ? `<div class="cm-dialog-icon">${MTIcons.tile(icon, { size: 'lg' })}</div>` : ''}
         <div class="v23-confirm-title" id="v23-confirm-title">${ESC(title)}</div>
         ${body ? `<div class="v23-confirm-body">${bodyHtml ? body : ESC(body)}</div>` : ''}
         ${requireText ? `<div class="v23-confirm-body" style="margin-top:8px">พิมพ์ <strong>${ESC(requireText)}</strong> เพื่อยืนยัน</div><input id="v23-confirm-text-input" class="v23-confirm-text-input" type="text" placeholder="${ESC(requireText)}" autocomplete="off" autocorrect="off" spellcheck="false">` : ''}
@@ -4890,7 +4675,6 @@ Calc.getUsableMoney = function(wallets, state = null) {
   // `.home-calm-top` (hero + stats + ต้องจัดการ), digit-roll/diff use
   // `.mt-net-value` / [data-val-key], dedup reads `.mt-recurring-alert-name`
   // and `.dashboard-upcoming-alerts .mt-alert-row-name`.
-  const isCalmHome = () => !!document.documentElement?.classList.contains('ui-v2') && !!window.MTIcons
   function renderDashboardCalm(d) {
     const I = window.MTIcons
     const hide = !!S.settings?.hideMoney
@@ -5052,95 +4836,8 @@ Calc.getUsableMoney = function(wallets, state = null) {
     // Month nav (last 6 months, newest first)
     const months = Calc.getMonths ? Calc.getMonths(6) : [thisMonth]
 
-    // v2 redesign (flag on): greeting moves INTO the brand header card below;
-    // the plain app-name topbar is dropped. Production path is untouched.
-    const v2 = document.documentElement.classList.contains('ui-v2')
     const v2hour = new Date().getHours()
     const v2greet = v2hour < 12 ? 'สวัสดีตอนเช้า' : v2hour < 17 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนค่ำ'
-    // Inline SVG icons for eye / eye-off (Tabler paths, stroke="currentColor" → white on header)
-    const _svgAttr = 'xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"'
-    const v2SvgEye    = `<svg ${_svgAttr}><path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M21 12c-2.4 4-5.4 6-9 6c-3.6 0-6.6-2-9-6c2.4-4 5.4-6 9-6c3.6 0 6.6 2 9 6"/></svg>`
-    const v2SvgEyeOff = `<svg ${_svgAttr}><path d="M10.585 10.587a2 2 0 0 0 2.829 2.828"/><path d="M16.681 16.673a8.717 8.717 0 0 1-4.681 1.327c-3.6 0-6.6-2-9-6 1.272-2.12 2.712-3.678 4.32-4.674m2.86-1.146a9.055 9.055 0 0 1 1.82-.18c3.6 0 6.6 2 9 6-.666 1.11-1.379 2.067-2.138 2.87"/><path d="M3 3l18 18"/></svg>`
-
-    let html = `
-      ${v2 ? '' : `<div class="mt-topbar">
-        <div>
-          <div class="mt-title">Financial Tracker <span id="mt-offline-dot" class="mt-offline-dot"${S._isOffline ? '' : ' hidden'}>● ออฟไลน์</span></div>
-          <div class="mt-subtitle">ศูนย์รวมการเงินและสิทธิพิเศษ</div>
-        </div>
-        <div class="mt-topbar-actions">
-          <button class="mt-hide-btn" onclick="App.refreshDashboard()">↻</button>
-          <button class="mt-hide-btn" onclick="App.toggleHideMoney()">${S.settings.hideMoney ? '👁' : '🙈'}</button>
-        </div>
-      </div>`}
-      ${S._ledgerIssues?.length ? `<div class="mt-integrity-warn" onclick="App._showLedgerIssues()">⚠ พบรายการ ${S._ledgerIssues.length} รายการอ้างถึงกระเป๋าที่ไม่มีอยู่แล้ว — แตะเพื่อดูรายละเอียด</div>` : ''}
-      ${v2 ? '' : `<div class="dash-month-nav">${months.map(m =>
-        `<button class="chip${m === dm ? ' active' : ''}" onclick="App.setDashMonth(${MTSafeRender.jsArg(m)})">${ESC(mlabel(m))}</button>`
-      ).join('')}</div>`}`
-
-    // Recurring due alerts (current month only)
-    if (isCurrentMonth) {
-      const due = getOverdueRecurring()
-      if (due.length) {
-        html += `<div class="sec-title" style="margin-top:4px;margin-bottom:6px">🔁 รายการประจำที่ถึงกำหนด</div>`
-        due.forEach(r => {
-          const overdueCount = Number(r._overdueCount || 0)
-          const overdueTag = overdueCount > 1
-            ? `<span class="mt-recurring-overdue-badge">⚠ เกินกำหนด ${overdueCount} รอบ</span>`
-            : ''
-          html += `<div class="mt-recurring-alert" onclick="App.openRecurringScreen()" style="cursor:pointer" title="ดูรายการประจำทั้งหมด">
-            <div class="mt-recurring-alert-info">
-              <span class="mt-recurring-alert-icon">${ESC(r.icon || '🔁')}</span>
-              <div>
-                <div class="mt-recurring-alert-name">${ESC(r.name)}${overdueTag}</div>
-                <div class="mt-recurring-alert-amount">${FMT(r.amount)}${overdueCount > 1 ? ` · ครั้งนี้: ${ESC(r.nextDueDate || '')}` : ''}</div>
-              </div>
-            </div>
-            <div class="mt-recurring-alert-btns" onclick="event.stopPropagation()">
-              <button class="btn btn-primary btn-sm" onclick="App.postRecurringNow(${MTSafeRender.jsArg(r.id)})">บันทึก</button>
-              <button class="btn btn-secondary btn-sm" onclick="App.skipRecurringNow(${MTSafeRender.jsArg(r.id)})">ข้าม</button>
-            </div>
-          </div>`
-        })
-      }
-    }
-
-    // Monthly summary banner (วันที่ 1-5 ของเดือน, เฉพาะที่ยังไม่แสดง)
-    if (isCurrentMonth) {
-      const _summaryData = App._checkMonthlySummary?.()
-      if (_summaryData) {
-        const { stats: sumStats, lastMonth } = _summaryData
-        const sumIncome = sumStats.income || 0
-        const sumExpense = sumStats.expense || 0
-        const sumNet = sumStats.net || 0
-        const savingsPct = sumStats.savingsRate || 0
-        const isDeficit = sumNet < 0
-        const mLabel = Calc.monthLabel(lastMonth)
-        const expCats = S.categories?.expense || []
-        const catBreakdown = Calc.getCategoryBreakdown(S.transactions, lastMonth, {
-          type: 'expense', categories: expCats
-        }).slice(0, 3)
-        const catText = catBreakdown.map(c => `${c.icon || '📦'} ${ESC(c.label)} ${FMT(c.amount)}`).join('  ·  ')
-        const savingChipHtml = isDeficit
-          ? `<span class="mt-sb-saving mt-sb-saving--bad">ขาดดุล ${FMT(Math.abs(sumNet))}</span>`
-          : `<span class="mt-sb-saving mt-sb-saving--good">ออม ${Math.round(savingsPct)}%${sumNet > 0 ? ' ▲' : ''}</span>`
-        html += `<div class="mt-summary-banner" id="mt-summary-banner">
-          <div class="mt-summary-banner-close" onclick="App._dismissMonthlySummary(${MTSafeRender.jsArg(lastMonth)})">×</div>
-          <div class="mt-summary-banner-head">🎉 สรุปเดือน ${ESC(mLabel)}</div>
-          <div class="mt-summary-banner-stats">
-            <span class="mt-sb-income">รายรับ ${FMT(sumIncome)}</span>
-            <span class="mt-sb-dot"> · </span>
-            <span class="mt-sb-expense">รายจ่าย ${FMT(sumExpense)}</span>
-            <span class="mt-sb-dot"> · </span>
-            ${savingChipHtml}
-          </div>
-          ${catText ? `<div class="mt-summary-banner-cats">${catText}</div>` : ''}
-          <div class="mt-summary-banner-actions">
-            <button class="btn btn-sm" onclick="App._showMonthlySummaryDetail(${MTSafeRender.jsArg(lastMonth)})">ดูรายละเอียด</button>
-          </div>
-        </div>`
-      }
-    }
 
     const healthyPct = (() => {
       const income  = Number(stats.income  || 0)
@@ -5181,73 +4878,6 @@ Calc.getUsableMoney = function(wallets, state = null) {
       return values.some(v => Math.abs(v) > 0) ? values : []
     })()
 
-    function renderNetSparkline(values) {
-      const width = 270
-      const height = 86
-      const pad = 8
-      // No data — render a neutral flat line in the middle
-      if (!values.length) {
-        const y = (height / 2).toFixed(1)
-        const x1 = pad.toFixed(1)
-        const x2 = (width - pad).toFixed(1)
-        return `<svg class="mt-net-sparkline" viewBox="0 0 ${width} ${height}" aria-hidden="true">
-          <path class="mt-net-spark-path" d="M${x1},${y} L${x2},${y}" style="opacity:.25"></path>
-        </svg>`
-      }
-      const min = Math.min(...values)
-      const max = Math.max(...values)
-      const span = Math.max(1, max - min)
-      const points = values.map((value, index) => {
-        const x = pad + (index * (width - pad * 2)) / Math.max(1, values.length - 1)
-        const y = height - pad - ((value - min) / span) * (height - pad * 2)
-        return [Number(x.toFixed(1)), Number(y.toFixed(1))]
-      })
-      const d = points.map(([x, y], index) => `${index ? 'L' : 'M'}${x},${y}`).join(' ')
-      const area = `${d} L${points[points.length - 1][0]},${height - pad} L${points[0][0]},${height - pad} Z`
-      return `<svg class="mt-net-sparkline" viewBox="0 0 ${width} ${height}" aria-hidden="true">
-        <path class="mt-net-spark-area" d="${area}"></path>
-        <path class="mt-net-spark-path" d="${d}"></path>
-        ${points.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.1"></circle>`).join('')}
-      </svg>`
-    }
-
-    function renderNetRing(pct) {
-      const circumference = 2 * Math.PI * 42
-      // No data yet — show CTA to add first transaction
-      if (pct === null) {
-        return `<div class="mt-net-ring mt-net-ring--empty" role="button" tabindex="0"
-          aria-label="ยังไม่มีข้อมูล แตะเพื่อเพิ่มรายการแรก"
-          onclick="App.openAddTx()" style="cursor:pointer" title="เพิ่มรายการแรกเพื่อดูสถานะการเงิน">
-          <svg viewBox="0 0 112 112" aria-hidden="true">
-            <circle class="mt-net-ring-track" cx="56" cy="56" r="42" stroke-dasharray="4 6"></circle>
-          </svg>
-          <div class="mt-net-ring-text" style="font-size:10px;gap:2px">
-            <span>แตะ +</span><span style="font-size:9px;opacity:.7">เริ่มบันทึก</span>
-          </div>
-        </div>`
-      }
-      const safePct = Math.max(0, Math.min(100, Number(pct) || 0))
-      const offset = circumference * (1 - safePct / 100)
-      return `<div class="mt-net-ring" role="button" tabindex="0"
-        aria-label="สถานะการเงิน ${safePct}% Healthy — แตะเพื่อดูรายละเอียด"
-        onclick="App._showHealthyBreakdown()" style="cursor:pointer">
-        <svg viewBox="0 0 112 112" aria-hidden="true">
-          <circle class="mt-net-ring-track" cx="56" cy="56" r="42"></circle>
-          <circle class="mt-net-ring-fill" cx="56" cy="56" r="42" style="stroke-dasharray:${circumference.toFixed(2)};stroke-dashoffset:${offset.toFixed(2)}"></circle>
-        </svg>
-        <div class="mt-net-ring-text"><strong>${safePct}%</strong><span>Healthy</span></div>
-      </div>`
-    }
-
-    function renderNetMetric({ tone, icon, label, value, sub }) {
-      return `<div class="mt-net-metric mt-net-metric-${tone}">
-        <span class="mt-net-metric-icon" aria-hidden="true">${icon}</span>
-        <small>${label}</small>
-        <strong>${value}</strong>
-        ${sub ? `<em>${sub}</em>` : ''}
-      </div>`
-    }
-
     const unpaidBillTotal = Number(usable.upcomingReserved || 0)
     const debtTotal = Number(currentNetWorth.liabilities || usable.creditDebt || 0)
     const prevMonth = Calc.getPreviousMonth?.(dm) || Calc.getMonths?.(2)?.[1] || ''
@@ -5266,199 +4896,28 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const incomeCompareSub = monthCompareSub(stats.income, prevMonthly?.income, 'ยังไม่มีรายรับ')
     const expenseCompareSub = monthCompareSub(stats.expense, prevMonthly?.expense, 'ยังไม่มีรายจ่าย')
 
-    if (isCalmHome()) {
-      const allBudgets = [...expBudgets].filter(b => Number(b.monthlyLimit || 0) > 0).sort((a, b) => Number(b.pct || 0) - Number(a.pct || 0))
-      const assetTotal = types => visibleAssets.filter(w => types.includes(w.type)).reduce((sum, w) => sum + Number(types.includes('gold') && App._investmentValueTHB ? App._investmentValueTHB(w) : (w.balance || 0)), 0)
-      const calmHtml = renderDashboardCalm({
-        dm, months, stats, greet: v2greet, netWorth: dashboardNetWorth, usableNet: Number(usable.net || 0),
-        incomeSub: incomeCompareSub, expenseSub: expenseCompareSub,
-        alertCards: nearDueCards, recurringDue: isCurrentMonth ? getOverdueRecurring() : [],
-        healthyPct, debtTotal, unpaidBillTotal,
-        buckets: [
-          { key: 'cash', name: 'เงินสด', value: assetTotal(['bank', 'cash', 'ewallet']), onclick: "App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-assets')))" },
-          { key: 'invest', name: 'การลงทุน', value: assetTotal(['gold', 'fcd']), onclick: "App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-invest')))" },
-          { key: 'crypto', name: 'Crypto', value: cryptoSummary.totalValueTHB, onclick: 'App.openCryptoPortfolioDetail()' },
-        ],
-        summary: isCurrentMonth ? App._checkMonthlySummary?.() : null,
-        budgetRows: allBudgets.slice(0, 3), hiddenBudgetCount: Math.max(0, allBudgets.length - 3), hiddenOver: allBudgets.slice(3).filter(b => b.over).length, dailyChip,
-        recent,
-      })
-      const calmTarget = document.getElementById('dashboard-content')
-      if (calmTarget) calmTarget.innerHTML = calmHtml
-      App._bindTxRows?.('dashboard-content')
-      App._headerB?.('page-dashboard', { title: 'สินทรัพย์สุทธิ', figure: () => moneyFmt(Calc.getNetWorth ? Calc.getNetWorth(S.wallets).net : 0) })
-      try { document.getElementById('meta-theme')?.setAttribute('content', getComputedStyle(document.body).backgroundColor) } catch (_) {}
-      window.MTBoot?.mark?.('app.renderDashboard.done', { duration: Math.round((performance.now() - dashboardRenderStart) * 10) / 10, calm: true })
-      return
-    }
-    document.querySelector('#page-dashboard > .cm-collapsed-bar')?.remove()
-
-    html += `
-      <div class="mt-net-card" aria-label="สรุปการเงิน">
-        ${v2 ? `<div class="v2-dash-greet">
-          <div class="g-hi">${v2greet}<span id="mt-offline-dot" class="mt-offline-dot v2-offline-dot"${S._isOffline ? '' : ' hidden'}>● ออฟไลน์</span></div>
-          <div class="g-actions">
-            <button class="g-icon" type="button" onclick="App.toggleHideMoney()" aria-label="ซ่อน/แสดงยอดเงิน">${S.settings.hideMoney ? v2SvgEyeOff : v2SvgEye}</button>
-            <button class="g-icon" type="button" onclick="App.openUpcomingScreen()" aria-label="รายการที่จะถึง"><i class="ti ti-bell" aria-hidden="true"></i></button>
-            <button class="g-avatar" type="button" onclick="App.showPage('more')" aria-label="โปรไฟล์และตั้งค่า"><i class="ti ti-user" aria-hidden="true"></i></button>
-          </div>
-        </div>` : ''}
-        ${v2 ? `<div class="v2-month-nav">${months.map(m =>
-          `<button class="chip${m === dm ? ' active' : ''}" onclick="App.setDashMonth(${MTSafeRender.jsArg(m)})">${ESC(mlabel(m))}</button>`
-        ).join('')}</div>` : ''}
-        <div class="mt-net-hero">
-          <div class="mt-net-main">
-            <div class="mt-net-label">สินทรัพย์สุทธิ</div>
-            <div class="mt-net-value" data-val-key="dashboard-net-worth">${dashboardNetWorth < 0 && !S.settings.hideMoney ? '-' : ''}${FMT(Math.abs(dashboardNetWorth))}</div>
-            <button class="mt-net-cash-link" type="button" onclick="App.showPage('wallets')" aria-label="ดูเงินพร้อมใช้">
-              <span>เงินพร้อมใช้</span>
-              <strong data-val-key="dashboard-usable-cash" style="font-weight:  600 !important;">${usable.net < 0 && !S.settings.hideMoney ? '-' : ''}${FMT(Math.abs(usable.net))}</strong>
-              <i aria-hidden="true"> ›</i>
-            </button>
-          </div>
-          <div class="mt-net-chart" aria-hidden="true">
-            ${renderNetSparkline(sparkValues)}
-          </div>
-          ${v2 ? '' : `<div class="mt-net-status">
-            <div class="mt-net-status-label">สถานะการเงิน</div>
-            ${renderNetRing(healthyPct)}
-          </div>`}
-        </div>
-        <div class="mt-net-split" aria-label="สรุปรายรับรายจ่ายและภาระ">
-          ${renderNetMetric({ tone: 'income', icon: '↓', label: 'รายรับ', value: `+${FMT(stats.income)}`, sub: incomeCompareSub })}
-          ${renderNetMetric({ tone: 'expense', icon: '↑', label: 'รายจ่าย', value: `-${FMT(stats.expense)}`, sub: expenseCompareSub })}
-          ${v2 ? '' : `${renderNetMetric({ tone: 'debt', icon: '▣', label: 'หนี้สิน', value: FMT(debtTotal)})}
-          ${renderNetMetric({ tone: 'bill', icon: '□', label: 'บิลค้างจ่าย', value: FMT(unpaidBillTotal)})}`}
-        </div>
-      </div>`
-
-    // v2 redesign (flag on): additive AI bar + quick actions, reordered via CSS.
-    // Purely additive — the net-card markup above is untouched so all existing
-    // dashboard behaviour (digit-roll, hide-money flip, net canvas) keeps working.
-    if (v2) {
-      html += `<div class="mt-v2-actions">
-        <div class="v2-ai-bar" onclick="App.openAskMyMoney&&App.openAskMyMoney()" role="button" tabindex="0" aria-label="ถามเรื่องเงินของคุณ">
-          <span class="txt"><i class="ti ti-message-chatbot" aria-hidden="true"></i><span>ถามเรื่องเงินของคุณ</span></span>
-          <i class="ti ti-microphone" aria-hidden="true"></i>
-        </div>
-      </div>`
-      // Density moved out of the hero (ref: calm header = balance + 2 bento):
-      // health ring / debt / unpaid-bill become a bento row in the body sheet.
-      // Overview group label — ties the two bento rows (stats + wallet buckets)
-      // into one intentional "ภาพรวม" section (both share order:-8 in CSS).
-      html += `<div class="v2-overview-label">ภาพรวม</div>`
-      html += `<div class="v2-bento mt-dash-stat-bento">
-        <div class="v2-bento-card" role="button" tabindex="0" onclick="App._showHealthyBreakdown&&App._showHealthyBreakdown()"><div class="lbl"><i class="ti ti-heart" aria-hidden="true"></i> สถานะการเงิน</div><div class="val big">${healthyPct == null ? '—' : healthyPct + '%'}</div></div>
-        <div class="v2-bento-card amber"><div class="lbl"><i class="ti ti-credit-card" aria-hidden="true"></i> หนี้สิน</div><div class="val big">${S.settings?.hideMoney ? '฿*****' : FMT(debtTotal)}</div></div>
-        <div class="v2-bento-card"><div class="lbl"><i class="ti ti-file-text" aria-hidden="true"></i> บิลค้างจ่าย</div><div class="val big">${S.settings?.hideMoney ? '฿*****' : FMT(unpaidBillTotal)}</div></div>
-      </div>`
-    }
-
-    if (nearDueCards.length) {
-      const nearDueTotal = nearDueCards.reduce((sum, card) => sum + Number(card.used || 0), 0)
-      const nearDueDaysLeft = Number(nearDueCards[0].due.daysLeft ?? 0)
-      const nearDueBadge = nearDueDaysLeft < 0 ? `เลยกำหนด ${-nearDueDaysLeft} วัน` : nearDueDaysLeft === 0 ? 'วันนี้' : `อีก ${nearDueDaysLeft} วัน`
-      html += `<div class="mt-alert-card">
-        <div class="mt-alert-title">บิลบัตรเครดิตที่ต้องชำระ <span class="mt-alert-badges"><em>${ESC(nearDueBadge)}</em><span class="mt-alert-badge-total">${S.settings?.hideMoney ? '฿*****' : `รวม ${FMT(nearDueTotal)}`}</span></span></div>
-        ${nearDueCards.map(card => `
-          <div class="mt-alert-row" onclick="App.openCCDetail(${MTSafeRender.jsArg(card.id)})">
-            <div class="mt-alert-row-info">
-              <span class="mt-alert-row-name">${ESC(card.icon || '💳')} ${ESC(card.name)} · ${ESC(card.due.dueStr)}</span>
-            </div>
-            <div class="mt-alert-row-amt">${S.settings?.hideMoney ? '฿*****' : FMT(card.used)}</div>
-          </div>`).join('')}
-      </div>`
-    }
-
-    const cashWalletTypes = new Set(['bank', 'cash', 'ewallet'])
-    const investmentWalletTypes = new Set(['gold', 'fcd'])
-    const cashTotal = visibleAssets
-      .filter(w => cashWalletTypes.has(w.type))
-      .reduce((sum, w) => sum + Number(w.balance || 0), 0)
-    const investmentTotal = visibleAssets
-      .filter(w => investmentWalletTypes.has(w.type))
-      .reduce((sum, w) => sum + Number(App._investmentValueTHB ? App._investmentValueTHB(w) : (w.balance || 0)), 0)
-    const miniCards = [
-      { icon: v2 ? '<i class="ti ti-cash" aria-hidden="true"></i>' : '💵', value: cashTotal, name:'เงินสด', onclick:"App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-assets')))" },
-      { icon: v2 ? '<i class="ti ti-chart-line" aria-hidden="true"></i>' : '📈', value: investmentTotal, name:'การลงทุน', onclick:"App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-invest')))" },
-      { icon: v2 ? '<i class="ti ti-coin" aria-hidden="true"></i>' : '🪙', value: cryptoSummary.totalValueTHB, name:'Crypto', onclick:'App.openCryptoPortfolioDetail()' },
-    ]
-    html += `<div class="mt-wallet-mini-grid">${miniCards.map(card => `
-        <div class="mt-wallet-mini" onclick="${card.onclick}">
-          <div class="icon">${card.icon}</div>
-          <div class="value" style="font-weight:600">${S.settings?.hideMoney ? '฿*****' : FMT(card.value)}</div>
-          <div class="name">${card.name}</div>
-        </div>`).join('')}</div>`
-
-    const allBudgetRows = [...expBudgets]
-      .filter(b => Number(b.monthlyLimit || 0) > 0)
-      .sort((a, b) => Number(b.pct || 0) - Number(a.pct || 0))
-    const MAX_BUDGET_ROWS = 3
-    const budgetRows = allBudgetRows.slice(0, MAX_BUDGET_ROWS)
-    const hiddenBudgetCount = allBudgetRows.length - MAX_BUDGET_ROWS
-    if (budgetRows.length) {
-      html += secHdr('งบประมาณเดือนนี้', 'ดูรายงาน', "App.setRptView('budget');App.showPage('reports')")
-      html += `<div class="card card-pad">`
-      budgetRows.forEach(b => {
-        const barColor = b.over ? 'var(--expense)' : b.pct > 80 ? 'var(--amber)' : 'var(--income)'
-        html += `<div class="v2-budget-row" style="margin-bottom:12px">
-          <div class="v2-budget-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px;gap:8px">
-            <span class="v2-budget-name" style="font-weight:600">${ESC(b.icon)} ${ESC(b.label)}</span>
-            <div class="v2-budget-meta" style="display:flex;align-items:center;gap:6px;flex-shrink:0">
-              ${dailyChip(b)}
-              <span class="v2-budget-amt" style="color:${b.over ? 'var(--expense)' : 'var(--muted)'};font-weight:600">${FMT(b.spent)} / ${FMT(b.monthlyLimit)}</span>
-            </div>
-          </div>
-          <div class="progress-bar"><div class="progress-fill" style="width:${Math.min(100,Math.max(0,b.pct))}%;background:${barColor}"></div></div>
-          ${b.over
-            ? `<div class="v2-budget-note over" style="font-size:11px;color:var(--expense);margin-top:3px;font-weight:600">เกิน ${FMT(b.spent - b.monthlyLimit)} <span style="font-weight:400;opacity:.8">(${Math.round(b.rawPct ?? b.pct)}%)</span></div>`
-            : b.pct > 80
-              ? `<div class="v2-budget-note warn" style="font-size:11px;color:var(--amber);margin-top:3px">เหลือ ${FMT(b.monthlyLimit - b.spent)}</div>`
-              : ''}
-        </div>`
-      })
-      if (hiddenBudgetCount > 0) {
-        const hiddenOver = allBudgetRows.slice(MAX_BUDGET_ROWS).filter(b => b.over).length
-        html += `<button class="btn btn-secondary btn-sm" style="width:100%;margin-top:4px" onclick="App.setRptView('budget');App.showPage('reports')">ดูอีก ${hiddenBudgetCount} หมวด${hiddenOver > 0 ? ` · ${hiddenOver} เกิน` : ''}</button>`
-      }
-      html += `</div>`
-      html += `<div style="height:1px;background:var(--border,#e2e8f0);margin:10px 4px"></div>`
-    }
-
-    html += secHdr('รายการล่าสุด', 'ดูทั้งหมด', "App.showPage('transactions')")
-    if (v2 && recent.length) {
-      // v2: group by calendar day with day labels
-      const todayStr2 = getTODAY()
-      const yestStr = (() => { const d = new Date(); d.setDate(d.getDate()-1); return _localDateStr(d) })()
-      const seenDays = {}; const dayGroups = []
-      recent.forEach(t => {
-        const day = (t.date || '').slice(0,10)
-        if (!seenDays[day]) { seenDays[day] = []; dayGroups.push(day) }
-        seenDays[day].push(t)
-      })
-      dayGroups.forEach(day => {
-        const dayLabel = day === todayStr2 ? 'วันนี้' : day === yestStr ? 'เมื่อวาน' : (Calc.shortDate ? Calc.shortDate(day) : day)
-        html += `<div class="v2-day-label">${ESC(dayLabel)}</div>`
-        html += `<div class="card" style="margin-bottom:8px"><div style="padding:0 16px">${seenDays[day].map(t => App._txRow(t)).join('')}</div></div>`
-      })
-      html += '<div style="height:22px"></div>'
-    } else {
-      html += `<div class="card" style="margin-bottom:22px"><div style="padding:0 16px">${
-        recent.length
-          ? recent.map(t => App._txRow(t)).join('')
-          : (App._emptyState ? App._emptyState('📋','ยังไม่มีรายการ','แตะ + เพิ่มรายการแรก') : '<div class="empty-state">ยังไม่มีรายการ</div>')
-      }</div></div>`
-    }
-
-    const target = document.getElementById('dashboard-content')
-    if (target) target.innerHTML = html
+    const allBudgets = [...expBudgets].filter(b => Number(b.monthlyLimit || 0) > 0).sort((a, b) => Number(b.pct || 0) - Number(a.pct || 0))
+    const assetTotal = types => visibleAssets.filter(w => types.includes(w.type)).reduce((sum, w) => sum + Number(types.includes('gold') && App._investmentValueTHB ? App._investmentValueTHB(w) : (w.balance || 0)), 0)
+    const calmHtml = renderDashboardCalm({
+      dm, months, stats, greet: v2greet, netWorth: dashboardNetWorth, usableNet: Number(usable.net || 0),
+      incomeSub: incomeCompareSub, expenseSub: expenseCompareSub,
+      alertCards: nearDueCards, recurringDue: isCurrentMonth ? getOverdueRecurring() : [],
+      healthyPct, debtTotal, unpaidBillTotal,
+      buckets: [
+        { key: 'cash', name: 'เงินสด', value: assetTotal(['bank', 'cash', 'ewallet']), onclick: "App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-assets')))" },
+        { key: 'invest', name: 'การลงทุน', value: assetTotal(['gold', 'fcd']), onclick: "App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-invest')))" },
+        { key: 'crypto', name: 'Crypto', value: cryptoSummary.totalValueTHB, onclick: 'App.openCryptoPortfolioDetail()' },
+      ],
+      summary: isCurrentMonth ? App._checkMonthlySummary?.() : null,
+      budgetRows: allBudgets.slice(0, 3), hiddenBudgetCount: Math.max(0, allBudgets.length - 3), hiddenOver: allBudgets.slice(3).filter(b => b.over).length, dailyChip,
+      recent,
+    })
+    const calmTarget = document.getElementById('dashboard-content')
+    if (calmTarget) calmTarget.innerHTML = calmHtml
     App._bindTxRows?.('dashboard-content')
-    // Item 22: sync browser chrome colour to brand header when v2 is on
-    if (v2) {
-      const isDark = document.documentElement.classList.contains('dark')
-      document.getElementById('meta-theme')?.setAttribute('content', isDark ? '#0b3a88' : '#1065dc')
-    }
-    window.MTBoot?.mark?.('app.renderDashboard.done', { duration: Math.round((performance.now() - dashboardRenderStart) * 10) / 10 })
+    App._headerB?.('page-dashboard', { title: 'สินทรัพย์สุทธิ', figure: () => moneyFmt(Calc.getNetWorth ? Calc.getNetWorth(S.wallets).net : 0) })
+    try { document.getElementById('meta-theme')?.setAttribute('content', getComputedStyle(document.body).backgroundColor) } catch (_) {}
+    window.MTBoot?.mark?.('app.renderDashboard.done', { duration: Math.round((performance.now() - dashboardRenderStart) * 10) / 10, calm: true })
   }
 
   // Sync offline indicator without full re-render
@@ -5469,7 +4928,6 @@ Calc.getUsableMoney = function(wallets, state = null) {
 
   // Show Healthy% score breakdown popup
   // Calm Minimal (spec §3.9 dialog): score + three metric rows, one button.
-  const homeDialogCalm = () => document.documentElement.classList.contains('ui-v2') && Boolean(window.MTIcons)
   App._healthyBreakdownCalmHtml = function (b) {
     const E = MTSafeRender.escapeHtml
     const clamp = n => Math.round(Math.max(0, Math.min(100, Number(n) || 0)))
@@ -5515,39 +4973,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
   App._showHealthyBreakdown = function() {
     const b = S._lastHealthyBreakdown
     if (!b) return
-    if (homeDialogCalm()) {
-      App.showConfirm({ title: 'สุขภาพการเงิน', bodyHtml: true, body: App._healthyBreakdownCalmHtml(b), confirmLabel: 'เข้าใจแล้ว', hideCancel: true, onConfirm() {} })
-      return
-    }
-    const ESC2 = MTSafeRender.escapeHtml
-    const pct = n => `${Math.round(Math.max(0, Math.min(100, n)))}%`
-    const savingsPctText = b.savingsRate > 0 ? `ออม ${pct(b.savingsRate * 100)} ของรายรับ` : 'รายจ่ายมากกว่ารายรับ'
-    App.showConfirm({
-      title: `${Math.round(b.raw)}% Healthy`,
-      bodyHtml: true,
-      body: `<div style="font-size:13px;line-height:1.7;color:var(--text)">
-        <div style="margin-bottom:10px;color:var(--muted);font-size:12px">คะแนนสุขภาพการเงินของคุณ (เกณฑ์ 50/30/20)</div>
-        <div style="display:flex;flex-direction:column;gap:8px">
-          <div class="healthy-breakdown-row">
-            <span>💰 Savings Rate</span>
-            <span style="font-weight:700;color:${b.savingsScore >= 50 ? 'var(--income)' : 'var(--expense)'}">${pct(b.savingsScore)}</span>
-          </div>
-          <div style="font-size:11px;color:var(--muted);margin:-4px 0 0 20px">${ESC2(savingsPctText)} · เกณฑ์ดี ≥ 20% · น้ำหนัก 50%</div>
-          <div class="healthy-breakdown-row">
-            <span>💳 Debt Burden</span>
-            <span style="font-weight:700;color:${b.debtScore >= 70 ? 'var(--income)' : 'var(--amber)'}">${pct(b.debtScore)}</span>
-          </div>
-          <div style="font-size:11px;color:var(--muted);margin:-4px 0 0 20px">ยิ่งหนี้น้อยเทียบกับเงินสด = คะแนนยิ่งสูง · น้ำหนัก 30%</div>
-          <div class="healthy-breakdown-row">
-            <span>🛡️ Emergency Buffer</span>
-            <span style="font-weight:700;color:${b.bufferScore >= 70 ? 'var(--income)' : 'var(--amber)'}">${pct(b.bufferScore)}</span>
-          </div>
-          <div style="font-size:11px;color:var(--muted);margin:-4px 0 0 20px">เกณฑ์ดี = มีเงินสำรอง 3 เดือนของรายจ่าย · น้ำหนัก 20%</div>
-        </div>
-      </div>`,
-      confirmLabel: 'เข้าใจแล้ว',
-      onConfirm() {}
-    })
+    App.showConfirm({ title: 'สุขภาพการเงิน', bodyHtml: true, body: App._healthyBreakdownCalmHtml(b), confirmLabel: 'เข้าใจแล้ว', hideCancel: true, onConfirm() {} })
   }
 
   // แสดง popup รายละเอียด orphaned transactions
@@ -5646,12 +5072,12 @@ Calc.getUsableMoney = function(wallets, state = null) {
         ).join('')
       : '<div style="color:var(--muted);font-size:12px">ไม่มีรายจ่าย</div>'
 
-    const calmBody = homeDialogCalm() ? App._monthlySummaryCalmHtml({
+    const calmBody = App._monthlySummaryCalmHtml({
       stats, catBreakdown, overBudget: overBudget.length,
       vsExpense: prevStats.expense > 0 && stats.expense > 0
         ? { up: stats.expense > prevStats.expense, pct: Math.round(Math.abs(stats.expense - prevStats.expense) / prevStats.expense * 100) }
         : null,
-    }) : ''
+    })
     App.showConfirm?.({
       title: `สรุปเดือน ${mLabel}`,
       bodyHtml: true,
@@ -6102,35 +5528,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
 
   App.openStorageDiagnostics = function() {
     const report = Storage.getUsageReport()
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) return openStorageCalm(report)
-    const fmtKB = n => `${(n / 1024).toFixed(1)} KB`
-    const KEY_LABELS = {
-      mt_transactions: 'ประวัติธุรกรรม',
-      mt_local_backup_snapshots: 'Backup อัตโนมัติในเครื่อง (สำเนาเต็มของข้อมูลทั้งหมด)',
-      mt_pre_import_backup: 'Backup ก่อน Import (ค้างจากเวอร์ชันเก่า)',
-      mt_wallets: 'กระเป๋าเงิน',
-      mt_reward_ledger: 'ประวัติคะแนน/แคชแบ็กบัตรเครดิต',
-      mt_ai_insight_store: 'ข้อมูลผู้ช่วย AI',
-    }
-    const rowsHtml = report.rows.slice(0, 12).map(r => `
-      <div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">
-        <div style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(KEY_LABELS[r.key] || r.key)}</div>
-        <div style="font-size:13px;font-weight:600;white-space:nowrap">${fmtKB(r.bytes)}</div>
-      </div>`).join('')
-    App.openSubScreen(`
-      <div class="sub-header">
-        <button class="btn-icon" onclick="App.closeSubScreen()">←</button>
-        <h2>พื้นที่จัดเก็บ</h2>
-      </div>
-      <div class="sub-scroll" style="padding:12px 16px 40px">
-        <div class="card card-pad" style="margin-bottom:14px">
-          <div style="font-size:13px;color:var(--muted)">ใช้พื้นที่ทั้งหมด</div>
-          <div style="font-size:22px;font-weight:700;margin-top:2px">${fmtKB(report.totalBytes)}</div>
-        </div>
-        <div class="card card-pad" style="margin-bottom:14px">${rowsHtml}</div>
-        <button class="btn btn-primary" style="width:100%;margin-bottom:10px" onclick="App._freeUpStorageNow()">ล้าง Backup ในเครื่องเพื่อคืนพื้นที่</button>
-        <div style="font-size:12px;color:var(--muted);text-align:center">ไม่ลบข้อมูลการเงินของคุณ · แนะนำให้ส่งออกข้อมูล (JSON) ไว้ก่อน</div>
-      </div>`)
+    return openStorageCalm(report)
   }
 
   App._freeUpStorageNow = function() {
@@ -7419,156 +6817,18 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const tx = (S.transactions || []).find(t => t.id === id)
     if (!tx) return
     const back = backType === 'cc' ? `App.openCCDetail(${MTSafeRender.jsArg(backId)})` : backType === 'wallet' ? `App.openWalletDetail(${MTSafeRender.jsArg(backId)})` : 'App.closeSubScreen()'
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
-      const I = window.MTIcons
-      App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="${back}">${I.glyph('chevL', 22)}</button><h2>รายละเอียดรายการ</h2></div><div class="sub-scroll tx-detail-sub-screen">${App._txDetailRowsHtml(tx)}<div class="tx-detail-actions tx-detail-actions-calm"><button type="button" class="cm-btn" onclick="App.closeSubScreen();App.openEditTx(${MTSafeRender.jsArg(tx.id)})">แก้ไขรายการ</button><div class="tx-detail-actions-row"><button type="button" class="cm-btn ghost" onclick="App.closeSubScreen();App.openDuplicateTx(${MTSafeRender.jsArg(tx.id)})">ทำซ้ำ</button><button type="button" class="cm-btn danger-soft" onclick="App.deleteTxFromSub(${MTSafeRender.jsArg(tx.id)},${MTSafeRender.jsArg(backType || '')},${MTSafeRender.jsArg(backId || '')})">ลบรายการ</button></div>${tx.isRewardReceived ? '<p class="cm-caption">ถ้าลบรายการนี้ จะรับ Cashback รอบนี้ได้ใหม่</p>' : ''}</div></div>`)
-      return
-    }
-    App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="${back}">←</button><h2>รายละเอียดรายการ</h2></div><div class="sub-scroll tx-detail-sub-screen">${App._txDetailRowsHtml(tx)}<div class="tx-action-grid"><button class="btn btn-secondary" onclick="App.closeSubScreen();App.openEditTx(${MTSafeRender.jsArg(tx.id)})">✏️ แก้ไข</button><button class="btn btn-secondary" onclick="App.closeSubScreen();App.openDuplicateTx(${MTSafeRender.jsArg(tx.id)})">⧉ ทำซ้ำ</button></div><button class="btn btn-outline mt-8" onclick="App.deleteTxFromSub(${MTSafeRender.jsArg(tx.id)},${MTSafeRender.jsArg(backType || '')},${MTSafeRender.jsArg(backId || '')})">🗑 ลบรายการ</button>${tx.isRewardReceived ? '<div class="form-hint" style="margin-top:8px">ถ้าลบรายการนี้ จะรับ Cashback รอบนี้ได้ใหม่</div>' : ''}</div>`)
+    const I = window.MTIcons
+    App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="${back}">${I.glyph('chevL', 22)}</button><h2>รายละเอียดรายการ</h2></div><div class="sub-scroll tx-detail-sub-screen">${App._txDetailRowsHtml(tx)}<div class="tx-detail-actions tx-detail-actions-calm"><button type="button" class="cm-btn" onclick="App.closeSubScreen();App.openEditTx(${MTSafeRender.jsArg(tx.id)})">แก้ไขรายการ</button><div class="tx-detail-actions-row"><button type="button" class="cm-btn ghost" onclick="App.closeSubScreen();App.openDuplicateTx(${MTSafeRender.jsArg(tx.id)})">ทำซ้ำ</button><button type="button" class="cm-btn danger-soft" onclick="App.deleteTxFromSub(${MTSafeRender.jsArg(tx.id)},${MTSafeRender.jsArg(backType || '')},${MTSafeRender.jsArg(backId || '')})">ลบรายการ</button></div>${tx.isRewardReceived ? '<p class="cm-caption">ถ้าลบรายการนี้ จะรับ Cashback รอบนี้ได้ใหม่</p>' : ''}</div></div>`)
   }
 
   // ── 4. Reports rollback: restore previous report structure ─────────────────
   // ── Net Worth Trend Chart ────────────────────────────────────────
-  function renderNetWorthView() {
-    const snapshots = (S.netWorthSnapshots || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)))
-    const range = S.nwRange || '3M'
-    const todayStr = getTODAY()
-
-    function addMonthsToDateStr(dateStr, months) {
-      const [y, m, d] = dateStr.split('-').map(Number)
-      const dt = new Date(y, m - 1 + months, d)
-      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
-    }
-    const cutoffs = {
-      '1M': addMonthsToDateStr(todayStr, -1),
-      '3M': addMonthsToDateStr(todayStr, -3),
-      '6M': addMonthsToDateStr(todayStr, -6),
-      '1Y': addMonthsToDateStr(todayStr, -12),
-      'all': '2000-01-01'
-    }
-    const cutoff = cutoffs[range] || cutoffs['3M']
-    const data = snapshots.filter(s => s.date >= cutoff)
-
-    const latest = snapshots[snapshots.length - 1] || { assets: 0, debt: 0, net: 0 }
-    const first = data[0] || latest
-    const delta = (latest.net || 0) - (first.net || 0)
-
-    const fmtAbbr = v => {
-      const n = Number(v || 0)
-      const abs = Math.abs(n)
-      if (abs >= 1000000) return `${(n / 1000000).toFixed(1)}ล.`
-      if (abs >= 1000) return `${(n / 1000).toFixed(0)}K`
-      return `฿${Math.round(n).toLocaleString('en-US')}`
-    }
-    const deltaText = data.length >= 2
-      ? `${delta >= 0 ? '▲' : '▼'} ${fmtAbbr(Math.abs(delta))} จากต้นช่วง`
-      : ''
-    const deltaColor = delta >= 0 ? 'var(--income)' : 'var(--expense)'
-
-    // Range chips
-    const rangeChips = [['1M','1 เดือน'],['3M','3 เดือน'],['6M','6 เดือน'],['1Y','1 ปี'],['all','ทั้งหมด']]
-      .map(([v, l]) => `<button class="chip mini${range === v ? ' active' : ''}" onclick="App._setNWRange('${v}')">${l}</button>`)
-      .join('')
-
-    let html = `<div class="card card-pad" style="margin-bottom:12px">
-      <div class="nw-label">มูลค่าสุทธิปัจจุบัน</div>
-      <div class="nw-value ${latest.net >= 0 ? 'c-income' : 'c-expense'}">${money(latest.net || 0)}</div>
-      <div class="nw-detail">
-        <span class="nw-item">สินทรัพย์ <strong class="c-income">${money(latest.assets || 0)}</strong></span>
-        <span class="nw-item">หนี้สิน <strong class="c-expense">${money(latest.debt || 0)}</strong></span>
-      </div>
-      ${data.length >= 2 ? `<div class="nw-summary-delta" style="color:${deltaColor}">${esc(deltaText)}</div>` : ''}
-    </div>`
-    html += `<div class="chips" style="margin-bottom:12px">${rangeChips}</div>`
-
-    if (!snapshots.length) {
-      return html + App._emptyState('📈', 'ยังไม่มีข้อมูลความมั่งคั่ง', 'เพิ่มกระเป๋าเงินและรายการเพื่อเริ่มติดตาม')
-    }
-    if (!data.length) {
-      return html + `<div class="card card-pad"><div class="list-item-sub">ไม่มีข้อมูลในช่วงที่เลือก · ลองเลือกช่วงเวลาที่นานขึ้น</div></div>`
-    }
-    if (data.length < 2) {
-      return html + `<div class="card card-pad"><div class="list-item-sub">มีข้อมูลเพียง 1 จุดในช่วงนี้ · ใช้แอปต่อไปเพื่อเห็นแนวโน้ม</div></div>`
-    }
-
-    // SVG chart
-    const W = 360, H = 200
-    const PAD = { t: 18, b: 32, l: 8, r: 8 }
-    const innerW = W - PAD.l - PAD.r
-    const innerH = H - PAD.t - PAD.b
-
-    const nets = data.map(s => Number(s.net || 0))
-    const assets = data.map(s => Number(s.assets || 0))
-    const debts = data.map(s => -Number(s.debt || 0))
-    const allVals = [...nets, ...assets, ...debts]
-    const minY = Math.min(0, ...allVals)
-    const maxY = Math.max(0, ...allVals)
-    const rangeY = (maxY - minY) || 1
-
-    const toX = i => PAD.l + (i / (data.length - 1)) * innerW
-    const toY = v => PAD.t + innerH - ((Number(v || 0) - minY) / rangeY) * innerH
-    const zeroY = toY(0)
-
-    const linePath = vals => vals.map((v, i) => `${i === 0 ? 'M' : 'L'}${toX(i).toFixed(1)},${toY(v).toFixed(1)}`).join(' ')
-    const netPath  = linePath(nets)
-    const assetPath = linePath(assets)
-    const debtPath  = linePath(debts)
-    const netArea  = `${netPath} L${toX(data.length - 1).toFixed(1)},${zeroY.toFixed(1)} L${toX(0).toFixed(1)},${zeroY.toFixed(1)} Z`
-
-    // X-axis labels (4–5 points)
-    const LC = Math.min(5, data.length)
-    const lblIdxSet = new Set(Array.from({ length: LC }, (_, i) => Math.round(i * (data.length - 1) / (LC - 1))))
-    const TH_M = ['','ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.']
-    const xLabels = [...lblIdxSet].map(i => {
-      const [, mm, dd] = (data[i].date || '').split('-')
-      const lbl = (range === '1Y' || range === 'all')
-        ? TH_M[parseInt(mm)] || ''
-        : `${parseInt(dd)} ${TH_M[parseInt(mm)] || ''}`
-      return `<text x="${toX(i).toFixed(1)}" y="${H - 4}" text-anchor="middle" class="nw-chart-label">${lbl}</text>`
-    }).join('')
-
-    const zeroLine = minY < 0
-      ? `<line x1="${PAD.l}" y1="${zeroY.toFixed(1)}" x2="${W - PAD.r}" y2="${zeroY.toFixed(1)}" class="nw-chart-zero-line"/>`
-      : ''
-
-    const dotX = toX(data.length - 1).toFixed(1)
-    const dotY = toY(nets[nets.length - 1]).toFixed(1)
-
-    const svg = `<svg class="nw-chart-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="nwAreaGrad${range}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="var(--primary,#2563EB)" stop-opacity="0.18"/>
-          <stop offset="100%" stop-color="var(--primary,#2563EB)" stop-opacity="0.02"/>
-        </linearGradient>
-      </defs>
-      ${zeroLine}
-      <path d="${netArea}" fill="url(#nwAreaGrad${range})"/>
-      <path d="${assetPath}" class="nw-chart-asset-line"/>
-      <path d="${debtPath}" class="nw-chart-debt-line"/>
-      <path d="${netPath}" class="nw-chart-net-line"/>
-      <circle cx="${dotX}" cy="${dotY}" r="3.5" class="nw-chart-dot"/>
-      ${xLabels}
-    </svg>`
-
-    html += `<div class="card card-pad" style="margin-bottom:12px">
-      <div class="report-category-title">แนวโน้มความมั่งคั่ง</div>
-      <div style="margin:12px -8px 8px">${svg}</div>
-      <div class="nw-chart-legend">
-        <span><span class="nw-chart-legend-dot" style="background:var(--primary,#2563EB)"></span>มูลค่าสุทธิ</span>
-        <span><span class="nw-chart-legend-dot" style="background:var(--income,#16A34A)"></span>สินทรัพย์</span>
-        <span><span class="nw-chart-legend-dot" style="background:var(--expense,#DC2626)"></span>หนี้สิน</span>
-      </div>
-    </div>`
-
-    return html
-  }
-
   // ── Calm Minimal reports (spec §4.7) ─────────────────────
   // Rendered only under the ui-v2 flag: large title + month seg + view seg,
   // then chart → summary (md) → breakdown in every built-in view. The
   // ความมั่งคั่ง view folds into สินทรัพย์ (same snapshots, same range).
   // Extension views (trend, calendar) keep their body under the Calm head.
-  const isCalmReports = () => !!document.documentElement?.classList.contains('ui-v2') && !!window.MTIcons
+  const isCalmReports = () => true
   const RPT_CURRENT_STATE = new Set(['assets', 'credit'])
   const rptShade = i => [1, 0.7, 0.5, 0.34, 0.22, 0.14][Math.min(i, 5)]
   const rptPrevMonth = m => { const [y, mo] = String(m).split('-').map(Number); const d = new Date(y, mo - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }
@@ -7835,38 +7095,15 @@ Calc.getUsableMoney = function(wallets, state = null) {
       .filter(([, extension]) => extension && typeof extension.render === 'function')
       .map(([value, extension]) => [value, extension.label || value])
     const reportViews = [...defaultReportViews, ...extensionReportViews]
-    const calm = isCalmReports()
     const calmViews = reportViews.filter(([value]) => value !== 'networth')
-    if (calm && S.rptView === 'networth') S.rptView = 'assets'
+    if (S.rptView === 'networth') S.rptView = 'assets'
     if (!reportViews.some(([value]) => value === S.rptView)) S.rptView = 'assets'
-    if (!calm) document.querySelector('#page-reports > .cm-collapsed-bar')?.remove()
     const selectedExtension = App._reportViewExtensions?.[S.rptView]
     if (selectedExtension && typeof selectedExtension.render === 'function') {
       selectedExtension.render()
-      if (calm) rptCalmMountHead(calmViews)
+      rptCalmMountHead(calmViews)
       return
     }
-    const currentYear = new Date().getFullYear()
-    const selectedYear = S.rptYear || currentYear
-    const years = [currentYear, currentYear - 1, currentYear - 2]
-    const allMonths = Calc.getMonths ? Calc.getMonths(36) : Calc.getMonths(6)
-    const months = allMonths.filter(m => m.startsWith(String(selectedYear)))
-    const monthEl = document.getElementById('report-month-chips')
-    const viewEl = document.getElementById('report-view-chips')
-    if (monthEl) monthEl.innerHTML =
-      `<div class="chips" style="padding:0;margin-bottom:4px">${years.map(y => `<button class="chip${y === selectedYear ? ' active' : ''}" onclick="App._setRptYear(${y})">${y + 543}</button>`).join('')}</div>` +
-      `<div class="chips" style="padding:0">${months.map(m => `<button class="chip${m === S.rptMonth ? ' active' : ''}" onclick="App.setRptMonth('${m}')">${esc(Calc.monthLabel(m))}</button>`).join('')}</div>`
-    if (viewEl) viewEl.innerHTML = reportViews
-      .map(([v,l]) => `<button class="chip${S.rptView === v ? ' active' : ''}" data-view="${v}" onclick="App.setRptView('${v}')">${l}</button>`)
-      .join('')
-
-    // Net Worth view ไม่ใช้ข้อมูลรายเดือน — render แยกและ return ทันที
-    if (S.rptView === 'networth') {
-      const content = document.getElementById('reports-content')
-      if (content) content.innerHTML = renderNetWorthView()
-      return
-    }
-
     const month = S.rptMonth
     const prevMonth = Calc.getPreviousMonth?.(month) || Calc.getMonths(2)[1]
     const monthly = Calc.getMonthlyIncomeExpense(S.transactions, month, S.loans, S.wallets)
@@ -7896,229 +7133,13 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const budgetRemaining = totalBudget - totalBudgetSpent
     const avgDailySpend = elapsedDays > 0 ? totalBudgetSpent / elapsedDays : 0
     const suggestedDailyBudget = remainingDays > 0 ? budgetRemaining / remainingDays : null
-    const pctText = pct => `${Math.abs(Number(pct || 0)) >= 10 ? Math.abs(Number(pct || 0)).toFixed(0) : Math.abs(Number(pct || 0)).toFixed(1)}%`
-    const compareText = (pct, positiveIsGood = false) => {
-      if (pct === null || pct === undefined || !Number.isFinite(Number(pct))) return 'ไม่มีข้อมูลเดือนก่อน'
-      if (Math.abs(Number(pct)) < 0.05) return 'ใกล้เคียงเดือนก่อน'
-      const up = Number(pct) > 0
-      const color = up === positiveIsGood ? 'var(--income)' : 'var(--expense)'
-      const label = up ? 'เพิ่มขึ้น' : 'ลดลง'
-      return `<span style="color:${color}">${label} ${pctText(pct)}</span>`
-    }
-    const reportModeHint = {
-      expense: 'ดูเฉพาะรายจ่ายที่บันทึกแล้ว ไม่รวมโอนเงิน และไม่รวมรายการอนาคต',
-      income: 'ดูเฉพาะรายรับปกติ แยกเงินคืนจากเพื่อนออกเพื่อไม่ให้รายรับเพี้ยน',
-      cashflow: 'ดูรายรับลบรายจ่ายจริงของเดือนนี้ แยกเงินคืนจากเพื่อนและไม่รวมโอนเงินภายใน',
-      assets: 'ดูมูลค่าสินทรัพย์และหนี้จากยอดกระเป๋าปัจจุบัน พร้อมสรุปความมั่งคั่งสุทธิ',
-      credit: 'ดูยอดค้างชำระ ยอดใช้ในรอบ และภาระผ่อนในอนาคตของบัตรเครดิต',
-      budget: 'ดูงบประมาณรายเดือนและแนวทางใช้จ่ายต่อวันจากรายการที่บันทึกแล้ว',
-    }[S.rptView] || ''
-    const uncategorizedEmpty = App._emptyState('📊', 'ไม่มีข้อมูลหมวดหมู่', 'เพิ่มรายการพร้อมหมวดหมู่เพื่อดูการกระจาย')
-    const merchantEmpty = App._emptyState('🏪', 'ยังไม่มีข้อมูลร้านค้า', 'เพิ่มชื่อร้านค้าในรายการเพื่อดูร้านที่ใช้เงินบ่อย')
-    const txEmpty = App._emptyState('📋', 'ยังไม่มีรายการในเดือนนี้', 'เพิ่มรายการเพื่อให้รายงานเริ่มแสดงผล')
-    const neutralComparison = `<span style="color:var(--muted)">ไม่มีข้อมูลเดือนก่อน</span>`
-    let html = ''
-
-    const buildSummaryCard = (label, value, color, sub = '') => `
-      <div class="card report-summary-card">
-        <div class="report-summary-label">${label}</div>
-        <div class="report-summary-value" style="color:${color}">${value}</div>
-        <div class="list-item-sub" style="font-size:10px !important">${sub || ' '}</div>
-      </div>`
-
-    const renderCategoryCard = (title, rows, total, emptyState) => {
-      if (!rows.length) return emptyState
-      return `<div class="card card-pad report-category-card" style="margin-bottom:12px">
-        <div class="report-category-title">${title}</div>
-        <div class="report-category-list">
-          ${rows.map(row => {
-            const pct = total > 0 ? (Number(row.amount || 0) / total) * 100 : 0
-            return `<div class="report-cat-row">
-              <div class="report-cat-top">
-                <div class="report-cat-name"><span class="report-cat-icon">${esc(row.icon || '📦')}</span><span>${esc(row.label)}</span></div>
-                <div class="report-cat-value"><strong>${money(row.amount)}</strong><span style="font-weight:400">${pct >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%</span></div>
-              </div>
-              <div class="list-item-sub">${row.count} รายการ</div>
-              <div class="report-cat-bar"><div class="report-cat-fill" style="width:${Math.min(100, Math.max(0, pct))}%;background:${esc(row.color || '#2563EB')}"></div></div>
-            </div>`
-          }).join('')}
-        </div>
-      </div>`
-    }
-
-    const renderMerchantCard = () => {
-      if (!merchantBreakdown.length) return merchantEmpty
-      const totalExpense = Math.max(0, Number(monthly.expense || 0))
-      return `<div class="card card-pad" style="margin-bottom:12px ; padding:16px">
-        <div class="report-category-title">ร้านค้าที่ใช้เงินมากที่สุด</div>
-        ${merchantBreakdown.slice(0, 6).map(row => `
-          <div class="report-cat-row">
-            <div class="report-cat-top">
-              <div class="report-cat-name"><span class="report-cat-icon">🏪</span><span>${esc(row.merchant)}</span></div>
-              <div class="report-cat-value"><strong>${money(row.amount)}</strong><span style="font-weight:400">${totalExpense > 0 ? ((row.amount / totalExpense) * 100 >= 10 ? ((row.amount / totalExpense) * 100).toFixed(0) : ((row.amount / totalExpense) * 100).toFixed(1)) : 0}%</span></div>
-            </div>
-            <div class="list-item-sub">${row.count} รายการ</div>
-          </div>
-        `).join('')}
-      </div>`
-    }
-
-    const smartInsights = []
-    if (monthly.expense > 0 || monthly.income > 0) {
-      if (comparison.expensePctChange !== null) smartInsights.push({
-        icon: Number(comparison.expensePctChange) > 0 ? '📈' : '📉',
-        title: 'รายจ่ายเทียบเดือนก่อน',
-        body: `รายจ่าย${Number(comparison.expensePctChange) > 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${pctText(comparison.expensePctChange)} จากเดือนก่อน`
-      })
-      if (comparison.incomePctChange !== null) smartInsights.push({
-        icon: Number(comparison.incomePctChange) > 0 ? '💹' : '💸',
-        title: 'รายรับเทียบเดือนก่อน',
-        body: `รายรับ${Number(comparison.incomePctChange) > 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${pctText(comparison.incomePctChange)} จากเดือนก่อน`
-      })
-      if (comparison.topCategory && Math.abs(Number(comparison.topCategoryDelta || 0)) > 0.01) smartInsights.push({
-        icon: Number(comparison.topCategoryDelta) > 0 ? '🔎' : '🧾',
-        title: 'หมวดที่ใช้จ่ายสูงสุด',
-        body: `${comparison.topCategory.label} ${Number(comparison.topCategoryDelta) > 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${money(Math.abs(comparison.topCategoryDelta || 0))} จากเดือนก่อน`
-      })
-      smartInsights.push({
-        icon: monthly.netCashflow >= 0 ? '✅' : '⚠️',
-        title: 'กระแสเงินสดเดือนนี้',
-        body: monthly.netCashflow >= 0
-          ? `เดือนนี้กระแสเงินสดเป็นบวก ${money(monthly.netCashflow)}`
-          : `เดือนนี้กระแสเงินสดติดลบ ${money(Math.abs(monthly.netCashflow))} ควรระวังรายจ่ายก้อนใหญ่`
-      })
-    }
-    if (budget.length && suggestedDailyBudget !== null) smartInsights.push({
-      icon: suggestedDailyBudget >= 0 ? '📅' : '🚨',
-      title: 'งบใช้จ่ายต่อวัน',
-      body: suggestedDailyBudget >= 0
-        ? `ถ้าต้องการคุมงบที่เหลือ ควรใช้ได้เฉลี่ยวันละ ${money(suggestedDailyBudget)}`
-        : `งบรวมเดือนนี้เกินแล้ว ${money(Math.abs(budgetRemaining))} ควรลดการใช้จ่ายที่เหลือของเดือน`
+    renderReportsCalm({
+      views: calmViews, month, monthly, previous, comparison, hasPrevData,
+      expenseBreakdown, incomeBreakdown, merchantBreakdown, incomeTxCount,
+      budget, creditSummary, assetBreakdown,
+      isCurrentMonth, totalDays, elapsedDays, remainingDays,
+      totalBudget, totalBudgetSpent, budgetRemaining, avgDailySpend, suggestedDailyBudget,
     })
-
-    if (calm) {
-      renderReportsCalm({
-        views: calmViews, month, monthly, previous, comparison, hasPrevData,
-        expenseBreakdown, incomeBreakdown, merchantBreakdown, incomeTxCount,
-        budget, creditSummary, assetBreakdown,
-        isCurrentMonth, totalDays, elapsedDays, remainingDays,
-        totalBudget, totalBudgetSpent, budgetRemaining, avgDailySpend, suggestedDailyBudget,
-      })
-      return
-    }
-
-    html += `<div class="list-item-sub" style="margin:2px 0 12px">${reportModeHint}</div>`
-    html += `<div class="report-summary-grid">
-      ${buildSummaryCard('รายรับ', `+${money(monthly.income)}`, 'var(--income)', hasPrevData ? compareText(comparison.incomePctChange, true) : neutralComparison)}
-      ${buildSummaryCard('รายจ่าย', `-${money(monthly.expense)}`, 'var(--expense)', hasPrevData ? compareText(comparison.expensePctChange, false) : neutralComparison)}
-      ${buildSummaryCard('กระแสเงินสดสุทธิ', `${monthly.netCashflow < 0 ? '-' : ''}${money(Math.abs(monthly.netCashflow))}`, monthly.netCashflow >= 0 ? 'var(--income)' : 'var(--expense)', previous ? `${comparison.netCashflowDelta === null ? 'ไม่มีข้อมูลเดือนก่อน' : `ต่างจากเดือนก่อน ${comparison.netCashflowDelta >= 0 ? '+' : '-'}${money(Math.abs(comparison.netCashflowDelta || 0))}`}` : 'ไม่มีข้อมูลเดือนก่อน')}
-    </div>`
-
-    html += `<div class="card card-pad ai-advisor-card" style="margin-bottom:12px"><div class="ai-card-head" style="display:flex;align-items:center;justify-content:space-between"><strong>AI Financial Coach</strong><button class="btn btn-secondary btn-sm" onclick="InsightEngine.invalidate();App.renderReports()" style="width:auto">วิเคราะห์ใหม่</button></div>${
-      smartInsights.length
-        ? smartInsights.map(i => `<div class="insight-row ai-insight"><div class="insight-icon">${esc(i.icon)}</div><div><div class="insight-title">${esc(i.title)}</div><div class="insight-body">${esc(i.body)}</div></div></div>`).join('')
-        : `<div class="list-item-sub">ข้อมูลเดือนนี้ยังไม่พอสำหรับสรุปแนวโน้มเพิ่มเติม</div>`
-    }</div>`
-
-    if (!postedMonthTx.length && !['assets','credit','budget'].includes(S.rptView)) {
-      html += txEmpty
-      const content = document.getElementById('reports-content')
-      if (content) content.innerHTML = html
-      return
-    }
-
-    if (S.rptView === 'expense') {
-      html += renderCategoryCard('รายจ่ายตามหมวดหมู่', expenseBreakdown, monthly.expense, uncategorizedEmpty)
-      const forecast = FinanceIntelligence.forecasts(FinanceIntelligence.buildContext(S))
-      html += `<div class="card card-pad" style="margin-bottom:12px">
-        <div class="report-category-title">คาดการณ์รายจ่ายตามหมวด</div>
-        ${forecast.categories.slice(0,5).map(c => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
-          <span>${esc(c.label)}</span>
-          <span>${money(c.projected)}${c.accuracy?.mape !== null ? ` · error ${(c.accuracy.mape*100).toFixed(0)}%` : ''}</span>
-        </div>`).join('') || '<div class="list-item-sub">ยังไม่มีข้อมูลคาดการณ์</div>'}
-      </div>`
-      html += renderMerchantCard()
-    } else if (S.rptView === 'income') {
-      html += renderCategoryCard('รายรับตามหมวดหมู่', incomeBreakdown, monthly.income, App._emptyState('💰', 'ยังไม่มีข้อมูลรายรับ', 'เพิ่มรายการรายรับเพื่อดูการกระจาย'))
-      if (incomeBreakdown.length) {
-        html += `<div class="card card-pad" style="margin-bottom:12px"><div class="report-category-title">ภาพรวมรายรับเดือนนี้</div><div class="list-item-sub">จำนวนรายการรายรับ ${incomeTxCount} รายการ</div><div class="list-item-sub">รายรับรวม ${money(monthly.income)}</div>${monthly.reimbursementInflow ? `<div class="list-item-sub">เงินคืนจากเพื่อน ${money(monthly.reimbursementInflow)} แสดงแยก ไม่รวมในรายรับ</div>` : ''}</div>`
-      }
-    } else if (S.rptView === 'cashflow') {
-      html += `<div class="card card-pad" style="margin-bottom:12px">
-        <div class="report-category-title">สรุปกระแสเงินสด</div>
-        <div class="reward-grid" style="margin-top:10px">
-          <div class="reward-tile"><span>รายรับ</span><strong>${money(monthly.income)}</strong></div>
-          <div class="reward-tile"><span>เงินคืนจากเพื่อน</span><strong>${money(monthly.reimbursementInflow || 0)}</strong></div>
-          <div class="reward-tile"><span>รายจ่าย</span><strong>${money(monthly.expense)}</strong></div>
-          <div class="reward-tile"><span>สุทธิ</span><strong class="${monthly.netCashflow >= 0 ? 'c-income' : 'c-expense'}">${monthly.netCashflow < 0 ? '-' : ''}${money(Math.abs(monthly.netCashflow))}</strong></div>
-        </div>
-        <div class="list-item-sub" style="margin-top:10px">สุทธิด้านบนไม่รวมเงินคืนเพื่อวัดรายรับปกติ · เงินสดจริงหลังรวมเงินคืน ${monthly.cashNetCashflow < 0 ? '-' : ''}${money(Math.abs(monthly.cashNetCashflow ?? monthly.netCashflow))}</div>
-      </div>`
-      html += renderCategoryCard('รายจ่ายตามหมวดหมู่', expenseBreakdown.slice(0, 5), monthly.expense, uncategorizedEmpty)
-      html += renderCategoryCard('รายรับตามหมวดหมู่', incomeBreakdown.slice(0, 5), monthly.income, App._emptyState('💰', 'ยังไม่มีข้อมูลรายรับ', 'เพิ่มรายการรายรับเพื่อดูภาพรวม'))
-    } else if (S.rptView === 'budget') {
-      html += `<div class="card card-pad" style="margin-bottom:12px">
-        <div class="report-category-title">งบประมาณและค่าใช้จ่ายต่อวัน</div>
-        ${budget.length ? `
-          <div class="reward-grid" style="margin-top:10px">
-            <div class="reward-tile"><span>ใช้ไปแล้ว</span><strong>${money(totalBudgetSpent)}</strong></div>
-            <div class="reward-tile"><span>เฉลี่ย/วัน</span><strong>${money(avgDailySpend)}</strong></div>
-            <div class="reward-tile"><span>เหลือใช้ได้</span><strong class="${budgetRemaining >= 0 ? 'c-income' : 'c-expense'}">${budgetRemaining >= 0 ? '' : '-'}${money(Math.abs(budgetRemaining))}</strong></div>
-          </div>
-          <div class="list-item-sub" style="margin-top:10px">${remainingDays > 0 ? `แนะนำใช้ได้อีกเฉลี่ยวันละ ${money(Math.max(0, suggestedDailyBudget || 0))} ใน ${remainingDays} วันที่เหลือ` : isCurrentMonth ? 'วันนี้เป็นวันสุดท้ายของเดือนแล้ว' : 'เดือนที่เลือกสิ้นสุดแล้ว'}</div>
-        ` : `<div class="list-item-sub">ยังไม่ได้ตั้งงบประมาณรายเดือน</div>`}
-      </div>`
-      html += `<div class="card card-pad">`
-      if (!budget.length) html += App._emptyState('💰', 'ยังไม่ได้ตั้งงบประมาณ', 'ไปที่ เพิ่มเติม → งบประมาณ')
-      else budget.forEach(b => {
-        const barColor = b.over ? 'var(--expense)' : b.pct > 80 ? 'var(--amber)' : 'var(--income)'
-        html += `<div style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;margin-bottom:6px;font-size:13px"><span style="font-weight:600">${esc(b.icon)} ${esc(b.label)}</span><span style="color:${b.over?'var(--expense)':'var(--muted)'}">${money(b.spent)} / ${money(b.monthlyLimit)}</span></div><div class="progress-bar"><div class="progress-fill" style="width:${Math.min(100,b.pct)}%;background:${barColor}"></div></div><div style="font-size:11px;color:${b.over?'var(--expense)':'var(--muted)'};margin-top:4px">${b.over ? `เกิน ${money(b.spent - b.monthlyLimit)} <span style="opacity:.7">(${Math.round(b.rawPct ?? b.pct)}%)</span>` : `เหลือ ${money(b.monthlyLimit - b.spent)}`}</div></div>`
-      })
-      html += `</div>`
-    } else if (S.rptView === 'credit') {
-      html += `<div class="card card-pad" style="margin-bottom:12px">
-        <div class="report-category-title">สรุปหนี้บัตรเครดิต</div>
-        <div class="reward-grid" style="margin-top:10px">
-          <div class="reward-tile"><span>ยอดถึงกำหนดชำระ</span><strong>${money(creditSummary.totals.statementDue)}</strong></div>
-          <div class="reward-tile"><span>ยอดใช้ในรอบ</span><strong>${money(creditSummary.totals.currentCycleSpending)}</strong></div>
-          <div class="reward-tile"><span>ผ่อนอนาคต</span><strong>${money(creditSummary.totals.committedInstallments)}</strong></div>
-        </div>
-      </div>`
-      if (!creditSummary.cards.length) html += App._emptyState('💳', 'ยังไม่มีบัตรเครดิต', 'เพิ่มกระเป๋าประเภทบัตรเครดิตเพื่อดูรายงานหนี้')
-      else html += `<div class="card card-pad">` + creditSummary.cards.map(row => `
-        <div class="report-cat-row" style="padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line)">
-          <div class="report-cat-top">
-            <div class="report-cat-name"><span class="report-cat-icon">${esc(row.card.icon || '💳')}</span><span>${esc(row.card.name)}</span></div>
-            <div class="report-cat-value"><strong>${money(row.statementDue)}</strong><span style="font-weight:400">${row.nextDueLabel ? `ครบกำหนด ${esc(row.nextDueLabel)}` : 'ยังไม่มี due date'}</span></div>
-          </div>
-          <div class="reward-grid" style="margin-top:8px">
-            <div class="reward-tile"><span>ยอดค้างชำระ</span><strong>${money(row.statementDue)}</strong></div>
-            <div class="reward-tile"><span>ยอดใช้ในรอบ</span><strong>${money(row.currentCycleSpending)}</strong></div>
-            <div class="reward-tile"><span>วงเงินคงเหลือ</span><strong>${money(row.availableLimit)}</strong></div>
-            <div class="reward-tile"><span>ผ่อนอนาคต</span><strong>${money(row.committedInstallments)}</strong></div>
-          </div>
-        </div>`).join('') + `</div>`
-    } else if (S.rptView === 'networth') {
-      html += renderNetWorthView()
-    } else if (S.rptView === 'assets') {
-      html += `<div class="card card-pad nw-card" style="margin-bottom:12px"><div class="nw-label">ความมั่งคั่งสุทธิ</div><div class="nw-value ${assetBreakdown.netWorth>=0?'c-income':'c-expense'}">${assetBreakdown.netWorth<0?'-':''}${money(Math.abs(assetBreakdown.netWorth))}</div><div class="nw-detail"><span class="nw-item">สินทรัพย์ <strong class="c-income">${money(assetBreakdown.assets)}</strong></span><span class="nw-item">หนี้ <strong class="c-expense">${money(assetBreakdown.liabilities)}</strong></span></div></div>`
-      if (!(assetBreakdown.assets || assetBreakdown.liabilities)) html += App._emptyState('🏦', 'ยังไม่มีข้อมูลสินทรัพย์', 'เพิ่มกระเป๋าเงินหรือพอร์ตลงทุนเพื่อดูภาพรวมสินทรัพย์')
-      else html += `<div class="card card-pad">
-        <div class="report-cat-row"><div class="report-cat-top"><div class="report-cat-name"><span class="report-cat-icon">💵</span><span>เงินสด / ธนาคาร / E-Wallet</span></div><div class="report-cat-value"><strong>${money(assetBreakdown.cash)}</strong></div></div></div>
-        <div class="report-cat-row"><div class="report-cat-top"><div class="report-cat-name"><span class="report-cat-icon">📈</span><span>การลงทุน</span></div><div class="report-cat-value"><strong>${money(assetBreakdown.investment)}</strong></div></div></div>
-        <div class="report-cat-row"><div class="report-cat-top"><div class="report-cat-name"><span class="report-cat-icon">🥇</span><span>ทองคำ</span></div><div class="report-cat-value"><strong>${money(assetBreakdown.gold)}</strong></div></div></div>
-        <div class="report-cat-row"><div class="report-cat-top"><div class="report-cat-name"><span class="report-cat-icon">💱</span><span>FCD / เงินตราต่างประเทศ</span></div><div class="report-cat-value"><strong>${money(assetBreakdown.fcd)}</strong></div></div></div>
-        <div class="report-cat-row"><div class="report-cat-top"><div class="report-cat-name"><span class="report-cat-icon">🪙</span><span>Crypto</span></div><div class="report-cat-value"><strong>${money(assetBreakdown.crypto)}</strong></div></div></div>
-        <div class="report-cat-row"><div class="report-cat-top"><div class="report-cat-name"><span class="report-cat-icon">🤝</span><span>เงินให้ยืมที่ยังไม่ได้คืน (ไม่นับรวม)</span></div><div class="report-cat-value"><strong>${money(assetBreakdown.receivables)}</strong></div></div></div>
-        <div class="report-cat-row"><div class="report-cat-top"><div class="report-cat-name"><span class="report-cat-icon">💳</span><span>หนี้สินและยอดผูกพัน</span></div><div class="report-cat-value"><strong>${money(assetBreakdown.liabilities)}</strong></div></div></div>
-      </div>`
-    }
-    const content = document.getElementById('reports-content')
-    if (content) {
-      const saved = content.scrollTop
-      content.innerHTML = html
-      if (saved > 0) content.scrollTop = saved
-    }
   }
   App.setRptView = function(v) { S.rptView = v; App.renderReports() }
   App.setRptMonth = function(m) {
@@ -8611,7 +7632,6 @@ App._pickMerchant = function(name, opts = {}) {
   }
 
   // ── Calm Minimal transactions page (spec §4.2) ─────────────────────────
-  const isCalmTx = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
   function isoLocal(dt) { return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}` }
   // Daily expense for the 14 days that end today (or at the end of a past month).
   function txDailyExpense14() {
@@ -8662,22 +7682,7 @@ App._pickMerchant = function(name, opts = {}) {
   }
 
   function txStaticControlsHtml(months) {
-    if (isCalmTx()) return txCalmStaticHtml(months)
-    const walletOpts = `<option value="">ทุกกระเป๋า</option>` + (S.wallets || []).map(w => `<option value="${esc(w.id)}"${S.txWalletFilter===w.id?' selected':''}>${esc(w.icon || '')} ${esc(w.name)}</option>`).join('')
-    const catOpts = `<option value="">ทุกหมวด</option>` + [...(S.categories.expense || []), ...(S.categories.income || [])].map(c => `<option value="${esc(c.id)}"${S.txCategoryFilter===c.id?' selected':''}>${esc(c.icon || '')} ${esc(c.label)}</option>`).join('')
-    const typeChips = [['all','ทั้งหมด'],['expense','จ่าย'],['income','รับ'],['transfer','โอน'],['cc_payment','ชำระบัตร']].map(([v,l]) => `<button class="chip mini${S.txType===v?' active':''}" onclick="App.setTxType('${v}')">${l}</button>`).join('')
-    const monthChips = [[ 'all','ทุกเดือน' ], ...months.map(m => [m, Calc.monthLabel(m)])].map(([m,l]) => `<button class="chip mini${S.txMonth===m?' active':''}" onclick="App.setTxMonth('${m}')">${esc(l)}</button>`).join('')
-    return `<div class="tx-list-static-head">
-      <div class="tx-compact-top"><div><h1>รายการ</h1><p id="tx-compact-summary">กำลังคำนวณ...</p></div></div>
-      <div class="tx-summary-cards tx-summary-cards-compact"><div class="tx-summary-card income"><span>รายรับ</span><strong id="tx-income-total">${money(0)}</strong></div><div class="tx-summary-card expense"><span>รายจ่าย</span><strong id="tx-expense-total">${money(0)}</strong></div></div>
-      <div class="chips tx-month-row tx-month-row-compact" id="tx-month-chips">${monthChips}</div>
-      <div id="tx-filter-panel" class="tx-filter-panel${S.txFilterOpen ? ' open' : ''}">
-        <div class="chips tx-filter-row" id="tx-type-chips">${typeChips}</div>
-        <div class="tx-filter-grid"><select class="form-input" onchange="App.setTxWalletFilter(this.value)">${walletOpts}</select><select class="form-input" onchange="App.setTxCategoryFilter(this.value)">${catOpts}</select></div>
-        <div class="tx-filter-grid"><input class="form-input" type="number" inputmode="numeric" placeholder="฿ ต่ำสุด" value="${esc(S.txAmtMin || '')}" oninput="App.setTxAmountFilter('min', this.value)"><input class="form-input" type="number" inputmode="numeric" placeholder="฿ สูงสุด" value="${esc(S.txAmtMax || '')}" oninput="App.setTxAmountFilter('max', this.value)"></div>
-        <button class="btn btn-secondary btn-sm" onclick="App.clearTxFilters()">ล้างตัวกรอง</button>
-      </div>
-    </div>`
+    return txCalmStaticHtml(months)
   }
 
   function updateTxFilterToggleLabel() {
@@ -8698,15 +7703,9 @@ App._pickMerchant = function(name, opts = {}) {
     const header = document.querySelector('#page-transactions .page-header')
     if (!header) return
     const activeCount = txActiveFilterCount()
-    if (isCalmTx()) {
-      const I = window.MTIcons
-      header.innerHTML = `<div class="tx-calm-head"><div class="tx-calm-titlebar"><h1 class="cm-title">รายการ</h1><button type="button" class="tx-head-btn tx-filter-toggle${S.txFilterOpen ? ' is-on' : ''}" aria-expanded="${Boolean(S.txFilterOpen)}" aria-label="ตัวกรอง${activeCount ? ` ${activeCount} รายการ` : ''}" onclick="App.toggleTxFilterPanel()">${I.glyph('filter', 20)}<span class="tx-filter-count"${activeCount ? '' : ' hidden'}>${activeCount || ''}</span></button></div>
+    const I = window.MTIcons
+    header.innerHTML = `<div class="tx-calm-head"><div class="tx-calm-titlebar"><h1 class="cm-title">รายการ</h1><button type="button" class="tx-head-btn tx-filter-toggle${S.txFilterOpen ? ' is-on' : ''}" aria-expanded="${Boolean(S.txFilterOpen)}" aria-label="ตัวกรอง${activeCount ? ` ${activeCount} รายการ` : ''}" onclick="App.toggleTxFilterPanel()">${I.glyph('filter', 20)}<span class="tx-filter-count"${activeCount ? '' : ' hidden'}>${activeCount || ''}</span></button></div>
         <div class="search-field-wrap cm-search tx-compact-search">${I.glyph('search', 18)}<input class="cm-input" id="tx-search" type="search" autocomplete="off" placeholder="ค้นหารายการ ร้านค้า หมวด จำนวนเงิน" aria-label="ค้นหารายการ" value="${esc(S.txSearch || '')}"><button type="button" class="search-clear-btn mt-search-clear" aria-label="ล้างการค้นหา"${S.txSearch ? '' : ' hidden'}>${I.glyph('x', 18)}</button></div></div>`
-    } else
-    header.innerHTML = `<div class="tx-sticky-slim"><div class="tx-compact-search">
-        <input class="form-input" id="tx-search" placeholder="🔍 ค้นหารายการ ร้านค้า หมวด จำนวนเงิน" value="${esc(S.txSearch || '')}">
-        <button type="button" class="mt-search-clear" aria-label="ล้างการค้นหา"${S.txSearch ? '' : ' hidden'}>×</button>
-      </div><button class="btn btn-secondary btn-sm tx-filter-toggle" onclick="App.toggleTxFilterPanel()">ตัวกรอง${activeCount ? ` (${activeCount})` : ''}</button></div>`
     const search = document.getElementById('tx-search')
     const searchClear = header.querySelector('.mt-search-clear')
     if (search) search.oninput = e => {
@@ -8742,8 +7741,7 @@ App._pickMerchant = function(name, opts = {}) {
     const byDate = {}; visibleFiltered.forEach(t => { (byDate[t.date] ||= []).push(t) })
     const dates = Object.keys(byDate).sort((a,b) => b.localeCompare(a))
     let html = txStaticControlsHtml(months)
-    const calm = isCalmTx()
-    html += dates.length ? '' : App._emptyState(calm ? 'clipboard' : '📋','ไม่มีรายการ', S.txSearch ? 'ไม่พบผลการค้นหา' : 'ยังไม่มีรายการในช่วงนี้')
+    html += dates.length ? '' : App._emptyState('clipboard','ไม่มีรายการ', S.txSearch ? 'ไม่พบผลการค้นหา' : 'ยังไม่มีรายการในช่วงนี้')
     dates.forEach(date => {
       const rows = byDate[date]
       const dayInc = rows.filter(t => t.type === 'income' && !(Calc.isReimbursementTx?.(t) || App.isReimbursementTx?.(t))).reduce((s,t) => s + Number(t.amount || 0), 0)
@@ -8751,15 +7749,12 @@ App._pickMerchant = function(name, opts = {}) {
         .filter(t => t.type === 'expense')
         .reduce((s,t) => s + expenseAmountForList(t), 0)
       const label = Calc.labelDate ? Calc.labelDate(date) : date
-      if (calm) {
-        const dayTotal = [dayInc ? `<b class="cm-in">+${money(dayInc)}</b>` : '', dayExp ? `<b class="cm-out">\u2212${money(dayExp)}</b>` : ''].join('')
-        html += `<div class="cm-label tx-date-header"><span>${esc(label)}</span><span class="tx-day-total cm-num">${dayTotal}</span></div><div class="tx-group-card">${rows.map(t => App._txRow(t)).join('')}</div>`
-        return
-      }
-      html += `<div class="tx-date-header"><span>${esc(label)}</span><div>${dayInc ? `<b class="c-income">+${money(dayInc)}</b>` : ''}${dayExp ? `<b class="c-expense">-${money(dayExp)}</b>` : ''}</div></div><div class="tx-group-card">${rows.map(t => App._txRow(t)).join('')}</div>`
+      const dayTotal = [dayInc ? `<b class="cm-in">+${money(dayInc)}</b>` : '', dayExp ? `<b class="cm-out">\u2212${money(dayExp)}</b>` : ''].join('')
+      html += `<div class="cm-label tx-date-header"><span>${esc(label)}</span><span class="tx-day-total cm-num">${dayTotal}</span></div><div class="tx-group-card">${rows.map(t => App._txRow(t)).join('')}</div>`
+      return
     })
     if (visibleFiltered.length < filtered.length) {
-      html += `<div class="tx-load-more-wrap"><button type="button" class="${calm ? 'cm-btn ghost' : 'btn btn-secondary'} tx-load-more" aria-controls="tx-list-content" aria-label="แสดงรายการเพิ่มเติม" onclick="App.loadMoreTransactions()">แสดงรายการเพิ่มเติม (${visibleFiltered.length}/${filtered.length})</button></div>`
+      html += `<div class="tx-load-more-wrap"><button type="button" class="${'cm-btn ghost'} tx-load-more" aria-controls="tx-list-content" aria-label="แสดงรายการเพิ่มเติม" onclick="App.loadMoreTransactions()">แสดงรายการเพิ่มเติม (${visibleFiltered.length}/${filtered.length})</button></div>`
     }
     const el = document.getElementById('tx-list-content')
     if (el) {
@@ -8771,7 +7766,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (summary) summary.textContent = `${filtered.length} รายการ`
     const incEl = document.getElementById('tx-income-total'), expEl = document.getElementById('tx-expense-total')
     if (incEl) incEl.textContent = '+' + money(income)
-    if (expEl) expEl.textContent = (calm ? '\u2212' : '-') + money(expense)
+    if (expEl) expEl.textContent = ('\u2212') + money(expense)
     App._bindTxRows?.('tx-list-content')
   }
   App.loadMoreTransactions = function() {
@@ -12649,7 +11644,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (sameIssuer.length) {
       const names = sameIssuer.map(c => esc(c.name)).join(', ')
       const mode = document.getElementById('wf-credit-limit-mode')?.value
-      hint.innerHTML = mode !== 'shared' ? `<div class="form-hint v5-issuer-hint">${document.documentElement.classList.contains('ui-v2') ? '' : '💡 '}พบบัตร ${esc(sameIssuer.length)} ใบจากผู้ออกบัตรนี้: ${names}</div>` : ''
+      hint.innerHTML = mode !== 'shared' ? `<div class="form-hint v5-issuer-hint">พบบัตร ${esc(sameIssuer.length)} ใบจากผู้ออกบัตรนี้: ${names}</div>` : ''
     } else {
       hint.innerHTML = ''
     }
@@ -12698,7 +11693,7 @@ App._pickMerchant = function(name, opts = {}) {
     const label = (typeof Calc?.labelDate === 'function') ? Calc.labelDate(next) : next
     const days  = (typeof Calc?.daysUntilDate === 'function') ? Calc.daysUntilDate(next) : null
     const daysSuffix = (Number.isFinite(days) && days >= 0) ? ` · ${days === 0 ? 'วันนี้' : `เหลืออีก ${days} วัน`}` : ''
-    previewEl.innerHTML = `${document.documentElement.classList.contains('ui-v2') ? '' : '📅 '}วันชำระรอบถัดไป (โดยประมาณ): <strong>${esc(label)}</strong>${daysSuffix}`
+    previewEl.innerHTML = `วันชำระรอบถัดไป (โดยประมาณ): <strong>${esc(label)}</strong>${daysSuffix}`
   }
 
   // ── CCB due-date mode helpers (benefit screen, ccb- IDs) ────
@@ -12743,7 +11738,7 @@ App._pickMerchant = function(name, opts = {}) {
     const label = (typeof Calc?.labelDate === 'function') ? Calc.labelDate(next) : next
     const days  = (typeof Calc?.daysUntilDate === 'function') ? Calc.daysUntilDate(next) : null
     const daysSuffix = (Number.isFinite(days) && days >= 0) ? ` · ${days === 0 ? 'วันนี้' : `เหลืออีก ${days} วัน`}` : ''
-    previewEl.innerHTML = `${document.documentElement.classList.contains('ui-v2') ? '' : '📅 '}วันชำระรอบถัดไป (โดยประมาณ): <strong>${esc(label)}</strong>${daysSuffix}`
+    previewEl.innerHTML = `วันชำระรอบถัดไป (โดยประมาณ): <strong>${esc(label)}</strong>${daysSuffix}`
   }
 
   // ── Updated _selectWalletType ───────────────────────────────
@@ -13382,20 +12377,7 @@ App._pickMerchant = function(name, opts = {}) {
       ...(errors.length === 0 && warnings.length === 0 ? ['✓ ไม่พบปัญหา'] : []),
     ]
     console.log(lines.join('\n'))
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
-      App._openDataHealthCalm(result, { transactions: txns.length, wallets: wallets.length })
-      return result
-    }
-
-    // Show a brief toast with the summary; full detail is always in the console.
-    const summary = errors.length
-      ? `Health check: ${errors.length} ข้อผิดพลาด · ${warnings.length} คำเตือน — ดูรายละเอียดใน Console`
-      : warnings.length
-        ? `Health check: ${warnings.length} คำเตือน — ดูรายละเอียดใน Console`
-        : 'Health check: ✓ ข้อมูลดูสมบูรณ์'
-    const toastType = errors.length ? 'error' : warnings.length ? 'warn' : 'success'
-    try { toast(summary, toastType) } catch (_) { console.log(summary) }
-
+    App._openDataHealthCalm(result, { transactions: txns.length, wallets: wallets.length })
     return result
   }
 
@@ -19693,45 +18675,7 @@ App._pickMerchant = function(name, opts = {}) {
   }
 
   App.openImportPreview = function(payload, checked = { warnings: [] }, input = null) {
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
-      openImportPreviewCalm(payload, checked, input?.files?.[0]?.name || '')
-      App._pendingImportPayload = payload
-      if (input) input.value = ''
-      return
-    }
-    const rows = [
-      ['กระเป๋า', 'wallets'], ['รายการ', 'transactions'], ['รายการรอจ่าย', 'upcomingBills'], ['สิทธิพิเศษ', 'privileges'], ['หมวดหมู่', 'categories'],
-      ['ร้านค้า', 'merchants'], ['รายการประจำ', 'recurring'], ['เป้าหมาย', 'goals'],
-      ['ผ่อนชำระ', 'installments'], ['บัญชีคะแนน', 'rewardAccounts'], ['Crypto holdings', 'cryptoHoldings'],
-      ['กฎสิทธิประโยชน์', 'ccBenefitRules'], ['หารบิล', 'splitBills'], ['คนหารบิล', 'splitPeople'],
-      ['เงินให้ยืม', 'loans'], ['BNPL', 'bnplPlans'],
-    ]
-    const droppedCount = (checked.warnings || []).length
-    const counts = rows.map(([label, key]) => {
-      const n = previewCount(payload, key)
-      // Flag the discrepancy right where the count is shown, not only in a
-      // hint further down — the count alone otherwise looks like the full
-      // file total, with no clue that rows were silently excluded from it.
-      const droppedNote = (key === 'transactions' && droppedCount)
-        ? ` <span style="color:var(--expense);font-weight:400;font-size:11px">(ข้าม ${droppedCount})</span>`
-        : ''
-      return `<div class="reward-tile"><span>${esc(label)}</span><strong>${n.toLocaleString('en-US')}${droppedNote}</strong></div>`
-    }).join('')
-    // Group by message so repeated reasons collapse into one line with a
-    // count instead of truncating to the first 3 raw warning strings.
-    const warningGroups = new Map()
-    ;(checked.warnings || []).forEach(w => warningGroups.set(w, (warningGroups.get(w) || 0) + 1))
-    const warningList = [...warningGroups.entries()]
-      .map(([msg, n]) => `${esc(msg)}${n > 1 ? ` ×${n}` : ''}`)
-      .join('<br>')
-    const warningBlock = droppedCount
-      ? `<div class="mt-integrity-warn" style="cursor:default">⚠ ข้าม ${droppedCount} รายการที่นำเข้าไม่ได้${checked.originalTransactionCount ? ` (จากทั้งหมด ${checked.originalTransactionCount.toLocaleString('en-US')} รายการในไฟล์)` : ''}:<br>${warningList}</div>`
-      : ''
-    App.openSubScreen(`<div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen();${input ? "document.getElementById('import-file-v5').value=''" : ''}">←</button><h2>Preview นำเข้า</h2></div>
-      <div class="sub-scroll" style="padding:12px 16px 40px">
-        <div class="card card-pad" style="margin-bottom:12px"><div class="report-category-title">ข้อมูลในไฟล์สำรอง</div><div class="reward-grid" style="margin-top:10px">${counts}</div>${warningBlock ? `<div style="margin-top:10px">${warningBlock}</div>` : ''}</div>
-        <div class="card card-pad"><button class="btn btn-primary" onclick="App.confirmImportPayload('merge')">Merge: เพิ่มเฉพาะข้อมูลใหม่</button><button class="btn btn-outline mt-8" onclick="App.confirmImportPayload('replace')">Replace: แทนที่ข้อมูลทั้งหมด</button><div class="form-hint" style="margin-top:10px">แอปจะสำรองข้อมูลเดิมไว้เสมอก่อนนำเข้า Merge จะไม่เขียนทับรายการที่มีอยู่แล้ว</div></div>
-      </div>`)
+    openImportPreviewCalm(payload, checked, input?.files?.[0]?.name || '')
     App._pendingImportPayload = payload
     if (input) input.value = ''
   }
@@ -20028,47 +18972,18 @@ App._pickMerchant = function(name, opts = {}) {
   MTScreenHooks.register('dashboard', 'onboarding.phase2-setup', function () {
     const visibleWalletCount = (S.wallets || []).filter(w => !w.hiddenFromWalletList).length
 
-    const calmSetup = document.documentElement.classList.contains('ui-v2') && window.MTIcons
     // No wallets at all → first-use guidance card
     if (visibleWalletCount === 0) {
-      const netCard = document.querySelector('#dashboard-content .home-calm-top') || document.querySelector('#dashboard-content .mt-net-card')
-      if (netCard && calmSetup) {
+      const netCard = document.querySelector('#dashboard-content .home-calm-top')
+      if (netCard) {
         // Calm Minimal: tile + title + one ink button (no emoji).
         const banner = document.createElement('div')
         banner.className = 'cm-card cm-empty p2-setup-banner p2-setup-calm'
         banner.innerHTML = `${window.MTIcons.tile('wallet', { size: 'xl' })}<b>เริ่มต้นใช้งาน</b><p>เพิ่มกระเป๋าเงินก่อน แล้วค่อยบันทึกรายการแรก</p><button type="button" class="cm-btn" onclick="App.showPage('wallets')">เพิ่มกระเป๋าเงิน</button>`
         netCard.insertAdjacentElement('afterend', banner)
-      } else if (netCard) {
-        const banner = document.createElement('div')
-        banner.className = 'card card-pad p2-setup-banner'
-        banner.style.cssText = 'text-align:center;padding:24px 16px;margin-bottom:16px'
-        banner.innerHTML = `
-          <div class="p2-setup-emoji" style="font-size:36px;margin-bottom:8px">👛</div>
-          <div class="p2-setup-title" style="font-size:15px;font-weight:700;margin-bottom:6px">เริ่มต้นใช้งาน Financial Tracker</div>
-          <div class="p2-setup-sub" style="font-size:13px;color:var(--muted);margin-bottom:16px">เพิ่มกระเป๋าเงินก่อน แล้วค่อยบันทึกรายการแรก</div>
-          <button class="btn btn-primary" onclick="App.showPage('wallets')" style="width:auto;padding:10px 28px">+ เพิ่มกระเป๋าเงิน</button>`
-        netCard.insertAdjacentElement('afterend', banner)
       }
     }
 
-    // Has wallets but no transactions this month → hint to add first transaction
-    // (the Calm home already shows its own empty recent list with an add action)
-    if (visibleWalletCount > 0 && !calmSetup) {
-      const dm = S.dashMonth || thisMonth()
-      const hasThisMonth = (S.transactions || []).some(t => String(t.date||'').startsWith(dm))
-      if (!hasThisMonth) {
-        const recentSection = document.querySelector('#dashboard-content .card:last-of-type')
-        // Only inject once (check for existing banner)
-        const already = document.querySelector('.p2-first-tx-hint')
-        if (recentSection && !already) {
-          const hint = document.createElement('div')
-          hint.className = 'p2-first-tx-hint'
-          hint.style.cssText = 'text-align:center;padding:12px;color:var(--muted);font-size:13px'
-          hint.innerHTML = `ยังไม่มีรายการเดือนนี้ · <button class="btn btn-primary btn-sm" onclick="App.openAddTx()" style="width:auto">+ เพิ่มรายการแรก</button>`
-          recentSection.appendChild(hint)
-        }
-      }
-    }
   }, { priority: 10 })
 
   // ════════════════════════════════════════════════════════════
@@ -21605,7 +20520,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   if (typeof InsightEngine === 'undefined') return
 
   const esc = MTSafeRender.escapeHtml
-  const SEV_ICON = { critical:'🔴', warning:'🟡', info:'💡', positive:'🟢' }
   const SEV_TILE = { critical: 'danger', warning: 'warn', info: 'sparkle', positive: 'success' }
 
   // ── Insight action handlers (global) ─────────────────────
@@ -21661,69 +20575,32 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const primary = insights[0]
     const monthLabel = Calc.monthLabel?.(S.rptMonth) || S.rptMonth || ''
     const viewLabel = _reportViewLabel(S.rptView)
-    const actionHtml = primary.action
-      ? `<button class="ins-action-primary" data-ins-fn="${esc(primary.action.fn)}" onclick="App.insightAct(${MTSafeRender.jsArg(primary.id)}, this.dataset.insFn)">${esc(primary.action.label)}</button>`
-      : ''
 
-    const CI = document.documentElement.classList.contains('ui-v2') && window.MTIcons
-    if (CI) {
-      overlay.innerHTML = `
-      <div class="overlay-backdrop" onclick="App.closeReportsCoach()" aria-hidden="true"></div>
-      <div class="sheet reports-coach-sheet rpt-coach-sheet">
-        <div class="sheet-handle" aria-hidden="true"></div>
-        <div class="sheet-header reports-coach-sheet-head">
-          <div><h2>AI Coach</h2><div class="cm-caption">${esc([monthLabel, viewLabel].filter(Boolean).join(' · '))}</div></div>
-          <div class="reports-coach-head-actions">
-            <button type="button" class="cm-btn ghost sm" onclick="InsightEngine.invalidate();App.closeReportsCoach();App.renderReports()">วิเคราะห์ใหม่</button>
-            <button type="button" class="btn-icon" onclick="App.closeReportsCoach()" aria-label="ปิด">${CI.glyph('x', 20)}</button>
-          </div>
-        </div>
-        <div class="sheet-body reports-coach-body">
-          <div class="cm-card rpt-coach-primary severity-${esc(primary.severity)}">
-            ${CI.tile(SEV_TILE[primary.severity] || 'sparkle')}
-            <div class="rpt-coach-primary-copy">
-              <span class="cm-caption">คำแนะนำหลัก</span>
-              <strong>${esc(primary.title)}</strong>
-              <p>${esc(primary.body)}</p>
-              ${primary.action ? `<button type="button" class="cm-btn sm ins-action-primary" data-ins-fn="${esc(primary.action.fn)}" onclick="App.insightAct(${MTSafeRender.jsArg(primary.id)}, this.dataset.insFn)">${esc(primary.action.label)}</button>` : ''}
-            </div>
-          </div>
-          ${insights.length > 1 ? `<div class="rpt-sec-head"><h3>คำแนะนำอื่น</h3></div><div class="ins-reports-list rpt-coach-list">${insights.slice(1).map(insightCardCalmHtml).join('')}</div>` : ''}
-        </div>
-      </div>`
-      document.body.appendChild(overlay)
-      overlay.classList.add('open')
-      return
-    }
-
+    const CI = window.MTIcons
     overlay.innerHTML = `
-      <div class="overlay-backdrop" onclick="App.closeReportsCoach()" aria-hidden="true"></div>
-      <div class="sheet reports-coach-sheet">
-        <div class="sheet-handle" aria-hidden="true"></div>
-        <div class="sheet-header reports-coach-sheet-head">
-          <div>
-            <h2>AI Financial Coach</h2>
-            <div class="reports-coach-meta">${esc([monthLabel, viewLabel].filter(Boolean).join(' · '))}</div>
-          </div>
-          <div class="reports-coach-head-actions">
-            <button class="btn btn-secondary btn-sm" onclick="InsightEngine.invalidate();App.closeReportsCoach();App.renderReports()" style="width:auto">วิเคราะห์ใหม่</button>
-            <button class="btn-icon" onclick="App.closeReportsCoach()" aria-label="ปิด">✕</button>
-          </div>
-        </div>
-        <div class="sheet-body reports-coach-body">
-          <div class="reports-coach-primary severity-${esc(primary.severity)}">
-            <div class="reports-coach-primary-kicker">คำแนะนำหลัก</div>
-            <div class="reports-coach-primary-title">${esc(primary.title)}</div>
-            <div class="reports-coach-primary-body">${esc(primary.body)}</div>
-            ${actionHtml ? `<div class="reports-coach-primary-actions">${actionHtml}</div>` : ''}
-          </div>
-          ${insights.length > 1 ? `
-            <div class="reports-coach-section-title">คำแนะนำอื่น</div>
-            <div class="ins-reports-list">${insights.slice(1).map(insightCardHtml).join('')}</div>
-          ` : ''}
+    <div class="overlay-backdrop" onclick="App.closeReportsCoach()" aria-hidden="true"></div>
+    <div class="sheet reports-coach-sheet rpt-coach-sheet">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header reports-coach-sheet-head">
+        <div><h2>AI Coach</h2><div class="cm-caption">${esc([monthLabel, viewLabel].filter(Boolean).join(' · '))}</div></div>
+        <div class="reports-coach-head-actions">
+          <button type="button" class="cm-btn ghost sm" onclick="InsightEngine.invalidate();App.closeReportsCoach();App.renderReports()">วิเคราะห์ใหม่</button>
+          <button type="button" class="btn-icon" onclick="App.closeReportsCoach()" aria-label="ปิด">${CI.glyph('x', 20)}</button>
         </div>
       </div>
-    `
+      <div class="sheet-body reports-coach-body">
+        <div class="cm-card rpt-coach-primary severity-${esc(primary.severity)}">
+          ${CI.tile(SEV_TILE[primary.severity] || 'sparkle')}
+          <div class="rpt-coach-primary-copy">
+            <span class="cm-caption">คำแนะนำหลัก</span>
+            <strong>${esc(primary.title)}</strong>
+            <p>${esc(primary.body)}</p>
+            ${primary.action ? `<button type="button" class="cm-btn sm ins-action-primary" data-ins-fn="${esc(primary.action.fn)}" onclick="App.insightAct(${MTSafeRender.jsArg(primary.id)}, this.dataset.insFn)">${esc(primary.action.label)}</button>` : ''}
+          </div>
+        </div>
+        ${insights.length > 1 ? `<div class="rpt-sec-head"><h3>คำแนะนำอื่น</h3></div><div class="ins-reports-list rpt-coach-list">${insights.slice(1).map(insightCardCalmHtml).join('')}</div>` : ''}
+      </div>
+    </div>`
     document.body.appendChild(overlay)
     overlay.classList.add('open')
   }
@@ -21752,10 +20629,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       </div>`
   }
 
-  function insightCardHtml(ins) {
-    return insightCardCalmHtml(ins)
-  }
-
   // ── Dashboard: inject insight section ────────────────────
   MTScreenHooks.register('dashboard', 'insights.summary', function () {
     _injectDashboardInsights()
@@ -21774,44 +20647,13 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     if (!insights.length) return
 
-    const v2 = true
-
     // Calm home: no AI bar, so the top two insights show as Calm cards after "ต้องจัดการ".
-    const calmTop = v2 && window.MTIcons ? content.querySelector('.home-calm-top') : null
-    if (calmTop) {
-      const section = document.createElement('section')
-      section.className = 'ins-dashboard-section home-insights'
-      section.innerHTML = `<div class="home-sec-head"><h3>วันนี้ต้องรู้</h3></div>` + insights.slice(0, 2).map(insightCardCalmHtml).join('')
-      ;(content.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', section)
-      return
-    }
-
-    // Item 5: push top insight title into the AI bar text in v2 mode
-    if (v2 && insights[0]) {
-      const aiBarSpan = content.querySelector('.v2-ai-bar .txt span')
-      if (aiBarSpan && (insights[0].title || insights[0].message)) {
-        aiBarSpan.textContent = insights[0].title || insights[0].message
-      }
-    }
-
-    // Item 7: in v2 show max 1 card below (insight #2); #1 is already in the AI bar
-    const displayInsights = v2 ? insights.slice(1, 2) : insights
-    if (!displayInsights.length) return
-
-    const section = document.createElement('div')
-    section.className = 'ins-dashboard-section'
-    const headerHtml = v2
-      ? `<div class="sec-title" style="margin-top:14px"><i class="ti ti-sparkles" style="margin-right:4px;vertical-align:-.1em"></i> วันนี้ต้องรู้</div>`
-      : `<div class="sec-title" style="margin-top:14px">💡 วันนี้ต้องรู้</div>`
-    section.innerHTML = headerHtml + displayInsights.map(insightCardHtml).join('')
-
-    const statRow = content.querySelector('.mt-stat-row')
-    if (statRow) statRow.insertAdjacentElement('afterend', section)
-    else {
-      const netCard = content.querySelector('.mt-net-card')
-      if (netCard) netCard.insertAdjacentElement('afterend', section)
-      else content.insertAdjacentElement('afterbegin', section)
-    }
+    const calmTop = content.querySelector('.home-calm-top')
+    if (!calmTop) return
+    const section = document.createElement('section')
+    section.className = 'ins-dashboard-section home-insights'
+    section.innerHTML = `<div class="home-sec-head"><h3>วันนี้ต้องรู้</h3></div>` + insights.slice(0, 2).map(insightCardCalmHtml).join('')
+    ;(content.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', section)
   }
 
   // ── Reports: upgrade AI Financial Coach section ───────────
@@ -21857,34 +20699,16 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     }
 
     const primary = insights[0]
-    const icon = SEV_ICON[primary.severity] || '💡'
     const countText = insights.length > 1 ? `+${insights.length - 1}` : ''
 
-    const CI = document.documentElement.classList.contains('ui-v2') && window.MTIcons
-    if (CI) {
-      advisorCard.className = 'cm-card ai-advisor-card ai-coach-card rpt-coach'
-      advisorCard.innerHTML = `<button type="button" class="rpt-coach-strip" data-reports-coach-trigger aria-haspopup="dialog">
-        ${CI.tile(SEV_TILE[primary.severity] || 'sparkle', { size: 'sm' })}
-        <span class="rpt-coach-copy"><span class="cm-label">AI Coach</span><strong>${esc(primary.title)}</strong><span class="cm-caption">${esc(primary.body)}</span></span>
-        ${countText ? `<span class="cm-badge">${countText}</span>` : ''}
-        ${CI.glyph('chevR', 18)}
-      </button>`
-      return
-    }
-
-    advisorCard.className = 'card ai-advisor-card ai-coach-card'
-    advisorCard.innerHTML = `
-      <button type="button" class="ai-coach-strip" data-reports-coach-trigger aria-haspopup="dialog">
-        <span class="ai-coach-icon">${icon}</span>
-        <span class="ai-coach-copy">
-          <span class="ai-coach-kicker">AI Coach</span>
-          <strong>${esc(primary.title)}</strong>
-          <span>${esc(primary.body)}</span>
-        </span>
-        ${countText ? `<span class="ai-coach-count">${countText}</span>` : ''}
-        <span class="ai-coach-chevron">⌃</span>
-      </button>
-    `
+    const CI = window.MTIcons
+    advisorCard.className = 'cm-card ai-advisor-card ai-coach-card rpt-coach'
+    advisorCard.innerHTML = `<button type="button" class="rpt-coach-strip" data-reports-coach-trigger aria-haspopup="dialog">
+      ${CI.tile(SEV_TILE[primary.severity] || 'sparkle', { size: 'sm' })}
+      <span class="rpt-coach-copy"><span class="cm-label">AI Coach</span><strong>${esc(primary.title)}</strong><span class="cm-caption">${esc(primary.body)}</span></span>
+      ${countText ? `<span class="cm-badge">${countText}</span>` : ''}
+      ${CI.glyph('chevR', 18)}
+    </button>`
   }
 
   function _getReportCoachInsights() {
@@ -22534,26 +21358,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       'ลองถามเช่น:<br>• ตอนนี้ควรกังวลอะไร<br>• เงินพอถึงสิ้นเดือนไหม<br>• หมวดไหนเสี่ยงเกินงบ<br>• เงินสำรองฉุกเฉินพอไหม<br>• เป้าหมายไหนตามไม่ทัน<br>• เดือนนี้ใช้จ่ายเท่าไร')
   }
 
-  App._financeScreenIntro = function(purpose, headline, action, opts = {}) {
-    const icon = opts.icon || '✨'
-    const tone = opts.tone || 'primary'
-    const actionText = action === false || action == null || action === '' ? '' : `<div class="finance-action">ลองเริ่มจาก: ${action}</div>`
-    return `<div class="card card-pad finance-hero-card is-${esc(tone)} finance-mb-md">
-      <div class="finance-intro-row">
-        <span class="finance-page-cue" aria-hidden="true">${esc(icon)}</span>
-        <div>
-          <div class="finance-eyebrow">${esc(purpose)}</div>
-          <div class="finance-headline">${headline}</div>
-          ${actionText}
-        </div>
-      </div>
-    </div>`
-  }
-
-  App._financePill = function(label, tone = 'info') {
-    return `<span class="finance-pill is-${esc(tone)}">${esc(label)}</span>`
-  }
-
   App._financeMeter = function(value, max, tone = 'var(--primary)') {
     const pct = max > 0 ? Math.max(0, Math.min(100, Number(value || 0) / max * 100)) : 0
     return `<div class="progress-bar"><div class="progress-fill" style="width:${pct}%;background:${tone}"></div></div>`
@@ -22569,10 +21373,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     </div>`
   }
 
-  App._financeScenarioIcon = function(id) {
-    return ({ baseline:'📍', 'save-more':'💰', 'income-up':'📈' }[id] || '🧪')
-  }
-
   App._financeRing = function(value, max, label, caption, tone = 'var(--primary)') {
     const pct = max > 0 ? Math.max(0, Math.min(100, Number(value || 0) / max * 100)) : 0
     return `<div class="finance-ring-wrap">
@@ -22583,142 +21383,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     </div>`
   }
 
-  App._financeSplitBar = function(parts = []) {
-    const total = Math.max(1, parts.reduce((s, p) => s + Math.max(0, Number(p.value || 0)), 0))
-    return `<div class="finance-split-bar">
-      ${parts.map(p => `<span style="width:${Math.max(0, Number(p.value || 0)) / total * 100}%;background:${p.color || 'var(--primary)'}"></span>`).join('')}
-    </div>
-    <div class="finance-split-legend">${parts.map(p => `<span><i style="background:${p.color || 'var(--primary)'}"></i>${esc(p.label)}</span>`).join('')}</div>`
-  }
-
-  App._financeSparkBars = function(rows = [], valueFn = r => r.value, opts = {}) {
-    const values = rows.map(r => Math.max(0, Number(valueFn(r) || 0)))
-    const max = Math.max(1, ...values)
-    return `<div class="finance-spark-bars" aria-hidden="true">
-      ${rows.map((r, i) => `<span title="${esc(opts.labelFn ? opts.labelFn(r) : '')}" style="height:${Math.max(8, values[i] / max * 100)}%;background:${opts.colorFn ? opts.colorFn(r, i) : (opts.color || 'var(--primary)')}"></span>`).join('')}
-    </div>`
-  }
-
-  App._financeScenarioStrip = function(scenarios = [], max = 1) {
-    return `<div class="finance-scenario-strip">
-      ${scenarios.map(s => {
-        const tone = s.risk === 'high' ? 'var(--expense)' : s.risk === 'medium' ? '#D97706' : 'var(--income)'
-        const pct = Math.min(100, Math.abs(Number(s.monthEndCash || 0)) / Math.max(1, max) * 100)
-        return `<div class="finance-scenario-pill">
-          <div class="finance-card-title"><span class="finance-page-cue">${App._financeScenarioIcon(s.id)}</span><span>${esc(s.name)}</span></div>
-          <div class="finance-axis"><span style="width:${pct}%;background:${tone}"></span></div>
-          <div class="finance-tiny-row"><span>${fmt(s.monthEndCash)}</span><span>${esc(s.risk)}</span></div>
-        </div>`
-      }).join('')}
-    </div>`
-  }
-
-  App._financeEmptyVisual = function(icon, title, body) {
-    return `<div class="finance-empty-visual">
-      <div>${esc(icon)}</div>
-      <b>${esc(title)}</b>
-      <span>${esc(body)}</span>
-    </div>`
-  }
-
-  App._financeGoalBoard = function(plans = []) {
-    const first = plans[0] || {}
-    const total = (first.allocation || []).reduce((s, a) => s + Number(a.amount || 0), 0)
-    return `<div class="card card-pad finance-visual-card finance-mb-md">
-      <div class="finance-visual-head">
-        <div>
-          <div class="finance-eyebrow">Goal Plan</div>
-          <div class="finance-headline">${esc(first.name || 'แผนจัดสรรเงิน')}</div>
-          <div class="finance-visual-copy">${total > 0 ? `แบ่งเงินรวม ${fmt(total)}` : 'เพิ่มเป้าหมายเพื่อเริ่มจัดสรร'}</div>
-        </div>
-        ${App._financePill(plans.length ? `${plans.length} แผน` : 'รอข้อมูล', plans.length ? 'info' : 'warn')}
-      </div>
-      ${first.allocation?.length ? `${App._financeSplitBar(first.allocation.map((a, idx) => ({
-        label:a.goalName,
-        value:a.amount,
-        color:['var(--primary)', 'var(--income)', '#0891B2', '#D97706', '#7C3AED'][idx % 5],
-      })))}
-      <div class="finance-goal-lanes">
-        ${first.allocation.slice(0, 5).map((a, idx) => `<div>
-          <span>${idx + 1}</span>
-          <b>${esc(a.goalName)}</b>
-          <strong>${fmt(a.amount)}</strong>
-        </div>`).join('')}
-      </div>` : App._financeEmptyVisual('🎯', 'ยังไม่มีเป้าหมายให้จัดสรร', 'เพิ่มเป้าหมายก่อน แล้วระบบจะวาดแผนให้')}
-    </div>`
-  }
-
-  App._financeDecisionBoard = function(decision = {}) {
-    const options = decision.options || []
-    const maxScore = Math.max(1, ...options.map(o => Number(o.score || 0)))
-    const tone = o => o.risk === 'high' ? 'var(--expense)' : o.risk === 'medium' ? '#D97706' : 'var(--income)'
-    const sensitivityTone = (r, i) => {
-      if (r.risk === 'high') return 'var(--expense)'
-      if (r.risk === 'medium') return '#D97706'
-      return ['var(--income)', '#0891B2', '#65A30D'][i % 3]
-    }
-    return `<div class="finance-decision-board">
-      <div class="card card-pad finance-mb-md">
-        <div class="finance-section-title">แผนที่น่าเริ่มก่อน</div>
-        ${decision.recommended ? `
-          <div class="finance-muted-row" style="align-items:flex-start">
-            <div>
-              <div class="finance-headline">${esc(decision.recommended.name)}</div>
-              <div class="finance-action">${esc(decision.recommended.why)}</div>
-            </div>
-            <span class="finance-score-badge">เหมาะ ${Math.round(decision.recommended.score)}/100</span>
-          </div>
-          <div style="margin-top:12px">${App._financeMeter(decision.recommended.score, 100, tone(decision.recommended))}</div>
-          <div class="finance-brief-points">${(decision.recommended.tradeoffs || []).slice(0, 3).map(x => `<span>${esc(x)}</span>`).join('')}</div>
-        ` : App._financeEmptyVisual('🧪', 'ยังไม่มีแผนให้เทียบ', 'เพิ่มข้อมูลการเงินก่อน แล้วระบบจะช่วยจัดอันดับ')}
-      </div>
-      <div class="finance-decision-grid">
-        ${options.map(o => `<div class="card card-pad finance-decision-card">
-          <div class="finance-muted-row" style="align-items:flex-start">
-            <div>
-              <div class="finance-card-title"><span class="finance-page-cue">${App._financeScenarioIcon(o.id)}</span><span>${esc(o.name)}</span></div>
-              <div class="finance-action">${esc(o.note || o.verdict)}</div>
-            </div>
-            <span class="finance-alert-severity">${esc(o.verdict)}</span>
-          </div>
-          <div style="margin-top:10px">${App._financeMeter(o.score, maxScore, tone(o))}</div>
-          <div style="display:grid;gap:6px;font-size:12px;margin-top:10px;color:var(--muted)">
-            <span>สิ้นเดือน <b style="color:${tone(o)}">${fmt(o.monthEndCash)}</b></span>
-            <span>ต่างจากฐาน <b>${o.deltaCash >= 0 ? '+' : ''}${fmt(o.deltaCash)}</b></span>
-            <span>${esc(o.verdict)}</span>
-          </div>
-        </div>`).join('')}
-      </div>
-      <div class="card card-pad finance-mb-md">
-        <div class="finance-section-title">ถ้าสถานการณ์เปลี่ยน</div>
-        ${App._financeSparkBars(decision.sensitivity || [], r => Math.max(0, Number(r.monthEndCash || 0)), {
-          colorFn:sensitivityTone,
-          labelFn:r => `${r.label} · ${r.risk}`,
-        })}
-        <div class="finance-sensitivity-legend">
-          <span><i style="background:var(--income)"></i>รับไหว</span>
-          <span><i style="background:#D97706"></i>ระวัง</span>
-          <span><i style="background:var(--expense)"></i>เสี่ยง</span>
-        </div>
-        <div class="finance-check-list" style="margin-top:10px">
-          ${(decision.sensitivity || []).map(r => `<div class="finance-check-item${r.risk === 'low' ? ' is-done' : ''}">
-            <span>${r.risk === 'low' ? '✓' : '!'}</span>
-            <b>${esc(r.label)} · ${r.monthEndCash >= 0 ? fmt(r.monthEndCash) : '-'+fmt(Math.abs(r.monthEndCash))}</b>
-          </div>`).join('')}
-        </div>
-      </div>
-      <div class="card card-pad">
-        <div class="finance-section-title">ขอบเขตที่ควรระวัง</div>
-        <div class="finance-brief-points">${(decision.guardrails || []).map(x => `<span>${esc(x)}</span>`).join('')}</div>
-      </div>
-    </div>`
-  }
-
   // ── Calm Minimal assistant (atlas "ภาพรวมการเงิน" / "ผู้ช่วยส่วนตัว" /
   // "รีวิวรายเดือน" / "ความจำการเงิน" / "ถามได้เลย" / "บอกเหตุผล" / "พรีวิวก่อนทำ").
   // Same FinanceIntelligence data and save paths as the legacy screens; only
   // the markup changes, behind the .ui-v2 flag.
-  const isCalmFin = () => document.documentElement.classList.contains('ui-v2') && !!window.MTIcons
   const jsArgF = MTSafeRender.jsArg
   const moneyC = n => moneyFmt(Math.round(Math.abs(Number(n) || 0)))
   const signedC = n => `${Number(n) < 0 ? '−' : ''}${moneyC(n)}`
@@ -23568,84 +22236,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   App.openPlanningLab = function(mode = 'try', animate = true) {
-    if (isCalmFin()) return openPlanningLabCalm(mode, animate)
-    const ctx = FinanceIntelligence.buildContext(S)
-    const decision = FinanceIntelligence.decisionLab(ctx)
-    const scenarios = FinanceIntelligence.compareScenarios(ctx, [
-      { id:'baseline', name:'ฐานปัจจุบัน', note:'ไม่เปลี่ยนอะไร', input:{} },
-      { id:'save-more', name:'ออมเพิ่ม', note:'ออมเพิ่ม 5,000', input:{ savingsDelta:5000 } },
-      { id:'income-up', name:'รายรับเพิ่ม', note:'รายรับเพิ่ม 10,000', input:{ incomeDelta:10000 } },
-    ])
-    const compareMax = Math.max(1, ...scenarios.map(s => Math.abs(Number(s.monthEndCash || 0))))
-    const goalPlans = FinanceIntelligence.goalRebalanceScenarios(ctx)
-    const hasGoalAllocations = goalPlans.some(p => p.allocation?.length)
-    const introText = mode === 'goals' ? (hasGoalAllocations ? 'เห็นภาพว่าเงินควรไปไหนก่อน' : 'เพิ่มเป้าหมายเพื่อเริ่มวางแผน')
-      : mode === 'decision' ? `น่าเริ่ม: ${esc(decision.recommended?.name || 'รอข้อมูลเพิ่ม')}`
-      : mode === 'try' ? 'ปรับตัวเลขแล้วดูผลทันที' : 'เทียบทางเลือกข้างกัน'
-    const introTone = mode === 'goals' ? 'primary' : mode === 'decision' ? 'good' : mode === 'compare' ? 'info' : 'primary'
-    App.openSubScreen(`
-      <div class="sub-header"><button class="btn-icon" onclick="App.closeSubScreen()">←</button><h2>ลองและเทียบแผน</h2></div>
-      <div class="sub-scroll finance-sub-scroll">
-        ${App._financeScreenIntro('ลองก่อนตัดสินใจ', introText, false, { icon:'🧪', tone: introTone })}
-        <div class="finance-tab-row">
-          <button class="chip${mode==='try'?' active':''}" onclick="App.openPlanningLab('try', false)">ลองดู</button>
-          <button class="chip${mode==='compare'?' active':''}" onclick="App.openPlanningLab('compare', false)">เทียบกัน</button>
-          <button class="chip${mode==='decision'?' active':''}" onclick="App.openPlanningLab('decision', false)">แนะให้</button>
-          <button class="chip${mode==='goals'?' active':''}" onclick="App.openPlanningLab('goals', false)">เป้าหมาย</button>
-        </div>
-        ${mode === 'goals' ? `
-          ${hasGoalAllocations ? `
-            ${App._financeGoalBoard(goalPlans)}
-            <div class="finance-compare-grid">
-              ${goalPlans.map((p, i) => `<div class="card card-pad finance-decision-card">
-                <div class="finance-card-title"><span class="finance-page-cue">${i === 0 ? '🎯' : i === 1 ? '🛡️' : '⚖️'}</span><span>${esc(p.name)}</span></div>
-                <div style="margin-top:10px">${App._financeSplitBar(p.allocation.map((a, idx) => ({
-                  label:a.goalName,
-                  value:a.amount,
-                  color:['var(--primary)', 'var(--income)', '#0891B2', '#D97706'][idx % 4],
-                })))}</div>
-                <div class="finance-goal-mini-list">
-                  ${p.allocation.slice(0, 4).map(a => `<span><b>${esc(a.goalName)}</b>${fmt(a.amount)}</span>`).join('')}
-                </div>
-              </div>`).join('')}
-            </div>
-          ` : `<div class="card card-pad">
-            ${App._financeEmptyVisual('🎯', 'ยังไม่มีเป้าหมายให้จัดสรร', 'เพิ่มเป้าหมายก่อน แล้วระบบจะเทียบแผนให้')}
-            <button class="btn btn-primary" style="margin-top:12px" onclick="App.openGoalsScreen()">เพิ่มเป้าหมาย</button>
-          </div>`}
-        ` : mode === 'decision' ? App._financeDecisionBoard(decision) : mode === 'try' ? `
-          <div class="card card-pad">
-            <div class="finance-preset-grid finance-mb-md">
-              <button onclick="App.applyScenarioPreset('save')"><span>💰</span><b>ออมเพิ่ม</b><small>5,000</small></button>
-              <button onclick="App.applyScenarioPreset('income')"><span>📈</span><b>รายรับเพิ่ม</b><small>10,000</small></button>
-              <button onclick="App.applyScenarioPreset('purchase')"><span>🛒</span><b>ซื้อก้อนใหญ่</b><small>30,000</small></button>
-            </div>
-            <div class="finance-form-stack">
-              <div class="form-group"><label class="form-label">รายรับเพิ่ม/ลด</label><input id="scenario-income" class="form-input" type="number" value="0" oninput="App.renderScenarioPreview()"></div>
-              <div class="form-group"><label class="form-label">รายจ่ายเพิ่ม/ลด</label><input id="scenario-expense" class="form-input" type="number" value="0" oninput="App.renderScenarioPreview()"></div>
-              <div class="form-group"><label class="form-label">จ่ายก้อนเดียว</label><input id="scenario-oneoff" class="form-input" type="number" value="0" oninput="App.renderScenarioPreview()"></div>
-              <div class="form-group"><label class="form-label">ออมเพิ่ม</label><input id="scenario-savings" class="form-input" type="number" value="0" oninput="App.renderScenarioPreview()"></div>
-            </div>
-            <div id="scenario-preview" style="margin-top:12px"></div>
-          </div>` : `
-          <div class="card card-pad finance-mb-md">
-            <div class="finance-section-title">แผนเทียบกันเร็ว</div>
-            ${App._financeScenarioStrip(scenarios, compareMax)}
-          </div>
-          <div class="finance-compare-grid">
-            ${scenarios.map(s => `<div class="card card-pad">
-              <div class="finance-card-title"><span class="finance-page-cue">${App._financeScenarioIcon(s.id)}</span><span>${esc(s.name)}</span></div>
-              <div style="font-size:12px;color:var(--muted);margin:4px 0 12px">${esc(s.note)}</div>
-              ${App._financeMeter(Math.max(0, s.monthEndCash), compareMax, s.risk === 'high' ? 'var(--expense)' : s.risk === 'medium' ? '#D97706' : 'var(--income)')}
-              <div style="display:grid;gap:8px;font-size:13px">
-                <div style="margin-top:8px">เงินสิ้นเดือน <b>${fmt(s.monthEndCash)}</b></div>
-                <div>ต่างจากฐาน <b style="color:${s.deltaCash>=0?'var(--income)':'var(--expense)'}">${s.deltaCash>=0?'↑':'↓'}${fmt(Math.abs(s.deltaCash))}</b></div>
-                <div>อัตราออม <b>${s.savingsRate===null?'N/A':s.savingsRate.toFixed(1)+'%'}</b></div>
-              </div>
-            </div>`).join('')}
-          </div>`}
-      </div>`, { animate })
-    if (mode === 'try') App.renderScenarioPreview()
+    return openPlanningLabCalm(mode, animate)
   }
 
   App.openCoachingHub = function(animate = true) {
@@ -24786,32 +23377,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const overlay = document.getElementById('overlay-cc-pay')
     if (!overlay) return
     overlay.addEventListener('input', function (e) {
-      if (document.documentElement.classList.contains('ui-v2')) return // Calm: the summary lines carry this
-      const val = parseFloat(e.target.value) || 0
-      let ring = overlay.querySelector('.mt-cc-ring-wrap')
-      if (!ring) {
-        ring = document.createElement('div')
-        ring.className = 'mt-cc-ring-wrap'
-        ring.style.cssText = 'display:flex;justify-content:center;padding:8px 0 4px'
-        const body = document.getElementById('cc-pay-content') || overlay.querySelector('.sheet-body')
-        if (body) body.insertAdjacentElement('afterbegin', ring)
-      }
-      const limit = parseFloat(
-        overlay.querySelector('[data-limit]')?.dataset.limit ||
-        overlay.querySelector('[data-credit-limit]')?.dataset.creditLimit
-      ) || 50000
-      const pct   = Math.min(val / limit * 100, 100)
-      const r     = 22
-      const circ  = +(2 * Math.PI * r).toFixed(2)
-      const off   = +(circ * (1 - pct / 100)).toFixed(2)
-      const color = pct > 90 ? '#EF4444' : pct > 70 ? '#F59E0B' : '#16A34A'
-      ring.innerHTML = `<svg width="54" height="54" viewBox="0 0 54 54">
-        <circle cx="27" cy="27" r="${r}" fill="none" stroke="var(--border)" stroke-width="5"/>
-        <circle cx="27" cy="27" r="${r}" fill="none" stroke="${color}" stroke-width="5"
-          stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${off}"
-          transform="rotate(-90 27 27)"
-          style="transition:stroke-dashoffset .45s cubic-bezier(.34,1.56,.64,1),stroke .3s ease"/>
-      </svg>`
     })
   })()
 
@@ -25982,43 +24547,17 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     const dateLabel = dateStr === todayStr ? 'วันนี้' : thaiFullDate(dateStr)
     // Calm Minimal: stat line with the spec sign + rows in a list card (rows are already Calm).
-    const calmDay = !!document.documentElement?.classList.contains('ui-v2') && !!window.MTIcons
-    if (calmDay) {
-      const stats = [
-        expense > 0 ? `<div class="cm-stat"><span class="cm-stat-label">รายจ่าย</span><b class="cm-out">\u2212${money(expense)}</b></div>` : '',
-        income > 0 ? `<div class="cm-stat"><span class="cm-stat-label">รายรับ</span><b class="cm-in">+${money(income)}</b></div>` : '',
-      ].filter(Boolean).join('')
-      const h2c = document.querySelector('#overlay-tx-detail .sheet-header h2')
-      if (h2c) h2c.textContent = dateLabel
-      const bodyc = document.getElementById('tx-detail-content')
-      if (!bodyc) return
-      bodyc.innerHTML = `<div class="tx-detail-scroll day-sheet-calm">${stats ? `<div class="cm-stats day-sheet-stats">${stats}</div>` : ''}${txs.length
+    const stats = [
+      expense > 0 ? `<div class="cm-stat"><span class="cm-stat-label">รายจ่าย</span><b class="cm-out">\u2212${money(expense)}</b></div>` : '',
+      income > 0 ? `<div class="cm-stat"><span class="cm-stat-label">รายรับ</span><b class="cm-in">+${money(income)}</b></div>` : '',
+    ].filter(Boolean).join('')
+    const h2c = document.querySelector('#overlay-tx-detail .sheet-header h2')
+    if (h2c) h2c.textContent = dateLabel
+    const bodyc = document.getElementById('tx-detail-content')
+    if (!bodyc) return
+    bodyc.innerHTML = `<div class="tx-detail-scroll day-sheet-calm">${stats ? `<div class="cm-stats day-sheet-stats">${stats}</div>` : ''}${txs.length
         ? `<div class="cm-card tx-group-card">${txs.map(t => App._txRow(t)).join('')}</div>`
         : App._emptyState('📋', 'ไม่มีรายการวันนี้', 'แตะ + เพื่อเพิ่มรายการ')}</div>`
-      App.openOverlay('overlay-tx-detail')
-      setTimeout(() => App._bindTxRows?.('tx-detail-content'), 0)
-      return
-    }
-
-    const parts = [
-      expense > 0 ? `<span style="color:var(--expense)">รายจ่าย ${money(expense)}</span>` : '',
-      income  > 0 ? `<span style="color:var(--income)">รายรับ +${money(income)}</span>`    : '',
-    ].filter(Boolean)
-    const summaryHtml = parts.length
-      ? `<div style="display:flex;gap:8px;flex-wrap:wrap;font-size:13px;padding:0px 0px 10px">${parts.join('<span style="color:var(--border)">·</span>')}</div>`
-      : ''
-
-    const txHtml = txs.length
-      ? `<div class="card"><div style="padding:0 16px">${txs.map(t => App._txRow(t)).join('')}</div></div>`
-      : App._emptyState('📋', 'ไม่มีรายการวันนี้', 'แตะ + เพื่อเพิ่มรายการ')
-
-    const h2 = document.querySelector('#overlay-tx-detail .sheet-header h2')
-    if (h2) h2.textContent = dateLabel
-
-    const body = document.getElementById('tx-detail-content')
-    if (!body) return
-    body.innerHTML = `<div class="tx-detail-scroll">${summaryHtml}${txHtml}</div>`
-
     App.openOverlay('overlay-tx-detail')
     setTimeout(() => App._bindTxRows?.('tx-detail-content'), 0)
   }
@@ -26294,165 +24833,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     window.MTBoot?.mark?.('app.renderMore.start')
     const content = document.getElementById('more-content')
     if (!content) return
-    if (document.documentElement.classList.contains('ui-v2') && window.MTIcons) {
-      App._renderMoreCalm(content)
-      App._headerB('page-more', { title: 'เพิ่มเติม' })
-      window.MTBoot?.mark?.('app.renderMore.done', { duration: Math.round((performance.now() - moreRenderStart) * 10) / 10 })
-      return
-    }
-    document.querySelector('#page-more > .cm-collapsed-bar')?.remove()
-
-    const activeTab = S.moreTab || 'card'
-    const budgetCount = (S.budgets || []).length + (S.incomeBudgets || []).length
-    const activePrivCount = App.getPrivilegesSummary().activeCount
-    const meta = S.settings?.storageMeta || {}
-    const lastSaved = meta.lastSavedAt ? new Date(meta.lastSavedAt).toLocaleString('th-TH') : 'ยังไม่บันทึก'
-    const lastExport = meta.lastExportedAt ? new Date(meta.lastExportedAt).toLocaleString('th-TH') : 'ยังไม่เคย Export'
-    const ACCENTS = ['#2563EB', '#7C3AED', '#DC2626', '#059669', '#D97706', '#0891B2', '#BE185D', '#374151']
-    const lockStatus = window.MTAppLock?.status?.() || { supported: false, enabled: false, lockOnBackground: true }
-
-    function row ({ id = '', icon, label, desc = '', value = '', badge = '', onclick = '', danger = false, toggle = '' }) {
-      const sideValue = value || badge
-      return `<div class="settings-row"${id ? ` id="${id}"` : ''}${onclick ? ` onclick="${onclick}"` : ''}>
-        <div class="s-icon">${icon}</div>
-        <div class="s-label"${danger ? ' style="color:var(--expense)"' : ''}>${label}${desc ? `<div style="font-size:12px;font-weight:400;color:var(--muted);margin-top:2px">${desc}</div>` : ''}</div>
-        ${sideValue ? `<div class="s-value">${sideValue}</div>` : ''}
-        ${toggle || `<div class="s-arrow"${danger ? ' style="color:var(--expense)"' : ''}>›</div>`}
-      </div>`
-    }
-
-    function pane (id, active, html) {
-      return `<div class="more-tab-pane" data-pane="${id}" style="${active ? '' : 'display:none'}">${html}</div>`
-    }
-
-    const brief = App.getCachedFinanceBrief?.()
-    if (!brief) App.scheduleFinanceBriefRefresh?.('more-render')
-    const lifePlanCount = FinanceIntelligence.loadLifePlans().length
-    const actionCount = FinanceIntelligence.loadActionLog().length
-    const splitBillCount = (() => { try { return SbStore.loadBills().length } catch(_) { return 0 } })()
-
-    const planHtml = `
-      <div class="sec-title">สรุปของฉัน</div>
-      <div class="card card-pad">
-        ${row({ id: 'finance-summary-row', icon: '🛰️', label: 'ภาพรวมการเงิน', desc: brief?.headline || 'กำลังอัปเดต', badge: brief?.alerts?.length ? `${brief.alerts.length} เรื่อง` : '', onclick: 'App.openFinanceSummary()' })}
-      </div>
-      <div class="sec-title">ควบคุมเงินเดือนนี้</div>
-      <div class="card card-pad">
-        ${row({ icon: '💰', label: 'งบประมาณรายรับ/รายจ่าย', value: budgetCount ? `${budgetCount} หมวด` : 'ยังไม่ตั้ง', onclick: 'App.openBudgetScreen()' })}
-        ${row({ icon: '🧾', label: 'รายการรอจ่าย', value: `${(S.upcomingBills || []).filter(b => b.status === 'pending').length} รอจ่าย`, onclick: 'App.openUpcomingBillsScreen()' })}
-        ${row({ icon: '🔁', label: 'รายการประจำ', value: `${(S.recurring || []).length} รายการ`, onclick: 'App.openRecurringScreen()' })}
-        ${row({ icon: '📅', label: 'ปฏิทินบิล / รายการที่จะถึง', onclick: 'App.openUpcomingScreen()' })}
-      </div>
-      <div class="sec-title">วางแผนอนาคต</div>
-      <div class="card card-pad">
-        ${row({ icon: '🎯', label: 'เป้าหมายการเงิน', value: `${(S.goals || []).filter(g => g.status !== 'archived').length} เป้าหมาย`, onclick: 'App.openGoalsScreen()' })}
-        ${row({ icon: '🗺️', label: 'แผนอนาคตของคุณ', value: `${lifePlanCount} แผน`, onclick: 'App.openLifePlanning()' })}
-        ${row({ icon: '🧪', label: 'ลองและเทียบแผน', desc: 'ลองดู · เทียบกัน · แนะให้ · เป้าหมาย', onclick: 'App.openPlanningLab()' })}
-      </div>
-      <div class="sec-title">เข้าใจพฤติกรรม</div>
-      <div class="card card-pad">
-        ${row({ icon: '💬', label: 'ถามได้เลย', desc: 'ถามเรื่องการเงินของคุณ', onclick: 'App.openAskMyMoney()' })}
-        ${row({ icon: '📚', label: 'ประวัติย้อนหลัง', desc: 'เทรนด์รายจ่ายรายเดือน', onclick: 'App.openFeatureHistory()' })}
-      </div>
-      <div class="sec-title">เงินร่วมกัน</div>
-      <div class="card card-pad">
-        ${row({ icon: '🍽️', label: 'หารบิล', value: splitBillCount ? `${splitBillCount} บิล` : '', onclick: "App.ensureFeatureAndCall('advanced','openSplitBillScreen')" })}
-        ${row({ icon: '🤝', label: 'เงินที่แชร์กับคนอื่น', onclick: 'App.openSharedFinanceDashboard()' })}
-        ${(() => { const lo = (typeof LoanStore !== 'undefined') ? LoanStore.outstanding() : []; const tot = lo.reduce((s,l) => s+(Number(l.amount||0) - (l.repayments||[]).reduce((ss,r)=>ss+Number(r.amount||0),0)), 0); return row({ icon: '💸', label: 'ให้ยืมเงิน', value: lo.length ? `${lo.length} ราย · ${Calc.fmt(tot)}` : '', onclick: "App.ensureFeatureAndCall('advanced','openLoansScreen')" }) })()}
-      </div>
-      <div class="sec-title">ผู้ช่วยส่วนตัว</div>
-      <div class="card card-pad">
-        ${row({ icon: '🧭', label: 'ผู้ช่วยส่วนตัว', desc: 'ปรับสไตล์ผู้ช่วย + ดูประวัติที่ทำ', badge: actionCount ? `${actionCount}` : '', onclick: 'App.openCoachingHub()' })}
-      </div>`
-
-    const cardHtml = `
-      <div class="sec-title">บัตรและสิทธิ์</div>
-      <div class="card card-pad">
-        ${row({ icon: '🎟️', label: 'สิทธิพิเศษ', value: `${activePrivCount} สิทธิ์`, onclick: "App.openPrivilegesScreen('active')" })}
-        ${row({ icon: '🎁', label: 'บัญชีคะแนนบัตรเครดิต', onclick: 'App.openRewardLedgerScreen()' })}
-        ${row({ icon: '💎', label: 'รวมสิทธิประโยชน์บัตรเครดิต', value: `${(S.ccBenefitRules || []).filter(r => r.active !== false).length} สิทธิ์`, onclick: 'App.openCCBenefitOverviewScreen()' })}
-        ${row({ icon: '💳', label: 'กลุ่มวงเงินร่วม', value: `${(S.creditLimitGroups || []).length} กลุ่ม`, onclick: 'App.openCreditLimitGroupScreen()' })}
-        ${row({ icon: '🧾', label: 'ศูนย์ผ่อนชำระ', onclick: 'App.openInstallmentCenter()' })}
-      </div>`
-
-    const settingsHtml = `
-      <div id="shortcut-token-settings">
-        <div class="sec-title">เชื่อมต่อ</div>
-        <div class="card card-pad">
-          ${row({ icon: '📱', label: 'เชื่อมต่อ iOS Shortcut', desc: 'จัดการ Token สำหรับแจ้งเตือน', onclick: "App.ensureFeatureAndCall('capture','openShortcutTokenSettings')" })}
-          ${row({ icon: '🏦', label: 'รูปแบบแจ้งเตือนธนาคาร', desc: 'เพิ่ม UCHOOSE หรือแอปอื่นจากตัวอย่าง 2 รายการ', onclick: "App.ensureFeatureAndCall('capture','openShortcutProfileSettings')" })}
-        </div>
-      </div>
-      <div class="sec-title">จัดการ</div>
-      <div class="card card-pad">
-        ${row({ icon: '🏷️', label: 'จัดการหมวดหมู่', value: 'รายรับ/รายจ่าย', onclick: "App.openCategoryScreen('expense')" })}
-        ${row({ icon: '🏪', label: 'ร้านค้า / Platform', value: `${(S.merchants || []).length} ร้าน`, onclick: 'App.openMerchantScreen()' })}
-        ${row({ icon: '🔀', label: 'ช่องทางการใช้จ่าย', value: (S.settings?.customChannels || []).length ? `+${(S.settings?.customChannels || []).length} ที่กำหนดเอง` : '7 ช่องทาง', onclick: 'App.openChannelScreen()' })}
-        ${row({ icon: '🔧', label: 'ตรวจสอบยอดคงเหลือ', onclick: 'App.openBalanceRepairScreen()' })}
-        ${row({ icon: '🩺', label: 'ตรวจสอบความถูกต้องของข้อมูล', onclick: 'App.runDataHealthCheck()' })}
-      </div>
-      <div class="sec-title">ข้อมูล</div>
-      <div class="card card-pad">
-        ${App._looksLikeDemoData?.() ? row({ icon: '🧯', label: 'Rescue / กู้ข้อมูลจริง', desc: 'ใช้เมื่อข้อมูล Demo ปนเข้าแอปจริง', value: 'ฉุกเฉิน', danger: true, onclick: 'App.openRescue()' }) : ''}
-        ${row({ icon: '📤', label: 'ส่งออกข้อมูล (JSON)', onclick: 'App.exportData()' })}
-        ${row({ icon: '📊', label: 'ส่งออก CSV', onclick: 'App.exportCSV()' })}
-        ${row({ icon: '📥', label: 'นำเข้าข้อมูล (JSON)', value: 'Preview ก่อนนำเข้า', onclick: "document.getElementById('import-file-v5b').click()" })}
-        <input type="file" id="import-file-v5b" accept=".json" style="display:none" onchange="App.importData(this)">
-        ${row({ icon: '🧯', label: 'กู้คืน Backup ก่อน Import', onclick: 'App.restorePreImportBackup?.()' })}
-        <div class="settings-row"><div class="s-icon">💾</div><div class="s-label">สถานะข้อมูล<br><div class="s-value" style="font-weight:400;text-align:left !important">บันทึกเมื่อ: ${esc(lastSaved)}<br>Export ข้อมูล: ${esc(lastExport)}</div></div></div>
-      </div>
-      <div class="sec-title">ความปลอดภัย</div>
-      <div class="card card-pad">
-        ${row({
-          icon: '🔒',
-          label: 'App Lock',
-          desc: lockStatus.supported ? 'ล็อกก่อนเข้าแอปและตอนกลับเข้า PWA' : 'ต้องใช้ HTTPS/PWA ที่รองรับ Web Crypto',
-          value: lockStatus.enabled ? 'เปิดอยู่' : 'ปิดอยู่',
-          onclick: 'MTAppLock.openSettings()'
-        })}
-        ${lockStatus.enabled ? row({ icon: '🛡️', label: 'ล็อกแอปตอนนี้', desc: 'ปิดบังข้อมูลทันที', onclick: 'MTAppLock.lockNow()' }) : ''}
-      </div>
-      <div class="sec-title">การแสดงผล</div>
-      <div class="card card-pad">
-        ${row({ icon: '🌙', label: 'โหมดมืด', onclick: 'App.toggleDark()', toggle: `<button class="toggle${App.isDarkMode() ? ' on' : ''}" onclick="event.stopPropagation();App.toggleDark()" aria-label="สลับโหมดมืด" aria-pressed="${App.isDarkMode() ? 'true' : 'false'}"></button>` })}
-        <div style="padding:14px 0">
-          <div style="font-size:15px;font-weight:600;margin-bottom:12px">🎨 สีธีม</div>
-          <div class="color-row">${ACCENTS.map(c => `<div class="color-dot${S.settings.accentColor === c ? ' selected' : ''}" style="background:${c}" onclick="App.setAccent('${c}')"></div>`).join('')}</div>
-        </div>
-      </div>
-      <div class="sec-title">ระบบ</div>
-      <div class="card card-pad">
-        ${row({ icon: '💾', label: 'พื้นที่จัดเก็บ', desc: 'ดูว่าอะไรใช้พื้นที่ + คืนพื้นที่เมื่อเต็ม', onclick: 'App.openStorageDiagnostics?.()' })}
-        ${row({ icon: '🧹', label: 'ล้างแคชแอป', value: 'ไม่ลบข้อมูลการเงิน', onclick: 'App.resetAppCache?.()' })}
-        ${row({ icon: '🔄', label: 'รีเซ็ตข้อมูลทั้งหมด', danger: true, onclick: 'App.resetData()' })}
-      </div>
-      <div style="text-align:center;padding:32px 0 8px">
-        <div style="font-size:40px">💰</div>
-        <div style="font-size:16px;font-weight:700;margin-top:8px">Financial Tracker</div>
-        <div style="font-size:12px;color:var(--muted);margin-top:4px" onclick="App._tapDemoEntry?.()" title="เวอร์ชัน">${esc(window.MT_APP_VERSION || (typeof APP_VERSION !== 'undefined' ? APP_VERSION : ''))}</div>
-        <div style="margin-top:10px"><a href="./privacy.html" style="font-size:12px;color:var(--muted);text-decoration:underline;text-underline-offset:2px">นโยบายความเป็นส่วนตัว</a></div>
-      </div>`
-
-    content.innerHTML = `<div style="padding:0px 16px 30px 16px">
-      <div class="more-sticky-header">
-        <div class="more-title-row">
-          <div class="more-title">เพิ่มเติม</div>
-          ${window.MTAuthSync?.accountMenuHtml?.() || ''}
-        </div>
-        <div class="search-field-wrap more-search-wrap">
-          <input class="form-input more-search-input" id="more-search" placeholder="🔍 ค้นหาฟีเจอร์..." autocomplete="off" oninput="App._syncSearchClear(this); App._filterMoreContent(this.value)" style="padding:10px 38px 10px 14px;font-size:14px">
-          <button type="button" class="search-clear-btn" aria-label="ล้างการค้นหา" hidden onclick="const input=this.parentElement.querySelector('input'); input.value=''; App._syncSearchClear(input); App._filterMoreContent(''); input.focus()">×</button>
-        </div>
-      </div>
-      <div class="more-tab-strip">
-        <button class="more-tab-btn${activeTab === 'card' ? ' active' : ''}" data-tab="card" onclick="App._setMoreTab('card')">บัตร</button>
-        <button class="more-tab-btn${activeTab === 'plan' ? ' active' : ''}" data-tab="plan" onclick="App._setMoreTab('plan')">วางแผน</button>
-        <button class="more-tab-btn${activeTab === 'settings' ? ' active' : ''}" data-tab="settings" onclick="App._setMoreTab('settings')">ตั้งค่า</button>
-      </div>
-      ${pane('card', activeTab === 'card', cardHtml)}
-      ${pane('plan', activeTab === 'plan', planHtml)}
-      ${pane('settings', activeTab === 'settings', settingsHtml)}
-    </div>`
+    App._renderMoreCalm(content)
+    App._headerB('page-more', { title: 'เพิ่มเติม' })
     window.MTBoot?.mark?.('app.renderMore.done', { duration: Math.round((performance.now() - moreRenderStart) * 10) / 10 })
   }
 

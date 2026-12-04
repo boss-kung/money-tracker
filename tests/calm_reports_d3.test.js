@@ -21,14 +21,13 @@ const shared = slice(app, '  App._rptCalm = {', '\n  }\n')
 const trend = slice(app, '  function renderTrendCalm(RC) {', '  App._reportViewExtensions.trend = {')
 const trendRender = slice(app, '  App._reportViewExtensions.trend = {', 'const months6 = Calc.getMonths(6)')
 const calendar = slice(app, '    const RC = App._rptCalm\n    if (RC?.on()) {', "    const hdrHtml = TH_DAYS.map(d => `<div class=\"spcal-hdr\">${d}</div>`).join('')")
-const coach = slice(app, "    const CI = document.documentElement.classList.contains('ui-v2') && window.MTIcons\n    if (CI) {", '    overlay.innerHTML = `\n      <div class="overlay-backdrop" onclick="App.closeReportsCoach()" aria-hidden="true"></div>\n      <div class="sheet reports-coach-sheet">')
-const card = slice(app, '  function insightCardCalmHtml(ins) {', '  function insightCardHtml(ins) {')
-const legacyCard = slice(app, '  function insightCardHtml(ins) {', '  // ── Dashboard: inject insight section')
+const coach = slice(app, '    const CI = window.MTIcons\n    overlay.innerHTML = `', '    document.body.appendChild(overlay)\n    overlay.classList.add(\'open\')\n  }')
+const card = slice(app, '  function insightCardCalmHtml(ins) {', '  // ── Dashboard: inject insight section')
 
-test('trend and calendar share the Calm report helpers behind the flag', () => {
+test('trend and calendar share the Calm report helpers', () => {
   for (const key of ['on: isCalmReports', 'chart: rptChart', 'summary: rptSummary', 'section: rptSection', 'empty: rptEmpty', 'prevMonth: rptPrevMonth']) assert.ok(shared.includes(key), key)
   assert.match(trendRender, /if \(App\._rptCalm\?\.on\(\)\) \{ renderTrendCalm\(App\._rptCalm\); return \}/, 'legacy trend kept when the flag is off')
-  assert.match(app, /if \(calm\) rptCalmMountHead\(calmViews\)/, 'extension views get the Calm head')
+  assert.match(app, /selectedExtension\.render\(\)\n\s*rptCalmMountHead\(calmViews\)/, 'extension views get the Calm head')
   assert.match(app, /rptCalmSettle\(content\.querySelector\('\.rpt-hero'\)\?\.textContent \|\| ''\)/, 'Header B figure follows the extension hero')
 })
 
@@ -60,7 +59,7 @@ test('one Calm insight card serves home and the coach sheet', () => {
   assert.match(card, /class="cm-card ins-card ins-card-calm severity-/)
   assert.match(card, /I\.tile\(SEV_TILE\[ins\.severity\] \|\| 'sparkle'/)
   noEmoji(card, 'Calm insight card')
-  assert.match(legacyCard, /return insightCardCalmHtml\(ins\)/)
+  assert.doesNotMatch(app, /function insightCardHtml\(/, 'the wrapper is gone')
   assert.match(app, /insights\.slice\(0, 2\)\.map\(insightCardCalmHtml\)/, 'home uses the shared card')
 })
 
@@ -71,7 +70,7 @@ test('AI Coach sheet: Calm header, primary card, other insights; actions kept', 
   assert.match(coach, /class="cm-card rpt-coach-primary severity-/)
   assert.match(coach, /App\.insightAct\(\$\{MTSafeRender\.jsArg\(primary\.id\)\}, this\.dataset\.insFn\)/)
   assert.match(coach, /insights\.slice\(1\)\.map\(insightCardCalmHtml\)/)
-  assert.match(coach, /overlay\.classList\.add\('open'\)\n\s*return/, 'the legacy sheet is not built under the flag')
+  assert.doesNotMatch(coach, /reports-coach-primary-kicker/, 'the legacy sheet is not built')
   noEmoji(coach, 'coach sheet')
   for (const name of ['x', 'chevR']) assert.ok(icons.names.glyphs.includes(name), name)
   for (const key of ['calendar', 'sparkle', 'warn', 'danger', 'success']) assert.ok(icons.has(key), key)

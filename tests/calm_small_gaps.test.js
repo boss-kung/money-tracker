@@ -24,9 +24,8 @@ test('CC pay (Calm): pick rows keep the select ids, amount chips sit under the a
 
 test('CC pay (Calm): summary renders as lines and the button names the amount', () => {
   assert.match(app, /if \(submit && !submit\.dataset\.editing\) submit\.textContent = cashAmount > 0 \? `ชำระ \$\{Calc\.fmt\(cashAmount\)\}` : 'ชำระบัตรเครดิต'/)
-  assert.match(app, /if \(preview && preview\.classList\.contains\('cc-pay-summary'\)\) \{/)
+  assert.match(app, /if \(preview\) \{\n\s*const line = \(label, value, cls = ''\) => `<div class="cc-pay-line/)
   assert.match(app, /btn\.setAttribute\(btn\.classList\.contains\('cm-toggle'\) \? 'aria-checked' : 'aria-pressed'/)
-  assert.match(app, /if \(document\.documentElement\.classList\.contains\('ui-v2'\)\) return \/\/ Calm: the summary lines carry this/)
 })
 
 test('Shortcut profiles (Calm): load error is the app empty state with an outline retry', () => {

@@ -18,22 +18,16 @@ function slice (src, startMarker, endMarker) {
 
 const calm = slice(app, 'App._moreCalmSections = function', 'App.renderMore = function')
 const legacy = slice(app, 'App.renderMore = function', 'App._filterMoreContent = function')
-const actions = src => new Set([...src.matchAll(/onclick: (['"])(.*?)\1/g)].map(m => m[2]))
 
-test('renderMore uses the Calm Minimal renderer only behind the ui-v2 flag', () => {
-  assert.match(legacy, /if \(document\.documentElement\.classList\.contains\('ui-v2'\) && window\.MTIcons\) \{\s*App\._renderMoreCalm\(content\)/)
-  assert.match(legacy, /class="settings-row"/, 'legacy markup stays for flag-off users')
+test('renderMore renders the Calm Minimal screen only', () => {
+  assert.match(legacy, /App\._renderMoreCalm\(content\)\s*App\._headerB\('page-more', \{ title: 'เพิ่มเติม' \}\)/)
+  assert.doesNotMatch(legacy, /class="settings-row"/, 'legacy markup removed')
+  assert.doesNotMatch(legacy, /classList\.contains\('ui-v2'\)/, 'no Calm check left')
 })
 
-test('Calm More keeps every legacy entry except the retired accent picker', () => {
-  const legacyActions = actions(legacy)
-  assert.ok(legacyActions.size >= 30)
-  // The dark-mode toggle moved into the Appearance screen (light / dark / system).
-  const movedToAppearance = new Set(['App.toggleDark()'])
-  for (const action of legacyActions) {
-    if (movedToAppearance.has(action)) continue
-    assert.ok(calm.includes(action), `${action} is still reachable in Calm More`)
-  }
+test('Calm More keeps its entries', () => {
+  const calmActions = [...calm.matchAll(/onclick: (['"])(.*?)\1/g)].map(m => m[2])
+  assert.ok(calmActions.length >= 30)
   assert.match(calm, /App\.openAppearanceScreen\(\)/)
   assert.doesNotMatch(calm, /setAccent/, 'Calm Minimal has one --primary (spec §4.10)')
   for (const id of ['finance-summary-row', 'shortcut-token-settings', 'import-file-v5b', 'more-search']) {

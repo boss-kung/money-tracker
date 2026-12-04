@@ -18,37 +18,38 @@ function slice (src, startMarker, endMarker) {
 
 const sync = slice(app, 'function syncAddTxAmountUI() {', 'function initRecurringDefaults()')
 const amount = slice(app, 'App._renderAddTxAmount = function() {', 'App._calcOp = function(op)')
-const calmAmount = slice(amount, 'if (isCalmAddTx()) {', 'box.innerHTML = `<div style="display:flex;flex-direction:column;height:100%">')
+const calmAmount = amount.slice(amount.indexOf('const I = window.MTIcons'))
 const detail = slice(app, 'App._renderAddTxDetail = function() {', 'App._fetchJsonp = function')
 
-test('the Calm amount step keeps the calculator hooks and sits behind the flag', () => {
-  assert.match(app, /const isCalmAddTx = \(\) => document\.documentElement\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
+test('the amount step is Calm and keeps the calculator hooks', () => {
+  assert.ok(!/isCalmAddTx/.test(app), 'no Calm check left')
   for (const hook of ['data-role="tx-amount-display"', 'data-role="tx-amount-clear"', 'data-role="calc-expr-hint"', 'data-role="tx-next-btn"', 'class="numpad"', 'class="calc-op-row"', 'data-calc-eval="1"', 'data-numpad-key="${esc(k)}"', 'onclick="App._goToDetail()"', 'onclick="App._clearTxAmount()"']) {
     assert.ok(calmAmount.includes(hook), hook)
   }
   assert.match(calmAmount, /data-calc-op="\$\{op\}"/, 'operators keep their raw value for the calculator')
   assert.match(calmAmount, /class="type-tab type-\$\{v\}\$\{S\.tx\.type === v \? ' active' : ''\}" aria-pressed="\$\{S\.tx\.type === v\}" onclick="App\._setTxType\('\$\{v\}'\)"/)
-  assert.match(calmAmount, /App\._bindAddTxAmountEvents\(\)\n\s*return\n\s*\}/)
-  assert.match(amount, /<span aria-hidden="true">\$\{i\}<\/span> \$\{l\}<\/button>/, 'flag-off tabs unchanged')
+  assert.match(calmAmount, /App\._bindAddTxAmountEvents\(\)\n\s*\}\s*$/)
+  assert.doesNotMatch(amount, /<span aria-hidden="true">\$\{i\}<\/span> \$\{l\}<\/button>/, 'legacy tabs removed')
 })
 
 test('amounts use the spec sign; the Calm next button has no inline colour', () => {
   assert.match(calmAmount, /S\.tx\.type === 'expense' \? '\\u2212'/)
-  assert.match(sync, /S\.tx\.type === 'expense' \? \(calm \? '\\u2212' : '-'\)/)
+  assert.match(sync, /S\.tx\.type === 'expense' \? \('\\u2212'\)/)
   assert.match(sync, /nextBtn\.classList\.toggle\('is-empty', !canNext\)\n\s*return true/)
   assert.doesNotMatch(calmAmount, /#[0-9a-fA-F]{3,8}\b/)
-  assert.match(detail, /const sign = type === 'income' \? '\+' : type === 'expense' \? \(calm \? '\\u2212' : '-'\) : ''/)
+  assert.match(detail, /const sign = type === 'income' \? '\+' : type === 'expense' \? \('\\u2212'\) : ''/)
 })
 
-test('detail: category tiles keep their handler and a label hook; no emoji under the flag', () => {
-  assert.match(detail, /const calm = !!document\.documentElement\?\.classList\.contains\('ui-v2'\) && !!window\.MTIcons/)
+test('detail: category tiles keep their handler and a label hook; no emoji', () => {
+  assert.doesNotMatch(detail, /const calm = /, 'no Calm check left')
   assert.match(detail, /id="cat-grid" class="cat-strip-calm"/)
   assert.match(detail, /onclick="App\._selectCat\(\$\{MTSafeRender\.jsArg\(c\.id\)\}\)"><span class="cat-icon">\$\{CI\.tile\(CI\.iconFor\(c, 'other'\)\)\}<\/span><span class="cat-label">/)
   assert.equal((app.match(/querySelector\('\.cat-label'\) \|\| /g) || []).length, 2, 'the "อื่น" ordering hook reads the label, not the tile')
-  assert.match(detail, /const optIcon = w => document\.documentElement\?\.classList\.contains\('ui-v2'\) \|\| !w\.icon \? '' :/)
-  assert.match(detail, /\$\{calm \? CI\.glyph\('refresh', 16\) : '🔁'\}/)
-  assert.match(detail, /\$\{calm \? CI\.glyph\('cal', 16\) : '📦'\}/)
-  assert.match(detail, /\$\{calm \? '' : '🔒 '\}ยังไม่ถึงยอด/)
+  assert.doesNotMatch(detail, /optIcon/, 'wallet option emoji helper removed')
+  assert.match(detail, /\$\{CI\.glyph\('refresh', 16\)\}/)
+  assert.match(detail, /\$\{CI\.glyph\('cal', 16\)\}/)
+  assert.match(detail, /ยังไม่ถึงยอด/)
+  assert.doesNotMatch(detail, /🔒/)
   for (const name of ['edit', 'refresh', 'cal', 'x', 'bs']) assert.ok(icons.names.glyphs.includes(name), name)
   for (const id of ['tx-channel', 'tx-wallet', 'tx-towallet', 'tx-merchant', 'tx-date', 'tx-note']) assert.ok(detail.includes(`id="${id}"`), id)
 })
@@ -56,7 +57,7 @@ test('detail: category tiles keep their handler and a label hook; no emoji under
 test('detail: save stays on App.saveTx and keeps the transfer guard', () => {
   assert.match(detail, /class="btn btn-primary tx-save-btn"\$\{hasEnoughForTransfer \? '' : ' disabled'\} onclick="App\.saveTx\(\)"/)
   assert.match(detail, /onclick="App\._backToAmount\(\)">แก้จำนวน<\/button>/)
-  assert.match(detail, /<button class="btn btn-secondary" onclick="App\._backToAmount\(\)">← แก้จำนวน<\/button>/, 'flag-off actions unchanged')
+  assert.doesNotMatch(detail, /<button class=\"btn btn-secondary\" onclick=\"App\._backToAmount\(\)\">← แก้จำนวน<\/button>/, 'legacy actions removed')
 })
 
 test('Calm add-tx CSS uses tokens only', () => {
