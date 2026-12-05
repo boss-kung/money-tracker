@@ -130,16 +130,28 @@ const Calc = {
     return months
   },
 
-  // Due date info for credit cards
-  getDueDate(dueDay) {
-    const now = new Date()
-    const due = new Date(now.getFullYear(), now.getMonth(), Number(dueDay || now.getDate()))
-    if (due < now) due.setMonth(due.getMonth() + 1)
-    return Calc.getDaysUntilDate(`${due.getFullYear()}-${String(due.getMonth()+1).padStart(2,'0')}-${String(due.getDate()).padStart(2,'0')}`)
-  },
-
   genId() {
     return Date.now().toString(36) + Math.random().toString(36).slice(2)
+  },
+
+  // Recurring rules carry their cadence as recurrenceType 'monthly' (or the
+  // monthly-only fields) or as 'days' with everyDays; there is no frequency
+  // field. Returns the monthly equivalent of one rule's amount.
+  recurringMonthlyAmount(r) {
+    const amount = Math.abs(Number(r?.amount || 0)) || 0
+    if (!amount) return 0
+    const monthly = r.recurrenceType === 'monthly' || !!r.recurringDayOfMonth || !!r.durationMonths || !!r.totalOccurrences
+    if (monthly) return amount
+    const everyDays = Math.max(1, Number(r.everyDays || 30) || 30)
+    return amount * (365 / 12) / everyDays
+  },
+
+  // Fixed monthly outflow from active recurring expenses. Income rules are not
+  // a fixed expense, and paused or ended rules no longer cost anything.
+  getRecurringMonthlyExpense(recurring = []) {
+    return (Array.isArray(recurring) ? recurring : [])
+      .filter(r => r && (r.type || 'expense') === 'expense' && !r.paused && !['inactive', 'cancelled'].includes(r.status))
+      .reduce((sum, r) => sum + Calc.recurringMonthlyAmount(r), 0)
   },
 
   todayLocalISO() {
@@ -572,12 +584,14 @@ const Calc = {
   },
 
   getBudgetProgress(transactions, budgets, categories, month) {
-    const txns = transactions.filter(t => t.date.startsWith(month) && t.type === 'expense' && Calc.isPostedTx(t))
-    return budgets.map(b => {
+    // A row without a date (old import, hand-edited backup) must not throw and
+    // blank the whole budget screen; it simply belongs to no month.
+    const txns = (transactions || []).filter(t => t && t.type === 'expense' && String(t.date || '').startsWith(month) && Calc.isPostedTx(t))
+    return (budgets || []).map(b => {
       const spent = Calc.roundMoney(txns
         .filter(t => t.categoryId === b.categoryId)
         .reduce((s, t) => s + Calc.getExpenseLedgerAmount(t), 0))
-      const cat   = categories.expense.find(c => c.id === b.categoryId)
+      const cat   = (categories?.expense || []).find(c => c.id === b.categoryId)
       const limitCents = Calc.toMoneyCents(b.monthlyLimit)
       const spentCents = Calc.toMoneyCents(spent)
       const rawPct = limitCents > 0 && spentCents !== null ? (spentCents / limitCents) * 100 : 0

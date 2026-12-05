@@ -146,12 +146,60 @@
       if (result.has(String(item.capture_id))) continue
       const type = item.direction === 'credit' ? 'income' : 'expense'
       const date = itemDate(item)
-      const match = saved.find(tx => tx.type === type && String(tx.date || '') === date && Number(tx.amount).toFixed(2) === itemAmount(item) && String(tx.externalCapture.captureId) !== String(item.capture_id))
+      // A transfer saved from one side of a pair covers the other side too.
+      const match = saved.find(tx => (tx.type === type || tx.type === 'transfer') && String(tx.date || '') === date && Number(tx.amount).toFixed(2) === itemAmount(item) && String(tx.externalCapture.captureId) !== String(item.capture_id))
       if (match) result.set(String(item.capture_id), { kind: 'saved', otherId: String(match.id), otherMethod: '' })
     }
     return result
   }
 
-  return { transactionId, aliasKey, findWalletByAlias, mapCaptureToDraft, findExistingCaptureTransaction, rememberWalletAlias, makeAckJob, mergeAckJob, findPossibleDuplicates }
+  // Money moved between two of the user's own accounts arrives as two
+  // captures: a debit from one and a credit to the other, same amount, close
+  // in time. Saved separately they become an expense and an income and inflate
+  // both. When both sides map to two different cash wallets, the pair is
+  // offered as one transfer. Like duplicates, it only suggests.
+  const TRANSFER_WINDOW_MS = 30 * 60 * 1000
+  const TRANSFER_WALLET_TYPES = new Set(['bank', 'cash', 'ewallet', 'savings'])
+
+  function findTransferPairs(items, wallets = []) {
+    const result = new Map()
+    const readable = (items || []).filter(item => item && item.parse_status !== 'needs_review' && itemAmount(item) && (item.direction === 'debit' || item.direction === 'credit'))
+    const walletFor = item => {
+      const wallet = findWalletByAlias(wallets, aliasKey(item))
+      return wallet && !wallet.archived && TRANSFER_WALLET_TYPES.has(wallet.type) ? wallet : null
+    }
+    const debits = readable.filter(item => item.direction === 'debit')
+    const credits = readable.filter(item => item.direction === 'credit')
+    for (const debit of debits) {
+      if (result.has(String(debit.capture_id))) continue
+      const from = walletFor(debit)
+      if (!from) continue
+      for (const credit of credits) {
+        if (result.has(String(credit.capture_id)) || itemAmount(credit) !== itemAmount(debit)) continue
+        const to = walletFor(credit)
+        if (!to || to.id === from.id) continue
+        const at = itemInstant(debit)
+        const bt = itemInstant(credit)
+        const close = at !== null && bt !== null ? Math.abs(at - bt) <= TRANSFER_WINDOW_MS : itemDate(debit) && itemDate(debit) === itemDate(credit)
+        if (!close) continue
+        result.set(String(debit.capture_id), { kind: 'transfer', otherId: String(credit.capture_id), fromWalletId: from.id, toWalletId: to.id })
+        result.set(String(credit.capture_id), { kind: 'transfer', otherId: String(debit.capture_id), fromWalletId: from.id, toWalletId: to.id })
+        break
+      }
+    }
+    return result
+  }
+
+  // One flag per Inbox item: a possible duplicate wins over a transfer pair,
+  // because saving a duplicate twice is the costlier mistake.
+  function inboxFlags(items, transactions = [], wallets = []) {
+    const flags = findPossibleDuplicates(items, transactions)
+    for (const [id, pair] of findTransferPairs(items, wallets)) {
+      if (!flags.has(id) && !flags.has(pair.otherId)) flags.set(id, pair)
+    }
+    return flags
+  }
+
+  return { transactionId, aliasKey, findWalletByAlias, mapCaptureToDraft, findExistingCaptureTransaction, rememberWalletAlias, makeAckJob, mergeAckJob, findPossibleDuplicates, findTransferPairs, inboxFlags }
 })
 

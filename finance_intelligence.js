@@ -59,12 +59,6 @@ const FinanceIntelligence = (() => {
     } catch(_) { return false }
   }
 
-  function recurringMonthlyAmount(r) {
-    const amt = Number(r?.amount || 0)
-    if (r?.frequency === 'weekly') return amt * 4.3
-    if (r?.frequency === 'yearly') return amt / 12
-    return amt
-  }
 
   function normalizeMemory(entry = {}) {
     const month = entry.month || String(entry.startDate || '').slice(0,7) || currentMonth()
@@ -176,7 +170,7 @@ const FinanceIntelligence = (() => {
       .filter(row => row.cashflowKind === 'settlement')
       .reduce((sum, row) => sum + Number(row.cashRequired ?? row.amount ?? 0), 0)
     const recurring = (state.recurring || []).filter(r => !r.paused && !['inactive','cancelled'].includes(r.status))
-    const recurringMonthlyTotal = recurring.reduce((s,r)=>s+recurringMonthlyAmount(r),0)
+    const recurringMonthlyTotal = Calc.getRecurringMonthlyExpense(recurring)
     const goals = (state.goals || []).filter(g => g.status === 'active').map(goal => {
       let progress = null
       try { progress = App.getGoalProgress?.(goal) || null } catch(_) {}

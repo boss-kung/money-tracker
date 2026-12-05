@@ -83,11 +83,17 @@ test('BNPL edit validation handles same-wallet and wallet-change boundaries', ()
       getCreditLimitForCard: wallet => Number(wallet.creditLimit || 0),
       getCCPaymentCashAmount: tx => Number(tx.amount || 0),
       _isSafeMoneyAmount: value => Number.isFinite(Number(value)) && Number.isSafeInteger(Math.round(Number(value) * 100)),
+      // The real Ledger, without the row being edited.
+      getAvailableCashBalance: (id, { excludeTxId = '' } = {}) => {
+        const wallet = context.S.wallets.find(row => row.id === id)
+        const flows = Ledger.compute({ wallets:context.S.wallets, transactions:context.S.transactions.filter(row => row.id !== excludeTxId), today:'2026-12-31' })
+        return Number(wallet.openingBalance || 0) + Number(flows.cash[id] || 0)
+      },
     },
     S: {
       wallets: [
-        { id:'bnpl-a', type:'bnpl', creditLimit:1000, balance:-800 },
-        { id:'bnpl-b', type:'bnpl', creditLimit:1000, balance:-800 },
+        { id:'bnpl-a', type:'bnpl', creditLimit:1000, balance:-800, openingBalance:-600 },
+        { id:'bnpl-b', type:'bnpl', creditLimit:1000, balance:-800, openingBalance:-800 },
       ],
       transactions: [{ id:'old', type:'expense', walletId:'bnpl-a', amount:200 }],
     },

@@ -221,14 +221,7 @@ const InsightEngine = (() => {
     const daysLeft = daysInMonth - dayOfMonth
 
     // Monthly recurring total for INS-15
-    const monthlyRecurringTotal = recurring
-      .filter(r => !r.paused && r.status !== 'inactive' && r.status !== 'cancelled')
-      .reduce((s, r) => {
-        const amt = Number(r.amount || 0)
-        if (r.frequency === 'weekly') return s + amt * 4.3
-        if (r.frequency === 'yearly') return s + amt / 12
-        return s + amt
-      }, 0)
+    const monthlyRecurringTotal = Calc.getRecurringMonthlyExpense(recurring)
 
     return {
       month, prevMonth, txCount: txs.length,
@@ -510,15 +503,19 @@ const InsightEngine = (() => {
         if (totalLimit > 0) {
           const remaining = totalLimit - totalSpent
           const dailyBudget = daysLeft > 0 ? remaining / daysLeft : 0
-          const onTrack = projectedExpense <= totalLimit
+          // Compare like with like: the limits cover only budgeted categories,
+          // so project the spending of those categories, not every expense.
+          const monthFraction = Math.max(0.05, dayOfMonth / Math.max(1, dayOfMonth + daysLeft))
+          const projectedBudgeted = totalSpent / monthFraction
+          const onTrack = projectedBudgeted <= totalLimit
           add('12', 'budget-forecast', {
             title: onTrack ? 'อยู่ในงบ' : 'แนวโน้มเกินงบ',
             body: onTrack
               ? `เหลืองบ ฿${Math.max(0,Math.round(remaining)).toLocaleString('en-US')} ใน ${daysLeft} วัน — ใช้ได้วันละประมาณ ฿${Math.max(0,Math.round(dailyBudget)).toLocaleString('en-US')}`
-              : `คาดว่าเดือนนี้จะใช้ ฿${Math.round(projectedExpense).toLocaleString('en-US')} เกินงบรวม ฿${Math.round(totalLimit).toLocaleString('en-US')}`,
+              : `คาดว่าเดือนนี้หมวดที่ตั้งงบจะใช้ ฿${Math.round(projectedBudgeted).toLocaleString('en-US')} เกินงบรวม ฿${Math.round(totalLimit).toLocaleString('en-US')}`,
             severity: onTrack ? 'positive' : 'warning', urgency: onTrack ? 2 : 5, impact: 4,
             action: { label: 'ดูงบประมาณ', fn: "App.openBudgetScreen()" },
-            evidence: { totalLimit, totalSpent, remaining, dailyBudget, daysLeft, onTrack },
+            evidence: { totalLimit, totalSpent, projectedBudgeted, remaining, dailyBudget, daysLeft, onTrack },
           })
         }
       } else if (monthly.income > 0) {

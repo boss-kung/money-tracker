@@ -12,6 +12,7 @@ global.localStorage = (() => {
 
 global.THIS_MONTH = '2026-05'
 global.Calc = {
+  getRecurringMonthlyExpense: require('../calculations.js').getRecurringMonthlyExpense,
   getPreviousMonth: m => m === '2026-05' ? '2026-04' : '2026-03',
   getMonths: () => ['2026-05','2026-04','2026-03'],
   getMonthlyIncomeExpense: (_txs, m) => ({
@@ -96,8 +97,8 @@ test('paused Recurring items do not inflate financial commitments', () => {
   const ctx = FI.buildContext({
     transactions:[], categories:{ expense:[], income:[] }, wallets:[], goals:[],
     recurring:[
-      { id:'paused', amount:8000, paused:true },
-      { id:'active', amount:2000, paused:false },
+      { id:'paused', type:'expense', recurrenceType:'monthly', amount:8000, paused:true },
+      { id:'active', type:'expense', recurrenceType:'monthly', amount:2000, paused:false },
     ],
   })
   assert.equal(ctx.recurring.length, 1)

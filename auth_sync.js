@@ -1414,9 +1414,11 @@
     appStorage()?.triggerDownload?.(blob, `${name}-${new Date().toISOString().slice(0, 10)}.json`)
   }
 
-  // Calm: pick which copy to keep. Whichever copy is replaced is downloaded
-  // as a file first. Keeping this device's copy needs the cloud copy to
-  // decrypt with the current key, then writes over exactly that revision.
+  // Calm: pick which copy to keep, or merge both. Whichever copy is replaced
+  // is downloaded as a file first. Keeping this device's copy (or a merge)
+  // needs the cloud copy to decrypt with the current key, then writes over
+  // exactly that revision. A merge keeps every row from both copies; a row
+  // edited on both keeps this device's version.
   async function handleRemoteConflictCalm(remote) {
     const localWhen = formatWhen(typeof S !== 'undefined' ? S?.settings?.storageMeta?.lastSavedAt : '')
     const remoteWhen = formatWhen(remote?.updated_at)
@@ -1427,9 +1429,10 @@
       choices: [
         { value: 'cloud', label: 'ข้อมูลบน cloud', sub: remoteWhen ? `บันทึก${remoteWhen}` : '' },
         { value: 'local', label: 'ข้อมูลในเครื่องนี้', sub: localWhen ? `แก้ล่าสุด${localWhen}` : '' },
+        { value: 'merge', label: 'รวมทั้งสองชุด', sub: 'เก็บรายการใหม่จากทั้งสองเครื่อง ถ้าแก้รายการเดียวกันจะใช้ของเครื่องนี้' },
       ],
       choice: 'cloud',
-      note: 'ชุดที่ไม่ได้เลือกจะถูกแทนที่ ระบบดาวน์โหลดไฟล์สำรองไว้ให้ก่อน',
+      note: 'ชุดที่ถูกแทนที่หรือรวม ระบบดาวน์โหลดไฟล์สำรองไว้ให้ก่อน',
       confirmLabel: 'ใช้ข้อมูลที่เลือก',
     })
     if (!pick) throw new Error('ยังไม่ได้เลือกข้อมูล รายการในเครื่องนี้ยังไม่ขึ้น cloud')
@@ -1441,7 +1444,13 @@
     if (!state.dataKey) throw new Error('ต้องกรอกรหัสกู้ข้อมูลก่อนบันทึก')
     const cryptoVault = root.MTCryptoVault
     const cloudPayload = await cryptoVault.decryptVault(remote.ciphertext, state.dataKey, remote.iv, remote.checksum)
-    downloadBackup(cloudPayload, 'cloud-before-local')
+    downloadBackup(cloudPayload, pick === 'merge' ? 'cloud-before-merge' : 'cloud-before-local')
+    if (pick === 'merge') {
+      try { downloadBackup(currentPayload(), 'local-before-merge') } catch (_) {}
+      if (typeof root.App?._cloudMergePayload !== 'function' || !root.App._cloudMergePayload(cloudPayload)) {
+        throw new Error('รวมข้อมูลไม่สำเร็จ ข้อมูลในเครื่องนี้ยังอยู่ครบ')
+      }
+    }
     state.vaultMeta = remote
     return pushEncryptedVault()
   }

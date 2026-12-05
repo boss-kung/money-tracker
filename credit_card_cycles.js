@@ -52,7 +52,7 @@
     '04-06',
     '04-13', '04-14', '04-15',
     '05-01',
-    '05-05',
+    '05-04',
     '06-03',
     '07-28',
     '08-12',
@@ -123,7 +123,11 @@
     const holidayApi = typeof globalThis !== 'undefined' ? globalThis.ThaiBankHolidays : null
     if (includeDefaults && holidayApi?.has?.(value)) return true
     const pool = new Set(normalizeHolidayEntries(customHolidays))
-    if (includeDefaults) DEFAULT_THAI_BANK_HOLIDAYS_MMDD.forEach(day => pool.add(day))
+    // The MM-DD list only stands in for years the dataset does not cover; in a
+    // covered year it would add days that are not holidays (a fixed holiday on
+    // a weekend moves to its substitute day instead).
+    const yearCovered = holidayApi?.yearCovered?.(String(value).slice(0, 4)) === true
+    if (includeDefaults && !yearCovered) DEFAULT_THAI_BANK_HOLIDAYS_MMDD.forEach(day => pool.add(day))
     const mmdd = String(value).slice(5)
     return pool.has(value) || pool.has(mmdd)
   }
@@ -291,7 +295,7 @@
     let signed=-baseline
     for (const tx of events) {
       const adjustment=tx.type==='balance_adjustment'
-      const amount=adjustment ? Math.abs(cents(tx.amount)) : cents(tx.type==='expense' && typeof amountForTx==='function' ? amountForTx(tx) : tx.ledgerAmount ?? tx.amount)
+      const amount=adjustment ? Math.abs(cents(tx.amount)) : cents(tx.type!=='expense' ? tx.amount : typeof amountForTx==='function' ? amountForTx(tx) : tx.ledgerAmount ?? tx.amount)
       if (!Number.isFinite(Number(tx.amount)) || amount<0) {diagnostics.push({transactionId:tx.id,code:'INVALID_AMOUNT'});continue}
       if(tx.type==='transfer' && tx.walletId===card.id && tx.toWalletId===card.id) continue
       let direction=0
