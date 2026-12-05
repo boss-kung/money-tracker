@@ -184,6 +184,17 @@
     return { id:value, start:parts[0], end:parts[1], dueDate:resolveDueDate(card, parts[1]) }
   }
 
+  // Statement that holds debt the card already had on `anchor` (its first record).
+  // That is the last closed statement while its bill is still due, else the
+  // cycle open on that day: someone who starts tracking after a due date has
+  // normally paid that bill, so marking the whole balance overdue on day one
+  // would be wrong. The user can move it in "แก้หนี้ตั้งต้น".
+  function inferOpeningPeriod(card, anchor) {
+    const closed = getStatementPeriod(card, anchor)
+    if (!closed || resolveDueDate(card, closed.end) >= anchor) return closed
+    return getStatementPeriod(card, anchor, { includeOpen:true })
+  }
+
   function prepareBillingMigration({ wallets = [], transactions = [], refDate }) {
     let changed = false
     const diagnostics = []
@@ -229,7 +240,7 @@
         ? {...oldOpening} : null
       if (!opening) {
         const tagged = relevant.map(tx=>parseStatementId(card,tx.statementId)).filter(Boolean).sort((a,b)=>a.end.localeCompare(b.end))[0]
-        const period = tagged || getStatementPeriod(card,firstTxDate)
+        const period = tagged || inferOpeningPeriod(card,firstTxDate)
         opening={statementId:tagged?.id || statementId(card.id,period.start,period.end),start:period.start,end:period.end,dueDate:tagged?.dueDate || resolveDueDate(card,period.end),provenance:'inferred'}
       }
       periods.set(opening.statementId,{id:opening.statementId,start:opening.start,end:opening.end,dueDate:opening.dueDate})

@@ -61,8 +61,10 @@ test('partial payment leaves only remaining balance payable', () => {
 
 test('opening card debt is carried into payable balance and combined with later credits', () => {
   const openingDebtCard = { ...card, openingBalance: -5000 }
+  // First record on 3 May, before the April bill's 5 May due date: the opening
+  // debt stays on the April statement, apart from May's purchase.
   const txs = [
-    { id:'purchase', type:'expense', walletId:'ktc', amount:5000, date:'2026-05-10' },
+    { id:'purchase', type:'expense', walletId:'ktc', amount:5000, date:'2026-05-03' },
     { id:'refund', type:'income', walletId:'ktc', amount:500, date:'2026-05-20' },
     { id:'payment', type:'cc_payment', toWalletId:'ktc', amount:1000, date:'2026-06-01' },
   ]

@@ -55,9 +55,11 @@ const DEFAULT_WALLETS = [
   { id: 'w2', name: 'เงินสด',        type: 'cash',    icon: '💵', color: '#059669', balance: 3200  },
   { id: 'w3', name: 'TrueMoney',      type: 'ewallet', icon: '📱', color: '#F59E0B', balance: 1800  },
   { id: 'w4', name: 'KTC Cashback',   type: 'credit',  icon: '💳', color: '#DC2626', balance: -12900, limit: 50000, dueDay: 5, cycleDay: 25, dueAfterCycleDays: 10, rewardAccountId: 'reward_ktc_default' },
-  { id: 'w5', name: 'ทองคำ',         type: 'gold',    icon: '🥇', color: '#D97706', balance: 15000, symbol: 'XAU' },
-  { id: 'w6', name: 'Bitcoin',       type: 'crypto',  icon: '₿', color: '#F59E0B', balance: 12000, symbol: 'BTC' },
-  { id: 'w7', name: 'FCD USD',       type: 'fcd',     icon: '💱', color: '#0891B2', balance: 10000, symbol: 'USD', currency: 'USD' },
+  // Investment balances are units × price (manualPrice when there is no market
+  // price yet); a balance without units is reset to 0 by the first reconcile.
+  { id: 'w5', name: 'ทองคำ',         type: 'gold',    icon: '🥇', color: '#D97706', balance: 15000, units: 0.4, openingUnits: 0.4, manualPrice: 37500, symbol: 'XAU' },
+  { id: 'w6', name: 'Bitcoin',       type: 'crypto',  icon: '₿', color: '#F59E0B', balance: 12000, units: 0.005, openingUnits: 0.005, manualPrice: 2400000, symbol: 'BTC' },
+  { id: 'w7', name: 'FCD USD',       type: 'fcd',     icon: '💱', color: '#0891B2', balance: 10800, units: 300, openingUnits: 300, manualPrice: 36, symbol: 'USD', currency: 'USD' },
 ]
 
 const DEFAULT_TRANSACTIONS = [
