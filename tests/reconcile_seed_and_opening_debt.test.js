@@ -35,14 +35,33 @@ function loadDefaultWallets(file) {
   return context.__wallets
 }
 
-// Runs demo/demo_overrides.js against stubs on a fixed local day and returns
-// the seeded state (before the in-page reconcile, which is stubbed out).
-function seedDemoOn(day) {
+// Date whose no-argument form and Date.now() are 10:00 local time on `day`.
+function fixedDateOn(day) {
   const fixed = new Date(`${day}T10:00:00`).getTime()
-  class FixedDate extends Date {
+  return class FixedDate extends Date {
     constructor(...args) { super(...(args.length ? args : [fixed])) }
     static now() { return fixed }
   }
+}
+
+// DEFAULT_WALLETS and DEFAULT_TRANSACTIONS as a fresh install seeds them on `day`.
+function loadSampleOn(file, day) {
+  const context = { Date: fixedDateOn(day) }
+  vm.createContext(context)
+  vm.runInContext(`${read(file)}\n;globalThis.__seed = { wallets: DEFAULT_WALLETS, transactions: DEFAULT_TRANSACTIONS }`, context)
+  return JSON.parse(JSON.stringify(context.__seed))
+}
+
+function eachDay(from, to) {
+  const days = []
+  for (let day = from; day <= to; day = CC.addDays(day, 1)) days.push(day)
+  return days
+}
+
+// Runs demo/demo_overrides.js against stubs on a fixed local day and returns
+// the seeded state (before the in-page reconcile, which is stubbed out).
+function seedDemoOn(day) {
+  const FixedDate = fixedDateOn(day)
   const local = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   const S = { settings: {} }
   const store = new Map()
@@ -77,7 +96,7 @@ test('a reconcile keeps the default sample investment balances (production and d
 
 test('demo seed: a reconcile keeps gold, FCD and Bitcoin, and the KTC card is never overdue', () => {
   const days = ['2026-12-01', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-20', '2026-12-25', '2026-12-28',
-    '2027-01-31', '2027-02-28', '2027-03-01', '2027-03-08', '2027-07-15']
+    '2026-12-31', '2027-01-31', '2027-02-28', '2027-03-01', '2027-03-08', '2027-03-31', '2027-05-31', '2027-07-15']
   for (const day of days) {
     const S = seedDemoOn(day)
     const before = Object.fromEntries(S.wallets.map(w => [w.id, w.balance]))
@@ -92,6 +111,46 @@ test('demo seed: a reconcile keeps gold, FCD and Bitcoin, and the KTC card is ne
     assert.deepEqual(state.statements.filter(s => s.status === 'overdue').map(s => s.id), [], day)
     assert.ok(state.reconciliation.ok, day)
     assert.equal(-ktc.balance, state.postedDebt, `${day} card balance matches its statements`)
+  }
+})
+
+test('demo seed on the 31st keeps last month and later months where they belong', () => {
+  const cases = [['2026-12-31', '2026-11-09', '2027-02-17'], ['2027-03-31', '2027-02-09', '2027-05-17'], ['2027-05-31', '2027-04-09', '2027-07-17']]
+  for (const [day, lazada, thirdInstallment] of cases) {
+    const S = seedDemoOn(day)
+    assert.equal(S.transactions.find(tx => tx.merchant === 'Lazada').date, lazada, day)
+    assert.equal(S.transactions.find(tx => tx.installmentNo === 3).date, thirdInstallment, day)
+  }
+})
+
+test('sample KTC card on a fresh install: never overdue, last bill paid, spending in the open cycle (any day)', () => {
+  // Every day of 16 months, including 31sts, February and a leap day.
+  for (const file of ['sample-data_v2.js', 'demo/sample-data_demo.js']) {
+    for (const day of eachDay('2026-12-01', '2028-03-31')) {
+      const { wallets, transactions } = loadSampleOn(file, day)
+      const card = reconcile(wallets, transactions, day).find(w => w.id === 'w4')
+      const at = `${file} ${day}`
+      assert.equal(card.openingBalance, 0, at)
+      const migrated = CC.prepareBillingMigration({ wallets: [card], transactions, refDate: day }).wallets[0]
+      const state = CC.buildCardBillingState({ card: migrated, transactions, refDate: day })
+      assert.deepEqual(state.statements.filter(s => s.status === 'overdue').map(s => s.id), [], at)
+      assert.ok(state.reconciliation.ok, at)
+      assert.equal(-card.balance, state.postedDebt, `${at} card balance matches its statements`)
+      const due = CC.getNextPayableDueInfo({ card: migrated, transactions, refDate: day })
+      assert.ok(!due || due.daysLeft >= 0, `${at} next bill ${JSON.stringify(due && { date: due.dateStr, daysLeft: due.daysLeft })}`)
+
+      // The Lotus bill closed before today and is paid in full by the payment
+      // that names it, which is posted (dated before today).
+      const pay = transactions.find(tx => tx.id === 'tx_cc_prev_cycle_pay')
+      const lotus = state.statements.find(s => s.purchases.some(tx => tx.id === 'tx_cc_prev_cycle_food'))
+      assert.ok(pay.date < day, at)
+      assert.equal(lotus.id, pay.statementId, `${at} statementId matches the Lotus statement`)
+      assert.ok(lotus.end < day && lotus.end < pay.date && pay.date <= lotus.dueDate, at)
+      assert.equal(lotus.status, 'paid', at)
+      assert.deepEqual(lotus.payments.map(tx => tx.id), ['tx_cc_prev_cycle_pay'], at)
+
+      assert.ok(state.openStatement.purchases.some(tx => tx.id === 'tx_cc_current_cycle_online'), `${at} Shopee is in the open cycle`)
+    }
   }
 })
 

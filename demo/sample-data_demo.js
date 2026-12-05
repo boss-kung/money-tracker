@@ -27,6 +27,15 @@ const TWO_DAYS_AGO = (() => {
   const d = new Date(); d.setDate(d.getDate() - 2)
   return _localDateStr(d)
 })()
+// Day `day` of the month `offset` months from now, clamped to that month's
+// length. Starts from the 1st so the 31st never rolls into the next month.
+function _sampleDateInMonth(offset, day) {
+  const now = new Date()
+  const d = new Date(now.getFullYear(), now.getMonth() + offset, 1)
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
+  d.setDate(Math.min(day, last))
+  return _localDateStr(d)
+}
 
 function getTODAY()     { return _localDateStr(new Date()) }
 function getTHISMONTH() { return _localMonthStr(new Date()) }
@@ -54,7 +63,10 @@ const DEFAULT_WALLETS = [
   { id: 'w1', name: 'ธ.ไทยพาณิชย์', type: 'bank',    icon: '🏦', color: '#6D28D9', balance: 28500 },
   { id: 'w2', name: 'เงินสด',        type: 'cash',    icon: '💵', color: '#059669', balance: 3200  },
   { id: 'w3', name: 'TrueMoney',      type: 'ewallet', icon: '📱', color: '#F59E0B', balance: 1800  },
-  { id: 'w4', name: 'KTC Cashback',   type: 'credit',  icon: '💳', color: '#DC2626', balance: -12900, limit: 50000, dueDay: 5, cycleDay: 25, dueAfterCycleDays: 10, rewardAccountId: 'reward_ktc_default' },
+  // The card's debt is only what its sample rows below charge (openingBalance 0).
+  // The first reconcile derives balance from them; -6,299 is the balance once
+  // this month's rows are posted.
+  { id: 'w4', name: 'KTC Cashback',   type: 'credit',  icon: '💳', color: '#DC2626', openingBalance: 0, balance: -6299, limit: 50000, dueDay: 5, cycleDay: 25, dueAfterCycleDays: 10, rewardAccountId: 'reward_ktc_default' },
   // Investment balances are units × price (manualPrice when there is no market
   // price yet); a balance without units is reset to 0 by the first reconcile.
   { id: 'w5', name: 'ทองคำ',         type: 'gold',    icon: '🥇', color: '#D97706', balance: 15000, units: 0.4, openingUnits: 0.4, manualPrice: 37500, symbol: 'XAU' },
@@ -67,6 +79,13 @@ const DEFAULT_TRANSACTIONS = [
   { id: 't2', type: 'expense',    amount: 45,    walletId: 'w2', categoryId: 'transport',      merchant: 'Grab',     note: '',              date: TODAY },
   { id: 't3', type: 'income',     amount: 35000, walletId: 'w1', categoryId: 'salary',         merchant: '',         note: 'เงินเดือนเม.ย.',date: THIS_MONTH + '-25' },
   { id: 't4', type: 'expense',    amount: 599,   walletId: 'w4', categoryId: 'entertainment',  merchant: 'Netflix',  note: '',              date: THIS_MONTH + '-01' },
+  // Credit card cycle samples, relative to today (KTC closes on the 25th, due
+  // 10 days later): last month's Lotus bill is paid in full on the 28th, after
+  // it closed and before it is due, so the card is never overdue; Shopee today
+  // is always in the open cycle.
+  { id: 'tx_cc_prev_cycle_food', type: 'expense', amount: 3200, walletId: 'w4', categoryId: 'food', merchant: 'Lotus', note: 'รอบก่อนหน้า', date: _sampleDateInMonth(-1, 10), rewardRuleIds: [] },
+  { id: 'tx_cc_prev_cycle_pay', type: 'cc_payment', amount: 3200, walletId: 'w1', toWalletId: 'w4', note: 'จ่ายบิลรอบก่อนหน้าเต็มจำนวน', date: _sampleDateInMonth(-1, 28), statementId: `w4:${_sampleDateInMonth(-2, 26)}:${_sampleDateInMonth(-1, 25)}` },
+  { id: 'tx_cc_current_cycle_online', type: 'expense', amount: 4500, walletId: 'w4', categoryId: 'shopping', merchant: 'Shopee', channel: 'online', note: 'รอบปัจจุบัน ยังไม่ควรเตือนจ่าย', date: TODAY, rewardRuleIds: [] },
   { id: 't5', type: 'expense',    amount: 1200,  walletId: 'w4', categoryId: 'shopping',       merchant: 'Shopee',   note: '',              date: THIS_MONTH + '-10' },
   { id: 't6', type: 'expense',    amount: 350,   walletId: 'w1', categoryId: 'utility',        merchant: 'ค่าไฟ',   note: '',              date: THIS_MONTH + '-05' },
   { id: 't7', type: 'transfer',   amount: 3000,  walletId: 'w1', toWalletId: 'w2',             merchant: '',         note: 'เติมเงินสด',   date: THIS_MONTH + '-15' },

@@ -8,9 +8,10 @@
   }
 
   const today = () => (typeof getTODAY === 'function' ? getTODAY() : new Date().toISOString().slice(0, 10))
+  // Starts from the 1st: setMonth on the 31st rolls into the next month.
   const dateInMonth = (offset, day) => {
-    const d = new Date()
-    d.setMonth(d.getMonth() + offset)
+    const now = new Date()
+    const d = new Date(now.getFullYear(), now.getMonth() + offset, 1)
     const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(Math.min(day, last)).padStart(2, '0')}`
   }
