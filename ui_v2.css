@@ -943,6 +943,7 @@ html.ui-v2.dark {
   .ui-v2 .tx-seek > .cm-title, .ui-v2 .tx-seek > .tx-compact-search,
   .ui-v2 .tx-seek > .tx-compact-search > .cm-input { transition: none; }
   .ui-v2 .tx-row-calm > :not(.tx-row-actions), .ui-v2 .tx-row-actions, .ui-v2 .tx-row-actions > [role="button"] { transition: none; }
+  .ui-v2 #overlay-tx-detail .sheet.tx-sheet-peekable, .ui-v2 #overlay-tx-detail .tx-sheet-peekable .tx-detail-section, .ui-v2 #overlay-tx-detail .tx-sheet-peekable .tx-detail-flow, .ui-v2 .tx-detail-more svg { transition: none; }
 }
 @keyframes cm-fade-only { from { opacity: 0; } }
 
@@ -1551,6 +1552,21 @@ html.ui-v2.dark {
 .ui-v2 .tx-detail-danger.cm-card { display: grid; gap: 10px; margin-top: 12px; padding: 16px; background: var(--expense-soft); border: 0; }
 .ui-v2 .tx-detail-danger.cm-card p { margin: 0; }
 .ui-v2 .tx-detail-sub-screen { padding: 8px 16px 32px; }
+/* Peek → full (spec §4.2): JS sets the sheet height; --p (0 peek … 1 full) fades the details in. */
+.ui-v2 #overlay-tx-detail .sheet.tx-sheet-peekable { transition: height var(--dur-slow) var(--ease); }
+.ui-v2 #overlay-tx-detail .sheet.tx-sheet-peekable.is-dragging { transition: none; }
+.ui-v2 #overlay-tx-detail .sheet.tx-sheet-peekable .sheet-handle,
+.ui-v2 #overlay-tx-detail .sheet.tx-sheet-peekable .sheet-header { touch-action: none; }
+.ui-v2 #overlay-tx-detail .sheet.is-peek .tx-detail-scroll { overflow: hidden; }
+.ui-v2 #overlay-tx-detail .tx-sheet-peekable .tx-detail-section,
+.ui-v2 #overlay-tx-detail .tx-sheet-peekable .tx-detail-flow { opacity: var(--p, 1); transform: translateY(calc((1 - var(--p, 1)) * 12px)); transition: opacity var(--dur-med) var(--ease), transform var(--dur-slow) var(--ease); }
+.ui-v2 #overlay-tx-detail .tx-sheet-peekable.is-dragging .tx-detail-section,
+.ui-v2 #overlay-tx-detail .tx-sheet-peekable.is-dragging .tx-detail-flow { transition: none; }
+.ui-v2 .tx-detail-more { display: none; }
+.ui-v2 #overlay-tx-detail .tx-sheet-peekable:not(.no-peek) .tx-detail-more { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin: -4px auto 0; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; }
+.ui-v2 .tx-detail-more svg { transform: rotate(180deg); transition: transform var(--dur-slow) var(--ease); }
+.ui-v2 .tx-detail-more[aria-expanded="false"] svg { transform: none; }
+.ui-v2 .tx-detail-more:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 /* ════════════════════════════════════════════════════════════════════════════
    Calm Minimal — Add / edit transaction (spec §4.3; calculator + reward logic untouched)
