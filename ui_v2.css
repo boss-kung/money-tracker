@@ -922,6 +922,8 @@ html.ui-v2.dark {
 .ui-v2 .add-amount-calm .amt-ch.is-new { animation: amt-in 420ms var(--ease-spring) calc(var(--i, 0) * 30ms) both; }
 @keyframes amt-in { from { opacity: 0; transform: translateY(-22px); filter: blur(2px); } 60% { transform: translateY(3px); } to { opacity: 1; transform: none; filter: none; } }
 @media (prefers-reduced-motion: reduce) {
+  .ui-v2 .transfer-slot,
+  .ui-v2 .transfer-swap { transition: none; }
   .ui-v2 .add-amount-calm .amt-ch.is-new { animation: none; }
   .ui-v2 .add-amount-calm .amount-display { transition: none; }
   .ui-v2 .home-ptr { transition: none; }
@@ -1532,6 +1534,33 @@ html.ui-v2.dark {
 .ui-v2 .add-amount-calm .amount-preset { position: relative; min-height: 36px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; }
 .ui-v2 .add-amount-calm .amount-preset::after { content: ""; position: absolute; inset: -4px 0; }
 .ui-v2 .add-amount-calm .amount-preset:active { background: var(--elevated); }
+/* Transfer pair (spec §4.3): จาก / ไป rows in one card, a swap button on the divider, the wallet list under the card while picking. */
+.ui-v2 .transfer-pair { position: relative; display: grid; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
+.ui-v2 .transfer-slot { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 8px 16px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; transition: transform 550ms var(--ease-spring), background var(--dur-fast) var(--ease); }
+.ui-v2 .transfer-slot.from { border-radius: 17px 17px 0 0; }
+.ui-v2 .transfer-slot.to { border-top: 1px solid var(--border); border-radius: 0 0 17px 17px; }
+.ui-v2 .transfer-slot.is-picking { background: var(--elevated); }
+.ui-v2 .transfer-slot:focus-visible, .ui-v2 .transfer-choice:focus-visible, .ui-v2 .transfer-swap:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.ui-v2 .transfer-role { flex: none; width: 32px; font-size: 12.5px; color: var(--muted-2); }
+.ui-v2 .transfer-slot .cm-dot, .ui-v2 .transfer-choice .cm-dot { flex: none; width: 12px; height: 12px; margin: 0; }
+.ui-v2 .transfer-main { flex: 1; min-width: 0; display: grid; gap: 2px; padding-right: 48px; }
+.ui-v2 .transfer-name { font-size: 15px; overflow-wrap: anywhere; }
+.ui-v2 .transfer-bal { font-size: 12.5px; color: var(--muted-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ui-v2 .transfer-slot > svg { flex: none; color: var(--muted-2); }
+.ui-v2 .transfer-swap { position: absolute; right: 52px; top: 50%; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--text); box-shadow: var(--shadow-xs); transform: translateY(-50%) rotate(calc(var(--turns, 0) * 180deg)); transition: transform 500ms var(--ease-spring); }
+.ui-v2 .transfer-swap:disabled { opacity: .5; }
+.ui-v2 .transfer-pair.swap-in .transfer-slot { transition: none; }
+.ui-v2 .transfer-pair.swap-in .transfer-slot.from { transform: translateY(100%); }
+.ui-v2 .transfer-pair.swap-in .transfer-slot.to { transform: translateY(-100%); }
+.ui-v2 .transfer-pair.swap-in .transfer-swap { transform: translateY(-50%) rotate(calc((var(--turns, 0) - 1) * 180deg)); transition: none; }
+.ui-v2 .transfer-choices { display: grid; gap: 6px; margin-top: 12px; }
+.ui-v2 .transfer-choices .cm-caption { margin: 0 4px; }
+.ui-v2 .transfer-choices .cm-card { padding: 0; overflow: hidden; }
+.ui-v2 .transfer-choice { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 16px; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; }
+.ui-v2 .transfer-choice + .transfer-choice { border-top: 1px solid var(--border); }
+.ui-v2 .transfer-choice-name { flex: 1; min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+.ui-v2 .transfer-choice-bal { font-size: 13.5px; color: var(--muted-2); font-variant-numeric: tabular-nums; }
+.ui-v2 .transfer-choice svg { flex: none; color: var(--primary); }
 .ui-v2 #add-tx-content .tx-save-btn.is-saved { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--income) !important; color: var(--on-primary) !important; transition: background var(--dur-med) var(--ease); }
 .ui-v2 .add-amount-calm .amount-display[data-fit="m"] { font-size: 40px; }
 .ui-v2 .add-amount-calm .amount-display[data-fit="s"] { font-size: 32px; }

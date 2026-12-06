@@ -4151,6 +4151,71 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     preview.textContent = `งวดละ ≈ ${typeof Calc !== 'undefined' && Calc.fmt ? Calc.fmt(perInstallment) : '฿' + perInstallment.toFixed(2)} · ${installments} งวด`
   }
 
+  // Transfer (spec §4.3, bencho "Asset swap"): one card with จาก / ไป rows,
+  // each showing the balance before → after; a round swap button turns 180°
+  // and the rows trade places with a spring; tapping a row lists the wallets
+  // to pick from right under the card.
+  App._transferPairHtml = function(wallets, amount) {
+    const I = window.MTIcons
+    const byId = id => wallets.find(w => w.id === id)
+    const pick = S.tx._transferPick || ''
+    const turns = Number(S.tx._transferTurns || 0)
+    const fmtBal = n => (S.settings?.hideMoney ? '฿*****' : `฿${Calc.fmtNum(Math.round(Number(n || 0) * 100) / 100)}`)
+    const slot = (role, id) => {
+      const w = byId(id)
+      const delta = role === 'from' ? -amount : amount
+      const bal = w ? `คงเหลือ ${fmtBal(w.balance)} → ${fmtBal(Number(w.balance || 0) + delta)}` : 'แตะเพื่อเลือกกระเป๋า'
+      const label = role === 'from' ? 'จาก' : 'ไป'
+      return `<button type="button" class="transfer-slot ${role}${pick === role ? ' is-picking' : ''}" aria-expanded="${pick === role}" aria-label="${label} ${esc(w?.name || 'ยังไม่เลือก')} แตะเพื่อเปลี่ยน" onclick="App._pickTransferSlot('${role}')">
+        <span class="transfer-role">${label}</span>
+        <span class="cm-dot" style="--wallet-color:${esc(w?.color || 'var(--muted)')}"></span>
+        <span class="transfer-main"><span class="transfer-name">${esc(w?.name || 'เลือกกระเป๋า')}</span><span class="transfer-bal">${esc(bal)}</span></span>
+        ${I.glyph('chevD', 18)}
+      </button>`
+    }
+    const choices = pick ? (() => {
+      const other = pick === 'from' ? S.tx.toWalletId : S.tx.walletId
+      const current = pick === 'from' ? S.tx.walletId : S.tx.toWalletId
+      const rows = wallets.filter(w => w.id !== other).map(w => `<button type="button" role="radio" class="transfer-choice" aria-checked="${w.id === current}" onclick="App._chooseTransferWallet(${MTSafeRender.jsArg(w.id)})">
+          <span class="cm-dot" style="--wallet-color:${esc(w.color || 'var(--muted)')}"></span><span class="transfer-choice-name">${esc(w.name)}</span><span class="transfer-choice-bal">${esc(fmtBal(w.balance))}</span>${w.id === current ? I.glyph('check', 18) : ''}
+        </button>`).join('')
+      return `<div class="transfer-choices"><div class="cm-caption">${pick === 'from' ? 'โอนจากกระเป๋า' : 'โอนไปกระเป๋า'}</div><div class="cm-card" role="radiogroup" aria-label="${pick === 'from' ? 'โอนจากกระเป๋า' : 'โอนไปกระเป๋า'}">${rows}</div></div>`
+    })() : ''
+    return `<div class="transfer-pair${S.tx._transferSwapped ? ' swap-in' : ''}" style="--turns:${turns}">
+        ${slot('from', S.tx.walletId)}${slot('to', S.tx.toWalletId)}
+        <button type="button" class="transfer-swap" aria-label="สลับต้นทางกับปลายทาง" onclick="App._swapTransfer()"${S.tx.toWalletId ? '' : ' disabled'}>${I.glyph('swap', 20)}</button>
+      </div>${choices}`
+  }
+  App._pickTransferSlot = function(role) {
+    S.tx._transferPick = S.tx._transferPick === role ? '' : role
+    App._renderAddTxDetail()
+  }
+  App._chooseTransferWallet = function(id) {
+    const role = S.tx._transferPick
+    if (role === 'from') S.tx.walletId = id
+    else if (role === 'to') S.tx.toWalletId = id
+    S.tx._transferPick = ''
+    normalizeTransferDraft()
+    App._renderAddTxDetail()
+  }
+  App._swapTransfer = function() {
+    if (!S.tx.walletId || !S.tx.toWalletId) return
+    const from = S.tx.walletId
+    S.tx.walletId = S.tx.toWalletId
+    S.tx.toWalletId = from
+    S.tx._transferPick = ''
+    S.tx._transferTurns = Number(S.tx._transferTurns || 0) + 1
+    S.tx._transferSwapped = true
+    App._renderAddTxDetail()
+    S.tx._transferSwapped = false
+    // The new rows start where the old ones were, then spring into place.
+    const pair = document.querySelector('#add-tx-content .transfer-pair.swap-in')
+    if (!pair) return
+    void pair.offsetWidth
+    requestAnimationFrame(() => pair.classList.remove('swap-in'))
+    try { navigator.vibrate?.(8) } catch (_) {}
+  }
+
   App._renderAddTxDetail = function() {
     const type = S.tx.type
     const typeKey = type === 'income' ? 'income' : 'expense'
@@ -4191,16 +4256,17 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
           <div class="amount-summary-card ${type === 'income' ? 'income' : type === 'transfer' ? 'transfer' : 'expense'}" onclick="App._backToAmount()"><div><small><b>${type === 'income' ? 'รายรับ' : type === 'transfer' ? 'โอนเงิน' : 'รายจ่าย'}</b><span> · แตะเพื่อแก้ไข</span></small><strong>${sign}฿${display}</strong></div>${`<span class="amount-summary-edit" aria-hidden="true">${CI.glyph('edit', 20)}</span>`}</div>
           ${needsCat ? `<div class="form-group"><label class="form-label">หมวดหมู่ที่ใช้บ่อย</label><div id="cat-grid" class="cat-strip-calm" role="group" aria-label="หมวดหมู่">${orderedCats.map(c => `<button type="button" data-catid="${esc(c.id)}" class="cat-btn${S.tx.categoryId === c.id ? ' active' : ''}" aria-pressed="${S.tx.categoryId === c.id}" onclick="App._selectCat(${MTSafeRender.jsArg(c.id)})"><span class="cat-icon">${CI.tile(CI.iconFor(c, 'other'))}</span><span class="cat-label">${esc(c.label)}</span></button>`).join('')}</div></div>` : ''}
           ${isExpense ? `<div class="form-group"><label class="form-label">ช่องทางการใช้จ่าย</label><select class="form-input" id="tx-channel" onchange="App._txField('channel',this.value);App._renderAddTxDetail()">${(App.getBenefitChannelOptions?.() || [['','ไม่ระบุ'],['online','ออนไลน์'],['offline','หน้าร้าน / ออฟไลน์']]).map(([value,label]) => `<option value="${esc(value)}"${S.tx.channel === value ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></div>` : ''}
-          <div class="form-group"><label class="form-label">${type === 'transfer' ? 'จากบัญชี' : 'บัญชีที่ใช้'}</label><select class="form-input" id="tx-wallet" onchange="App._txField('walletId',this.value);App._renderAddTxDetail()">${walletOptions}</select></div>
           ${type === 'transfer'
-  ? `<div class="form-group">
-      <label class="form-label">ไปบัญชี</label>
-      <select class="form-input" id="tx-towallet" onchange="App._txField('toWalletId',this.value)">
+  ? `<div class="form-group transfer-pair-group">
+      <label class="form-label">โอนจาก → ไป</label>
+      ${App._transferPairHtml(transferWallets, Number(String(S.tx.amount || '0').replace(/,/g, '')) || 0)}
+      <select class="form-input" id="tx-wallet" hidden aria-hidden="true" tabindex="-1" onchange="App._txField('walletId',this.value);App._renderAddTxDetail()">${walletOptions}</select>
+      <select class="form-input" id="tx-towallet" hidden aria-hidden="true" tabindex="-1" onchange="App._txField('toWalletId',this.value)">
         <option value="">เลือกปลายทาง</option>${toWalletOptions}
       </select>
-      <div class="form-hint">รายการโอนจะแสดงเป็น “ต้นทาง → ปลายทาง”</div>
     </div>`
-  : `<div class="form-group">
+  : `<div class="form-group"><label class="form-label">บัญชีที่ใช้</label><select class="form-input" id="tx-wallet" onchange="App._txField('walletId',this.value);App._renderAddTxDetail()">${walletOptions}</select></div>
+    <div class="form-group">
       <label class="form-label">ร้านค้า / แหล่งที่มา</label>
       <div class="tx-merchant-input-wrap mt-merchant-wrap">
         <input
