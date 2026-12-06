@@ -11237,6 +11237,7 @@ App._pickMerchant = function(name, opts = {}) {
       if (!('creditLimitMode' in w))    w.creditLimitMode   = 'individual'
       if (!('creditLimitGroupId' in w)) w.creditLimitGroupId = null
       if (!('rewardAccountId' in w))    w.rewardAccountId   = null
+      if (w.installmentLimitMode !== 'due') w.installmentLimitMode = 'full'
     })
     ;(S.wallets || []).filter(w => w.type === 'credit' && w.rewardAccountId).forEach(w => {
       const legacy = S.ccBenefits?.[w.id]?.pointsValue
@@ -11278,24 +11279,55 @@ App._pickMerchant = function(name, opts = {}) {
   // ledger. This uses the same rule as net worth (MTLedger): every future-dated
   // installment expense counts, whether or not it carries the scheduled flag,
   // so available credit and net worth never disagree.
-  App._getUnpostedInstallmentDebt = function(walletId) {
+  App._getUnpostedInstallmentDebt = function(walletId, throughDate) {
     return window.MTLedger.getCommittedInstallmentDebt({
       transactions:S.transactions || [],
       today:getTODAY(),
       walletId:walletId || '',
       amountForTx:tx => App._expectedLedgerAmountForTx(tx),
+      throughDate:throughDate || '',
     })
   }
 
-  // Total credit usage for one card = posted balance + future committed installments.
-  // Using the full committed amount means available credit and utilisation % reflect
-  // what the bank actually holds against the credit limit.
+  // How a card's installment plans use its credit limit (debt and net worth
+  // always count the full remaining plan; only the limit view changes):
+  //   'full' (default) — the bank holds the whole remaining plan.
+  //   'due'            — the bank holds only the installment billed in the
+  //                      current statement cycle.
+  App.getInstallmentLimitMode = function(card) {
+    return card?.installmentLimitMode === 'due' ? 'due' : 'full'
+  }
+
+  // End date of the card's open statement cycle, or '' if it cannot be worked out.
+  App._openCycleEndForCard = function(card) {
+    if (!card || typeof CreditCardCycles === 'undefined' || typeof CreditCardCycles.getStatementPeriod !== 'function') return ''
+    return CreditCardCycles.getStatementPeriod(card, getTODAY(), { includeOpen:true })?.end || ''
+  }
+
+  // Unposted installments that count against the limit under the card's mode.
+  App.getInstallmentLimitHold = function(card) {
+    if (!card || card.type !== 'credit') return 0
+    if (App.getInstallmentLimitMode(card) === 'due') {
+      const cycleEnd = App._openCycleEndForCard(card)
+      // Without a cycle, count the next month of installments.
+      let until = cycleEnd
+      if (!until) {
+        const d = new Date(getTODAY() + 'T00:00:00')
+        d.setDate(d.getDate() + 31)
+        until = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      }
+      return App._getUnpostedInstallmentDebt(card.id, until)
+    }
+    return App._getUnpostedInstallmentDebt(card.id)
+  }
+
+  // Credit limit usage for one card = posted balance + the installments the
+  // card's mode holds against the limit. Total debt (net worth, debt summaries)
+  // uses the full committed amount instead, whatever the mode.
   App.getCreditUsageForCard = function(cardId) {
     const card = walletById(cardId)
     if (!card || card.type !== 'credit') return 0
-    const postedDebt = creditDebtBalance(card)
-    const committedDebt = App._getUnpostedInstallmentDebt(cardId)
-    return postedDebt + committedDebt
+    return creditDebtBalance(card) + App.getInstallmentLimitHold(card)
   }
 
   // Usage for an entire shared group
@@ -11476,6 +11508,7 @@ App._pickMerchant = function(name, opts = {}) {
     const formSection = (id, title, body, extraStyle = '') => `<section id="${id}" class="cm-card wf-section"${extraStyle ? ` style="${extraStyle}"` : ''}><h3 class="wf-section-title">${title}</h3><div>${body}</div></section>`
 
     const creditLimitMode = w?.creditLimitMode || 'individual'
+    const installmentLimitMode = w?.installmentLimitMode === 'due' ? 'due' : 'full'
     const issuer          = w?.issuer || ''
     const rewardAcctId    = w?.rewardAccountId || ''
     const selectedGroupId = w?.creditLimitGroupId || ''
@@ -11519,7 +11552,7 @@ App._pickMerchant = function(name, opts = {}) {
           </div>
           <div class="form-group">
             <label class="form-label">ประเภทวงเงิน</label>
-            <div class="v5-limit-mode-tabs">
+            <div class="v5-limit-mode-tabs" id="wf-credit-limit-mode-tabs">
               <button type="button" class="v5-lm-tab${creditLimitMode==='individual'?' active':''}" onclick="App._selectCreditLimitMode('individual')">วงเงินแยกเฉพาะบัตรนี้</button>
               <button type="button" class="v5-lm-tab${creditLimitMode==='shared'?' active':''}" onclick="App._selectCreditLimitMode('shared')">ใช้วงเงินร่วม</button>
             </div>
@@ -11546,6 +11579,15 @@ App._pickMerchant = function(name, opts = {}) {
                 <input class="form-input" type="number" min="0" id="wf-new-group-limit" placeholder="100000">
               </div>
             </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">ผ่อนชำระกันวงเงินอย่างไร</label>
+            <div class="v5-limit-mode-tabs" id="wf-installment-limit-tabs">
+              <button type="button" class="v5-lm-tab${installmentLimitMode==='full'?' active':''}" aria-pressed="${installmentLimitMode==='full'}" onclick="App._selectInstallmentLimitMode('full')">กันเต็มจำนวน</button>
+              <button type="button" class="v5-lm-tab${installmentLimitMode==='due'?' active':''}" aria-pressed="${installmentLimitMode==='due'}" onclick="App._selectInstallmentLimitMode('due')">เฉพาะงวดรอบบิลนี้</button>
+            </div>
+            <input type="hidden" id="wf-installment-limit-mode" value="${installmentLimitMode}">
+            <div class="form-hint" id="wf-installment-limit-hint" style="margin-top:6px">${App._installmentLimitHint(installmentLimitMode)}</div>
           </div>
           <div class="benefit-form-grid">
             <div class="form-group"><label class="form-label">วันตัดรอบบัญชี</label><input class="form-input" type="number" id="wf-cycle-day" min="1" max="31" value="${w?.cycleDay||''}" oninput="App._refreshDueDatePreview?.()"></div>
@@ -11729,8 +11771,27 @@ App._pickMerchant = function(name, opts = {}) {
   App._selectCreditLimitMode = function(mode) {
     const hidden = document.getElementById('wf-credit-limit-mode')
     if (hidden) hidden.value = mode
-    document.querySelectorAll('.v5-lm-tab').forEach(btn => btn.classList.toggle('active', btn.textContent.includes(mode === 'individual' ? 'แยก' : 'ร่วม')))
+    document.querySelectorAll('#wf-credit-limit-mode-tabs .v5-lm-tab').forEach(btn => btn.classList.toggle('active', btn.textContent.includes(mode === 'individual' ? 'แยก' : 'ร่วม')))
     App._syncWalletFormSections?.()
+  }
+
+  App._installmentLimitHint = function(mode) {
+    return mode === 'due'
+      ? 'วงเงินคงเหลือนับเฉพาะงวดผ่อนที่เรียกเก็บในรอบบิลนี้ ยอดหนี้และสินทรัพย์สุทธิยังนับยอดผ่อนที่เหลือทั้งหมด'
+      : 'ธนาคารกันวงเงินเท่ายอดผ่อนที่เหลือทั้งหมด ยอดหนี้และสินทรัพย์สุทธินับเต็มจำนวนเช่นกัน'
+  }
+
+  App._selectInstallmentLimitMode = function(mode) {
+    const next = mode === 'due' ? 'due' : 'full'
+    const hidden = document.getElementById('wf-installment-limit-mode')
+    if (hidden) hidden.value = next
+    document.querySelectorAll('#wf-installment-limit-tabs .v5-lm-tab').forEach((btn, idx) => {
+      const on = (idx === 0 && next === 'full') || (idx === 1 && next === 'due')
+      btn.classList.toggle('active', on)
+      btn.setAttribute('aria-pressed', String(on))
+    })
+    const hint = document.getElementById('wf-installment-limit-hint')
+    if (hint) hint.textContent = App._installmentLimitHint(next)
   }
 
   App._onCreditLimitGroupChange = function() {
@@ -11976,7 +12037,8 @@ App._pickMerchant = function(name, opts = {}) {
         customHolidays = raw.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean)
       }
 
-      Object.assign(data, { limit, dueAfterCycleDays, cycleDay, issuer, creditLimitMode, creditLimitGroupId, rewardAccountId, dueDateMode })
+      const installmentLimitMode = document.getElementById('wf-installment-limit-mode')?.value === 'due' ? 'due' : 'full'
+      Object.assign(data, { limit, dueAfterCycleDays, cycleDay, issuer, creditLimitMode, creditLimitGroupId, rewardAccountId, dueDateMode, installmentLimitMode })
       if (dueDateMode === 'fixedDay') {
         Object.assign(data, { fixedDueDay, holidayShiftEnabled, includeDefaultHolidays, customHolidays })
       }
@@ -17942,11 +18004,14 @@ App._pickMerchant = function(name, opts = {}) {
     const st = App._getCCDetailStatementAtOffset(card, offset)
     const txns = (S.transactions||[]).filter(t => t.walletId===cardId || (t.type==='cc_payment' && t.toWalletId===cardId)).sort((a,b) => String(b.date||'').localeCompare(String(a.date||''))).slice(0,20)
     // postedOwed = what's on the current statement (ledger balance)
-    // committedInstallments = future installment months not yet posted but already
-    //   consuming credit limit — real credit utilisation is the sum of both.
+    // committedInstallments = every future installment month not yet posted (debt).
+    // limitHold = the part of it the card's installment limit mode holds against
+    //   the credit limit ('full': all of it, 'due': this cycle's installments).
     const postedOwed = creditDebtBalance(card)
     const committedInstallments = App._getUnpostedInstallmentDebt ? App._getUnpostedInstallmentDebt(cardId) : 0
-    const owed = postedOwed + committedInstallments   // total credit limit usage
+    const installmentDueMode = App.getInstallmentLimitMode(card) === 'due'
+    const limitHold = App.getInstallmentLimitHold(card)
+    const owed = postedOwed + limitHold   // credit limit usage
     const limit = App.getCreditLimitForCard(card)
     const usedPct = limit ? Math.min((owed/limit)*100, 100) : 0
     const due = App.getCreditCardDueInfo(card)
@@ -17983,7 +18048,9 @@ App._pickMerchant = function(name, opts = {}) {
     const strip = paid ? '' : `<ol class="cc-day-strip" aria-hidden="true">${[0, 1, 2, 3, 4, 5, 6].map(dayCell).join('')}</ol>`
     const meterCls = usedPct > 80 ? 'over' : usedPct > 50 ? 'warn' : 'ok'
     const usage = limit
-      ? `<div class="cm-card cc-usage"><div class="cc-usage-head">${App._cmRing(hide ? 0 : usedPct, { size: 64, stroke: 6, label: hide ? '*****' : `${usedPct.toFixed(0)}%`, aria: hide ? 'ใช้วงเงิน' : `ใช้วงเงิน ${usedPct.toFixed(0)}%`, tone: { over: 'expense', warn: 'amber', ok: 'primary' }[meterCls], key: `cc-usage:${cardId}:${usedPct.toFixed(0)}` })}<span class="cm-caption">ใช้วงเงิน</span></div><div class="cm-stats"><div class="cm-stat"><span class="cm-stat-label">ใช้ไป</span><b class="cm-num">${money(owed)}</b></div><div class="cm-stat"><span class="cm-stat-label">คงเหลือ</span><b class="cm-num">${money(Math.max(0, limit - owed))}</b></div></div>${committedInstallments > 0 ? `<p class="cm-caption cc-usage-note">รวมผ่อนที่กันวงเงิน ${money(committedInstallments)}</p>` : ''}</div>`
+      ? `<div class="cm-card cc-usage"><div class="cc-usage-head">${App._cmRing(hide ? 0 : usedPct, { size: 64, stroke: 6, label: hide ? '*****' : `${usedPct.toFixed(0)}%`, aria: hide ? 'ใช้วงเงิน' : `ใช้วงเงิน ${usedPct.toFixed(0)}%`, tone: { over: 'expense', warn: 'amber', ok: 'primary' }[meterCls], key: `cc-usage:${cardId}:${usedPct.toFixed(0)}` })}<span class="cm-caption">ใช้วงเงิน</span></div><div class="cm-stats"><div class="cm-stat"><span class="cm-stat-label">ใช้ไป</span><b class="cm-num">${money(owed)}</b></div><div class="cm-stat"><span class="cm-stat-label">คงเหลือ</span><b class="cm-num">${money(Math.max(0, limit - owed))}</b></div></div>${committedInstallments > 0 ? `<p class="cm-caption cc-usage-note">${installmentDueMode
+        ? `${limitHold > 0 ? `รวมงวดผ่อนรอบบิลนี้ ${money(limitHold)} · ` : ''}ผ่อนที่เหลือทั้งหมด ${money(committedInstallments)} นับในยอดหนี้`
+        : `รวมผ่อนที่กันวงเงิน ${money(committedInstallments)}`}</p>` : ''}</div>`
       : ''
     const instRows = installments.length
       ? installments.map(g => `<div class="cm-row cc-inst-row" role="button" tabindex="0" onclick="App.openEditInstallmentGroup(${jsArg(g.id)}, ${jsArg(cardId)})"><div class="cm-row-main"><span class="cm-row-title">${esc(g.merchant)}</span><span class="cm-row-sub">${g.next ? `งวด ${g.next.installmentNo}/${g.next.installmentMonths} · ${thaiDate(g.next.date)}` : 'ครบแล้ว'}</span></div><b class="cm-num">${money(g.remaining || 0)}</b></div>`).join('')

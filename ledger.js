@@ -211,10 +211,15 @@
     return { cash, units }
   }
 
-  function getCommittedInstallmentDebt({ transactions = [], today = todayLocalISO(), walletId = '', amountForTx = null } = {}) {
+  // Unposted installment rows (date after today). With throughDate, only rows
+  // dated on or before it count: the "due this billing cycle" view of the
+  // credit limit. Net worth always calls it without throughDate (full debt).
+  function getCommittedInstallmentDebt({ transactions = [], today = todayLocalISO(), walletId = '', amountForTx = null, throughDate = '' } = {}) {
+    const until = String(throughDate || '')
     return round2((transactions || []).reduce((sum, tx) => {
       if (!tx?.installmentGroupId || tx.type !== 'expense' || isPostedTx(tx, today)) return sum
       if (walletId && String(tx.walletId || '') !== String(walletId)) return sum
+      if (until && String(tx.date || '') > until) return sum
       const amount = typeof amountForTx === 'function' ? amountForTx(tx) : getLedgerAmountForTx(tx)
       return sum + Math.max(0, Number(amount || 0))
     }, 0))
