@@ -56,7 +56,8 @@ test('settings: row in ทั่วไป, sub-screen with toggle, level segment
 test('sounds play where the moment happens, guarded when the module is missing', () => {
   const app = read('app_v2.js')
   assert.match(app, /toast\('บันทึกการจ่ายและสร้างรายการรายจ่ายแล้ว', 'success'\)\n\s*window\.MTSound\?\.play\('paid'\)/)
-  assert.match(app, /App\._lastCCPay = null\n\s*window\.MTSound\?\.play\('paid'\)/)
+  assert.match(app, /if \(!existingTx\) \{ App\._playSound\?\.\('paid'\); App\._markNeedDone\?\.\(card\.id\) \}/, 'a card payment, wherever it was made')
+  assert.match(app, /App\._markNeedDone\?\.\(id\)\n\s*window\.MTSound\?\.play\(tx\.type === 'income' \? 'till' : 'paid'\)/, 'a recurring row recorded from ต้องจัดการ')
   assert.match(app, /if \(context\.metadata\.transactionType === 'income'\) window\.MTSound\?\.play\('till'\)/)
   assert.match(read('statement_import.js'), /window\.MTSound\?\.play\('till'\)\n\s*App\._withUndo\(`นำเข้า/)
   for (const html of ['index.html', 'demo/index.html']) assert.match(read(html), /sounds_v2\.js\?v=/)

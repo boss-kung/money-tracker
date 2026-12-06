@@ -725,8 +725,10 @@ window.__mountUpcomingBillsFeature = function() {
       const fullSaved = persist()
       if (!directSaved && !fullSaved) throw new Error('persist failed')
       App.closeUpcomingDialog()
+      App._markNeedDone?.(bill.id)
       App.render?.()
-      App.openUpcomingBillsScreen(S.upcomingBillsFilter || 'pending')
+      // Paid from the bills list: refresh it. Paid from Home: stay there, where the row ticks off.
+      if (document.getElementById('sub-screen')?.classList.contains('open')) App.openUpcomingBillsScreen(S.upcomingBillsFilter || 'pending')
       toast('บันทึกการจ่ายและสร้างรายการรายจ่ายแล้ว', 'success')
       window.MTSound?.play('paid')
     } catch (errCaught) {
@@ -4710,7 +4712,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       const when = left < 0 ? `เลยกำหนด ${-left} วัน` : left === 0 ? 'ครบกำหนดวันนี้' : `อีก ${left} วัน`
       return `<div class="cm-row home-need-row" role="button" tabindex="0" onclick="App.openCCDetail(${MTSafeRender.jsArg(card.id)})">
         ${I.tile('card', { size: 'sm' })}
-        <div class="cm-row-main"><div class="cm-row-title">${ESC(card.name)}</div><div class="cm-row-sub">ครบกำหนด ${ESC(card.due?.dueStr || '')}${tone ? ` · <span class="cm-badge ${tone}">${ESC(when)}</span>` : ` · ${ESC(when)}`}</div></div>
+        <div class="cm-row-main"><div class="cm-row-title">${ESC(card.name)}</div><div class="cm-row-sub">${tone ? `<span class="cm-badge ${tone}">${ESC(when)}</span>` : ESC(when)} · ครบกำหนด ${ESC(card.due?.dueStr || '')}</div></div>
         <div class="cm-row-value">${FMT(card.used)}</div>
         <button type="button" class="cm-btn sm home-need-pay" onclick="event.stopPropagation();App.openCCPay(${MTSafeRender.jsArg(card.id)})">ชำระ</button>
       </div>`
@@ -4752,6 +4754,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         <div class="home-net-label"><span>สินทรัพย์สุทธิ</span><button type="button" class="home-eye" onclick="App.toggleHideMoney()" aria-label="${hide ? 'แสดงยอดเงิน' : 'ซ่อนยอดเงิน'}" aria-pressed="${hide}">${I.glyph(hide ? 'eyeOff' : 'eye', 18)}</button></div>
         <div class="cm-hero home-net-value mt-net-value" data-val-key="dashboard-net-worth">${signed(d.netWorth)}</div>
         ${netDelta}
+        <div class="home-ptr" aria-live="polite"><svg class="home-ptr-ring" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle class="t" cx="12" cy="12" r="8"/><circle class="a" cx="12" cy="12" r="8" pathLength="50.3" stroke-dasharray="50.3" transform="rotate(-90 12 12)"/></svg><span class="home-ptr-label"></span></div>
         <div class="home-hero-stats">
           <button type="button" class="home-usable" onclick="App.showPage('wallets')" aria-label="ดูเงินพร้อมใช้"><span class="home-hero-stat"><span>เงินพร้อมใช้</span><strong data-val-key="dashboard-usable-cash">${signed(d.usableNet)}</strong></span>${I.glyph('chevR', 18)}</button>
           <button type="button" class="home-hero-debt" onclick="App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-credits')))" aria-label="ดูหนี้สิน"><span class="home-hero-stat"><span>หนี้สิน</span><strong>${FMT(d.debtTotal)}</strong></span>${I.glyph('chevR', 18)}</button>
@@ -6605,6 +6608,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
     App.closeOverlay('overlay-cc-pay')
     // Card detail plays the payment beam (source → card), then rolls the due amount.
     App._lastCCPay = existingTx ? null : { cardId: card.id, fromId: sourceId, amount: cashAmount }
+    if (!existingTx) { App._playSound?.('paid'); App._markNeedDone?.(card.id) }
     if (subScreenCardId && subScreenCardId === card.id) {
       App.openCCDetail(card.id)
     }
@@ -13452,6 +13456,8 @@ App._pickMerchant = function(name, opts = {}) {
     updateRecurringNext(r)
     App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
     try { persist() } catch (_) {}
+    App._markNeedDone?.(id)
+    window.MTSound?.play(tx.type === 'income' ? 'till' : 'paid')
     if (document.getElementById('sub-screen')?.classList.contains('open')) App.openRecurringScreen?.()
     else App.render?.()
     notify(`บันทึก "${r.name}" แล้ว`, 'success')
@@ -22885,6 +22891,105 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   else _ensureNavBlur()
 
   // ── Home (spec §4.1) ──
+  // A row of "ต้องจัดการ" that was paid or recorded is marked here by its id,
+  // so its leaving row shows a tick and a strike-through first (skip, postpone
+  // and other exits just fold away). Marks last a few seconds.
+  const NEED_DONE_HOLD = 700
+  const _needDone = new Map()
+  App._markNeedDone = function (id) { if (id != null && id !== '') _needDone.set(JSON.stringify(id), Date.now()) }
+  function needWasDone (key) {
+    const now = Date.now()
+    for (const [quoted, at] of _needDone) {
+      if (now - at > 4000) { _needDone.delete(quoted); continue }
+      if (key && key.includes(quoted)) return true
+    }
+    return false
+  }
+
+  // Pull the net-worth card down to sync (bencho Main): the card stretches as
+  // a ring fills; past 48px "ปล่อยเพื่อซิงก์", and letting go refreshes prices
+  // and the cloud copy. Only from the top of the page, never from a button.
+  const PULL_MAX = 90
+  const PULL_READY = 48
+  const PULL_LABELS = { idle: '', pull: 'ดึงลงเพื่อซิงก์', ready: 'ปล่อยเพื่อซิงก์', sync: 'กำลังซิงก์…' }
+  App._homePullDistance = dy => Math.round(PULL_MAX * (1 - Math.exp(-Math.max(0, dy) / 150)) * 10) / 10
+  let _pull = null
+  let _syncing = false
+  const heroOf = target => {
+    const hero = target?.closest?.('#dashboard-content .home-hero')
+    return hero && !target.closest('button, a, input, select, textarea') ? hero : null
+  }
+  const scrollTopOf = el => {
+    for (let n = el?.parentElement; n; n = n.parentElement) if (n.scrollHeight > n.clientHeight && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) return n.scrollTop
+    return document.scrollingElement?.scrollTop || 0
+  }
+  function setPull (hero, px, phase) {
+    if (!hero) return
+    hero.style.setProperty('--pull', px + 'px')
+    hero.style.setProperty('--pull-p', String(Math.min(1, px / PULL_READY)))
+    hero.dataset.pull = phase
+    const label = hero.querySelector('.home-ptr-label')
+    if (label && label.textContent !== PULL_LABELS[phase]) label.textContent = PULL_LABELS[phase]
+  }
+  function pullStart (target, y) {
+    if (_syncing || S.page !== 'dashboard') return
+    const hero = heroOf(target)
+    if (!hero || scrollTopOf(hero) > 0) return
+    _pull = { hero, y0: y, px: 0, active: false }
+  }
+  function pullMove (y, e) {
+    if (!_pull) return
+    const dy = y - _pull.y0
+    if (!_pull.active) {
+      if (dy < -4) { _pull = null; return }
+      if (dy < 8) return
+      _pull.active = true
+      _pull.hero.classList.add('is-pulling')
+    }
+    if (e?.cancelable) e.preventDefault()
+    _pull.px = App._homePullDistance(dy)
+    setPull(_pull.hero, _pull.px, _pull.px >= PULL_READY ? 'ready' : 'pull')
+  }
+  function pullEnd () {
+    const p = _pull
+    _pull = null
+    if (!p?.active) return
+    p.hero.classList.remove('is-pulling')
+    if (p.px >= PULL_READY) App._homeSync(p.hero)
+    else setPull(p.hero, 0, 'idle')
+  }
+  document.addEventListener('touchstart', e => { if (e.touches.length === 1) pullStart(e.target, e.touches[0].clientY) }, { passive: true })
+  document.addEventListener('touchmove', e => { if (_pull) pullMove(e.touches[0].clientY, e) }, { passive: false })
+  document.addEventListener('touchend', pullEnd, { passive: true })
+  document.addEventListener('touchcancel', pullEnd, { passive: true })
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0) pullStart(e.target, e.clientY) })
+  document.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && _pull) pullMove(e.clientY, e) })
+  document.addEventListener('pointerup', e => { if (e.pointerType === 'mouse') pullEnd() })
+
+  App._homeSync = async function (hero) {
+    if (_syncing) return false
+    _syncing = true
+    setPull(hero, 44, 'sync')
+    hero?.classList.add('is-syncing')
+    const A = window.MTAuthSync
+    const st = A?.state || {}
+    const jobs = [Promise.resolve().then(() => App.refreshMarketPrices?.())]
+    if (st.session?.access_token && !st.locked && st.dataKey && typeof A.syncNow === 'function') {
+      jobs.push(A.syncNow({ direction: st.dirty ? 'push' : 'pull', silent: true }))
+    }
+    // The ring spins for at least a moment, so a fast sync still reads as one.
+    const results = await Promise.allSettled([...jobs, new Promise(r => setTimeout(r, 700))])
+    hero?.classList.remove('is-syncing')
+    setPull(hero, 0, 'idle')
+    await new Promise(r => setTimeout(r, 380))
+    _syncing = false
+    try { App.recalculateWalletBalances?.({ save: false, recordSnapshot: true }) } catch (_) {}
+    if (S.page === 'dashboard') App.renderDashboard?.()
+    const failed = results.some(r => r.status === 'rejected')
+    toast(failed ? 'ซิงก์ไม่สำเร็จ ลองอีกครั้ง' : 'ข้อมูลล่าสุดแล้ว', failed ? 'error' : 'success')
+    return !failed
+  }
+
   // Before render: what the hero said and which "ต้องจัดการ" rows were there.
   const needKey = row => row.querySelector('.home-need-pay')?.getAttribute('onclick') || row.getAttribute('onclick') || ''
   MTScreenHooks.register('dashboard', 'motion.snapshot', function (context) {
@@ -22941,17 +23046,27 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (list && gone.length && !m.reduced()) {
       const wasHidden = needs.hidden
       needs.hidden = false
+      let anyDone = false
       const ghosts = gone.map(r => {
         const ghost = r.clone
         ghost.classList.add('home-need-ghost')
         ghost.setAttribute('aria-hidden', 'true')
         ghost.setAttribute('inert', '')
+        // Paid or recorded (not skipped or moved): tick it, strike it, then fold it away.
+        if (needWasDone(r.key)) {
+          anyDone = true
+          ghost.classList.add('is-done')
+          const btn = ghost.querySelector('.home-need-pay')
+          const check = '<span class="home-need-check"><span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4 4 9-9.5" pathLength="24" stroke-dasharray="24"/></svg></span></span>'
+          btn ? btn.outerHTML = check : ghost.insertAdjacentHTML('beforeend', check)
+        }
         const rows = list.querySelectorAll('.home-need-row')
         const anchor = rows[r.index]
         anchor ? anchor.closest('.home-needs-list > *').before(ghost) : list.appendChild(ghost)
         return ghost
       })
-      Promise.all(ghosts.map(g => m.leave(g))).then(() => {
+      const hold = anyDone ? new Promise(resolve => setTimeout(resolve, NEED_DONE_HOLD)) : Promise.resolve()
+      hold.then(() => Promise.all(ghosts.map(g => m.leave(g)))).then(() => {
         ghosts.forEach(g => g.remove())
         if (wasHidden && !list.querySelector('.home-need-row')) needs.hidden = true
       })
@@ -23016,7 +23131,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const m = M()
     if (!pay || pay.cardId !== cardId) return result
     App._lastCCPay = null
-    window.MTSound?.play('paid')
     const screen = document.querySelector('#sub-screen .cc-detail-calm')
     const ink = screen?.querySelector('.cc-ink')
     const from = (S.wallets || []).find(w => w.id === pay.fromId)
@@ -23544,6 +23658,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   ]
   const soundPrefs = () => window.MTSound?.prefsOf?.(S.settings) || { on: S.settings?.sounds?.on === true, level: S.settings?.sounds?.level || 'mid' }
   const SOUND_LEVELS = [['low', 'เบา'], ['mid', 'กลาง'], ['high', 'ดัง']]
+  App._playSound = (name, opts) => window.MTSound?.play(name, opts) || false
   App._soundSummary = function () {
     const p = soundPrefs()
     return p.on ? `เปิด · ${(SOUND_LEVELS.find(l => l[0] === p.level) || SOUND_LEVELS[1])[1]}` : 'ปิดอยู่'
