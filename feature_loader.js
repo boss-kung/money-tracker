@@ -11,6 +11,7 @@
     advanced: ['split_bill.js', 'loans_v2.js'],
     capture: ['quick_capture.js', 'shortcut_capture_core.js', 'shortcut_profile_core.js', 'shortcut_capture.js', 'shortcut_profiles.js'],
     onboarding: ['onboarding.js'],
+    statement: ['statement_import_core.js', 'statement_import.js'],
   }
   const states = new Map()
   const pending = new Map()

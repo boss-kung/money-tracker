@@ -5,7 +5,7 @@
   if (root) root.MT_RELEASE = manifest
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict'
-  const version = '2026.12.05-calm-r235'
+  const version = '2026.12.05-calm-r236'
   const coreAssets = Object.freeze([
     './',
     './index.html',
@@ -36,6 +36,8 @@
     './notification_sync.js',
     './notification_device_lifecycle.js',
     './onboarding.js',
+    './statement_import_core.js',
+    './statement_import.js',
     './loans_v2.js',
     './auth_sync.js',
     './credit_card_cycles.js',
@@ -70,6 +72,8 @@
     './shortcut_profile_core.js',
     './shortcut_profiles.js',
     './onboarding.js',
+    './statement_import_core.js',
+    './statement_import.js',
   ])
   const networkFirstFiles = Object.freeze(coreAssets
     .map(asset => asset.split('/').pop())

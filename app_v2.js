@@ -4513,7 +4513,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const el = document.createElement('div')
     el.id = 'v23-confirm-overlay'
     el.className = `v23-confirm-overlay${' cm-dialog'}`
-    const inputAttrs = input ? `type="text" placeholder="${ESC(input.placeholder || '')}" value="${ESC(input.value || '')}"${input.maxLength ? ` maxlength="${Number(input.maxLength)}"` : ''} autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="${ESC(input.label || title)}"` : ''
+    const inputAttrs = input ? `type="${input.type === 'password' ? 'password' : 'text'}" placeholder="${ESC(input.placeholder || '')}" value="${ESC(input.value || '')}"${input.maxLength ? ` maxlength="${Number(input.maxLength)}"` : ''} autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="${ESC(input.label || title)}"` : ''
     el.innerHTML = `
       <div class="v23-confirm-sheet" role="alertdialog" aria-modal="true" aria-labelledby="v23-confirm-title">
         ${icon && MTIcons.has(icon) ? `<div class="cm-dialog-icon">${MTIcons.tile(icon, { size: 'lg' })}</div>` : ''}
@@ -4546,7 +4546,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     okBtn.onclick = () => {
       if (okBtn.disabled) return
       const picked = el.querySelector('input[name="v23-confirm-choice"]:checked')
-      const value = input ? field.value.trim() : (picked ? picked.value : undefined)
+      const value = input ? (input.type === 'password' ? field.value : field.value.trim()) : (picked ? picked.value : undefined)
       el.remove(); onConfirm?.(value)
     }
     el.addEventListener('click', e => { if (e.target === el) { el.remove(); onCancel?.() } })
@@ -4565,8 +4565,8 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     return new Promise(resolve => App.showConfirm({ ...opts, onConfirm: v => resolve(v ?? null), onCancel: () => resolve(null) }))
   }
   App.askText = function (opts = {}) {
-    const { label, placeholder, value, maxLength, ...rest } = opts
-    return new Promise(resolve => App.showConfirm({ ...rest, input: { label, placeholder, value, maxLength }, onConfirm: v => resolve(v || null), onCancel: () => resolve(null) }))
+    const { label, placeholder, value, maxLength, type, ...rest } = opts
+    return new Promise(resolve => App.showConfirm({ ...rest, input: { label, placeholder, value, maxLength, type }, onConfirm: v => resolve(v || null), onCancel: () => resolve(null) }))
   }
 
   App.resetData = function() {
@@ -5569,6 +5569,12 @@ Calc.getUsableMoney = function(wallets, state = null) {
         }, () => {})
       },
     })
+  }
+
+  // Statement import lives in a lazy feature group (statement_import.js);
+  // pdf.js itself loads only when a file is picked.
+  App.openStatementImport = function() {
+    return App.ensureFeatureAndCall('statement', '_openStatementImport')
   }
 
   App.openBalanceReconcileScreen = function() {
@@ -23463,6 +23469,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           App._looksLikeDemoData?.() ? { icon: 'lifebuoy', label: 'Rescue / กู้ข้อมูลจริง', desc: 'ใช้เมื่อข้อมูล Demo ปนเข้าแอปจริง', value: 'ฉุกเฉิน', danger: true, onclick: 'App.openRescue()' } : null,
           { icon: 'cloud', label: 'ส่งออกข้อมูล (JSON)', onclick: 'App.exportData()' },
           { icon: 'sheet', label: 'ส่งออก CSV', onclick: 'App.exportCSV()' },
+          { icon: 'clipboard', label: 'นำเข้า statement ธนาคารและบัตร', keywords: 'statement e-statement pdf ใบแจ้งยอด นำเข้า บัตรเครดิต ธนาคาร', desc: 'อ่านไฟล์ PDF ในเครื่อง แล้วให้ตรวจก่อนบันทึก', onclick: 'App.openStatementImport()' },
           { icon: 'import', label: 'นำเข้าข้อมูล (JSON)', value: 'ดูตัวอย่างก่อนนำเข้า', onclick: "document.getElementById('import-file-v5b').click()" },
           { icon: 'cloudok', label: 'กู้คืน Backup ก่อน Import', onclick: 'App.restorePreImportBackup?.()' }
         ].filter(Boolean), footer: 'data' },
