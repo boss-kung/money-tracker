@@ -162,7 +162,9 @@ def conditional_action(action_uuid: str, grouping_uuid: str, mode: int, text_uui
     if mode == 0:
         parameters.update({
             "WFCondition": 100,
-            "WFInput": direct_token(text_uuid or "", "Text"),
+            # The If input must be wrapped as a Variable. A bare attachment is read as
+            # "no input", so "has any value" was always false and the request was skipped.
+            "WFInput": {"Type": "Variable", "Variable": direct_token(text_uuid or "", "Text")},
         })
     return {
         "WFWorkflowActionIdentifier": "is.workflow.actions.conditional",
