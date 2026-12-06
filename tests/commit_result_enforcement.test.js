@@ -45,7 +45,12 @@ test('wallet, transaction save, and transaction delete flows use the shared comm
   const swipeDelete = blockBetween('App._bindTxRows = function(containerId)', '// Touch swipe detection')
   const confirmDelete = blockBetween('App._confirmDeleteTxCore = function()', 'App._deleteTxFromSubCore = function')
   const subDelete = blockBetween('App._deleteTxFromSubCore = function(id', 'App.confirmDeleteTx = function')
-  for (const [name, block] of [['wallet', wallet], ['saveTx', saveTx], ['swipe delete', swipeDelete], ['detail delete', confirmDelete], ['sub-screen delete', subDelete]]) {
+  for (const [name, block] of [['wallet', wallet], ['saveTx', saveTx], ['detail delete', confirmDelete], ['sub-screen delete', subDelete]]) {
     assert.match(block, /commitMutation\(/, `${name} must use commitMutation`)
   }
+  // Swipe delete hands off to those two flows instead of committing on its own.
+  assert.match(swipeDelete, /if \(walletId\) App\.deleteTxFromSub\(txId, 'wallet', walletId\)/)
+  assert.match(swipeDelete, /else if \(ccId\) App\.deleteTxFromSub\(txId, 'cc', ccId\)/)
+  assert.match(swipeDelete, /else \{ S\.selectedTxId = txId; App\.confirmDeleteTx\(\) \}/)
+  assert.doesNotMatch(swipeDelete, /S\.transactions = S\.transactions\.filter/, 'no bare filter that skips BNPL, reward and recurring cleanup')
 })

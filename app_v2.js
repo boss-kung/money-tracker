@@ -2666,45 +2666,67 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     if (!root) return
     const walletId = root.querySelector('.wallet-detail-screen')?.dataset.walletId
     const ccId = root.querySelector('.cc-detail-screen')?.dataset.cardId
-    const confirmDelete = row => {
+    // Swipe actions (spec §4.2): a short swipe left shows แก้ไข / ลบ, a swipe
+    // past 55% of the row deletes it. Both go through the shared delete flow
+    // (App.confirmDeleteTx / App.deleteTxFromSub → commitMutation), so linked
+    // BNPL, reward and recurring rows are cleaned up and the toast offers undo.
+    const OPEN_X = -144
+    const setX = (row, x) => {
+      if (x) row.style.setProperty('--sx', `${Math.round(x)}px`)
+      else row.style.removeProperty('--sx')
+    }
+    const syncActions = (row, open) => {
+      const actions = row.querySelector('.tx-row-actions')
+      if (!actions) return
+      actions.setAttribute('aria-hidden', String(!open))
+      actions.querySelectorAll('button, [role="button"]').forEach(b => { b.tabIndex = open ? 0 : -1 })
+    }
+    const closeRow = row => {
+      if (!row) return
+      row.classList.remove('swipe-reveal-delete', 'is-swiping', 'is-past')
+      setX(row, 0)
+      syncActions(row, false)
+    }
+    const openRow = row => {
+      root.querySelectorAll('.tx-row.swipe-reveal-delete').forEach(r => { if (r !== row) closeRow(r) })
+      row.classList.remove('is-swiping', 'is-past')
+      row.classList.add('swipe-reveal-delete')
+      setX(row, OPEN_X)
+      syncActions(row, true)
+    }
+    const deleteRow = row => {
       const txId = row?.dataset.txid
       if (!txId) return
-      App.showConfirm({
-        title: 'ลบรายการ',
-        confirmLabel: 'ลบ',
-        danger: true,
-        onConfirm() {
-          const tx = (S.transactions || []).find(t => t.id === txId)
-          if (!tx) return
-          const previousTransactions = S.transactions
-          const previousWallets = cloneCommitValue(S.wallets || [])
-          commitMutation({
-            mutate: () => {
-              S.transactions = S.transactions.filter(t => t.id !== txId)
-              App.recalculateWalletBalances?.({ save: false, recordSnapshot: true })
-            },
-            rollback: () => {
-              S.transactions = previousTransactions
-              S.wallets = previousWallets
-            },
-            onSuccess: () => {
-              App.render()
-              toast('ลบรายการแล้ว', 'success')
-            },
-          })
-        },
-        onCancel() { row.classList.remove('swipe-reveal-delete') }
-      })
+      if (walletId) App.deleteTxFromSub(txId, 'wallet', walletId)
+      else if (ccId) App.deleteTxFromSub(txId, 'cc', ccId)
+      else { S.selectedTxId = txId; App.confirmDeleteTx() }
+      // Recurring, installment, bill and shared rows ask first; if the row is
+      // still there once the leave animation would have ended, slide it back.
+      setTimeout(() => {
+        if (row.isConnected && (S.transactions || []).some(t => t.id === txId)) closeRow(row)
+      }, 450)
     }
 
     root.querySelectorAll('.tx-row').forEach(row => {
       if (row.querySelector('.tx-row-delete-action')) return
+      const actions = document.createElement('div')
+      actions.className = 'tx-row-actions'
+      actions.setAttribute('aria-hidden', 'true')
+      const editBtn = document.createElement('div')
+      editBtn.className = 'tx-row-edit-action'
+      editBtn.setAttribute('role', 'button')
+      editBtn.setAttribute('aria-label', 'แก้ไขรายการ')
+      editBtn.tabIndex = -1
+      editBtn.innerHTML = window.MTIcons.glyph('edit', 20) + '<span>แก้ไข</span>'
       const delBtn = document.createElement('div')
       delBtn.className = 'tx-row-delete-action'
       delBtn.setAttribute('aria-label', 'ลบรายการ')
       delBtn.setAttribute('role', 'button')
+      delBtn.tabIndex = -1
       delBtn.innerHTML = window.MTIcons.glyph('trash', 20)
-      row.appendChild(delBtn)
+      delBtn.insertAdjacentHTML('beforeend', '<span>ลบ</span>')
+      actions.append(editBtn, delBtn)
+      row.appendChild(actions)
     })
     if (root._txDelegatedBound) return
     root._txDelegatedBound = true
@@ -2715,39 +2737,85 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       if (event.target.closest?.('.tx-row-delete-action')) {
         event.preventDefault()
         event.stopPropagation()
-        confirmDelete(row)
+        deleteRow(row)
         return
       }
+      if (event.target.closest?.('.tx-row-edit-action')) {
+        event.preventDefault()
+        event.stopPropagation()
+        closeRow(row)
+        App.openEditTx(row.dataset.txid)
+        return
+      }
+      if (row.dataset.swiped) return
       if (row.classList.contains('swipe-reveal-delete')) {
-        row.classList.remove('swipe-reveal-delete')
+        closeRow(row)
         return
       }
       if (walletId) return App.openTxDetailSub(row.dataset.txid, 'wallet', walletId)
       if (ccId) return App.openTxDetailSub(row.dataset.txid, 'cc', ccId)
       App.openTxDetail(row.dataset.txid)
     })
+    root.addEventListener('keydown', event => {
+      if ((event.key === 'Enter' || event.key === ' ') && event.target.closest?.('.tx-row-actions [role="button"]')) {
+        event.preventDefault()
+        event.target.click()
+      } else if (event.key === 'Escape') {
+        const row = event.target.closest?.('.tx-row.swipe-reveal-delete')
+        if (row) { closeRow(row); row.focus?.() }
+      }
+    })
     // Touch swipe detection is delegated from the container to avoid rebinding rows.
     root.addEventListener('touchstart', event => {
       const row = event.target.closest?.('.tx-row')
-      if (!row || !root.contains(row) || !event.touches?.[0]) return
-      root._txSwipe = { row, startX: event.touches[0].clientX, startY: event.touches[0].clientY }
+      if (!event.target.closest?.('.tx-row-actions')) root.querySelectorAll('.tx-row.swipe-reveal-delete').forEach(r => { if (r !== row) closeRow(r) })
+      if (!row || !root.contains(row) || !event.touches?.[0] || event.touches.length > 1) { root._txSwipe = null; return }
+      // The tray reaches the card's edge, past the card's own side padding.
+      const box = getComputedStyle(row.parentElement)
+      row.style.setProperty('--row-pad-r', box.paddingRight || '0px')
+      const radius = parseFloat(box.borderTopRightRadius) ? box.borderTopRightRadius : getComputedStyle(row.parentElement.parentElement || row.parentElement).borderTopRightRadius
+      row.style.setProperty('--row-r', radius || '0px')
+      root._txSwipe = { row, startX: event.touches[0].clientX, startY: event.touches[0].clientY, base: row.classList.contains('swipe-reveal-delete') ? OPEN_X : 0, axis: null, x: 0, width: row.getBoundingClientRect().width || 1 }
     }, { passive: true })
-    root.addEventListener('touchend', event => {
-      const gesture = root._txSwipe
-      root._txSwipe = null
-      if (!gesture || !event.changedTouches?.[0]) return
-      const dx = event.changedTouches[0].clientX - gesture.startX
-      const dy = event.changedTouches[0].clientY - gesture.startY
-      if (Math.abs(dy) > 40) return
-      if (dx < -60) {
-        document.querySelectorAll('.tx-row.swipe-reveal-delete').forEach(row => {
-          if (row !== gesture.row) row.classList.remove('swipe-reveal-delete')
-        })
-        gesture.row.classList.add('swipe-reveal-delete')
-      } else if (dx > 30) {
-        gesture.row.classList.remove('swipe-reveal-delete')
+    root.addEventListener('touchmove', event => {
+      const g = root._txSwipe
+      const t = event.touches?.[0]
+      if (!g || !t) return
+      const dx = t.clientX - g.startX
+      const dy = t.clientY - g.startY
+      if (!g.axis) {
+        if (Math.hypot(dx, dy) < 8) return
+        g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+        if (g.axis === 'x') g.row.classList.add('is-swiping')
       }
-    }, { passive: true })
+      if (g.axis !== 'x') return
+      if (event.cancelable) event.preventDefault()
+      g.x = Math.max(-g.width, Math.min(0, g.base + dx))
+      setX(g.row, g.x)
+      const past = -g.x > g.width * 0.55
+      if (past !== g.row.classList.contains('is-past')) {
+        g.row.classList.toggle('is-past', past)
+        try { navigator.vibrate?.(8) } catch (_) {}
+      }
+    }, { passive: false })
+    const endSwipe = cancelled => {
+      const g = root._txSwipe
+      root._txSwipe = null
+      if (!g || g.axis !== 'x') return
+      g.row.classList.remove('is-swiping')
+      if (!cancelled && g.row.classList.contains('is-past')) {
+        setX(g.row, -g.width)
+        deleteRow(g.row)
+      } else if (!cancelled && -g.x > 60) openRow(g.row)
+      else if (!cancelled && g.base && g.x > g.base + 30) closeRow(g.row)
+      else if (g.base) openRow(g.row)
+      else closeRow(g.row)
+      // The click that follows a drag must not open the detail.
+      g.row.dataset.swiped = '1'
+      setTimeout(() => { delete g.row.dataset.swiped }, 350)
+    }
+    root.addEventListener('touchend', () => endSwipe(false), { passive: true })
+    root.addEventListener('touchcancel', () => endSwipe(true), { passive: true })
   }
 })();
 

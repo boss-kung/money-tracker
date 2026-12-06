@@ -942,6 +942,7 @@ html.ui-v2.dark {
   .ui-v2 .cm-avatar { transition: none; }
   .ui-v2 .tx-seek > .cm-title, .ui-v2 .tx-seek > .tx-compact-search,
   .ui-v2 .tx-seek > .tx-compact-search > .cm-input { transition: none; }
+  .ui-v2 .tx-row-calm > :not(.tx-row-actions), .ui-v2 .tx-row-actions, .ui-v2 .tx-row-actions > [role="button"] { transition: none; }
 }
 @keyframes cm-fade-only { from { opacity: 0; } }
 
@@ -1463,9 +1464,21 @@ html.ui-v2.dark {
 .ui-v2 .tx-row-calm > .cm-tile { flex: none; }
 .ui-v2 .tx-row-calm .cm-row-main { flex: 1 1 auto; }
 .ui-v2 .tx-row-calm .cm-row-value { flex: none; max-width: 48%; white-space: normal; overflow-wrap: anywhere; }
-.ui-v2 .tx-row-calm > :not(.tx-row-delete-action) { transition: translate var(--dur-med) var(--ease); }
-.ui-v2 .tx-row-calm.swipe-reveal-delete > :not(.tx-row-delete-action) { translate: -72px 0; }
+/* Swipe actions (spec §4.2): --sx follows the finger; แก้ไข / ลบ grow from the right edge of the card; past 55% ลบ fills the row. */
+.ui-v2 .tx-row-calm { position: relative; touch-action: pan-y; --row-pad-r: 16px; }
+.ui-v2 .tx-row-calm.is-swiping, .ui-v2 .tx-row-calm.swipe-reveal-delete { overflow: visible; clip-path: inset(0 calc(-1 * var(--row-pad-r))); }
+.ui-v2 .tx-row-calm:first-child:is(.is-swiping, .swipe-reveal-delete) { clip-path: inset(0 calc(-1 * var(--row-pad-r)) round var(--row-r, 0px) var(--row-r, 0px) 0 0); }
+.ui-v2 .tx-row-calm:last-child:is(.is-swiping, .swipe-reveal-delete) { clip-path: inset(0 calc(-1 * var(--row-pad-r)) round 0 0 var(--row-r, 0px) var(--row-r, 0px)); }
+.ui-v2 .tx-row-calm:first-child:last-child:is(.is-swiping, .swipe-reveal-delete) { clip-path: inset(0 calc(-1 * var(--row-pad-r)) round var(--row-r, 0px)); }
+.ui-v2 .tx-row-calm > :not(.tx-row-actions) { translate: var(--sx, 0px) 0; transition: translate 380ms var(--ease-spring); }
+.ui-v2 .tx-row-calm.is-swiping > :not(.tx-row-actions), .ui-v2 .tx-row-calm.is-swiping > .tx-row-actions { transition: none; }
+.ui-v2 .tx-row-actions { position: absolute; top: 0; bottom: 0; right: calc(-1 * var(--row-pad-r)); display: flex; width: calc(-1 * var(--sx, 0px) + min(var(--row-pad-r), -1 * var(--sx, 0px))); overflow: hidden; transition: width 380ms var(--ease-spring); }
+.ui-v2 .tx-row-actions > [role="button"] { position: static; flex: 1 1 50%; min-width: 0; width: auto; height: auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; transform: none; border-radius: 0; font-size: 12px; white-space: nowrap; overflow: hidden; transition: flex-basis 220ms var(--ease), flex-grow 220ms var(--ease); }
+.ui-v2 .tx-row-actions > [role="button"]:focus-visible { outline: 2px solid var(--primary); outline-offset: -3px; }
+.ui-v2 .tx-row-edit-action { background: var(--elevated); color: var(--text); }
 .ui-v2 .tx-row-delete-action { background: var(--expense); color: var(--on-danger); }
+.ui-v2 .tx-row-calm.is-past .tx-row-edit-action { flex: 0 0 0; }
+.ui-v2 .tx-row-calm.is-past .tx-row-delete-action { flex: 1 1 100%; }
 .ui-v2 .tx-row--scheduled > .cm-tile { opacity: .6; }
 .ui-v2 .tx-group-card { padding: 0 16px; }
 
