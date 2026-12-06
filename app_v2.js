@@ -1656,15 +1656,18 @@ const App = {
         if (!App._syncAddTxAmountUI?.()) App._renderAddTxAmount()
         return
       } else {
+        if (v === '0') App._padReject?.()
         v = '0'
       }
     } else if (key === '.') {
       if (!v.includes('.')) v += '.'
+      else App._padReject?.()
     } else {
       if (v === '0') v = key
       else {
         const parts = (v + key).split('.')
         if (parts[0].length <= 10 && (parts[1] === undefined || parts[1].length <= 2)) v += key
+        else App._padReject?.()
       }
     }
     S.tx.amount = v
@@ -3163,6 +3166,29 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     return Number(String(raw || '0').replace(/,/g, '')) || 0
   }
 
+  // Amount pad (spec §4.3 · §6.1 exception): each character is its own span so
+  // the digit just typed can spring in; missing decimals show as faint ghosts
+  // (".00", then "0"). fresh: the index to animate, 'all' for a preset.
+  function amountPadHtml(prefix, display, fresh) {
+    const dec = display.includes('.') ? display.split('.')[1].length : -1
+    const ghost = dec < 0 ? '.00' : '0'.repeat(Math.max(0, 2 - dec))
+    const chars = [...display].map((c, i) => {
+      const isNew = fresh === 'all' || i === fresh
+      return `<span class="amt-ch${isNew ? ' is-new' : ''}"${fresh === 'all' ? ` style="--i:${i}"` : ''}>${esc(c)}</span>`
+    }).join('')
+    return `<span class="amt-sym">${esc(prefix)}</span>${chars}${ghost ? `<span class="amt-ghost" aria-hidden="true">${ghost}</span>` : ''}`
+  }
+  App._amountPadHtml = amountPadHtml
+  // Which character of the new display was just typed: one more character
+  // added at the end (or the first digit replacing 0), else nothing.
+  function amountFreshIndex(prevRaw, raw, display) {
+    const prev = String(prevRaw ?? '')
+    if (raw.length === prev.length + 1 && raw.startsWith(prev)) return display.length - 1
+    if (prev === '0' && raw.length === 1 && raw !== '0') return display.length - 1
+    return -1
+  }
+  App._amountFreshIndex = amountFreshIndex
+
   function handleFastTap(event, fn) {
     if (event) {
       if (event.pointerType === 'mouse' && event.button !== 0) return false
@@ -3192,7 +3218,11 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const hasLeft = !!S.tx.calcOp && numericAmount(S.tx.calcLeft || '0') > 0
     const canNext = num > 0 || hasLeft
     displayEl.style.color = (num > 0 || S.tx.calcOp) ? color : ('var(--border-strong)')
-    displayEl.textContent = `${S.tx.type === 'income' ? '+' : S.tx.type === 'expense' ? ('\u2212') : ''}฿${display}`
+    const prefix = `${S.tx.type === 'income' ? '+' : S.tx.type === 'expense' ? ('\u2212') : ''}฿`
+    const fresh = App._padPresetPending ? 'all' : amountFreshIndex(displayEl.dataset.raw, amount, display)
+    App._padPresetPending = false
+    displayEl.innerHTML = amountPadHtml(prefix, display, fresh)
+    displayEl.dataset.raw = amount
     displayEl.dataset.fit = amountFit(displayEl.textContent)
     if (exprHint) {
       exprHint.textContent = S.tx.calcOp
@@ -3270,6 +3300,26 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
   }
 
 
+  App._padPreset = function(n) {
+    const value = String(Math.max(0, Number(n) || 0))
+    if (!Number(value)) return
+    S.tx.amount = value
+    App._padPresetPending = true
+    if (!App._syncAddTxAmountUI?.()) App._renderAddTxAmount()
+    try { navigator.vibrate?.(6) } catch (_) {}
+  }
+
+  // A key the pad cannot take (a second ".", a third decimal, too many digits,
+  // backspace on nothing) shakes the amount instead of doing nothing.
+  App._padReject = function() {
+    const el = document.querySelector('#add-tx-content [data-role="tx-amount-display"]')
+    if (!el) return
+    el.classList.remove('cm-shake')
+    void el.offsetWidth
+    el.classList.add('cm-shake')
+    try { navigator.vibrate?.([10, 40, 10]) } catch (_) {}
+  }
+
   App._renderAddTxAmount = function() {
     const title = S.txMode === 'edit' ? 'แก้ไขรายการ' : S.txMode === 'duplicate' ? 'ทำซ้ำรายการ' : 'เพิ่มรายการ'
     const amount = String(S.tx.amount || '')
@@ -3288,9 +3338,10 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       <div class="type-tabs cm-seg tx-type-seg" role="group" aria-label="ประเภทรายการ">${tabs.map(v => `<button type="button" class="type-tab type-${v}${S.tx.type === v ? ' active' : ''}" aria-pressed="${S.tx.type === v}" onclick="App._setTxType('${v}')">${labels[v]}</button>`).join('')}</div>
       <div class="add-amount-stage">
         <div class="tx-amount-display-wrap">
-          <div class="amount-display" data-role="tx-amount-display" data-fit="${amountFit(`${sign}฿${display}`)}" style="color:${canNext ? color : 'var(--border-strong)'}">${sign}฿${display}</div>
+          <div class="amount-display" data-role="tx-amount-display" data-raw="${esc(amount)}" data-fit="${amountFit(`${sign}฿${display}${display.includes('.') ? '' : '.00'}`)}" style="color:${canNext ? color : 'var(--border-strong)'}">${amountPadHtml(`${sign}฿`, display, -1)}</div>
           <button type="button" class="tx-amount-clear" data-role="tx-amount-clear" aria-label="ล้างจำนวนเงิน" onclick="App._clearTxAmount()"${canNext ? '' : ' hidden disabled'}>${I.glyph('x', 18)}</button>
         </div>
+        <div class="amount-presets" role="group" aria-label="จำนวนที่ใช้บ่อย">${[50, 100, 500].map(n => `<button type="button" class="amount-preset" onclick="App._padPreset(${n})">฿${n}</button>`).join('')}</div>
         <div class="calc-expr-hint" data-role="calc-expr-hint">${S.tx.calcOp ? `฿${formatDraftAmount(S.tx.calcLeft || '0')} ${S.tx.calcOp}` : ''}</div>
         <div class="calc-op-row">${['+','-','×','÷'].map(op => `<button type="button" class="calc-op-btn${S.tx.calcOp === op ? ' active' : ''}" data-calc-op="${op}" aria-label="${op === '-' ? 'ลบ' : op}">${op === '-' ? '\u2212' : op}</button>`).join('')}<button type="button" class="calc-op-btn calc-eval-btn${S.tx.calcOp ? ' ready' : ''}" data-calc-eval="1">=</button></div>
       </div>
@@ -23900,6 +23951,17 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   MTScreenHooks.register('transactionSave', 'budgets.capture-month', function (context) {
     context.metadata.transactionMonth = (S.tx?.date || getTODAY()).slice(0, 7)
   }, { phase:'before', priority:20 })
+
+  // The save button turns green with a check while the sheet slides away (spec §4.3).
+  MTScreenHooks.register('transactionSave', 'addtx.saved-check', function (context) {
+    if (context.result !== true) return
+    const btn = document.querySelector('#add-tx-content .tx-save-btn')
+    if (!btn) return
+    const amountText = (btn.textContent.match(/[+\u2212]?฿[\d,.]+/) || [''])[0]
+    btn.classList.add('is-saved')
+    btn.innerHTML = `${window.MTIcons?.glyph?.('check', 20) || ''}<span></span>`
+    btn.querySelector('span').textContent = amountText ? `บันทึกแล้ว ${amountText}` : 'บันทึกแล้ว'
+  }, { priority:30 })
 
   // Income gets the till sound (feedback sounds, off by default).
   MTScreenHooks.register('transactionSave', 'sounds.capture-type', function (context) {

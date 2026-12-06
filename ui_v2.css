@@ -918,7 +918,12 @@ html.ui-v2.dark {
 @keyframes home-ptr-spin { to { transform: rotate(360deg); } }
 @keyframes home-need-pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes home-need-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+/* Amount pad (spec §4.3, the one motion allowed in the add form): the digit just typed springs in. */
+.ui-v2 .add-amount-calm .amt-ch.is-new { animation: amt-in 420ms var(--ease-spring) calc(var(--i, 0) * 30ms) both; }
+@keyframes amt-in { from { opacity: 0; transform: translateY(-22px); filter: blur(2px); } 60% { transform: translateY(3px); } to { opacity: 1; transform: none; filter: none; } }
 @media (prefers-reduced-motion: reduce) {
+  .ui-v2 .add-amount-calm .amt-ch.is-new { animation: none; }
+  .ui-v2 .add-amount-calm .amount-display { transition: none; }
   .ui-v2 .home-ptr { transition: none; }
   .ui-v2 .home-hero.is-syncing .home-ptr-ring { animation: none; }
   .ui-v2 .home-need-check > span,
@@ -1108,6 +1113,8 @@ html.ui-v2.dark {
 .ui-v2 #toast-container { top: auto !important; bottom: calc(var(--nav-h) + var(--safe-b) + var(--app-bottom-gap) + 12px) !important; width: min(380px, calc(100% - 32px)) !important; max-width: calc(100% - 32px) !important; display: block !important; height: 0; overflow: visible; }
 /* MTToast stack (toast_v2.js): every toast sits on the container's bottom edge; JS sets --ty/--sc/--op per place in the stack, --tx/--rot while a finger drags it. */
 .ui-v2 #toast-container .toast.cm-toast { position: absolute; left: 0; right: 0; bottom: 0; width: auto !important; min-height: 56px !important; padding: 6px 4px 6px 14px !important; gap: 10px; overflow: hidden; border: 0 !important; border-radius: 14px !important; background: var(--ink) !important; color: var(--on-ink) !important; font-size: 14px !important; font-weight: 400 !important; line-height: 1.4 !important; box-shadow: var(--shadow-float) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; cursor: default !important; touch-action: none; transform-origin: bottom center; transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(var(--sc, 1)) rotate(var(--rot, 0deg)); opacity: var(--op, 1); transition: transform 450ms var(--ease-spring), opacity 300ms var(--ease); animation: none !important; }
+/* With a sheet open the bottom holds its keypad and buttons, so the stack moves to the top (the front toast's height keeps it on screen). */
+.ui-v2 body:has(.overlay.open) #toast-container { bottom: auto !important; top: calc(var(--safe-t, 0px) + 28px + var(--front-h, 56px)) !important; }
 .ui-v2 #toast-container .toast.cm-toast:not(.is-front) { height: var(--front-h, auto); pointer-events: none !important; }
 .ui-v2 #toast-container .toast.cm-toast > * { transition: opacity var(--dur-fast) var(--ease); }
 .ui-v2 #toast-container .toast.cm-toast:not(.is-front) > * { opacity: 0; }
@@ -1518,7 +1525,14 @@ html.ui-v2.dark {
 .ui-v2 #add-tx-content .tx-type-seg > .type-income.active { color: var(--income); }
 .ui-v2 #add-tx-content .tx-type-seg > .type-transfer.active { color: var(--text); }
 .ui-v2 .add-amount-stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px 20px; min-height: 0; }
-.ui-v2 .add-amount-calm .amount-display { font-size: 50px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.1; overflow-wrap: anywhere; text-align: center; }
+.ui-v2 .add-amount-calm .amount-display { font-size: 50px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; line-height: 1.1; white-space: nowrap; text-align: center; transition: font-size 280ms var(--ease-spring); }
+.ui-v2 .add-amount-calm .amount-display > span { display: inline-block; }
+.ui-v2 .add-amount-calm .amt-ghost { color: var(--border-strong); }
+.ui-v2 .add-amount-calm .amount-presets { display: flex; justify-content: center; gap: 8px; margin-top: 4px; }
+.ui-v2 .add-amount-calm .amount-preset { position: relative; min-height: 36px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; }
+.ui-v2 .add-amount-calm .amount-preset::after { content: ""; position: absolute; inset: -4px 0; }
+.ui-v2 .add-amount-calm .amount-preset:active { background: var(--elevated); }
+.ui-v2 #add-tx-content .tx-save-btn.is-saved { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--income) !important; color: var(--on-primary) !important; transition: background var(--dur-med) var(--ease); }
 .ui-v2 .add-amount-calm .amount-display[data-fit="m"] { font-size: 40px; }
 .ui-v2 .add-amount-calm .amount-display[data-fit="s"] { font-size: 32px; }
 .ui-v2 .add-amount-calm .tx-amount-clear { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--elevated); color: var(--muted); }
