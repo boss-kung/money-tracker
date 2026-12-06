@@ -922,6 +922,8 @@ html.ui-v2.dark {
 .ui-v2 .add-amount-calm .amt-ch.is-new { animation: amt-in 420ms var(--ease-spring) calc(var(--i, 0) * 30ms) both; }
 @keyframes amt-in { from { opacity: 0; transform: translateY(-22px); filter: blur(2px); } 60% { transform: translateY(3px); } to { opacity: 1; transform: none; filter: none; } }
 @media (prefers-reduced-motion: reduce) {
+  .ui-v2 .fab-menu, .ui-v2 body.fab-menu-on .fab-menu,
+  .ui-v2 .fab-menu-item, .ui-v2 body.fab-menu-on .fab-menu-item { transform: none; transition: opacity var(--dur-fast) linear, visibility 0s; transition-delay: 0s; }
   .ui-v2 .transfer-slot,
   .ui-v2 .transfer-swap { transition: none; }
   .ui-v2 .add-amount-calm .amt-ch.is-new { animation: none; }
@@ -1117,6 +1119,7 @@ html.ui-v2.dark {
 .ui-v2 #toast-container .toast.cm-toast { position: absolute; left: 0; right: 0; bottom: 0; width: auto !important; min-height: 56px !important; padding: 6px 4px 6px 14px !important; gap: 10px; overflow: hidden; border: 0 !important; border-radius: 14px !important; background: var(--ink) !important; color: var(--on-ink) !important; font-size: 14px !important; font-weight: 400 !important; line-height: 1.4 !important; box-shadow: var(--shadow-float) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; cursor: default !important; touch-action: none; transform-origin: bottom center; transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(var(--sc, 1)) rotate(var(--rot, 0deg)); opacity: var(--op, 1); transition: transform 450ms var(--ease-spring), opacity 300ms var(--ease); animation: none !important; }
 /* With a sheet open the bottom holds its keypad and buttons, so the stack moves to the top (the front toast's height keeps it on screen). */
 .ui-v2 body:has(.overlay.open) #toast-container { bottom: auto !important; top: calc(var(--safe-t, 0px) + 28px + var(--front-h, 56px)) !important; }
+.ui-v2 body.fab-menu-on #toast-container { bottom: auto !important; top: calc(var(--safe-t, 0px) + 28px + var(--front-h, 56px)) !important; }
 .ui-v2 #toast-container .toast.cm-toast:not(.is-front) { height: var(--front-h, auto); pointer-events: none !important; }
 .ui-v2 #toast-container .toast.cm-toast > * { transition: opacity var(--dur-fast) var(--ease); }
 .ui-v2 #toast-container .toast.cm-toast:not(.is-front) > * { opacity: 0; }
@@ -1647,11 +1650,34 @@ html.ui-v2.dark {
 .ui-v2 #bottom-nav .nav-btn:active { transform: scale(.96) !important; }
 .ui-v2 #fab { position: absolute !important; left: auto !important; right: max(16px, var(--safe-r)) !important; bottom: calc(var(--cm-nav-b) + var(--app-bottom-gap)) !important; width: var(--cm-fab) !important; height: var(--cm-fab) !important; border: 0 !important; border-radius: 999px !important; background: var(--primary) !important; color: var(--on-primary) !important; box-shadow: var(--shadow-float) !important; }
 .ui-v2 #fab svg { width: 26px !important; height: 26px !important; fill: currentColor !important; stroke: none !important; }
+/* + button menu (spec §6.1): a hold opens a card that grows out of the button; the plus turns into a close. */
+.ui-v2 #fab { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), transform 220ms var(--ease-spring) !important; }
+.ui-v2 #fab svg { transition: transform 450ms var(--ease-spring) !important; }
+.ui-v2 #fab.is-holding { transform: scale(.92) !important; }
+.ui-v2 #fab.fab-menu-open { background: var(--surface) !important; color: var(--text) !important; box-shadow: none !important; z-index: 330 !important; }
+.ui-v2 #fab.fab-menu-open svg { transform: rotate(135deg) !important; }
+.ui-v2 .fab-menu-scrim { position: fixed; inset: 0; z-index: 328; background: var(--overlay); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease); }
+.ui-v2 body.fab-menu-on .fab-menu-scrim { opacity: 1; pointer-events: auto; }
+.ui-v2 .fab-menu { position: absolute; z-index: 329; right: max(16px, var(--safe-r)); bottom: calc(var(--cm-nav-b) + var(--app-bottom-gap)); width: min(280px, calc(100vw - 32px)); padding: 10px 8px calc(var(--cm-fab) + 6px); display: flex; flex-direction: column; border-radius: 26px; background: var(--surface); box-shadow: var(--shadow-float); transform-origin: calc(100% - var(--cm-fab) / 2) calc(100% - var(--cm-fab) / 2); transform: scale(.2); opacity: 0; visibility: hidden; transition: transform 450ms var(--ease-spring), opacity var(--dur-fast) var(--ease), visibility 0s linear 450ms; }
+.ui-v2 body.fab-menu-on .fab-menu { transform: none; opacity: 1; visibility: visible; transition: transform 500ms var(--ease-spring), opacity var(--dur-fast) var(--ease), visibility 0s; }
+.ui-v2 .fab-menu-item { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 10px; border: 0; border-radius: 14px; background: transparent; color: var(--text); font: inherit; text-align: left; opacity: 0; transform: translateY(14px) scale(.96); transition: opacity var(--dur-fast) var(--ease), transform 400ms var(--ease-spring), background var(--dur-fast) var(--ease); }
+.ui-v2 body.fab-menu-on .fab-menu-item { opacity: 1; transform: none; transition-delay: calc(80ms + var(--i, 0) * 35ms); }
+.ui-v2 .fab-menu-item:active, .ui-v2 .fab-menu-item:hover { background: var(--elevated); }
+.ui-v2 .fab-menu-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.ui-v2 .fab-menu-tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; }
+.ui-v2 .fab-menu-tile.tone-expense { background: var(--expense-soft); color: var(--expense); }
+.ui-v2 .fab-menu-tile.tone-income { background: var(--income-soft); color: var(--income); }
+.ui-v2 .fab-menu-tile.tone-primary { background: var(--primary-soft); color: var(--primary); }
+.ui-v2 .fab-menu-tile.tone-amber { background: var(--amber-soft); color: var(--amber); }
+.ui-v2 .fab-menu-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.ui-v2 .fab-menu-label { font-size: 15px; overflow-wrap: anywhere; }
+.ui-v2 .fab-menu-sub { font-size: 12.5px; color: var(--muted-2); overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .ui-v2 #fab, .ui-v2 #fab svg { transition: none !important; } }
 /* Progressive blur from the screen edge up past the capsule (spec §6.1). */
 .ui-v2 #app > .app-nav-pblur { top: auto; bottom: 0; height: calc(var(--cm-nav-space) + 28px); z-index: 299; transition: opacity var(--dur-fast) linear; }
 .ui-v2 body.keyboard-open #app > .app-nav-pblur { opacity: 0; }
 @media (max-width: 768px) {
-  .ui-v2 #bottom-nav, .ui-v2 #fab, .ui-v2 #app > .app-nav-pblur { position: fixed !important; }
+  .ui-v2 #bottom-nav, .ui-v2 #fab, .ui-v2 .fab-menu, .ui-v2 #app > .app-nav-pblur { position: fixed !important; }
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
