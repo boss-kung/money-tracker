@@ -18771,6 +18771,27 @@ App._pickMerchant = function(name, opts = {}) {
   function mergeObjectByKey(current = {}, incoming = {}) {
     return { ...(incoming || {}), ...(current || {}) }
   }
+  // Rows keyed by something other than id alone (feedback has one row per
+  // recommendation id and rating). This device wins on the same key.
+  function mergeByKey(current = [], incoming = [], keyOf) {
+    const byKey = new Map((Array.isArray(current) ? current : []).map(row => [keyOf(row), row]))
+    let added = 0, skipped = 0
+    ;(Array.isArray(incoming) ? incoming : []).forEach(row => {
+      if (!row || typeof row !== 'object') { skipped++; return }
+      const key = keyOf(row)
+      if (!key || byKey.has(key)) { skipped++; return }
+      byKey.set(key, row); added++
+    })
+    return { rows:[...byKey.values()], added, skipped }
+  }
+  // Finance-assistant collections that live outside State (state:false). The
+  // derived ones (insights, monthly features, feature meta) are rebuilt locally.
+  const MERGE_STORED_COLLECTIONS = [
+    ['financialLifePlans', (cur, inc) => mergeById(cur, inc), 100],
+    ['financialMemory', (cur, inc) => mergeById(cur, inc), 100],
+    ['financialActionLog', (cur, inc) => mergeById(cur, inc), 100],
+    ['financialRecommendationFeedback', (cur, inc) => mergeByKey(cur, inc, row => row.id ? `${row.id}|${row.rating || ''}` : ''), 200],
+  ]
 
   App._applyImportMergePayload = function(payload) {
     const recoveryWrite = !!Storage.hydrationStatus?.recoveryMode
@@ -18802,6 +18823,19 @@ App._pickMerchant = function(name, opts = {}) {
     } else {
       stats.splitBillDraft = { added: 0, skipped: payload.splitBillDraft ? 1 : 0 }
     }
+    const pendingCollectionWrites = []
+    MERGE_STORED_COLLECTIONS.forEach(([key, merge, limit]) => {
+      const current = Storage.loadCollection?.(key, [])
+      const result = merge(Array.isArray(current) ? current : [], payload[key] || [])
+      if (key === 'financialLifePlans' || key === 'financialMemory') stats[key] = result
+      if (result.added) pendingCollectionWrites.push([key, result.rows.slice(0, limit)])
+    })
+    const currentProfile = Storage.loadCollection?.('financialProfile', {})
+    const incomingProfile = payload.financialProfile
+    if (incomingProfile && typeof incomingProfile === 'object' && !Array.isArray(incomingProfile) && Object.keys(incomingProfile).length) {
+      const mergedProfile = mergeObjectByKey(currentProfile && typeof currentProfile === 'object' ? currentProfile : {}, incomingProfile)
+      if (JSON.stringify(mergedProfile) !== JSON.stringify(currentProfile)) pendingCollectionWrites.push(['financialProfile', mergedProfile])
+    }
     App.ensurePrivilegesState?.()
     App.ensureCryptoState?.()
     // Keep every existing wallet's openingBalance so the merged transactions
@@ -18818,6 +18852,7 @@ App._pickMerchant = function(name, opts = {}) {
       toast('กู้คืนแบบ Merge ไม่สำเร็จ — ข้อมูลต้นฉบับยังถูกเก็บไว้', 'error')
       return null
     }
+    pendingCollectionWrites.forEach(([key, value]) => Storage.saveCollection?.(key, value))
     if (recoveryWrite) Storage.endRecoveryWrite(true)
     applyTheme?.(); App.render?.()
     return stats
@@ -18833,6 +18868,7 @@ App._pickMerchant = function(name, opts = {}) {
     ['privileges', 'สิทธิพิเศษ', 'privilege'], ['ccBenefitRules', 'กฎสิทธิประโยชน์', 'card'], ['rewardAccounts', 'บัญชีคะแนน', 'cashback'],
     ['cryptoHoldings', 'เหรียญคริปโต', 'crypto'], ['splitBills', 'หารบิล', 'split'], ['splitPeople', 'คนหารบิล', 'people'],
     ['loans', 'เงินให้ยืม', 'loan'], ['bnplPlans', 'BNPL', 'installment'],
+    ['financialLifePlans', 'แผนชีวิต', 'compass'],
   ]
 
   App._importModeCalm = function(btn, mode) {
