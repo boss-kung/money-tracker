@@ -819,9 +819,14 @@ html.ui-v2.dark {
    reduced-motion fallback at the end of this block.
    ════════════════════════════════════════════════════════════════════════════ */
 /* Digit roll */
-.ui-v2 .cm-roll { display: inline-flex; overflow: hidden; vertical-align: bottom; }
-.ui-v2 .cm-roll-ch { display: inline-block; white-space: pre; animation: cm-roll .55s cubic-bezier(.16, 1, .3, 1) both; }
-@keyframes cm-roll { from { transform: translateY(105%); opacity: 0; } }
+.ui-v2 .cm-roll { display: inline-flex; vertical-align: bottom; line-height: 1.2em; font-variant-numeric: tabular-nums; }
+.ui-v2 .cm-roll-ch { display: inline-block; white-space: pre; }
+.ui-v2 .cm-roll-d { height: 1.2em; overflow: hidden; }
+.ui-v2 .cm-roll-col { display: block; animation: cm-roll-spin .6s cubic-bezier(.16, 1, .3, 1) both; }
+.ui-v2 .cm-roll-col > span { display: block; height: 1.2em; text-align: center; }
+.ui-v2 .cm-roll-in { overflow: hidden; animation: cm-roll-grow .4s cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes cm-roll-spin { from { transform: translateY(calc(var(--a) * -5%)); } to { transform: translateY(calc(var(--b) * -5%)); } }
+@keyframes cm-roll-grow { from { max-width: 0; opacity: 0; } to { max-width: 1em; opacity: 1; } }
 /* Blur fade */
 .ui-v2 .cm-bf { animation: cm-bf .5s var(--ease) var(--bf-d, 0ms) both; }
 @keyframes cm-bf { from { opacity: 0; filter: blur(6px); transform: translateY(8px); } }
@@ -909,7 +914,7 @@ html.ui-v2.dark {
 @keyframes cm-notif { 0%, 10% { transform: translateY(-130%); opacity: 0; } 20%, 72% { transform: none; opacity: 1; } 86%, 100% { transform: translateY(-130%); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-v2 .cm-roll-ch, .ui-v2 .cm-ring-fill, .ui-v2 .cm-flow.run .cm-flow-beam, .ui-v2 .cm-hl > svg path, .ui-v2 .cm-wr-word { animation: none; }
+  .ui-v2 .cm-roll-col, .ui-v2 .cm-roll-in, .ui-v2 .cm-ring-fill, .ui-v2 .cm-flow.run .cm-flow-beam, .ui-v2 .cm-hl > svg path, .ui-v2 .cm-wr-word { animation: none; }
   .ui-v2 .cm-ring-fill { transition: none; }
   .ui-v2 .cm-bf { animation: cm-fade-only .2s linear both; filter: none; transform: none; }
   .ui-v2 .cm-shiny { animation: none; background: none; color: var(--muted-2); }

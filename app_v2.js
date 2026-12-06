@@ -22977,7 +22977,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     // Net worth changed (a save, a refresh): roll the new figure in.
     const hero = content.querySelector('[data-val-key="dashboard-net-worth"]')
     const now = hero?.textContent.trim() || ''
-    if (hero && before.net && now !== before.net && !before.net.includes('*')) m.roll(hero, now)
+    if (hero && before.net && now !== before.net && !before.net.includes('*')) m.roll(hero, now, { from: before.net })
   }
 
   // ── Reports: a period or view switch blurs the new body in; the same
@@ -22996,7 +22996,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (before.key !== key) {
       if (App._suppressScreenAnimations) return
       m.blurFade(body, { max: 6 })
-    } else if (hero && !hero.children.length && before.hero && before.hero !== now.hero && !before.hero.includes('*')) m.roll(hero, now.hero)
+    } else if (hero && !hero.children.length && before.hero && before.hero !== now.hero && !before.hero.includes('*')) m.roll(hero, now.hero, { from: before.hero })
   }, { priority: 900 })
 
   // ── Transactions: a new filter (month, type, wallet, category) blurs the
@@ -23041,9 +23041,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     ink.insertAdjacentHTML('afterend', `<div class="cc-pay-flow" aria-hidden="true">${m.flowHtml(walletFlowEnd(from), walletFlowEnd(card), fmt(pay.amount))}</div>`)
     const box = ink.nextElementSibling
     const amountEl = ink.querySelector('.cc-ink-amount')
-    const target = amountEl?.textContent || ''
+    const target = amountEl?.textContent.trim() || ''
+    // The figure before this payment: the new due amount plus what was paid.
+    const due = Number(target.replace(/[^0-9.-]/g, ''))
+    const before = /\d/.test(target) && Number.isFinite(due) ? fmt(due + Number(pay.amount || 0)) : ''
     m.playFlow(box.querySelector('.cm-flow')).then(() => {
-      if (amountEl?.isConnected) m.roll(amountEl, target)
+      if (amountEl?.isConnected) m.roll(amountEl, target, { from: before })
       setTimeout(() => { if (box.isConnected) m.leave(box).then(() => box.remove()) }, 1200)
     })
     return result
@@ -23070,7 +23073,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         if (walletId && document.querySelector(`#sub-screen.open ${opts.screen}[data-wallet-id="${CSS.escape(walletId)}"]`)) App.openWalletDetail?.(walletId, false)
         const fresh = document.querySelector(`#sub-screen.open ${opts.screen} ${opts.hero}`)
         const now = fresh?.textContent.trim() || ''
-        if (m && fresh && before && now && now !== before && !now.includes('*') && !fresh.children.length) m.roll(fresh, now)
+        if (m && fresh && before && now && now !== before && !now.includes('*') && !fresh.children.length) m.roll(fresh, now, { from: before })
       }
       const result = prev?.(...args)
       Promise.resolve(result).then(done, done)

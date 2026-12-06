@@ -2,7 +2,8 @@
    motion_v2.js — Calm Minimal motion components (docs/UI_DESIGN_SPEC.md §6.1)
    ----------------------------------------------------------------------------
    Small, shared motion pieces for the Calm UI. The ideas are adapted from
-   Magic UI (https://github.com/magicuidesign/magicui, MIT licence); the code is
+   Magic UI (https://github.com/magicuidesign/magicui, MIT licence) and HextaUI
+   (https://github.com/preetsuthar17/hextaui, MIT licence); the code is
    written fresh for this vanilla-JS app: no React, no motion library.
 
    Rules (§6.1): one moving thing per screen at a time · play only when data
@@ -15,7 +16,7 @@
 
    window.MTMotion = {
      reduced, toneFor,
-     rollHtml, roll,                 // digit roll (replaces the old _digitRoll)
+     rollHtml, roll,                 // number flow: only changed digits spin
      countUp,                        // number ticker
      scrambleFrame, scramble,        // hyper text (reveal hidden money / recovery key)
      ringHtml,                       // circular progress
@@ -52,26 +53,49 @@
     return o.base || 'primary'
   }
 
-  /* ── Digit roll ─────────────────────────────────────────────────────────── */
-  // Each character slides up with a 50ms stagger (spec §6 "ตัวเลขเปลี่ยน").
+  /* ── Digit roll (NumberFlow) ───────────────────────────────────────────── */
+  // Idea from HextaUI NumberFlow (MIT): only the digits that changed spin, the
+  // rest stay still. Strings line up from the right, so units stay put. A digit
+  // spins up when the value rises and down when it falls (wrapping 9→0 the
+  // same way); a new leading digit grows in. Without `from` nothing moves.
+  const ROLL_COL = '01234567890123456789'.split('').map(n => '<span>' + n + '</span>').join('')
+  const digitsOf = (t) => Number(String(t).replace(/[^0-9.-]/g, '')) || 0
   function rollHtml (text, opts) {
     const o = opts || {}
-    const t = String(text == null ? '' : text)
-    const step = o.step == null ? 50 : o.step
-    const chars = Array.from(t).map((ch, i) =>
-      '<span class="cm-roll-ch" aria-hidden="true" style="animation-delay:' + (i * step) + 'ms">' + (ch === ' ' ? '&nbsp;' : esc(ch)) + '</span>').join('')
-    return '<span class="cm-roll" aria-label="' + esc(o.label || t) + '">' + chars + '</span>'
+    const to = Array.from(String(text == null ? '' : text))
+    const fromStr = o.from == null ? null : String(o.from)
+    const from = fromStr == null ? to : Array.from(fromStr)
+    const up = fromStr == null || digitsOf(text) >= digitsOf(fromStr)
+    const cells = to.map((ch, i) => {
+      const old = from[from.length - to.length + i]
+      if (!/[0-9]/.test(ch)) {
+        const grow = old === undefined ? ' cm-roll-in' : ''
+        return '<span class="cm-roll-ch' + grow + '" aria-hidden="true">' + (ch === ' ' ? '&nbsp;' : esc(ch)) + '</span>'
+      }
+      const d = +ch
+      if (old === ch) return '<span class="cm-roll-ch" aria-hidden="true">' + ch + '</span>'
+      const o0 = /[0-9]/.test(old || '') ? +old : 0
+      // Column 0–9,0–9: rising moves down the column, falling moves up it.
+      let a = o0, b = d
+      if (up && d < o0) b = d + 10
+      if (!up && d > o0) a = o0 + 10
+      const grow = old === undefined ? ' cm-roll-in' : ''
+      return '<span class="cm-roll-ch cm-roll-d' + grow + '" aria-hidden="true"><span class="cm-roll-col" style="--a:' + a + ';--b:' + b + '">' + ROLL_COL + '</span></span>'
+    })
+    return '<span class="cm-roll" role="text" aria-label="' + esc(o.label || to.join('')) + '">' + cells.join('') + '</span>'
   }
 
-  // Rolls el's text (or `text`) in place, then restores plain text.
+  // Spins el's text from `opts.from` (the figure it showed before) to `text`,
+  // then restores plain text. With no `from`, or the same text, it just sets it.
   function roll (el, text, opts) {
     if (!el) return
+    const o = opts || {}
     const t = text == null ? el.textContent.trim() : String(text)
-    if (!t || t.includes('*') || reduced()) { el.textContent = t; return }
-    el.innerHTML = rollHtml(t, opts)
-    const total = Array.from(t).length * 50 + 600
+    const from = o.from == null ? null : String(o.from).trim()
     clearTimeout(el._cmRollT)
-    el._cmRollT = setTimeout(() => { if (el.isConnected) el.textContent = t }, total)
+    if (!t || t.includes('*') || !from || from.includes('*') || from === t || reduced()) { el.textContent = t; return }
+    el.innerHTML = rollHtml(t, { ...o, from })
+    el._cmRollT = setTimeout(() => { if (el.isConnected) el.textContent = t }, 700)
   }
 
   /* ── Number ticker ──────────────────────────────────────────────────────── */

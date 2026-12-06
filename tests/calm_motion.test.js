@@ -16,12 +16,33 @@ test('toneFor follows the meter rule: normal, near the limit, over', () => {
   assert.equal(M.toneFor(65, { base: 'muted' }), 'muted')
 })
 
-test('rollHtml gives one span per character, a 50ms stagger and an accessible label', () => {
-  const html = M.rollHtml('1,204')
-  assert.equal((html.match(/cm-roll-ch/g) || []).length, 5)
-  assert.match(html, /aria-label="1,204"/)
-  assert.match(html, /animation-delay:200ms/)
+test('rollHtml spins only the digits that changed, lines up from the right and keeps a label', () => {
+  const same = M.rollHtml('1,204')
+  assert.equal((same.match(/cm-roll-ch/g) || []).length, 5)
+  assert.match(same, /aria-label="1,204"/)
+  assert.doesNotMatch(same, /cm-roll-col/, 'without `from` nothing spins')
+  const up = M.rollHtml('1,214', { from: '1,204' })
+  assert.equal((up.match(/cm-roll-col/g) || []).length, 1, 'only the tens digit spins')
+  assert.match(up, /--a:0;--b:1/)
+  const wrapUp = M.rollHtml('฿1,210', { from: '฿1,209' })
+  assert.match(wrapUp, /--a:9;--b:10/, 'rising past 9 keeps spinning down the column')
+  const down = M.rollHtml('฿1,199', { from: '฿1,200' })
+  assert.match(down, /--a:2;--b:1/, 'falling 2→1 moves back up the column')
+  assert.match(down, /--a:10;--b:9/, 'falling past 0 wraps the same way')
+  const grow = M.rollHtml('฿10,000', { from: '฿9,999' })
+  assert.match(grow, /cm-roll-in/, 'a new leading digit grows in')
   assert.doesNotMatch(M.rollHtml('<img onerror=x>'), /<img/)
+  assert.doesNotMatch(M.rollHtml('<img>', { from: '<b>' }), /<img|<b>/)
+})
+
+test('roll sets plain text when there is nothing to spin', () => {
+  const el = { textContent: '', innerHTML: '', isConnected: true }
+  M.roll(el, '฿100')
+  assert.equal(el.textContent, '฿100')
+  M.roll(el, '฿100', { from: '฿100' })
+  assert.equal(el.textContent, '฿100')
+  M.roll(el, '฿***', { from: '฿100' })
+  assert.equal(el.textContent, '฿***')
 })
 
 test('scrambleFrame keeps length and separators and settles left to right', () => {
@@ -78,7 +99,7 @@ test('motion CSS: tokens only, scoped to .ui-v2, every effect has a reduced-moti
   assert.ok(start > 0)
   assert.doesNotMatch(block.replace(/\/\*[\s\S]*?\*\//g, ''), /#[0-9a-f]{3,8}\b/i)
   const reducedBlock = block.slice(block.indexOf('@media (prefers-reduced-motion: reduce)'))
-  for (const cls of ['cm-roll-ch', 'cm-ring-fill', 'cm-flow', 'cm-hl', 'cm-wr-word', 'cm-bf', 'cm-shiny', 'cm-ripple', 'cm-beam-border', 'cm-typing', 'cm-confetti', 'cm-phone-notif', 'cm-avatar']) {
+  for (const cls of ['cm-roll-col', 'cm-roll-in', 'cm-ring-fill', 'cm-flow', 'cm-hl', 'cm-wr-word', 'cm-bf', 'cm-shiny', 'cm-ripple', 'cm-beam-border', 'cm-typing', 'cm-confetti', 'cm-phone-notif', 'cm-avatar']) {
     assert.match(reducedBlock, new RegExp('\\.' + cls), `${cls} needs a reduced-motion rule`)
   }
   const src = read('motion_v2.js')

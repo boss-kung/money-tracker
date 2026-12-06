@@ -280,7 +280,7 @@ Large title → ค้นหาฟีเจอร์ → segmented บัตร/
 | กดปุ่ม | scale .96 80ms |
 | ผิด (PIN/OTP/input) | สั่น 6 / −6 / 4 / 0px 280ms linear |
 | สำเร็จ | เครื่องหมายถูกวาดเส้น 500ms |
-| ตัวเลขเปลี่ยน | หมุนตัวเลข (เช่น ชำระบัตร) ลำดับละ 60ms |
+| ตัวเลขเปลี่ยน | NumberFlow: หมุนเฉพาะหลักที่เปลี่ยน 600ms (ขึ้นเมื่อยอดเพิ่ม ลงเมื่อยอดลด) หลักอื่นอยู่นิ่ง หลักใหม่กว้างออก |
 - `prefers-reduced-motion: reduce` = ไม่มีการเคลื่อนที่ เหลือแค่จาง
 
 ### 6.1 Motion components — `motion_v2.js` (`window.MTMotion`) + `cm-*` ใน `ui_v2.css`
@@ -298,7 +298,7 @@ Large title → ค้นหาฟีเจอร์ → segmented บัตร/
 
 | Component | API / class | ใช้ที่ |
 |---|---|---|
-| ตัวเลขหมุน | `MTMotion.roll(el, text)` · `rollHtml` → `cm-roll` | ยอดสุทธิหน้าหลักเมื่อเปลี่ยน · ยอดรวมรายงานเมื่อข้อมูลช่วงเดิมเปลี่ยน · ยอดค้างบัตรหลังชำระ · ราคาทอง/คริปโตตอนรีเฟรช |
+| ตัวเลขหมุน (NumberFlow, แนวคิดจาก HextaUI) | `MTMotion.roll(el, text, { from })` · `rollHtml(text, { from })` → `cm-roll` (`cm-roll-col`, `cm-roll-in`) · ต้องส่งค่าก่อนเปลี่ยน (`from`) ไม่มี = ไม่ขยับ | ยอดสุทธิหน้าหลักเมื่อเปลี่ยน · ยอดรวมรายงานเมื่อข้อมูลช่วงเดิมเปลี่ยน · ยอดค้างบัตรหลังชำระ · ราคาทอง/คริปโตตอนรีเฟรช |
 | Number ticker | `MTMotion.countUp(el, from, to, { format })` | สำรองไว้ ยังไม่ใช้ในแอป (ใช้ `roll` แทน) |
 | Hyper text | `MTMotion.scramble(el, text)` | เปิดยอดเงินที่ซ่อน (รูปตา) · เปิด recovery key |
 | Circular progress | `MTMotion.ringHtml(pct, { size, tone, label })` → `cm-ring` (`tone-*`) · `toneFor(pct)` | งบรวม/รายหมวด · เป้าหมาย · วงเงินบัตร + cap cashback · งวดผ่อน/BNPL (`7/10`) · สินเชื่อ/ให้ยืม · หารบิลจ่ายแล้วกี่คน · วาดครั้งเดียวต่อค่า (`App._cmRing(pct, { key })` + `MTMotion.firstTime`) |
