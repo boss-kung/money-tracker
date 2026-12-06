@@ -588,6 +588,7 @@ html.ui-v2 {
   --ok-on-ink: #4CC88A;
   --err-on-ink: #DB958E;
   --link-on-ink: #93B8FF;
+  --warn-on-ink: #E8B44E;
   --info-on-ink: rgba(255, 255, 255, .18);
   --text-on-ink-2: rgba(255, 255, 255, .72);
   --glyph-on-tone: #0B0F17;
@@ -649,6 +650,7 @@ html.ui-v2.dark {
   --ok-on-ink: #15803D;
   --err-on-ink: #A94F46;
   --link-on-ink: #1D4ED8;
+  --warn-on-ink: #985C06;
   --info-on-ink: rgba(15, 23, 42, .12);
   --text-on-ink-2: rgba(11, 15, 23, .68);
   --glyph-on-tone: #FFFFFF;
@@ -1075,14 +1077,43 @@ html.ui-v2.dark {
    toast() and App._withUndo render these under the flag; App.showConfirm adds
    .cm-dialog. Declarations stay !important only where a legacy style_v2.css rule still is (r228).
    ════════════════════════════════════════════════════════════════════════════ */
-.ui-v2 #toast-container { top: auto !important; bottom: calc(var(--nav-h) + var(--safe-b) + var(--app-bottom-gap) + 12px) !important; width: min(380px, calc(100% - 32px)) !important; max-width: calc(100% - 32px) !important; }
-.ui-v2 #toast-container .toast.cm-toast { min-height: 52px !important; padding: 12px 14px !important; gap: 12px; border: 0 !important; border-radius: 14px !important; background: var(--ink) !important; color: var(--on-ink) !important; font-size: 14px; font-weight: 400 !important; line-height: 1.4 !important; box-shadow: var(--shadow-float) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; animation: cm-toast-in 350ms var(--ease) both !important; }
-.ui-v2 #toast-container .toast.cm-toast.mt-hiding { animation: cm-toast-out var(--dur-fast) var(--ease) both !important; }
-.ui-v2 #toast-container .cm-toast-body { overflow-wrap: break-word; }
-.ui-v2 #mt-undo-bar { left: 50%; right: auto; bottom: calc(var(--nav-h) + var(--safe-b) + var(--app-bottom-gap) + 12px); transform: translateX(-50%); width: min(380px, calc(100% - 32px)); min-height: 52px; padding: 12px 16px; border-radius: 14px; background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow-float); animation: cm-undo-in 350ms var(--ease) both; }
-.ui-v2 .mt-undo-bar::after { height: 3px; border-radius: 0; background: var(--link-on-ink); opacity: .55; }
-.ui-v2 .mt-undo-bar-label { font-weight: 400; }
-.ui-v2 .mt-undo-bar-btn { min-height: 36px; padding: 0 4px; border-radius: 8px; background: transparent; color: var(--link-on-ink); font-size: 14px; font-weight: 700; }
+.ui-v2 #toast-container { top: auto !important; bottom: calc(var(--nav-h) + var(--safe-b) + var(--app-bottom-gap) + 12px) !important; width: min(380px, calc(100% - 32px)) !important; max-width: calc(100% - 32px) !important; display: block !important; height: 0; overflow: visible; }
+/* MTToast stack (toast_v2.js): every toast sits on the container's bottom edge; JS sets --ty/--sc/--op per place in the stack, --tx/--rot while a finger drags it. */
+.ui-v2 #toast-container .toast.cm-toast { position: absolute; left: 0; right: 0; bottom: 0; width: auto !important; min-height: 56px !important; padding: 6px 4px 6px 14px !important; gap: 10px; overflow: hidden; border: 0 !important; border-radius: 14px !important; background: var(--ink) !important; color: var(--on-ink) !important; font-size: 14px !important; font-weight: 400 !important; line-height: 1.4 !important; box-shadow: var(--shadow-float) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; cursor: default !important; touch-action: none; transform-origin: bottom center; transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(var(--sc, 1)) rotate(var(--rot, 0deg)); opacity: var(--op, 1); transition: transform 450ms var(--ease-spring), opacity 300ms var(--ease); animation: none !important; }
+.ui-v2 #toast-container .toast.cm-toast:not(.is-front) { height: var(--front-h, auto); pointer-events: none !important; }
+.ui-v2 #toast-container .toast.cm-toast > * { transition: opacity var(--dur-fast) var(--ease); }
+.ui-v2 #toast-container .toast.cm-toast:not(.is-front) > * { opacity: 0; }
+.ui-v2 #toast-container .toast.cm-toast.is-entering { transform: translateY(48px) scale(.94); opacity: 0; transition: none; }
+.ui-v2 #toast-container .toast.cm-toast.mt-hiding { transform: translate(0, calc(var(--ty, 0px) + 12px)) scale(.96); opacity: 0; pointer-events: none !important; }
+.ui-v2 #toast-container .toast.cm-toast.is-flung { opacity: 0; pointer-events: none !important; }
+.ui-v2 #toast-container.is-dragging .toast.cm-toast.is-front { transition: none; }
+.ui-v2 #toast-container .cm-toast-ic { width: 28px; height: 28px; }
+.ui-v2 .cm-toast.tone-warn .cm-toast-ic { background: var(--warn-on-ink); color: var(--glyph-on-tone); }
+.ui-v2 .cm-toast.tone-loading .cm-toast-ic { background: transparent; color: var(--on-ink); }
+.ui-v2 .cm-toast-dot { display: grid; place-items: center; }
+.ui-v2 .cm-toast-spin { display: block; animation: cm-toast-spin 900ms linear infinite; }
+.ui-v2 .cm-toast-check path { animation: cm-toast-draw 250ms var(--ease) 150ms both; }
+.ui-v2 #toast-container .cm-toast-body { min-width: 0; }
+.ui-v2 .cm-toast-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.ui-v2 .cm-toast.has-sub .cm-toast-title { font-weight: 700; }
+.ui-v2 #toast-container .cm-toast-body small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.ui-v2 #toast-container .cm-toast-body small[hidden] { display: none; }
+.ui-v2 .cm-toast.is-swapped .cm-toast-body { animation: cm-toast-swap 220ms var(--ease) both; }
+.ui-v2 #toast-container .cm-toast-action { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 999px; background: color-mix(in srgb, var(--on-ink) 14%, transparent); color: var(--on-ink); font-size: 14px; font-weight: 700; white-space: nowrap; }
+.ui-v2 #toast-container .cm-toast-action:has(.cm-toast-ring) { padding-left: 9px; }
+.ui-v2 .cm-toast-ring { flex: none; display: block; }
+.ui-v2 .cm-toast-ring-fill { animation: cm-toast-drain var(--undo-ms, 5000ms) linear forwards; }
+.ui-v2 #toast-container.is-paused .cm-toast-ring-fill { animation-play-state: paused; }
+.ui-v2 #toast-container .cm-toast-swap,
+.ui-v2 #toast-container .cm-toast-close { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--on-ink); }
+.ui-v2 #toast-container .cm-toast-swap[hidden] { display: none; }
+.ui-v2 #toast-container .cm-toast-action + .cm-toast-swap,
+.ui-v2 #toast-container .cm-toast-action + .cm-toast-swap[hidden] + .cm-toast-close,
+.ui-v2 #toast-container .cm-toast-action + .cm-toast-close { margin-left: -6px; }
+.ui-v2 #toast-container .cm-toast button:focus-visible { outline: 2px solid var(--link-on-ink); outline-offset: -2px; }
+.ui-v2 .cm-toast-bar { position: absolute; left: 0; bottom: 0; height: 2px; width: calc(var(--left, 1) * 100%); background: currentColor; opacity: .3; transition: width 100ms linear, opacity var(--dur-fast) var(--ease); }
+.ui-v2 #toast-container.is-paused .cm-toast-bar { opacity: .12; }
+.ui-v2 .cm-toast:not(.is-front) .cm-toast-bar { opacity: 0; }
 .ui-v2 .v23-confirm-overlay.cm-dialog { align-items: center !important; padding: 24px max(20px, calc(var(--safe-r, 0px) + 20px)) max(24px, calc(var(--safe-b) + 24px)) max(20px, calc(var(--safe-l, 0px) + 20px)) !important; background: var(--overlay) !important; backdrop-filter: blur(6px) !important; -webkit-backdrop-filter: blur(6px) !important; }
 .ui-v2 .cm-dialog .v23-confirm-sheet { display: grid; gap: 14px; width: min(100%, 360px); max-width: 360px !important; padding: 22px 20px 18px !important; border: 0 !important; border-radius: 26px !important; background: var(--surface) !important; color: var(--text); box-shadow: var(--shadow-float) !important; animation: cm-dialog-in var(--dur-med) var(--ease) both !important; }
 .ui-v2 .cm-dialog .cm-dialog-icon { display: flex; }
@@ -1097,14 +1128,17 @@ html.ui-v2.dark {
 .ui-v2 .cm-dialog .v23-confirm-actions .v23-ok-btn:not(.v23-btn-danger) { background: var(--ink) !important; color: var(--on-ink) !important; }
 .ui-v2 .cm-dialog .v23-confirm-actions .v23-btn-danger { background: var(--expense); color: var(--on-danger) !important; }
 .ui-v2 .cm-dialog .v23-confirm-actions .cm-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-@keyframes cm-toast-in { from { opacity: 0; transform: translateY(16px) scale(.97); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
-@keyframes cm-toast-out { to { opacity: 0; transform: translateY(8px) scale(.98); } }
-@keyframes cm-undo-in { from { opacity: 0; transform: translate(-50%, 16px) scale(.97); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes cm-toast-spin { to { transform: rotate(360deg); } }
+@keyframes cm-toast-draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+@keyframes cm-toast-drain { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 44; } }
+@keyframes cm-toast-swap { from { opacity: 0; transform: translateY(6px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes cm-dialog-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .ui-v2 #toast-container .toast.cm-toast,
-  .ui-v2 #toast-container .toast.cm-toast.mt-hiding,
-  .ui-v2 #mt-undo-bar,
+  .ui-v2 #toast-container .toast.cm-toast { transition-duration: 1ms !important; }
+  .ui-v2 .cm-toast-spin,
+  .ui-v2 .cm-toast-check path,
+  .ui-v2 .cm-toast.is-swapped .cm-toast-body { animation: none !important; }
+  /* The undo ring and the life bar show time left, so they keep draining. */
   .ui-v2 .cm-dialog .v23-confirm-sheet { animation-duration: 1ms !important; }
 }
 

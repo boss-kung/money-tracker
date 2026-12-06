@@ -60,7 +60,7 @@
 | `--overlay` | `rgba(15,23,42,.36)` | `rgba(0,0,0,.55)` | scrim หลัง sheet/dialog |
 
 - ปุ่มสีทึบ (`--primary`, `--expense`) ในโหมดมืดใช้ตัวอักษรเข้ม `#0B0F17` (token `--on-primary`, `--on-danger` **(ใหม่)**)
-- toast ใช้ `--ok-on-ink` / `--err-on-ink` / `--link-on-ink` **(ใหม่)** — ค่าตาม mockup: light `#4CC88A` / `#DB958E` / `#93B8FF`, dark `#15803D` / `#A94F46` / `#1D4ED8` · พื้นวงไอคอนข้อมูล `--info-on-ink` · ข้อความรองบน toast `--text-on-ink-2` · ไอคอนบนวงสี `--glyph-on-tone` **(ใหม่)**
+- toast ใช้ `--ok-on-ink` / `--err-on-ink` / `--link-on-ink` / `--warn-on-ink` **(ใหม่)** — ค่าตาม mockup: light `#4CC88A` / `#DB958E` / `#93B8FF` / `#E8B44E`, dark `#15803D` / `#A94F46` / `#1D4ED8` / `#985C06` (warn = `--amber` ของอีกโหมด) · พื้นวงไอคอนข้อมูล `--info-on-ink` · ข้อความรองบน toast `--text-on-ink-2` · ไอคอนบนวงสี `--glyph-on-tone` **(ใหม่)**
 - อื่น ๆ **(ใหม่)**: `--on-card-ink` (ข้อความบนการ์ดบัตร `#F8FAFC`) · `--income-on-card-ink` / `--expense-on-card-ink` (ขึ้น/ลงบนการ์ด ink เช่น hero หน้าหลัก: `#4CC88A` / `#DB958E` ทั้งสองโหมด) · `--thumb` (thumb ของ segmented: light `#FFFFFF` dark `#2A3344`) · `--knob` (ปุ่มกลมของ toggle `#FFFFFF` ทั้งสองโหมด)
 - motion **(ใหม่)**: `--ease`, `--ease-spring`, `--dur-fast` 150ms, `--dur-med` 250ms, `--dur-slow` 350ms (§6)
 - **เลิกใช้:** `--purple` เป็นสีความหมาย (เหลือแค่ในไอคอน 2.5D), `--transfer` (โอน = `--muted`), `--dark-card` (แทนด้วย `--ink` / `--card-ink`), `--surface-soft` (input ใช้ `--surface` + `--border-strong`), header สี `--primary`
@@ -127,7 +127,7 @@
 > | List card + row | `cm-card` (`.pad`, `.attn`) › `cm-row` (`.has-btn`) › `cm-row-main` (`cm-row-title`, `cm-row-sub`, `cm-row-badges`) + `cm-row-value` (`cm-in`/`cm-out`) + `cm-chev` · จุดกระเป๋า `cm-dot` |
 > | Tile | `MTIcons.tile(key, { size, dot })` → `cm-tile` (`.sm` `.lg` `.xl`) |
 > | ข้อความ | `cm-title` · `cm-hero` (`.md`) · `cm-baht` · `cm-label` · `cm-caption` |
-> | อื่น ๆ | `cm-stats`/`cm-stat` · `cm-seg` (`aria-pressed`) · `cm-chips`/`cm-chip` · `cm-btn` (`.primary` `.ghost` `.outline` `.danger-soft` `.danger` `.text` · `.sm` `.mini`) · `cm-toggle` (`role=switch` + `aria-checked`) · `cm-meter` (`.ok` `.warn` `.over`, ความยาว `--v`) · `cm-badge` (`.amber` `.expense` `.income` `.primary`) · `cm-banner` (`.info` `.error` `.ok`) · `cm-field` › `cm-input` (`aria-invalid`) + `cm-hint` · `cm-empty` · `cm-toast` (`.ok` `.error`) · `cm-skel` · `cm-shake` |
+> | อื่น ๆ | `cm-stats`/`cm-stat` · `cm-seg` (`aria-pressed`) · `cm-chips`/`cm-chip` · `cm-btn` (`.primary` `.ghost` `.outline` `.danger-soft` `.danger` `.text` · `.sm` `.mini`) · `cm-toggle` (`role=switch` + `aria-checked`) · `cm-meter` (`.ok` `.warn` `.over`, ความยาว `--v`) · `cm-badge` (`.amber` `.expense` `.income` `.primary`) · `cm-banner` (`.info` `.error` `.ok`) · `cm-field` › `cm-input` (`aria-invalid`) + `cm-hint` · `cm-empty` · `cm-toast` (`.ok` `.error` `.tone-warn` `.tone-loading` · `cm-toast-action` `cm-toast-swap` `cm-toast-close` `cm-toast-bar`) · `cm-skel` · `cm-shake` |
 
 | Component | สเปก |
 |---|---|
@@ -143,7 +143,7 @@
 | **Meter** | สูง 6 track `--elevated` · fill `--muted` ปกติ / `--income` / `--amber` / `--expense` ตามสถานะ |
 | **Badge** | สูง 24 pill · neutral / amber / expense / income / primary แบบ soft |
 | **Banner** | ในเนื้อหา radius 14 พื้น soft + ไอคอนเส้น + ข้อความ + action ขวา |
-| **Toast** | `--ink` radius 14 ล่างเหนือ nav · วงไอคอน (สำเร็จ/ผิดพลาด/ข้อมูล) · ข้อความ + sub · action (`เลิกทำ`) · แถบนับถอยหลัง 5s · แบบค้าง (อัปเดตแอป) ไม่มีแถบนับ |
+| **Toast** | `toast_v2.js` (`window.MTToast`) ตัวเดียวทั้งแอป: `toast()`/`App.showToast` → `MTToast.show(text, { type, sub, action })` · `App._withUndo` → `MTToast.undo` · งานที่รอผล → `MTToast.promise(task, { loading, success, error, sub, undo })` · `--ink` radius 14 ล่างเหนือ nav · วงไอคอน (สำเร็จ/ผิดพลาด/เตือน/ข้อมูล; กำลังทำ = วงหมุน → เปลี่ยนเป็นติ๊กที่วาดเส้น) · ข้อความ + sub (ขึ้นบรรทัดใหม่ ไม่ตัด) · action แบบ pill (`เลิกทำ` มีวงนับถอยหลัง 5s, `ลองใหม่` เมื่อผิดพลาด, `ตรวจ` ฯลฯ) · **ซ้อนกัน**: อันใหม่อยู่หน้า อีก 2 อันโผล่ขอบด้านหลัง (สูงเท่าอันหน้า ซ่อนเนื้อหา) · ปัดขึ้น/ลงหรือปุ่มสลับ (ไอคอน swap, มีเมื่อ ≥ 2) = ดูอันถัดไป · ปัดข้าง > 90px หรือ ✕ = ปิด · หายเองใน 6s (แถบล่าง 2px) หยุดนับขณะนิ้ว/เมาส์อยู่บน ขณะแอปซ่อน และ 3s หลังแตะ · ไม่มีข้อความช่วยใต้ toast · ข้อผิดพลาดที่ลองใหม่ได้ค้างจนกว่าจะปิด |
 | **Input** | สูง 50 · `--surface` ขอบ `--border-strong` · focus ขอบ `--primary` + ring `--primary-soft` 4px · error ขอบ `--expense` + ring `--expense-soft` + hint |
 | **Empty state** | tile xl + หัวข้อ 17px + คำอธิบาย ≤ 270px + ปุ่ม ink sm หนึ่งปุ่ม · ไม่มีปุ่ม + ซ้ำบนหัวจอ |
 | **PIN / OTP** | จุด 14px เท่ากับความยาวรหัส · แป้นตัวเลข 3×4 สูง 50 · OTP 6 ช่องแบ่ง 3+3 |
@@ -275,7 +275,7 @@ Large title → ค้นหาฟีเจอร์ → segmented บัตร/
 | Sheet | ขึ้น 400ms · ลง 240ms |
 | Dialog / menu | scale .96 → 1 + จาง 250ms · ปิด 150ms |
 | เปลี่ยนขั้น (wizard) | เลื่อน ±8px + blur 3px 250ms |
-| Toast | ขึ้น 16px + scale .97 + blur 2px 350ms |
+| Toast | เข้า: ขึ้น 48px + scale .94 สปริง 450ms · ในกอง: ยก 10px/ชั้น scale −5% · ออก: ลง 12px จาง หรือปัดออกข้างพร้อมเอียง 6° · ข้อความเปลี่ยน (กำลังทำ → สำเร็จ) เบลอขึ้น 220ms · reduced motion: ไม่เลื่อน ไม่หมุน (วงนับถอยหลังยังนับ เพราะเป็นข้อมูล) |
 | โหลดเสร็จ | skeleton จางเป็นเนื้อหา + blur 2px 400ms |
 | กดปุ่ม | scale .96 80ms |
 | ผิด (PIN/OTP/input) | สั่น 6 / −6 / 4 / 0px 280ms linear |

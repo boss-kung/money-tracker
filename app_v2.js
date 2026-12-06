@@ -1321,6 +1321,8 @@ function applyTheme() {
 // ── Toast ─────────────────────────────────────────────────────
 let lastToastMeta = { msg: '', type: '', at: 0 }
 function toast(msg, type = 'info') {
+  // The shared toast stack (toast_v2.js) owns every message once it is loaded.
+  if (window.MTToast?.show) return window.MTToast.show(msg, { type })
   const c = document.getElementById('toast-container')
   if (!c) { console[type === 'error' ? 'error' : 'log'](msg); return }
   const text = String(msg || '')
@@ -2468,32 +2470,35 @@ setTimeout(() => {
   App._undoState = null
 
   App._withUndo = function(label, undoFn, commitFn) {
-    if (App._undoState) {
-      clearTimeout(App._undoState._timer)
-      App._undoState._commit()
-    }
-    document.getElementById('mt-undo-bar')?.remove()
-    const bar = document.createElement('div')
-    bar.id = 'mt-undo-bar'
-    bar.className = 'mt-undo-bar'
-    const escLabel = MTSafeRender.escapeHtml(label)
-    const undoLabel = 'เลิกทำ'
-    bar.setAttribute('role', 'status')
-    bar.innerHTML = `<span class="mt-undo-bar-label">${escLabel}</span><button class="mt-undo-bar-btn" onclick="App._doUndo()">${undoLabel}</button>`
-    document.body.appendChild(bar)
-    App._undoState = {
+    App._undoState?._commit()
+    const state = {
       _undo: undoFn,
-      _commit() { document.getElementById('mt-undo-bar')?.remove(); commitFn?.(); App._undoState = null },
-      _timer: setTimeout(() => App._undoState?._commit(), 5000)
+      _done: false,
+      _toast: null,
+      _commit() {
+        if (state._done) return
+        state._done = true
+        if (App._undoState === state) App._undoState = null
+        state._toast?.dismiss('commit')
+        commitFn?.()
+      }
     }
+    App._undoState = state
+    // The label is user data (a wallet, goal or merchant name); MTToast sets it
+    // with textContent. Without the toast module there is no undo window.
+    const T = window.MTToast
+    if (!T?.undo) { state._commit(); return }
+    state._toast = T.undo(String(label ?? ''), { onUndo: () => App._doUndo(), onCommit: () => state._commit() })
+    if (!state._toast) state._commit()
   }
 
   App._doUndo = function() {
-    if (!App._undoState) return
-    clearTimeout(App._undoState._timer)
-    document.getElementById('mt-undo-bar')?.remove()
-    App._undoState._undo()
+    const state = App._undoState
+    if (!state || state._done) return
+    state._done = true
     App._undoState = null
+    state._toast?.dismiss('undo')
+    state._undo()
     // Any other save in the undo window already wrote the deleted state to
     // storage, so the restored item must be written too, or a reload brings
     // the deletion back.
@@ -2504,9 +2509,7 @@ setTimeout(() => {
   // The 5-second timer does not run once the app is hidden (iOS can then kill
   // the PWA), so a pending delete is committed as soon as the page is hidden.
   App._commitPendingUndo = function() {
-    if (!App._undoState) return
-    clearTimeout(App._undoState._timer)
-    App._undoState._commit()
+    App._undoState?._commit()
   }
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
@@ -22801,28 +22804,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   if (typeof App === 'undefined' || typeof S === 'undefined') return
   const M = () => window.MTMotion || null
 
-  // ── Kept from the old suite: toast exit, sub-screen exit, merchant clear ──
-  // ui_v2.css animates .toast.mt-hiding and #sub-screen.mt-sub-closing.
-  ;(function _patchToast() {
-    const _origT = window.toast
-    if (!_origT) return
-    window.toast = function (msg, type = 'info') {
-      const result = _origT(msg, type)
-      const toasts = document.getElementById('toast-container')?.querySelectorAll('.toast')
-      const latest = toasts && toasts[toasts.length - 1]
-      if (latest && !latest._mtPatchedRemove) {
-        latest._mtPatchedRemove = true
-        const _origRemove = latest.remove.bind(latest)
-        latest.remove = function () {
-          if (!latest.isConnected) return _origRemove()
-          latest.classList.add('mt-hiding')
-          setTimeout(_origRemove, 230)
-        }
-      }
-      return result
-    }
-  })()
-
+  // ── Kept from the old suite: sub-screen exit, merchant clear ──
+  // Toast exits live in toast_v2.js. ui_v2.css animates #sub-screen.mt-sub-closing.
   // The exit plays for 240ms before the real close. A screen opened in that
   // window cancels the pending close, so it is never shut by the old one.
   const _prevCloseSubScreen = App.closeSubScreen?.bind(App)

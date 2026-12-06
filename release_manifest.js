@@ -5,7 +5,7 @@
   if (root) root.MT_RELEASE = manifest
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict'
-  const version = '2026.12.06-calm-r238'
+  const version = '2026.12.06-calm-r239'
   const coreAssets = Object.freeze([
     './',
     './index.html',
@@ -26,6 +26,7 @@
     './calculations.js',
     './icons_v2.js',
     './motion_v2.js',
+    './toast_v2.js',
     './sample-data_v2.js',
     './ai_insights.js',
     './finance_intelligence.js',
