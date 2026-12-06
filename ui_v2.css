@@ -1467,9 +1467,9 @@ html.ui-v2.dark {
 /* Swipe actions (spec §4.2): --sx follows the finger; แก้ไข / ลบ grow from the right edge of the card; past 55% ลบ fills the row. */
 .ui-v2 .tx-row-calm { position: relative; touch-action: pan-y; --row-pad-r: 16px; }
 .ui-v2 .tx-row-calm.is-swiping, .ui-v2 .tx-row-calm.swipe-reveal-delete { overflow: visible; clip-path: inset(0 calc(-1 * var(--row-pad-r))); }
-.ui-v2 .tx-row-calm:first-child:is(.is-swiping, .swipe-reveal-delete) { clip-path: inset(0 calc(-1 * var(--row-pad-r)) round var(--row-r, 0px) var(--row-r, 0px) 0 0); }
-.ui-v2 .tx-row-calm:last-child:is(.is-swiping, .swipe-reveal-delete) { clip-path: inset(0 calc(-1 * var(--row-pad-r)) round 0 0 var(--row-r, 0px) var(--row-r, 0px)); }
-.ui-v2 .tx-row-calm:first-child:last-child:is(.is-swiping, .swipe-reveal-delete) { clip-path: inset(0 calc(-1 * var(--row-pad-r)) round var(--row-r, 0px)); }
+.ui-v2 .tx-row-calm:first-child.is-swiping, .ui-v2 .tx-row-calm:first-child.swipe-reveal-delete { clip-path: inset(0 calc(-1 * var(--row-pad-r)) round var(--row-r, 0px) var(--row-r, 0px) 0 0); }
+.ui-v2 .tx-row-calm:last-child.is-swiping, .ui-v2 .tx-row-calm:last-child.swipe-reveal-delete { clip-path: inset(0 calc(-1 * var(--row-pad-r)) round 0 0 var(--row-r, 0px) var(--row-r, 0px)); }
+.ui-v2 .tx-row-calm:first-child:last-child.is-swiping, .ui-v2 .tx-row-calm:first-child:last-child.swipe-reveal-delete { clip-path: inset(0 calc(-1 * var(--row-pad-r)) round var(--row-r, 0px)); }
 .ui-v2 .tx-row-calm > :not(.tx-row-actions) { translate: var(--sx, 0px) 0; transition: translate 380ms var(--ease-spring); }
 .ui-v2 .tx-row-calm.is-swiping > :not(.tx-row-actions), .ui-v2 .tx-row-calm.is-swiping > .tx-row-actions { transition: none; }
 .ui-v2 .tx-row-actions { position: absolute; top: 0; bottom: 0; right: calc(-1 * var(--row-pad-r)); display: flex; width: calc(-1 * var(--sx, 0px) + min(var(--row-pad-r), -1 * var(--sx, 0px))); overflow: hidden; transition: width 380ms var(--ease-spring); }
