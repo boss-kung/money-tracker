@@ -998,6 +998,27 @@ html.ui-v2.dark {
 .ui-v2 .theme-preview.system i.b { background: color-mix(in srgb, var(--theme-light-ink) 50%, var(--theme-dark-ink)); }
 .ui-v2 .appearance-note { margin: 12px 4px 0; }
 .ui-v2 .appearance-hide-note { margin-top: 20px; }
+/* Feedback sounds (App.openSoundSettings): toggle card, level segment, preview rows with a wave tile. */
+.ui-v2 .sound-calm { padding: 4px 16px 40px; background: var(--bg); }
+.ui-v2 .sound-calm > .cm-label { margin-top: 20px; }
+.ui-v2 .sound-level.is-off { opacity: .55; }
+.ui-v2 .sound-level > button { flex: 1 1 0; }
+.ui-v2 .sound-row { gap: 12px; }
+.ui-v2 .cm-wave { flex: none; display: flex; align-items: center; justify-content: center; gap: 2px; width: 36px; height: 36px; border-radius: 11px; }
+.ui-v2 .cm-wave i { display: block; width: 3px; height: calc(var(--h) * .45px + 2px); border-radius: 2px; background: currentColor; transition: height 120ms var(--ease); }
+.ui-v2 .cm-wave.is-playing i { height: calc(min(20, var(--h) + 6) * 1px); }
+.ui-v2 .cm-wave.is-playing i:nth-child(even) { height: calc(min(20, var(--h) + 2) * 1px); }
+.ui-v2 .cm-wave.tone-income { background: var(--income-soft); color: var(--income); }
+.ui-v2 .cm-wave.tone-primary { background: var(--primary-soft); color: var(--primary); }
+.ui-v2 .cm-wave.tone-amber { background: var(--amber-soft); color: var(--amber); }
+.ui-v2 .sound-play { flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px; background: var(--elevated); color: var(--text); transition: transform var(--dur-fast) var(--ease); }
+.ui-v2 .sound-play:active { transform: scale(.92); }
+.ui-v2 .sound-play:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ui-v2 .sound-note { margin: 12px 4px 0; }
+@media (prefers-reduced-motion: reduce) {
+  .ui-v2 .cm-wave i,
+  .ui-v2 .sound-play { transition: none; }
+}
 
 /* ════════════════════════════════════════════════════════════════════════════
    Calm Minimal — Shared shell (docs/UI_DESIGN_SPEC.md §2.1, §3)

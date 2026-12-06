@@ -728,6 +728,7 @@ window.__mountUpcomingBillsFeature = function() {
       App.render?.()
       App.openUpcomingBillsScreen(S.upcomingBillsFilter || 'pending')
       toast('บันทึกการจ่ายและสร้างรายการรายจ่ายแล้ว', 'success')
+      window.MTSound?.play('paid')
     } catch (errCaught) {
       console.error('upcoming bill payment failed', errCaught)
       S.transactions = (S.transactions || []).filter(row => row.id !== tx.id)
@@ -23015,6 +23016,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const m = M()
     if (!pay || pay.cardId !== cardId) return result
     App._lastCCPay = null
+    window.MTSound?.play('paid')
     const screen = document.querySelector('#sub-screen .cc-detail-calm')
     const ink = screen?.querySelector('.cc-ink')
     const from = (S.wallets || []).find(w => w.id === pay.fromId)
@@ -23472,6 +23474,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       settings: [
         { title: 'ทั่วไป', rows: [
           { icon: 'moon', label: 'รูปลักษณ์', keywords: 'appearance theme dark mode โหมดมืด ธีม การแสดงผล', value: App._themeModeLabel(themeMode()), onclick: 'App.openAppearanceScreen()' },
+          { icon: 'bell', label: 'เสียงตอบสนอง', keywords: 'sound sounds เสียง feedback haptic', value: App._soundSummary(), onclick: 'App.openSoundSettings()' },
           { icon: 'lock', label: 'ล็อกแอป', keywords: 'app lock ความปลอดภัย', desc: lockStatus.supported ? '' : 'ต้องใช้ HTTPS/PWA ที่รองรับ Web Crypto', value: lockStatus.enabled ? 'เปิดอยู่' : 'ปิดอยู่', onclick: 'MTAppLock.openSettings()' }
         ], after: lockStatus.enabled ? `<button type="button" class="cm-btn ghost more-lock-now" onclick="MTAppLock.lockNow()">${MTIcons.glyph('lock', 20)}ล็อกแอปตอนนี้</button>` : '' },
         { title: 'เชื่อมต่อ', wrapId: 'shortcut-token-settings', rows: [
@@ -23530,6 +23533,74 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   App._refreshAppearanceScreen = function () {
     const body = document.querySelector('#sub-screen.open .appearance-calm')
     if (body) body.innerHTML = App._appearanceBody()
+  }
+
+  // ── Feedback sounds · Calm Minimal (docs/UI_DESIGN_SPEC.md §4.10) ─────
+  // Off by default; sounds_v2.js (window.MTSound) plays them.
+  const SOUND_ROWS = [
+    ['paid', 'จ่ายแล้ว', 'ชำระบิลหรือบัตรสำเร็จ', 'income', [8, 14, 10, 6]],
+    ['till', 'เงินเข้า', 'บันทึกรายรับ · นำเข้า statement เสร็จ', 'primary', [6, 16, 12, 18]],
+    ['tick', 'แตะ', 'สลับแท็บและตัวเลือก', 'amber', [4, 10, 4, 4]]
+  ]
+  const soundPrefs = () => window.MTSound?.prefsOf?.(S.settings) || { on: S.settings?.sounds?.on === true, level: S.settings?.sounds?.level || 'mid' }
+  const SOUND_LEVELS = [['low', 'เบา'], ['mid', 'กลาง'], ['high', 'ดัง']]
+  App._soundSummary = function () {
+    const p = soundPrefs()
+    return p.on ? `เปิด · ${(SOUND_LEVELS.find(l => l[0] === p.level) || SOUND_LEVELS[1])[1]}` : 'ปิดอยู่'
+  }
+
+  App._soundBody = function () {
+    const p = soundPrefs()
+    const play = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>'
+    const rows = SOUND_ROWS.map(([key, name, when, tone, bars]) => `<div class="cm-row sound-row">
+        <span class="cm-wave tone-${tone}" aria-hidden="true">${bars.map(h => `<i style="--h:${h}"></i>`).join('')}</span>
+        <span class="cm-row-main"><span class="cm-row-title">${name}</span><span class="cm-row-sub">${when}</span></span>
+        <button type="button" class="sound-play" data-sound="${key}" aria-label="ฟังเสียง ${name}" onclick="App._previewSound('${key}', this)">${play}</button>
+      </div>`).join('')
+    return `<div class="cm-card"><div class="cm-row sound-toggle-row">
+        <span class="cm-row-main"><span class="cm-row-title">เปิดเสียงตอบสนอง</span><span class="cm-row-sub">เสียงสั้น ๆ เมื่อบันทึกหรือชำระสำเร็จ · ปิดไว้เป็นค่าเริ่มต้น</span></span>
+        <button type="button" class="cm-toggle" role="switch" aria-checked="${p.on ? 'true' : 'false'}" aria-label="เปิดเสียงตอบสนอง" onclick="App._setSoundOn(${p.on ? 'false' : 'true'})"></button>
+      </div></div>
+      <div class="cm-label"><span>ระดับเสียง</span></div>
+      <div class="cm-seg sound-level${p.on ? '' : ' is-off'}" role="group" aria-label="ระดับเสียง">${SOUND_LEVELS.map(([key, label]) => `<button type="button" data-level="${key}" aria-pressed="${p.level === key ? 'true' : 'false'}" onclick="App._setSoundLevel('${key}')">${label}</button>`).join('')}</div>
+      <div class="cm-label"><span>เสียงที่ใช้ · แตะปุ่มเล่นเพื่อฟัง</span></div>
+      <div class="cm-card">${rows}</div>
+      <p class="cm-caption sound-note">ถ้าเครื่องอยู่ในโหมดเงียบ อาจไม่ได้ยินเสียง</p>`
+  }
+
+  App.openSoundSettings = function () {
+    App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${MTIcons.glyph('chevL', 22)}</button><h2>เสียงตอบสนอง</h2></div>
+      <div class="sub-scroll sound-calm">${App._soundBody()}</div>`)
+  }
+
+  const refreshSound = () => {
+    const body = document.querySelector('#sub-screen.open .sound-calm')
+    if (body) body.innerHTML = App._soundBody()
+    App.renderMore?.()
+  }
+  App._setSoundOn = function (on) {
+    const p = soundPrefs()
+    S.settings.sounds = { on: !!on, level: p.level }
+    persist('settings')
+    refreshSound()
+    if (on) window.MTSound?.play('tick')
+  }
+  App._setSoundLevel = function (level) {
+    if (!SOUND_LEVELS.some(l => l[0] === level)) return
+    S.settings.sounds = { on: soundPrefs().on, level }
+    persist('settings')
+    refreshSound()
+    // The level is heard at once, even while sounds are off.
+    window.MTSound?.play('tick', { preview: true, level })
+  }
+  App._previewSound = function (key, btn) {
+    if (!window.MTSound?.play(key, { preview: true })) return toast('เครื่องนี้เล่นเสียงไม่ได้', 'info')
+    const wave = btn?.closest('.sound-row')?.querySelector('.cm-wave')
+    if (!wave) return
+    wave.classList.remove('is-playing')
+    void wave.offsetWidth
+    wave.classList.add('is-playing')
+    setTimeout(() => wave.classList.remove('is-playing'), key === 'tick' ? 160 : 420)
   }
 
   App._renderMoreCalm = function (content) {
@@ -23714,6 +23785,15 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   MTScreenHooks.register('transactionSave', 'budgets.capture-month', function (context) {
     context.metadata.transactionMonth = (S.tx?.date || getTODAY()).slice(0, 7)
   }, { phase:'before', priority:20 })
+
+  // Income gets the till sound (feedback sounds, off by default).
+  MTScreenHooks.register('transactionSave', 'sounds.capture-type', function (context) {
+    context.metadata.transactionType = S.tx?.type || ''
+  }, { phase:'before', priority:21 })
+  MTScreenHooks.register('transactionSave', 'sounds.till', function (context) {
+    if (context.result !== true) return
+    if (context.metadata.transactionType === 'income') window.MTSound?.play('till')
+  }, { priority:40 })
 
   MTScreenHooks.register('transactionSave', 'budgets.check-after-save', function (context) {
     if (context.result !== true) return

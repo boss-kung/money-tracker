@@ -822,6 +822,7 @@
         App.closeSubScreen()
         App.render()
         const adjusted = closing.length ? ` · ปรับยอด ${closing.length} กระเป๋า` : ''
+        window.MTSound?.play('till')
         App._withUndo(`นำเข้า ${txs.length} รายการแล้ว${adjusted}`, () => {
           S.transactions = (S.transactions || []).filter(t => !ids.has(t.id))
           if (R) R.revert(S.wallets, closing)
