@@ -925,6 +925,8 @@ html.ui-v2.dark {
 @keyframes cc-pay-nudge { 0%, 100% { transform: translateX(0); } 35% { transform: translateX(26px); } 65% { transform: translateX(8px); } }
 @keyframes cc-pay-pop { 0% { transform: scale(.5); opacity: 0; } 60% { transform: scale(1.08); } 100% { transform: none; opacity: 1; } }
 .ui-v2 .cycle-ruler-num.is-bump { animation: cycle-ruler-bump 260ms var(--ease-spring); }
+@keyframes rpt-grow { from { transform: scaleY(0); } }
+@keyframes rpt-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes cycle-ruler-bump { from { transform: scale(.82); opacity: .55; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .ui-v2 .fab-menu, .ui-v2 body.fab-menu-on .fab-menu,
@@ -954,6 +956,9 @@ html.ui-v2.dark {
   .ui-v2 #cc-pay-content .cc-pay-slide[data-state="busy"] .cc-pay-slide-knob > .cc-pay-slide-spin { animation-duration: 2.4s; }
   .ui-v2 .cycle-ruler.is-settling .cycle-ruler-strip { transition: none; }
   .ui-v2 .cycle-ruler-num.is-bump { animation: none; }
+  .ui-v2 .rpt-bars.is-grow .rpt-bar-stack > i, .ui-v2 .rpt-cum.is-grow .rpt-line-main { animation: none; }
+  .ui-v2 .rpt-meter-seg, .ui-v2 .rpt-meter-row, .ui-v2 .rpt-scrub .rpt-bar-stack > i { transition: none; }
+  .ui-v2 .rpt-meter-card:not([data-on=""]) .rpt-meter-seg.is-on { transform: none; }
 }
 @keyframes cm-fade-only { from { opacity: 0; } }
 
@@ -1897,6 +1902,42 @@ html.ui-v2.dark {
 .ui-v2 .rpt-donut-legend { flex: 1 1 140px; display: grid; gap: 8px; min-width: 0; font-size: 13px; }
 .ui-v2 .rpt-donut-legend > span { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ui-v2 .rpt-legend-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+/* expense chart: รายเดือน / รายวัน / สะสม with a scrub (r252). The read-out line names the bar or day under the finger. */
+.ui-v2 .rpt-exp-chart .rpt-chart-head { flex-wrap: wrap; }
+.ui-v2 .rpt-exp-seg > button { min-height: 32px; padding: 0 10px; font-size: 13px; }
+.ui-v2 .rpt-scrub-read { display: grid; gap: 1px; min-height: 64px; margin-bottom: 10px; }
+.ui-v2 .rpt-scrub-label { font-size: 13px; color: var(--muted); }
+.ui-v2 .rpt-scrub-amt { font-size: 22px; font-weight: 700; line-height: 1.25; color: var(--text); }
+.ui-v2 .rpt-scrub-sub { min-height: 1.3em; font-size: 12.5px; color: var(--muted-2); }
+.ui-v2 .rpt-scrub { position: relative; border-radius: 8px; cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.ui-v2 .rpt-scrub:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+.ui-v2 .rpt-scrub .rpt-bar-stack > i { transition: background var(--dur-fast) var(--ease); }
+.ui-v2 .rpt-bars.is-dense { gap: 2px; }
+.ui-v2 .rpt-bars.is-dense .rpt-bar-stack > i { border-radius: 3px 3px 1px 1px; }
+.ui-v2 .rpt-bars.is-dense .rpt-bar-col > span { overflow: visible; text-overflow: clip; font-variant-numeric: tabular-nums; }
+.ui-v2 .rpt-bars.is-grow .rpt-bar-stack > i { transform-origin: bottom; animation: rpt-grow 600ms var(--ease-spring) both; }
+.ui-v2 .rpt-cum { --x: 100%; --y: 0%; --py: 100%; }
+.ui-v2 .rpt-cum.is-grow .rpt-line-main { stroke-dasharray: 1; animation: rpt-draw 900ms var(--ease) both; }
+.ui-v2 .rpt-cum .rpt-cum-dot { left: var(--x); top: var(--y); }
+.ui-v2 .rpt-cum-rule { position: absolute; top: 0; bottom: 0; left: var(--x); width: 1px; background: var(--border-strong); opacity: 0; transition: opacity var(--dur-fast) var(--ease); pointer-events: none; }
+.ui-v2 .rpt-cum-prev { position: absolute; left: var(--x); top: var(--py); width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--muted-2); background: var(--surface); transform: translate(-50%, -50%); opacity: 0; transition: opacity var(--dur-fast) var(--ease); pointer-events: none; }
+.ui-v2 .rpt-scrub.is-scrubbing .rpt-cum-rule, .ui-v2 .rpt-scrub.is-scrubbing .rpt-cum-prev { opacity: 1; }
+.ui-v2 .rpt-scrub:hover .rpt-cum-rule, .ui-v2 .rpt-scrub:hover .rpt-cum-prev { opacity: 1; }
+.ui-v2 .rpt-scrub:focus-visible .rpt-cum-rule, .ui-v2 .rpt-scrub:focus-visible .rpt-cum-prev { opacity: 1; }
+/* category meter: the top five share one bar in shades of --text; a tapped row lights its share. */
+.ui-v2 .rpt-meter-card { padding: 14px 16px 4px; }
+.ui-v2 .rpt-meter { display: flex; gap: 3px; height: 12px; margin-bottom: 6px; }
+.ui-v2 .rpt-meter-seg { --g: 1; --o: 1; flex: var(--g) 1 0; min-width: 6px; border-radius: 4px; background: var(--text); opacity: var(--o); transition: opacity var(--dur-fast) var(--ease), transform var(--dur-med) var(--ease-spring); }
+.ui-v2 .rpt-meter-card:not([data-on=""]) .rpt-meter-seg { opacity: calc(var(--o) * .25); }
+.ui-v2 .rpt-meter-card:not([data-on=""]) .rpt-meter-seg.is-on { opacity: var(--o); transform: scaleY(1.5); }
+.ui-v2 .rpt-meter-row { display: flex; align-items: center; gap: 12px; width: calc(100% + 16px); min-height: 52px; margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: 12px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease); }
+.ui-v2 .rpt-meter-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.ui-v2 .rpt-meter-row.is-on { background: var(--elevated); }
+.ui-v2 .rpt-meter-card:not([data-on=""]) .rpt-meter-row:not(.is-on) { opacity: .55; }
+.ui-v2 .rpt-meter-dot { --o: 1; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--text); opacity: var(--o); }
+.ui-v2 .rpt-meter-name { flex: 1; min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+.ui-v2 .rpt-meter-name > small { display: block; font-size: 12.5px; color: var(--muted-2); }
+.ui-v2 .rpt-meter-row > b { flex: none; font-size: 15px; font-weight: 700; }
 /* legend keys */
 .ui-v2 .rpt-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
 .ui-v2 .rpt-legend > span { display: inline-flex; align-items: center; gap: 6px; }

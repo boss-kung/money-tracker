@@ -7251,11 +7251,11 @@ Calc.getUsableMoney = function(wallets, state = null) {
 
   // Charts (spec §3.8): neutral bars/lines, one highlighted period,
   // comparison as a dashed --muted-2 line, no grid except the baseline.
-  function rptBars(cols, label) {
+  function rptBars(cols, label, cls = '') {
     const pair = cols.some(c => c.b != null)
     const max = Math.max(1, ...cols.flatMap(c => [Number(c.a) || 0, Number(c.b) || 0]))
     const h = v => `${Number(v) > 0 ? Math.max(3, Math.round(Number(v) / max * 100)) : 0}%`
-    return `<div class="rpt-bars${pair ? ' is-pair' : ''}" role="img" aria-label="${esc(label)}">${cols.map(c => `<div class="rpt-bar-col${c.active ? ' is-active' : ''}"><div class="rpt-bar-stack"><i class="rpt-bar-a" style="--h:${h(c.a)}"></i>${pair ? `<i class="rpt-bar-b" style="--h:${h(c.b)}"></i>` : ''}</div><span>${esc(c.label)}</span></div>`).join('')}</div>`
+    return `<div class="rpt-bars${pair ? ' is-pair' : ''}${cls}" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}>${cols.map(c => `<div class="rpt-bar-col${c.active ? ' is-active' : ''}"><div class="rpt-bar-stack"><i class="rpt-bar-a" style="--h:${h(c.a)}"></i>${pair ? `<i class="rpt-bar-b" style="--h:${h(c.b)}"></i>` : ''}</div><span>${esc(c.label)}</span></div>`).join('')}</div>`
   }
   function rptLine({ points, ref = null, xMax, zero = false, label = '', axis = null }) {
     const ys = [...points, ...(ref || [])].map(p => Number(p.y) || 0)
@@ -7295,6 +7295,197 @@ Calc.getUsableMoney = function(wallets, state = null) {
       const pct = total > 0 ? Number(row.amount || 0) / total * 100 : 0
       return `<div class="cm-row rpt-cat-row">${I.tile(I.iconFor(row, 'other'), { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(row.label)}</div><div class="cm-row-sub">${Number(row.count || 0)} รายการ · ${rptPct(pct)}</div><div class="cm-meter rpt-cat-meter" aria-hidden="true"><i style="--v:${Math.min(100, Math.max(0, pct)).toFixed(1)}%"></i></div></div><div class="cm-row-value">${money(row.amount)}</div></div>`
     }).join('')}</div>`
+  }
+
+  // ── Expense chart with a scrub (spec §4.7) ──────────────────────
+  // One card, three looks: รายเดือน (6 bars), รายวัน (a bar per day) and
+  // สะสม (this month's running total over last month's, dashed). A finger,
+  // the mouse or the arrow keys pick a bar or a day; the line above the
+  // chart reads it out. Each point carries its own read-out text, built
+  // here with money() so hidden amounts stay hidden.
+  const RPT_EXP_MODES = [['month', 'รายเดือน'], ['day', 'รายวัน'], ['cum', 'สะสม']]
+  const rptDailyExpense = month => {
+    const days = {}
+    Calc.getMonthlyTransactions(S.transactions, month).forEach(t => {
+      if (t.type !== 'expense') return
+      const d = Number(String(t.date || '').slice(8, 10))
+      if (d) days[d] = (days[d] || 0) + (Number(Calc.getExpenseLedgerAmount(t)) || 0)
+    })
+    return days
+  }
+  const rptDaysIn = m => { const [y, mo] = String(m).split('-').map(Number); return new Date(y, mo, 0).getDate() }
+  const rptDayLabel = (m, d) => `${d} ${rptShortMonth(m)}`
+  const rptTone = (up, text) => `<span class="${up ? 'cm-out' : 'cm-in'}">${text}</span>`
+  function rptScrub({ mode, label, points, at, body, span = 0 }) {
+    const p = points[at] || { label: '', amt: '', sub: '' }
+    return `<div class="rpt-scrub-read" aria-hidden="true"><span class="rpt-scrub-label">${esc(p.label)}</span><b class="cm-num rpt-scrub-amt">${p.amt}</b><span class="rpt-scrub-sub">${p.sub}</span></div>
+      <div class="rpt-scrub rpt-scrub-${mode}" tabindex="0" role="slider" aria-label="${esc(label)} · ลากหรือใช้ลูกศรเพื่อดูแต่ละจุด" aria-valuemin="1" aria-valuemax="${points.length}" aria-valuenow="${at + 1}" aria-valuetext="${esc(`${p.label} ${String(p.amt).replace(/<[^>]*>/g, '')}`)}" data-at="${at}" data-home="${at}"${span ? ` data-span="${span}"` : ''} data-points="${esc(JSON.stringify(points))}">${body}</div>`
+  }
+  function rptExpenseChart(d, series, out) {
+    const { month, monthly } = d
+    const mode = RPT_EXP_MODES.some(([v]) => v === S.rptExpChart) ? S.rptExpChart : 'month'
+    const grow = App._rptExpGrow ? ' is-grow' : ''
+    App._rptExpGrow = false
+    const seg = `<div class="cm-seg rpt-exp-seg" role="group" aria-label="รูปแบบกราฟรายจ่าย">${RPT_EXP_MODES.map(([v, l]) => `<button type="button" aria-pressed="${v === mode}" onclick="App.setRptExpChart('${v}')">${l}</button>`).join('')}</div>`
+    const pctText = (a, b) => rptPct(Math.abs(a - b) / b * 100)
+    let title = ''
+    let chart = ''
+    if (mode === 'month') {
+      title = 'รายจ่าย 6 เดือน'
+      const at = Math.max(0, series.findIndex(x => x.m === month))
+      const points = series.map(({ m, s }, i) => {
+        const prev = i ? Number(series[i - 1].s.expense) || 0 : 0
+        const v = Number(s.expense) || 0
+        return {
+          label: `รายจ่าย ${Calc.monthLabel(m)}`, amt: out(v),
+          sub: i && prev > 0 ? `${rptTone(v > prev, `${v > prev ? 'เพิ่มขึ้น' : 'ลดลง'} ${pctText(v, prev)}`)} จากเดือนก่อน` : (i ? 'เดือนก่อนไม่มีรายจ่าย' : ''),
+        }
+      })
+      chart = rptScrub({ mode, label: 'กราฟรายจ่าย 6 เดือนล่าสุด', points, at, body: rptBars(series.map(({ m, s }) => ({ label: rptShortMonth(m), a: s.expense, active: m === month })), '', grow) })
+    } else if (mode === 'day') {
+      title = `รายจ่ายรายวัน ${Calc.monthLabel(month)}`
+      const n = rptDaysIn(month)
+      const daily = rptDailyExpense(month)
+      const avg = d.elapsedDays > 0 ? (Number(monthly.expense) || 0) / d.elapsedDays : 0
+      const at = Math.min(n, d.elapsedDays) - 1
+      const points = Array.from({ length: n }, (_, i) => {
+        const v = daily[i + 1] || 0
+        const future = d.isCurrentMonth && i + 1 > d.elapsedDays
+        return {
+          label: `รายจ่าย ${rptDayLabel(month, i + 1)}`, amt: future ? '—' : out(v),
+          sub: future ? 'ยังมาไม่ถึง' : avg > 0 && Math.abs(v - avg) >= 0.5 ? `${rptTone(v > avg, `${v > avg ? 'สูงกว่า' : 'ต่ำกว่า'}เฉลี่ย ${money(Math.abs(v - avg))}`)}` : avg > 0 ? 'เท่าค่าเฉลี่ยต่อวัน' : '',
+        }
+      })
+      const ticks = new Set([1, 5, 10, 15, 20, 25, n])
+      chart = rptScrub({ mode, label: `กราฟรายจ่ายรายวัน ${Calc.monthLabel(month)}`, points, at, body: rptBars(points.map((_, i) => ({ label: ticks.has(i + 1) ? String(i + 1) : '', a: daily[i + 1] || 0, active: i === at })), '', ` is-dense${grow}`) })
+    } else {
+      title = 'ใช้จ่ายสะสม เทียบเดือนก่อน'
+      const pm = rptPrevMonth(month)
+      const n = rptDaysIn(month)
+      const pn = rptDaysIn(pm)
+      const run = (days, len) => { let sum = 0; return Array.from({ length: len }, (_, i) => (sum += days[i + 1] || 0)) }
+      const cur = run(rptDailyExpense(month), Math.min(n, d.elapsedDays))
+      const prev = run(rptDailyExpense(pm), pn)
+      const xMax = Math.max(n, pn) - 1
+      const top = Math.max(1, ...cur, ...prev) * 1.08
+      const X = i => (xMax > 0 ? i / xMax * 100 : 0)
+      const Y = v => 100 - v / top * 100
+      const path = arr => arr.map((v, i) => `${i ? 'L' : 'M'}${(X(i) * 3).toFixed(1)} ${Y(v).toFixed(2)}`).join(' ')
+      const at = cur.length - 1
+      const points = cur.map((v, i) => {
+        const p = prev[Math.min(i, prev.length - 1)] || 0
+        return {
+          label: `สะสมถึง ${rptDayLabel(month, i + 1)}`, amt: out(v),
+          sub: p > 0 ? `${rptShortMonth(pm)} ณ วันเดียวกัน ${money(p)} · ${rptTone(v > p, `${v > p ? 'สูงกว่า' : 'ต่ำกว่า'} ${pctText(v, p)}`)}` : `${rptShortMonth(pm)} ณ วันเดียวกันยังไม่มีรายจ่าย`,
+          x: +X(i).toFixed(2), y: +Y(v).toFixed(2), py: +Y(p).toFixed(2),
+        }
+      })
+      const last = points[at]
+      chart = rptScrub({ mode, span: xMax, label: `กราฟรายจ่ายสะสม ${Calc.monthLabel(month)} เทียบ ${Calc.monthLabel(pm)}`, points, at, body: `<div class="rpt-line rpt-cum${grow}" style="--x:${last.x}%;--y:${last.y}%;--py:${last.py}%"><svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><line class="rpt-line-base" x1="0" y1="100" x2="300" y2="100"/><path class="rpt-line-ref" d="${path(prev)}"/><path class="rpt-line-main" pathLength="1" d="${path(cur)}"/></svg><i class="rpt-cum-rule" aria-hidden="true"></i><i class="rpt-cum-prev" aria-hidden="true"></i><i class="rpt-line-dot rpt-cum-dot" aria-hidden="true"></i></div><div class="rpt-axis" aria-hidden="true"><span>1 ${esc(rptShortMonth(month))}</span><span>${Math.max(n, pn)}</span></div>` })
+        + rptLegend([['rpt-key-main', rptShortMonth(month)], ['rpt-key-ref', `${rptShortMonth(pm)} (เดือนก่อน)`]])
+    }
+    return `<section class="cm-card rpt-chart rpt-exp-chart"><div class="rpt-chart-head"><span class="cm-caption">${esc(title)}</span>${seg}</div>${chart}</section>`
+  }
+
+  // Category meter (spec §4.7): one stacked bar, the top five in shades of
+  // --text and the rest as อื่น ๆ; tapping a row lights its share.
+  function rptCatMeter(rows, total) {
+    const top = rows.slice(0, 5)
+    const rest = rows.slice(5).reduce((sum, r) => sum + Number(r.amount || 0), 0)
+    const segs = top.map((r, i) => ({ k: String(i), amount: Number(r.amount || 0), o: rptShade(i), label: r.label }))
+    if (rest > 0) segs.push({ k: 'rest', amount: rest, o: rptShade(5), label: 'อื่น ๆ' })
+    const pctOf = v => (total > 0 ? Number(v || 0) / total * 100 : 0)
+    return `<div class="cm-card rpt-meter-card" data-on="">
+      <div class="rpt-meter" role="img" aria-label="${esc(`สัดส่วนรายจ่าย ${segs.map(s => `${s.label} ${rptPct(pctOf(s.amount))}`).join(', ')}`)}">${segs.map(s => `<i class="rpt-meter-seg" data-k="${s.k}" style="--g:${Math.max(0.0001, s.amount).toFixed(2)};--o:${s.o}"></i>`).join('')}</div>
+      ${rows.map((row, i) => {
+        const k = i < 5 ? String(i) : 'rest'
+        return `<button type="button" class="rpt-meter-row" data-k="${k}" aria-pressed="false"><i class="rpt-meter-dot" style="--o:${rptShade(Math.min(i, 5))}" aria-hidden="true"></i><span class="rpt-meter-name">${esc(row.label)}<small>${Number(row.count || 0)} รายการ · ${rptPct(pctOf(row.amount))}</small></span><b class="cm-num">${money(row.amount)}</b></button>`
+      }).join('')}
+    </div>`
+  }
+
+  App.setRptExpChart = function(mode) {
+    if (!RPT_EXP_MODES.some(([v]) => v === mode) || S.rptExpChart === mode) return
+    S.rptExpChart = mode
+    App._rptExpGrow = true
+    App.renderReports()
+  }
+
+  if (!App._rptScrubBound) {
+    App._rptScrubBound = true
+    const pointsOf = el => { try { return JSON.parse(el.dataset.points || '[]') } catch (_) { return [] } }
+    const scrubTo = (el, i) => {
+      const pts = pointsOf(el)
+      if (!pts.length) return
+      i = Math.max(0, Math.min(pts.length - 1, i))
+      if (String(i) === el.dataset.at) return
+      el.dataset.at = String(i)
+      const p = pts[i]
+      el.querySelectorAll('.rpt-bar-col').forEach((c, j) => c.classList.toggle('is-active', j === i))
+      const line = el.querySelector('.rpt-cum')
+      if (line && p.x != null) { line.style.setProperty('--x', `${p.x}%`); line.style.setProperty('--y', `${p.y}%`); line.style.setProperty('--py', `${p.py}%`) }
+      const read = el.previousElementSibling
+      if (read?.classList.contains('rpt-scrub-read')) {
+        read.querySelector('.rpt-scrub-label').textContent = p.label
+        read.querySelector('.rpt-scrub-amt').innerHTML = p.amt
+        read.querySelector('.rpt-scrub-sub').innerHTML = p.sub
+      }
+      el.setAttribute('aria-valuenow', String(i + 1))
+      el.setAttribute('aria-valuetext', `${p.label} ${String(p.amt).replace(/<[^>]*>/g, '')}`)
+      window.MTSound?.play('tick')
+    }
+    const indexAt = (el, x) => {
+      const n = pointsOf(el).length
+      const r = el.getBoundingClientRect()
+      const f = Math.max(0, Math.min(0.9999, (x - r.left) / r.width))
+      // Bars own equal slots; the line's days sit on a 0…span axis.
+      return el.dataset.span ? Math.round(f * Number(el.dataset.span)) : Math.floor(f * n)
+    }
+    let held = null
+    document.addEventListener('pointerdown', e => {
+      const el = e.target.closest?.('.rpt-scrub')
+      if (!el) return
+      held = { el, id: e.pointerId }
+      try { el.setPointerCapture(e.pointerId) } catch (_) {}
+      el.classList.add('is-scrubbing')
+      scrubTo(el, indexAt(el, e.clientX))
+    })
+    document.addEventListener('pointermove', e => {
+      if (held && e.pointerId === held.id) { scrubTo(held.el, indexAt(held.el, e.clientX)); return }
+      if (e.pointerType !== 'mouse') return
+      const el = e.target.closest?.('.rpt-scrub')
+      if (el) scrubTo(el, indexAt(el, e.clientX))
+    })
+    const release = e => { if (held && e.pointerId === held.id) { held.el.classList.remove('is-scrubbing'); held = null } }
+    document.addEventListener('pointerup', release)
+    document.addEventListener('pointercancel', release)
+    // The mouse leaving gives the chart back its own month or day.
+    document.addEventListener('pointerout', e => {
+      if (e.pointerType !== 'mouse' || held) return
+      const el = e.target.closest?.('.rpt-scrub')
+      if (el && !el.contains(e.relatedTarget)) scrubTo(el, Number(el.dataset.home) || 0)
+    })
+    document.addEventListener('keydown', e => {
+      const el = e.target.closest?.('.rpt-scrub')
+      if (!el) return
+      const at = Number(el.dataset.at) || 0
+      const n = pointsOf(el).length
+      const next = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: n - 1 }[e.key]
+      if (next === undefined) return
+      e.preventDefault()
+      scrubTo(el, next)
+    })
+    document.addEventListener('click', e => {
+      const row = e.target.closest?.('.rpt-meter-row')
+      if (!row) return
+      const card = row.closest('.rpt-meter-card')
+      const k = card.dataset.on === row.dataset.k ? '' : row.dataset.k
+      card.dataset.on = k
+      card.querySelectorAll('[data-k]').forEach(x => {
+        x.classList.toggle('is-on', !!k && x.dataset.k === k)
+        if (x.matches('button')) x.setAttribute('aria-pressed', String(!!k && x.dataset.k === k))
+      })
+    })
   }
 
   // Shared with the extension views (trend, calendar) in other blocks.
@@ -7370,7 +7561,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         ? `<div class="cm-card rpt-list">${shownAssetRows.map(([key, label, value, sub]) => `<div class="cm-row rpt-asset-row">${I.tile(key, { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(label)}</div>${sub ? `<div class="cm-row-sub">${esc(sub)}</div>` : ''}</div><div class="cm-row-value">${money(value)}</div></div>`).join('')}</div>`
         : rptEmpty('bank', 'ยังไม่มีข้อมูลสินทรัพย์', 'เพิ่มกระเป๋าเงินหรือพอร์ตลงทุนเพื่อดูภาพรวมสินทรัพย์'))
     } else if (view === 'expense') {
-      html += rptChart('รายจ่าย 6 เดือน', rptBars(series.map(({ m, s }) => ({ label: rptShortMonth(m), a: s.expense, active: m === month })), 'รายจ่าย 6 เดือนล่าสุด'))
+      html += rptExpenseChart(d, series, out)
       const count = d.expenseBreakdown.reduce((sum, r) => sum + Number(r.count || 0), 0)
       heroFigure = out(monthly.expense)
       html += rptSummary({
@@ -7380,7 +7571,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         stats: [['เฉลี่ยต่อวัน', money(d.elapsedDays > 0 ? monthly.expense / d.elapsedDays : 0)], ['จำนวนรายการ', `${count}`]],
       })
       html += coach
-      html += rptSection('ตามหมวดหมู่', d.expenseBreakdown.length ? rptCatRows(d.expenseBreakdown, monthly.expense) : rptEmpty('summary', 'ไม่มีข้อมูลหมวดหมู่', 'เพิ่มรายการพร้อมหมวดหมู่เพื่อดูการกระจาย'))
+      html += rptSection('ตามหมวดหมู่', d.expenseBreakdown.length ? rptCatMeter(d.expenseBreakdown, monthly.expense) : rptEmpty('summary', 'ไม่มีข้อมูลหมวดหมู่', 'เพิ่มรายการพร้อมหมวดหมู่เพื่อดูการกระจาย'), d.expenseBreakdown.length ? '<span class="cm-caption rpt-meter-note">แตะหมวดเพื่อไฮไลต์</span>' : '')
       if (d.merchantBreakdown.length) {
         const total = Math.max(0, Number(monthly.expense || 0))
         html += rptSection('ร้านค้าที่ใช้เงินมากที่สุด', `<div class="cm-card rpt-list">${d.merchantBreakdown.slice(0, 6).map(row => `<div class="cm-row rpt-merchant-row">${I.tile('store', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(row.merchant)}</div><div class="cm-row-sub">${Number(row.count || 0)} รายการ · ${rptPct(total > 0 ? row.amount / total * 100 : 0)}</div></div><div class="cm-row-value">${money(row.amount)}</div></div>`).join('')}</div>`)
