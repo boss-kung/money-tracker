@@ -76,7 +76,7 @@ test('ต้องจัดการ rows keep pay, record and skip, and the ded
   assert.doesNotMatch(calm, /home-need-actions/, 'one action per row, like the card and bill rows')
   assert.match(upcoming, /group\.className = 'dashboard-upcoming-alerts home-needs-group'/)
   assert.match(upcoming, /class="cm-row-title mt-alert-row-name"/, 'dedup reads bill names')
-  assert.match(upcoming, /App\.openUpcomingBillPayment\(\$\{MTSafeRender\.jsArg\(bill\.id\)\}\)">จ่ายแล้ว/)
+  assert.match(upcoming, /App\.quickPayUpcomingBill\(\$\{MTSafeRender\.jsArg\(bill\.id\)\}\)"[^>]*>จ่ายแล้ว/, 'a small bill pays in one tap; others open the form')
   assert.doesNotMatch(upcoming, /mt-alert-row[" ]/, 'no legacy tinted row class under the flag')
 })
 
@@ -155,4 +155,18 @@ test('home: ต้องจัดการ rows tick off when paid or recorded, 
   const reduced = motion.slice(motion.indexOf('@media (prefers-reduced-motion: reduce)'))
   assert.match(reduced.slice(0, 600), /\.home-need-check > span/)
   assert.match(reduced.slice(0, 600), /\.home-ptr \{ transition: none; \}/)
+})
+
+test('small bills: one tap pays with a 5-second undo; recurring บันทึก gets the same undo', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'app_v2.js'), 'utf8')
+  assert.match(src, /const SMALL_BILL_MAX = 5000/)
+  assert.match(src, /return !!bill && bill\.status !== 'paid' && amount > 0 && amount <= SMALL_BILL_MAX && !!walletById\(bill\.walletId\)/)
+  assert.match(src, /if \(!App\._isSmallBill\(bill\)\) return App\.openUpcomingBillPayment\(billId\)/, 'a big bill or one without a wallet opens the form')
+  assert.match(src, /App\.confirmUpcomingBillPayment = function\(billId\) \{[\s\S]*?const done = recordUpcomingBillPayment\(bill, \{/, 'the form and the tap share one recorder')
+  const quick = src.slice(src.indexOf('App.quickPayUpcomingBill = function'), src.indexOf('App._rollbackUpcomingBillPayment = function'))
+  assert.match(quick, /App\._withUndo\(`จ่าย “\$\{bill\.title \|\| 'บิล'\}” \$\{money\(done\.tx\.amount\)\} แล้ว`/)
+  assert.match(quick, /const live = \(S\.upcomingBills \|\| \[\]\)\.find\(b => b\.id === billId\)/, 'undo finds the bill again by id')
+  assert.match(src, /onclick="event\.stopPropagation\(\);App\.quickPayUpcomingBill\(\$\{MTSafeRender\.jsArg\(bill\.id\)\}\)"/)
+  assert.match(src, /App\._withUndo\(`บันทึก “\$\{r\.name \|\| 'รายการประจำ'\}” แล้ว`, \(\) => \{\n\s*S\.transactions = \(S\.transactions \|\| \[\]\)\.filter\(row => row\.id !== tx\.id\)\n\s*Object\.assign\(r, previousRec\)/)
+  assert.match(src, /App\._unmarkNeedDone = function \(id\)/)
 })

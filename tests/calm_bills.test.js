@@ -85,7 +85,7 @@ test('pay sheet: same ids and confirm, amount read without the thousands comma',
   assert.match(pay, /round2\(readNumberInput\('upcoming-pay-amount', 0\)\)/)
   assert.match(pay, /btn\.disabled = !\(amount > 0\)/)
   // Number('1,912') is NaN: the blur formatter adds the comma before the click.
-  assert.match(confirmPay, /const amount = round2\(readNumberInput\('upcoming-pay-amount', 0\)\)/)
+  assert.match(confirmPay, /amount: round2\(readNumberInput\('upcoming-pay-amount', 0\)\)/)
   assert.doesNotMatch(confirmPay, /Number\(document\.getElementById\('upcoming-pay-amount'\)/)
   assert.match(app, /App\.closeUpcomingDialog = function[\s\S]{0,400}upcoming-pay-sheet/)
 })

@@ -675,20 +675,12 @@ window.__mountUpcomingBillsFeature = function() {
     return openBillPaymentCalm(bill)
   }
 
-  App.confirmUpcomingBillPayment = function(billId) {
-    const bill = (S.upcomingBills || []).find(b => b.id === billId)
-    if (!bill) return
-    // readNumberInput strips the thousands comma the field gets on blur;
-    // Number('1,912') is NaN, which rejected payments of ฿1,000 or more.
-    const amount = round2(readNumberInput('upcoming-pay-amount', 0))
-    const paidDate = document.getElementById('upcoming-pay-date')?.value || ''
-    const walletId = document.getElementById('upcoming-pay-wallet')?.value || ''
-    const categoryId = document.getElementById('upcoming-pay-category')?.value || ''
-    const merchant = String(document.getElementById('upcoming-pay-merchant')?.value || '').trim()
-    const note = String(document.getElementById('upcoming-pay-note')?.value || '').trim()
-    if (!paidDate) return toast('กรุณาเลือกวันที่จ่ายจริง', 'error')
-    if (!(amount > 0)) return toast('กรุณาระบุจำนวนที่จ่ายจริงมากกว่า 0', 'error')
-    if (!walletId) return toast('กรุณาเลือกกระเป๋าที่จะจ่าย', 'error')
+  // Records a bill as paid: one expense tied to the bill, the bill marked paid.
+  // Returns { tx, previousBill } or null (it has already said why).
+  function recordUpcomingBillPayment(bill, { amount, paidDate, walletId, categoryId, merchant, note }) {
+    if (!paidDate) { toast('กรุณาเลือกวันที่จ่ายจริง', 'error'); return null }
+    if (!(amount > 0)) { toast('กรุณาระบุจำนวนที่จ่ายจริงมากกว่า 0', 'error'); return null }
+    if (!walletId) { toast('กรุณาเลือกกระเป๋าที่จะจ่าย', 'error'); return null }
     const tx = {
       id: Calc.genId(),
       type: 'expense',
@@ -705,7 +697,7 @@ window.__mountUpcomingBillsFeature = function() {
     }
     tx.ledgerAmount = App.getLedgerAmountForTx?.(tx)
     const err = App.validateTransactionDraft?.(tx)
-    if (err) return toast(err, 'error')
+    if (err) { toast(err, 'error'); return null }
 
     const previousBill = { ...bill }
     try {
@@ -724,20 +716,74 @@ window.__mountUpcomingBillsFeature = function() {
       const directSaved = persistUpcomingPaymentKeys()
       const fullSaved = persist()
       if (!directSaved && !fullSaved) throw new Error('persist failed')
-      App.closeUpcomingDialog()
-      App._markNeedDone?.(bill.id)
-      App.render?.()
-      // Paid from the bills list: refresh it. Paid from Home: stay there, where the row ticks off.
-      if (document.getElementById('sub-screen')?.classList.contains('open')) App.openUpcomingBillsScreen(S.upcomingBillsFilter || 'pending')
-      toast('บันทึกการจ่ายและสร้างรายการรายจ่ายแล้ว', 'success')
-      window.MTSound?.play('paid')
+      return { tx, previousBill }
     } catch (errCaught) {
       console.error('upcoming bill payment failed', errCaught)
       S.transactions = (S.transactions || []).filter(row => row.id !== tx.id)
       Object.assign(bill, previousBill)
       App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
       toast('บันทึกการจ่ายไม่สำเร็จ', 'error')
+      return null
     }
+  }
+
+  App.confirmUpcomingBillPayment = function(billId) {
+    const bill = (S.upcomingBills || []).find(b => b.id === billId)
+    if (!bill) return
+    // readNumberInput strips the thousands comma the field gets on blur;
+    // Number('1,912') is NaN, which rejected payments of ฿1,000 or more.
+    const done = recordUpcomingBillPayment(bill, {
+      amount: round2(readNumberInput('upcoming-pay-amount', 0)),
+      paidDate: document.getElementById('upcoming-pay-date')?.value || '',
+      walletId: document.getElementById('upcoming-pay-wallet')?.value || '',
+      categoryId: document.getElementById('upcoming-pay-category')?.value || '',
+      merchant: String(document.getElementById('upcoming-pay-merchant')?.value || '').trim(),
+      note: String(document.getElementById('upcoming-pay-note')?.value || '').trim(),
+    })
+    if (!done) return
+    App.closeUpcomingDialog()
+    App._markNeedDone?.(bill.id)
+    App.render?.()
+    // Paid from the bills list: refresh it. Paid from Home: stay there, where the row ticks off.
+    if (document.getElementById('sub-screen')?.classList.contains('open')) App.openUpcomingBillsScreen(S.upcomingBillsFilter || 'pending')
+    toast('บันทึกการจ่ายและสร้างรายการรายจ่ายแล้ว', 'success')
+    window.MTSound?.play('paid')
+  }
+
+  // Small bills (spec §4.1): a bill of up to ฿5,000 whose wallet is set and
+  // still exists is paid in one tap from ต้องจัดการ, with เลิกทำ for 5 seconds
+  // instead of the form. Anything else opens the form as before.
+  const SMALL_BILL_MAX = 5000
+  App._isSmallBill = function(bill) {
+    const amount = Number(bill?.amount || 0)
+    return !!bill && bill.status !== 'paid' && amount > 0 && amount <= SMALL_BILL_MAX && !!walletById(bill.walletId)
+  }
+  App.quickPayUpcomingBill = function(billId) {
+    const bill = (S.upcomingBills || []).find(b => b.id === billId)
+    if (!bill) return
+    if (!App._isSmallBill(bill)) return App.openUpcomingBillPayment(billId)
+    const done = recordUpcomingBillPayment(bill, {
+      amount: round2(Number(bill.amount || 0)),
+      paidDate: today(),
+      walletId: bill.walletId,
+      categoryId: bill.categoryId || '',
+      merchant: getBillMerchantLabel(bill),
+      note: String(bill.note || ''),
+    })
+    if (!done) return
+    App._markNeedDone?.(bill.id)
+    App.render?.()
+    window.MTSound?.play('paid')
+    App._withUndo(`จ่าย “${bill.title || 'บิล'}” ${money(done.tx.amount)} แล้ว`, () => {
+      S.transactions = (S.transactions || []).filter(row => row.id !== done.tx.id)
+      // Saving can swap the bill objects, so find it again by id.
+      const live = (S.upcomingBills || []).find(b => b.id === billId)
+      if (live) Object.assign(live, done.previousBill)
+      App._unmarkNeedDone?.(bill.id)
+      App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
+      persistUpcomingPaymentKeys()
+      App.render?.()
+    }, () => {})
   }
 
   App._rollbackUpcomingBillPayment = function(tx) {
@@ -885,7 +931,7 @@ window.__mountUpcomingBillsFeature = function() {
             ${I.tile('calendar', { size: 'sm' })}
             <div class="cm-row-main"><div class="cm-row-title mt-alert-row-name">${esc(bill.title)}</div><div class="cm-row-sub">${tone ? `<span class="cm-badge ${tone}">${esc(meta.label)}</span>` : esc(meta.label)} · ${wallet ? esc(wallet.name) : 'ยังไม่ระบุกระเป๋า'}</div></div>
             <div class="cm-row-value">${money(bill.amount)}</div>
-            <button type="button" class="cm-btn sm home-need-pay" onclick="event.stopPropagation();App.openUpcomingBillPayment(${MTSafeRender.jsArg(bill.id)})">จ่ายแล้ว</button>
+            <button type="button" class="cm-btn sm home-need-pay" onclick="event.stopPropagation();App.quickPayUpcomingBill(${MTSafeRender.jsArg(bill.id)})"${App._isSmallBill(bill) ? ` aria-label="จ่าย ${esc(bill.title)} ${money(bill.amount)} ตอนนี้"` : ''}>จ่ายแล้ว</button>
           </div>`
         }).join('')
         list.appendChild(group)
@@ -13675,6 +13721,7 @@ App._pickMerchant = function(name, opts = {}) {
     }
     const err = App.validateTransactionDraft?.(tx)
     if (err) { notify(err, 'error'); return }
+    const previousRec = { lastPostedAt: r.lastPostedAt, nextDueDate: r.nextDueDate, nextOccurrenceNo: r.nextOccurrenceNo }
     S.transactions.unshift(tx)
     r.lastPostedAt = info.scheduledDate  // บันทึกวันที่ due จริง ไม่ใช่วันที่กดปุ่ม
     updateRecurringNext(r)
@@ -13682,9 +13729,20 @@ App._pickMerchant = function(name, opts = {}) {
     try { persist() } catch (_) {}
     App._markNeedDone?.(id)
     window.MTSound?.play(tx.type === 'income' ? 'till' : 'paid')
-    if (document.getElementById('sub-screen')?.classList.contains('open')) App.openRecurringScreen?.()
-    else App.render?.()
-    notify(`บันทึก "${r.name}" แล้ว`, 'success')
+    const refresh = () => {
+      if (document.getElementById('sub-screen')?.classList.contains('open')) App.openRecurringScreen?.()
+      else App.render?.()
+    }
+    refresh()
+    // One tap records it (spec §4.1 small bills), so เลิกทำ stays for 5 seconds.
+    App._withUndo(`บันทึก “${r.name || 'รายการประจำ'}” แล้ว`, () => {
+      S.transactions = (S.transactions || []).filter(row => row.id !== tx.id)
+      Object.assign(r, previousRec)
+      updateRecurringNext(r)
+      App._unmarkNeedDone?.(id)
+      App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
+      refresh()
+    }, () => {})
   }
 
   App.skipRecurringNow = function(id) {
@@ -23121,6 +23179,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   const NEED_DONE_HOLD = 700
   const _needDone = new Map()
   App._markNeedDone = function (id) { if (id != null && id !== '') _needDone.set(JSON.stringify(id), Date.now()) }
+  App._unmarkNeedDone = function (id) { _needDone.delete(JSON.stringify(id)) }
   function needWasDone (key) {
     const now = Date.now()
     for (const [quoted, at] of _needDone) {
