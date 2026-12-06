@@ -921,6 +921,9 @@ html.ui-v2.dark {
 /* Amount pad (spec §4.3, the one motion allowed in the add form): the digit just typed springs in. */
 .ui-v2 .add-amount-calm .amt-ch.is-new { animation: amt-in 420ms var(--ease-spring) calc(var(--i, 0) * 30ms) both; }
 @keyframes amt-in { from { opacity: 0; transform: translateY(-22px); filter: blur(2px); } 60% { transform: translateY(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes cc-pay-spin { to { transform: rotate(360deg); } }
+@keyframes cc-pay-nudge { 0%, 100% { transform: translateX(0); } 35% { transform: translateX(26px); } 65% { transform: translateX(8px); } }
+@keyframes cc-pay-pop { 0% { transform: scale(.5); opacity: 0; } 60% { transform: scale(1.08); } 100% { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .ui-v2 .fab-menu, .ui-v2 body.fab-menu-on .fab-menu,
   .ui-v2 .fab-menu-item, .ui-v2 body.fab-menu-on .fab-menu-item { transform: none; transition: opacity var(--dur-fast) linear, visibility 0s; transition-delay: 0s; }
@@ -944,6 +947,9 @@ html.ui-v2.dark {
   .ui-v2 .tx-seek > .tx-compact-search > .cm-input { transition: none; }
   .ui-v2 .tx-row-calm > :not(.tx-row-actions), .ui-v2 .tx-row-actions, .ui-v2 .tx-row-actions > [role="button"] { transition: none; }
   .ui-v2 #overlay-tx-detail .sheet.tx-sheet-peekable, .ui-v2 #overlay-tx-detail .tx-sheet-peekable .tx-detail-section, .ui-v2 #overlay-tx-detail .tx-sheet-peekable .tx-detail-flow, .ui-v2 .tx-detail-more svg { transition: none; }
+  .ui-v2 #cc-pay-content .cc-pay-slide-fill, .ui-v2 #cc-pay-content .cc-pay-slide-knob, .ui-v2 #cc-pay-content .cc-pay-slide-label { transition: none; }
+  .ui-v2 #cc-pay-content .cc-pay-slide.is-nudge .cc-pay-slide-knob, .ui-v2 #cc-pay-content .cc-pay-slide[data-state="paid"] .cc-pay-slide-knob > svg:last-child { animation: none; }
+  .ui-v2 #cc-pay-content .cc-pay-slide[data-state="busy"] .cc-pay-slide-knob > .cc-pay-slide-spin { animation-duration: 2.4s; }
 }
 @keyframes cm-fade-only { from { opacity: 0; } }
 
@@ -3180,6 +3186,34 @@ html.ui-v2.dark {
 .ui-v2 #cc-pay-content .cc-pay-line > b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ui-v2 #cc-pay-content .cc-pay-line.is-income > b { color: var(--income); }
 .ui-v2 #cc-pay-content .cc-pay-line.is-note > b { color: var(--primary); }
+/* Slide to pay (spec §4.4): --x follows the knob; past the dashed mark it pays. Ink floods the track, the knob spins, then a check on --income. */
+.ui-v2 #cc-pay-content .cc-pay-slide { position: relative; height: 60px; margin: 4px 0 0; border-radius: 999px; background: var(--elevated); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; --x: 0px; --p: 0; }
+.ui-v2 #cc-pay-content .cc-pay-slide-fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--x) + 60px); border-radius: 999px; background: var(--primary-soft); transition: width 500ms var(--ease-spring), background var(--dur-med) var(--ease); }
+.ui-v2 #cc-pay-content .cc-pay-slide-mark { position: absolute; top: 16px; bottom: 16px; left: calc(6px + (100% - 60px) * .72 + 48px); border-left: 2px dashed var(--border-strong); transition: opacity var(--dur-fast) var(--ease); }
+.ui-v2 #cc-pay-content .cc-pay-slide-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 16px 0 64px; color: var(--muted); font-size: 15px; font-weight: 700; text-align: center; opacity: calc(1 - var(--p) * 1.6); transition: opacity var(--dur-fast) var(--ease), color var(--dur-med) var(--ease); }
+.ui-v2 #cc-pay-content .cc-pay-slide-knob { position: absolute; top: 6px; left: 6px; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 999px; background: var(--primary); color: var(--on-primary); box-shadow: var(--shadow-xs); cursor: grab; transform: translateX(var(--x)); transition: transform 500ms var(--ease-spring), background var(--dur-med) var(--ease), color var(--dur-med) var(--ease); }
+.ui-v2 #cc-pay-content .cc-pay-slide-knob > svg { grid-area: 1 / 1; }
+.ui-v2 #cc-pay-content .cc-pay-slide-knob:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.ui-v2 #cc-pay-content .cc-pay-slide-knob > .cc-pay-slide-spin,
+.ui-v2 #cc-pay-content .cc-pay-slide-knob > svg:last-child { display: none; }
+.ui-v2 #cc-pay-content .cc-pay-slide.is-dragging .cc-pay-slide-knob,
+.ui-v2 #cc-pay-content .cc-pay-slide.is-dragging .cc-pay-slide-fill { transition: none; cursor: grabbing; }
+.ui-v2 #cc-pay-content .cc-pay-slide.is-past .cc-pay-slide-mark { opacity: 0; }
+.ui-v2 #cc-pay-content .cc-pay-slide.is-nudge .cc-pay-slide-knob { animation: cc-pay-nudge 600ms var(--ease); }
+.ui-v2 #cc-pay-content .cc-pay-slide:not([data-state="idle"]) .cc-pay-slide-mark { opacity: 0; }
+.ui-v2 #cc-pay-content .cc-pay-slide:not([data-state="idle"]) .cc-pay-slide-fill { width: 100%; background: var(--ink); }
+.ui-v2 #cc-pay-content .cc-pay-slide:not([data-state="idle"]) .cc-pay-slide-label { opacity: 1; padding: 0 64px 0 16px; color: var(--on-ink); }
+.ui-v2 #cc-pay-content .cc-pay-slide:not([data-state="idle"]) .cc-pay-slide-knob { cursor: default; }
+.ui-v2 #cc-pay-content .cc-pay-slide[data-state="busy"] .cc-pay-slide-knob > svg:first-child,
+.ui-v2 #cc-pay-content .cc-pay-slide[data-state="paid"] .cc-pay-slide-knob > svg:first-child,
+.ui-v2 #cc-pay-content .cc-pay-slide[data-state="paid"] .cc-pay-slide-knob > .cc-pay-slide-spin { display: none; }
+.ui-v2 #cc-pay-content .cc-pay-slide[data-state="busy"] .cc-pay-slide-knob > .cc-pay-slide-spin { display: block; animation: cc-pay-spin 800ms linear infinite; }
+.ui-v2 #cc-pay-content .cc-pay-slide[data-state="paid"] .cc-pay-slide-fill { background: var(--income); }
+.ui-v2 #cc-pay-content .cc-pay-slide[data-state="paid"] .cc-pay-slide-label { color: var(--surface); }
+.ui-v2 #cc-pay-content .cc-pay-slide[data-state="paid"] .cc-pay-slide-knob { background: var(--surface); color: var(--income); }
+.ui-v2 #cc-pay-content .cc-pay-slide[data-state="paid"] .cc-pay-slide-knob > svg:last-child { display: block; animation: cc-pay-pop 450ms var(--ease-spring) both; }
+.ui-v2 #cc-pay-content .cc-pay-submit.is-fallback { display: block; width: auto; min-height: 44px; margin: 6px auto 0; padding: 0 12px; border: 0; background: transparent; box-shadow: none; color: var(--primary); font-size: 14px; font-weight: 400; }
+.ui-v2 #cc-pay-content .cc-pay-slide:not([data-state="idle"]) + .cc-pay-submit.is-fallback { visibility: hidden; }
 /* Shortcut bank profiles — load error as the app's empty state (r215). */
 .ui-v2 .shortcut-profile-state.is-calm { display: grid; justify-items: center; gap: 6px; margin: 16px 0; padding: 24px 16px 20px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--muted); text-align: center; }
 .ui-v2 .shortcut-profile-state.is-calm > strong { margin-top: 4px; font-size: 16px; color: var(--text); }
