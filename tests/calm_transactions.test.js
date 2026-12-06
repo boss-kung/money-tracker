@@ -63,3 +63,19 @@ test('Calm CSS for the row and the page uses tokens only', () => {
     assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b/, marker)
   }
 })
+
+test('seek search: a round button grows into the field and searches every month', () => {
+  assert.match(render, /class="tx-calm-titlebar tx-seek\$\{seeking \? ' is-open' : ''\}"/)
+  assert.match(render, /class="tx-seek-btn" aria-label="ค้นหารายการ" aria-expanded="\$\{seeking\}" aria-controls="tx-search" onclick="App\.openTxSeek\(\)"/)
+  assert.match(render, /if \(e\.key === 'Escape'\) \{ e\.preventDefault\(\); App\.closeTxSeek\(\) \}/)
+  assert.match(app, /App\.openTxSeek = function\(\) \{[\s\S]*?els\?\.input\?\.focus\(\{ preventScroll: true \}\)/, 'focus in the same tap')
+  assert.match(app, /App\.closeTxSeek = function\(\) \{[\s\S]*?S\.txSearch = ''[\s\S]*?els\?\.btn\?\.focus/)
+  assert.match(app, /if \(!q && S\.txMonth !== 'all' && !String\(t\.date \|\| ''\)\.startsWith\(S\.txMonth\)\) return false/)
+  assert.match(app, /`พบ \$\{filtered\.length\} รายการ สำหรับ “\$\{query\}”`/)
+  assert.match(app, /summary\.textContent = query \?/, 'the query is set as text, never markup')
+  const css = read('ui_v2.css')
+  assert.match(css, /\.ui-v2 \.tx-seek\.is-open > \.tx-compact-search \{ width: calc\(100% - 52px\);/)
+  assert.match(css, /\.ui-v2 #page-transactions\.is-seeking \.tx-chart,/)
+  const motion = css.slice(css.indexOf('Calm Minimal — Motion components'))
+  assert.match(motion.slice(motion.indexOf('@media (prefers-reduced-motion: reduce)')), /\.ui-v2 \.tx-seek > \.cm-title, \.ui-v2 \.tx-seek > \.tx-compact-search,/)
+})

@@ -7877,11 +7877,12 @@ App._pickMerchant = function(name, opts = {}) {
   }
 
   function currentTxFilteredV42() {
-    const q = String(S.txSearch || '').toLowerCase()
+    const q = String(S.txSearch || '').trim().toLowerCase()
     const amtMin = S.txAmtMin ? Number(S.txAmtMin) : null
     const amtMax = S.txAmtMax ? Number(S.txAmtMax) : null
     return (S.transactions || []).filter(t => {
-      if (S.txMonth !== 'all' && !String(t.date || '').startsWith(S.txMonth)) return false
+      // A search looks through every month; the month picker is hidden while it runs.
+      if (!q && S.txMonth !== 'all' && !String(t.date || '').startsWith(S.txMonth)) return false
       if (S.txType !== 'all' && t.type !== S.txType) return false
       if (S.txWalletFilter && t.walletId !== S.txWalletFilter && t.toWalletId !== S.txWalletFilter && t.cashWalletId !== S.txWalletFilter) return false
       if (S.txCategoryFilter && t.categoryId !== S.txCategoryFilter) return false
@@ -7943,7 +7944,7 @@ App._pickMerchant = function(name, opts = {}) {
         <div class="tx-filter-grid"><input class="form-input" type="number" inputmode="numeric" aria-label="ยอดต่ำสุด" placeholder="฿ ต่ำสุด" value="${esc(S.txAmtMin || '')}" oninput="App.setTxAmountFilter('min', this.value)"><input class="form-input" type="number" inputmode="numeric" aria-label="ยอดสูงสุด" placeholder="฿ สูงสุด" value="${esc(S.txAmtMax || '')}" oninput="App.setTxAmountFilter('max', this.value)"></div>
         <button type="button" class="cm-btn ghost sm" onclick="App.clearTxFilters()">ล้างตัวกรอง</button>
       </div>
-      <p class="cm-caption tx-calm-count" id="tx-compact-summary">กำลังคำนวณ...</p>
+      <p class="cm-caption tx-calm-count" id="tx-compact-summary" aria-live="polite">กำลังคำนวณ...</p>
     </div>`
   }
 
@@ -7970,25 +7971,51 @@ App._pickMerchant = function(name, opts = {}) {
     if (!header) return
     const activeCount = txActiveFilterCount()
     const I = window.MTIcons
-    header.innerHTML = `<div class="tx-calm-head"><div class="tx-calm-titlebar"><h1 class="cm-title">รายการ</h1><button type="button" class="tx-head-btn tx-filter-toggle${S.txFilterOpen ? ' is-on' : ''}" aria-expanded="${Boolean(S.txFilterOpen)}" aria-label="ตัวกรอง${activeCount ? ` ${activeCount} รายการ` : ''}" onclick="App.toggleTxFilterPanel()">${I.glyph('filter', 20)}<span class="tx-filter-count"${activeCount ? '' : ' hidden'}>${activeCount || ''}</span></button></div>
-        <div class="search-field-wrap cm-search tx-compact-search">${I.glyph('search', 18)}<input class="cm-input" id="tx-search" type="search" autocomplete="off" placeholder="ค้นหารายการ ร้านค้า หมวด จำนวนเงิน" aria-label="ค้นหารายการ" value="${esc(S.txSearch || '')}"><button type="button" class="search-clear-btn mt-search-clear" aria-label="ล้างการค้นหา"${S.txSearch ? '' : ' hidden'}>${I.glyph('x', 18)}</button></div></div>`
+    // Seek search (spec §4.2): a round button beside the filter grows into the field over the title.
+    const seeking = Boolean(S.txSeekOpen || S.txSearch)
+    header.innerHTML = `<div class="tx-calm-head"><div class="tx-calm-titlebar tx-seek${seeking ? ' is-open' : ''}"><h1 class="cm-title">รายการ</h1>
+        <div class="search-field-wrap cm-search tx-compact-search"><button type="button" class="tx-seek-btn" aria-label="ค้นหารายการ" aria-expanded="${seeking}" aria-controls="tx-search" onclick="App.openTxSeek()">${I.glyph('search', 20)}</button><input class="cm-input" id="tx-search" type="search" autocomplete="off" enterkeyhint="search" placeholder="ค้นหารายการ ร้านค้า หมวด จำนวนเงิน" aria-label="ค้นหารายการ ร้านค้า หมวด จำนวนเงิน" value="${esc(S.txSearch || '')}"${seeking ? '' : ' tabindex="-1"'}><button type="button" class="search-clear-btn mt-search-clear" aria-label="ปิดการค้นหา"${seeking ? '' : ' hidden'}>${I.glyph('x', 18)}</button></div><button type="button" class="tx-head-btn tx-filter-toggle${S.txFilterOpen ? ' is-on' : ''}" aria-expanded="${Boolean(S.txFilterOpen)}" aria-label="ตัวกรอง${activeCount ? ` ${activeCount} รายการ` : ''}" onclick="App.toggleTxFilterPanel()">${I.glyph('filter', 20)}<span class="tx-filter-count"${activeCount ? '' : ' hidden'}>${activeCount || ''}</span></button></div></div>`
     const search = document.getElementById('tx-search')
     const searchClear = header.querySelector('.mt-search-clear')
     if (search) search.oninput = e => {
       S.txSearch = e.target.value
       resetTxListWindow()
-      if (searchClear) searchClear.hidden = !e.target.value
       App.renderTransactionsList()
     }
-    if (search && searchClear) searchClear.onclick = () => {
-      search.value = ''
-      S.txSearch = ''
-      resetTxListWindow()
-      searchClear.hidden = true
-      App.renderTransactionsList()
-      search.focus()
+    if (search) search.onkeydown = e => {
+      if (e.key === 'Escape') { e.preventDefault(); App.closeTxSeek() }
+      else if (e.key === 'Enter') search.blur()
     }
+    if (searchClear) searchClear.onclick = () => App.closeTxSeek()
     App.renderTransactionsList()
+  }
+
+  function syncTxSeek(open) {
+    const bar = document.querySelector('#page-transactions .tx-seek')
+    if (!bar) return null
+    bar.classList.toggle('is-open', open)
+    const input = document.getElementById('tx-search')
+    const btn = bar.querySelector('.tx-seek-btn')
+    const close = bar.querySelector('.mt-search-clear')
+    if (input) input.tabIndex = open ? 0 : -1
+    if (btn) btn.setAttribute('aria-expanded', String(open))
+    if (close) close.hidden = !open
+    return { input, btn }
+  }
+  App.openTxSeek = function() {
+    S.txSeekOpen = true
+    const els = syncTxSeek(true)
+    // Focus in the same tap so iOS raises the keyboard.
+    els?.input?.focus({ preventScroll: true })
+  }
+  App.closeTxSeek = function() {
+    S.txSeekOpen = false
+    const had = Boolean(S.txSearch)
+    S.txSearch = ''
+    const els = syncTxSeek(false)
+    if (els?.input) els.input.value = ''
+    if (had) { resetTxListWindow(); App.renderTransactionsList() }
+    els?.btn?.focus({ preventScroll: true })
   }
 
   App.renderTransactionsList = function() {
@@ -8028,8 +8055,10 @@ App._pickMerchant = function(name, opts = {}) {
       el.innerHTML = html
       if (saved > 0) el.scrollTop = saved
     }
+    const query = String(S.txSearch || '').trim()
+    document.getElementById('page-transactions')?.classList.toggle('is-seeking', Boolean(query))
     const summary = document.getElementById('tx-compact-summary')
-    if (summary) summary.textContent = `${filtered.length} รายการ`
+    if (summary) summary.textContent = query ? `พบ ${filtered.length} รายการ สำหรับ “${query}”` : `${filtered.length} รายการ`
     const incEl = document.getElementById('tx-income-total'), expEl = document.getElementById('tx-expense-total')
     if (incEl) incEl.textContent = '+' + money(income)
     if (expEl) expEl.textContent = ('\u2212') + money(expense)
