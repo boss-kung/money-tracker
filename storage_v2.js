@@ -678,7 +678,9 @@ const Storage = {
       const fallback = BACKUP_DEFAULTS[key]
       const descriptor = COLLECTIONS[key]
       let value = state?.[key]
-      if (!preferState && (descriptor.state === false || descriptor.preferStoredForBackup)) {
+      // state:false collections never live on State, so they are always read
+      // from storage; preferState only skips the stored copy of State-owned ones.
+      if (descriptor.state === false || (!preferState && descriptor.preferStoredForBackup)) {
         value = Storage.load(descriptor.key)
         if (value === null) value = state?.[key]
       }
