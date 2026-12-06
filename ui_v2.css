@@ -1301,6 +1301,80 @@ html.ui-v2.dark {
 .ui-v2 .repair-actions { display: grid; gap: 10px; margin-top: 16px; }
 
 /* ════════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Bulk balance reconcile (App.openBalanceReconcileScreen)
+   Wallet row with the real-balance field on its own line, so names and
+   amounts wrap at 130% text instead of squeezing the input.
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 .recon-calm { padding: 8px 16px 24px; }
+.ui-v2 .recon-calm > .cm-banner { align-items: flex-start; margin-bottom: 4px; }
+.ui-v2 .recon-calm > .cm-banner > svg { flex: none; margin-top: 2px; }
+.ui-v2 .recon-hint { margin: -2px 4px 8px; }
+.ui-v2 .recon-list { padding: 0 16px; }
+.ui-v2 .recon-row { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "tile main" ". field"; align-items: center; column-gap: 12px; row-gap: 10px; padding: 14px 0; }
+.ui-v2 .recon-row + .recon-row { border-top: 1px solid var(--border); }
+.ui-v2 .recon-row > .cm-tile { grid-area: tile; }
+.ui-v2 .recon-row > .cm-row-main { grid-area: main; min-width: 0; }
+.ui-v2 .recon-row .cm-row-title, .ui-v2 .recon-row .cm-row-sub { overflow-wrap: anywhere; white-space: normal; }
+.ui-v2 .recon-field { grid-area: field; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ui-v2 .recon-field > .cm-input { flex: 1 1 160px; min-width: 0; font-variant-numeric: tabular-nums; }
+.ui-v2 .recon-diff:empty { display: none; }
+.ui-v2 .recon-diff .cm-badge { font-variant-numeric: tabular-nums; }
+.ui-v2 .recon-foot { position: sticky; bottom: calc(8px + var(--safe-b)); display: grid; gap: 8px; margin-top: 20px; padding: 12px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-float); }
+.ui-v2 .recon-total { margin: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.ui-v2 .recon-total.is-error { color: var(--expense); }
+.ui-v2 .recon-foot > .cm-btn { width: 100%; }
+.ui-v2 .recon-foot > .cm-btn:disabled { opacity: .45; }
+/* Statement import (statement_import.js) */
+.ui-v2 .stmt-calm { padding: 8px 16px 24px; }
+.ui-v2 .stmt-calm > .cm-banner { align-items: flex-start; margin-bottom: 4px; }
+.ui-v2 .stmt-calm > .cm-banner > svg { flex: none; margin-top: 2px; }
+.ui-v2 .stmt-calm .cm-label { align-items: center; }
+.ui-v2 .stmt-pick { display: grid; justify-items: center; gap: 10px; margin-top: 12px; padding: 24px 20px; text-align: center; }
+.ui-v2 .stmt-pick > p { margin: 0; }
+.ui-v2 .stmt-pick > .cm-btn { min-width: 180px; }
+.ui-v2 .stmt-progress { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ui-v2 .stmt-supported { margin: 0 4px 8px; }
+.ui-v2 .stmt-help { margin: -2px 4px 8px; }
+.ui-v2 .stmt-why { color: var(--amber); }
+.ui-v2 .stmt-summary { display: grid; justify-items: center; gap: 2px; margin-top: 4px; padding: 18px 16px; text-align: center; }
+.ui-v2 .stmt-sum-line { font-variant-numeric: tabular-nums; }
+.ui-v2 .stmt-sum-line b { color: var(--text); font-weight: 600; }
+.ui-v2 .stmt-acc-link { margin-top: 12px; padding: 0; }
+.ui-v2 .stmt-acc-link > .cm-row { flex-wrap: nowrap; }
+.ui-v2 .stmt-acc-link .cm-row-main, .ui-v2 .stmt-acc > .cm-row-main, .ui-v2 .stmt-file > .cm-row-main { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.ui-v2 .stmt-acc-link .cm-row-sub, .ui-v2 .stmt-acc .cm-row-sub { white-space: normal; }
+.ui-v2 .stmt-acc-link svg, .ui-v2 .stmt-acc > svg { flex: none; color: var(--muted-2); }
+.ui-v2 .stmt-accs, .ui-v2 .stmt-files, .ui-v2 .stmt-list, .ui-v2 .stmt-sum, .ui-v2 .stmt-opts { padding: 0; }
+.ui-v2 .stmt-acc { flex-wrap: nowrap; }
+.ui-v2 .stmt-acc .cm-row-title { overflow-wrap: anywhere; white-space: normal; }
+.ui-v2 .stmt-acc > .cm-row-value { max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+.ui-v2 .stmt-accs > .stmt-acc + .stmt-acc, .ui-v2 .stmt-files > .cm-row + .cm-row, .ui-v2 .stmt-list > .stmt-row + .stmt-row,
+.ui-v2 .stmt-sum > .cm-row + .cm-row, .ui-v2 .stmt-opts > .stmt-opt + .stmt-opt { border-top: 1px solid var(--border); }
+.ui-v2 .stmt-file-name { overflow-wrap: anywhere; white-space: normal; }
+.ui-v2 .stmt-more-files { width: 100%; margin-top: 12px; }
+.ui-v2 .stmt-seg { margin-top: 16px; }
+.ui-v2 .stmt-row { flex-wrap: nowrap; gap: 0; min-height: 58px; padding: 0 0 0 16px; }
+.ui-v2 .stmt-row.is-off .cm-row-title, .ui-v2 .stmt-row.is-off .cm-row-value { color: var(--muted); }
+.ui-v2 .stmt-check { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--primary); }
+.ui-v2 .stmt-row-btn { display: flex; flex: 1 1 auto; align-items: center; gap: 12px; min-width: 0; min-height: 58px; padding: 8px 16px 8px 12px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ui-v2 .stmt-row-btn > .cm-row-main { display: grid; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.ui-v2 .stmt-row-btn .cm-row-title, .ui-v2 .stmt-row-btn .cm-row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-v2 .stmt-row-btn > .cm-row-value { flex: none; margin-left: 0; }
+.ui-v2 .stmt-row-btn > .cm-row-value.expense, .ui-v2 .stmt-sum .cm-row-value.expense { color: var(--expense); }
+.ui-v2 .stmt-row-btn > .cm-row-value.income, .ui-v2 .stmt-sum .cm-row-value.income { color: var(--income); }
+.ui-v2 .stmt-row.is-off .stmt-row-btn > .cm-row-value { color: var(--muted); }
+.ui-v2 .stmt-sum-row { min-height: 50px; }
+.ui-v2 .stmt-confirm { display: grid; gap: 12px; padding-bottom: 8px; }
+.ui-v2 .stmt-confirm > .stmt-help { margin: 0; text-align: center; }
+.ui-v2 .stmt-opt { flex-wrap: nowrap; }
+.ui-v2 .stmt-opt > .cm-row-main { display: grid; gap: 2px; min-width: 0; }
+.ui-v2 .stmt-opt .cm-row-sub { white-space: normal; }
+.ui-v2 .stmt-opt > .cm-toggle { flex: none; }
+.ui-v2 .stmt-foot { position: sticky; bottom: calc(8px + var(--safe-b)); display: grid; margin-top: 20px; padding: 10px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-float); }
+.ui-v2 .stmt-foot > .cm-btn { width: 100%; }
+.ui-v2 .stmt-foot > .cm-btn:disabled { opacity: .45; }
+
+/* ════════════════════════════════════════════════════════════════════════════
    Calm Minimal — Transaction row (App._txRow under the flag, every list)
    ════════════════════════════════════════════════════════════════════════════ */
 .ui-v2 .tx-row-calm { flex-wrap: nowrap; min-height: 62px; padding: 10px 0 !important; border-bottom: 0; background: none; cursor: pointer; }
@@ -1908,7 +1982,7 @@ html.ui-v2.dark {
 .ui-v2 .bill-pay-calm .bill-pay-confirm { margin-top: 4px; }
 .ui-v2 .bill-resched-chips { margin-top: -4px; }
 .ui-v2 .cm-action-sheet.v23-confirm-overlay { align-items: flex-end !important; padding-bottom: max(12px, calc(var(--safe-b) + 8px)) !important; }
-.ui-v2 .cm-action-sheet .v23-confirm-sheet { width: min(100%, 420px) !important; max-width: 420px !important; gap: 12px; border-radius: 24px !important; }
+.ui-v2 .cm-action-sheet .v23-confirm-sheet { width: min(100%, 420px) !important; max-width: 420px !important; gap: 12px; border-radius: 24px !important; max-height: calc(100dvh - 24px - var(--safe-t, 0px) - var(--safe-b, 0px)); overflow-y: auto; overscroll-behavior: contain; }
 .ui-v2 .cm-action-head { display: grid; gap: 2px; text-align: center; }
 .ui-v2 .cm-action-head .v23-confirm-title { font-size: 17px !important; }
 .ui-v2 .cm-action-list { display: grid; gap: 8px; }

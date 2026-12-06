@@ -5,7 +5,7 @@
   if (root) root.MT_RELEASE = manifest
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict'
-  const version = '2026.12.04-calm-r234'
+  const version = '2026.12.05-calm-r236'
   const coreAssets = Object.freeze([
     './',
     './index.html',
@@ -17,6 +17,7 @@
     './safe_render.js',
     './state_commit.js',
     './ledger.js',
+    './balance_reconcile_core.js',
     './screen_hooks.js',
     './derived_runtime.js',
     './gold_market.js',
@@ -35,6 +36,8 @@
     './notification_sync.js',
     './notification_device_lifecycle.js',
     './onboarding.js',
+    './statement_import_core.js',
+    './statement_import.js',
     './loans_v2.js',
     './auth_sync.js',
     './credit_card_cycles.js',
@@ -69,6 +72,8 @@
     './shortcut_profile_core.js',
     './shortcut_profiles.js',
     './onboarding.js',
+    './statement_import_core.js',
+    './statement_import.js',
   ])
   const networkFirstFiles = Object.freeze(coreAssets
     .map(asset => asset.split('/').pop())
