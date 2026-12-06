@@ -538,11 +538,36 @@
   }
 
   // "WWW.2C2P.COM*2C2P BOLT BANGKOK" → "BOLT"; "LINEPAY*LP_MCDONALD BANGKOK" → "MCDONALD".
+  // Channel codes banks print before the description (SCB "ENET", "ECOM"...).
+  const CHANNEL_CODES = /^(?:ENET|ECOM|ATM|ATS|CDM|BCMS|SIPI|SIPS|TELL|ORFT|IORSDT|X\d)\s+/i
+  // "ENET รับโอนจาก BBL x1111 MR <name>" -> "รับโอนจาก BBL x1111": the bank and
+  // account say who it is; the holder's name only makes the list long.
   function merchantFrom(desc) {
     let s = String(desc || '').replace(/\s{2,}/g, ' ').trim()
-    s = s.replace(/^(?:WWW\.)?[\w.]*\*\s*/i, '').replace(/^(?:2C2P|LP_|SHOPEE ?\*|SHOPEEP\*|OMISE\*|BEAM\*)\s*/i, '').replace(/^LP_/i, '')
+    while (CHANNEL_CODES.test(s)) s = s.replace(CHANNEL_CODES, '')
+    s = s.replace(/^โอนเงิน\s+K PLUS\s+/i, '')
+    const ref = /^(.*?(?:โอน|PromptPay|พร้อมเพย์).*?[xX*]\d{4})\b/.exec(s)
+    if (ref) return ref[1].trim().slice(0, 60)
+    s = s.replace(/^(?:จ่ายบิล|ชำระค่าสินค้า(?:และบริการ)?|ชำระเงิน)\s+/, '')
+    s = s.replace(/\s*\((?:THAILAND|ประเทศไทย)\)/gi, '').replace(/^(?:บจก\.|บริษัท)\s*/, '')
+    s = s.replace(/\s*(?:CO\.?,?\s*LTD\.?|COMPANY LIMITED|PUBLIC COMPANY LI\w*|PCL\.?|จำกัด(?:\s*\(มหาชน\))?)\s*$/i, '').trim()
+    // "LINEPAY*SIZZLER": the part before * is usually the payment service, so
+    // the shop is what follows. A reference code or a bare service word
+    // ("Grab*A9UH3GWD", "GRAB*FOOD") keeps the brand in front.
+    const star = /^((?:WWW\.)?[\w.]*?)\s?\*\s*(.*)$/i.exec(s)
+    if (star && star[1]) {
+      const brand = star[1].replace(/^WWW\./i, '').replace(/\.(?:COM|CO\.TH)$/i, '')
+      const rest = star[2].replace(/^(?:2C2P|LP_|SHOPEE ?\*|SHOPEEP\*|SHOPEEPAY\*|OMISE\*|BEAM\*)\s*/i, '').replace(/^LP_/i, '')
+        .replace(/\s+(?:BANGKOK|BKK|TH|THA|THAILAND)$/i, '').trim()
+      // A code switches between letters and digits again and again ("A9UH3GWD9X").
+      const switches = (rest.replace(/-/g, '').match(/\d+|[A-Z]+/gi) || []).length - 1
+      if (!rest || (/^[A-Z0-9-]{8,}$/i.test(rest) && switches >= 4)) s = brand
+      else if (/^(?:FOOD|RIDE|MART|EXPRESS|BIKE|TAXI|CAR|PAY|SHOP)$/i.test(rest)) s = `${brand} ${rest}`
+      else s = rest
+    }
     s = s.replace(/\s+(?:\d{3}\/\d{3})$/, '')
     s = s.replace(/\s+(?:BANGKOK|Bangkok|BKK|TH|THA|THAILAND|NONTHABURI|SAMUTPRAKAN|PATHUMTHANI)(?:\s+(?:TH|THA))?$/g, '').trim()
+    s = s.replace(/^WWW\./i, '').replace(/\.(?:COM|CO\.TH)$/i, '')
     return s.slice(0, 60)
   }
 

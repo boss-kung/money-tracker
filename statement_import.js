@@ -202,7 +202,7 @@
     const I = window.MTIcons
     const busy = imp.reading
     const progress = busy ? `<p class="cm-caption stmt-progress" role="status" aria-live="polite">กำลังอ่าน ${busy.done + 1}/${busy.total} · ${esc(busy.name)}</p>` : ''
-    App.openSubScreen(`${head('นำเข้า statement')}
+    openStep('pick', `${head('นำเข้า statement')}
       <div class="sub-scroll stmt-calm">
         <div class="cm-banner info">${I.glyph('lock', 18)}<span>แอปอ่านไฟล์ PDF ในเครื่องนี้ ไม่ส่งไฟล์หรือรหัสไปที่ไหน ทุกรายการจะให้ตรวจก่อนบันทึก</span></div>
         <div class="cm-card stmt-pick">
@@ -234,88 +234,158 @@
     return acc.rows.length ? `${fmt(acc.rows[0].date)} – ${fmt(acc.rows[acc.rows.length - 1].date)}` : ''
   }
 
+  function accountTitle(st, acc) {
+    return `${acc.label || st.sourceLabel}${acc.last4 ? ` ···${acc.last4}` : ''}`
+  }
+
+  // One line per account: what it is, and the wallet it saves into.
   function accountRow({ st, acc }) {
     const I = window.MTIcons
     const kind = acc.kind === 'card' ? 'card' : 'deposit'
-    const choices = walletsFor(kind)
     const current = imp.mapping[acc.key] || ''
-    const title = `${acc.label || st.sourceLabel}${acc.last4 ? ` ···${acc.last4}` : ''}`
-    const closing = acc.closing !== null && acc.closing !== undefined ? `${kind === 'card' ? 'ยอดค้าง' : 'ยอดปิด'} ${money(acc.closing)}` : ''
-    const sub = [periodText(st, acc), `${acc.rows.length} รายการ`, closing].filter(Boolean).join(' · ')
-    const badge = acc.check?.ok
-      ? '<span class="cm-badge income">ยอดรวมตรงกับ statement</span>'
-      : '<span class="cm-badge amber">ยอดรวมไม่ตรง ตรวจรายการให้ดี</span>'
-    const id = `stmt-map-${esc(acc.key.replace(/[^a-z0-9]/gi, '-'))}`
-    return `<div class="cm-row stmt-acc">
+    const sub = [`${acc.rows.length} รายการ`, periodText(st, acc)].filter(Boolean).join(' · ')
+    const warn = acc.check?.ok ? '' : '<span class="cm-row-sub stmt-why">ยอดรวมไม่ตรงกับ statement ตรวจรายการให้ดี</span>'
+    const target = current ? esc(walletName(current)) : '<span class="stmt-why">ไม่นำเข้า</span>'
+    return `<button type="button" class="cm-row stmt-acc" onclick="App._stmtPickAccountWallet(${jsArg(acc.key)})" aria-label="${esc(`${accountTitle(st, acc)} บันทึกลง ${current ? walletName(current) : 'ไม่นำเข้า'}`)}">
       ${I.tile(kind === 'card' ? 'card' : 'bank', { size: 'sm' })}
-      <div class="cm-row-main"><span class="cm-row-title">${esc(title)}</span><span class="cm-row-sub">${esc(sub)}</span><span class="cm-row-badges">${badge}</span></div>
-      <div class="stmt-acc-field">
-        <label class="cm-caption" for="${id}">บันทึกลง</label>
-        <select class="form-input stmt-map" id="${id}" onchange="App._stmtMap(${jsArg(acc.key)}, this.value)">
-          <option value="">ไม่นำเข้าบัญชีนี้</option>
-          ${choices.map(w => `<option value="${esc(w.id)}"${w.id === current ? ' selected' : ''}>${esc(w.name || '')}</option>`).join('')}
-        </select>
-        ${choices.length ? '' : `<span class="cm-hint">${kind === 'card' ? 'ยังไม่มีบัตรเครดิตในแอป' : 'ยังไม่มีบัญชีในแอป'} เพิ่มกระเป๋าก่อนแล้วเลือกไฟล์ใหม่</span>`}
-      </div>
-    </div>`
+      <span class="cm-row-main"><span class="cm-row-title">${esc(accountTitle(st, acc))}</span><span class="cm-row-sub">${esc(sub)}</span>${warn}</span>
+      <span class="cm-row-value meta">${target}</span>${I.glyph('chevR', 18)}
+    </button>`
   }
 
   function itemTitle(it) {
-    if (it.type === 'transfer') return `โอน ${walletName(it.walletId)} → ${walletName(it.toWalletId)}`
-    if (it.type === 'cc_payment') return `จ่ายบัตร ${walletName(it.toWalletId)}${it.walletId ? ` จาก ${walletName(it.walletId)}` : ''}`
+    if (it.type === 'transfer') return `โอนไป ${walletName(it.toWalletId)}`
+    if (it.type === 'cc_payment') return `จ่ายบัตร ${walletName(it.toWalletId)}`
     return it.merchant || core().merchantFrom(it.desc) || 'รายการ'
   }
 
+  // The second line: what the row is filed as. Dates are the list's headers.
   function itemSub(it) {
-    const parts = [shortDate(it.date)]
+    const parts = []
     if (it.type === 'expense' || it.type === 'income') {
+      parts.push(catName(it.categoryId, it.type) || (it.type === 'income' ? 'รายรับ' : 'รายจ่าย'))
       parts.push(walletName(it.walletId))
-      const cat = catName(it.categoryId, it.type)
-      if (cat) parts.push(cat)
-    }
+    } else if (it.walletId) parts.push(`จาก ${walletName(it.walletId)}`)
     if (it.splitOf) parts.push(`ส่วนหนึ่งของ ${money(it.splitOf)}`)
     if (it.fx) parts.push(`${it.fx.currency} ${Number(it.fx.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}`)
     if (it.installment) parts.push(`งวด ${it.installment.n}/${it.installment.of}`)
     return parts.join(' · ')
   }
 
-  function itemAmount(it) {
-    if (it.type === 'expense') return { text: `−${money(it.amount)}`, tone: 'expense' }
-    if (it.type === 'income') return { text: `+${money(it.amount)}`, tone: 'income' }
-    return { text: money(it.amount), tone: '' }
+  function itemAmount(it, amount = it.amount) {
+    if (it.type === 'expense') return { text: `−${money(amount)}`, tone: 'expense' }
+    if (it.type === 'income') return { text: `+${money(amount)}`, tone: 'income' }
+    return { text: money(amount), tone: '' }
   }
 
+  // Why a row waits for the user, most important first. Each becomes one
+  // section of the "ต้องตรวจ" tab, so rows carry no badges.
+  const REASONS = [
+    ['payment_source', 'เลือกบัญชีที่ใช้จ่ายบัตร', 'statement บัตรบอกแค่ว่าได้รับชำระ แตะรายการแล้วเลือกบัญชีที่จ่าย'],
+    ['own_account', 'อาจเป็นการโอนระหว่างบัญชีของคุณ', 'ถ้าใช่ แตะแล้วเลือกกระเป๋าอีกฝั่ง ถ้าไม่ใช่ ติ๊กเพื่อนำเข้า'],
+    ['duplicate', 'อาจซ้ำกับที่บันทึกไว้แล้ว', 'ติ๊กเฉพาะรายการที่ยังไม่ได้บันทึก'],
+    ['installment_plan', 'งวดผ่อนที่แอปลงให้อยู่แล้ว', 'แผนผ่อนในแอปลงงวดนี้ให้แล้ว ไม่ต้องนำเข้าซ้ำ'],
+    ['unsure', 'อ่านไม่ชัด', 'ตรวจยอดกับ statement ก่อนติ๊ก'],
+    ['no_wallet', 'ยังไม่ได้เลือกกระเป๋า', 'เลือกกระเป๋าในหน้าบัญชีก่อน'],
+    ['imported', 'นำเข้าไปแล้ว', ''],
+  ]
+  function reasonOf(it) {
+    return REASONS.find(([flag]) => it.flags.includes(flag))?.[0] || ''
+  }
   function needsReview(it) {
-    return it.flags.some(f => core().BLOCKING.includes(f) || f === 'card_credit')
+    return !!reasonOf(it)
+  }
+
+  // Rows that differ only by date (a daily test transfer, a monthly fee) are
+  // shown once with a count; the user can still open them one by one.
+  const repeatKey = it => [it.type, it.walletId, it.toWalletId, round2(it.amount), itemTitle(it), reasonOf(it)].join('|')
+  function groupRepeats(items) {
+    const byKey = new Map()
+    for (const it of items) byKey.set(repeatKey(it), [...(byKey.get(repeatKey(it)) || []), it])
+    const out = []
+    const placed = new Set()
+    for (const it of items) {
+      const key = repeatKey(it)
+      const members = byKey.get(key)
+      if (members.length >= 3 && !imp.expanded.has(key)) {
+        if (!placed.has(key)) { placed.add(key); out.push({ group: true, key, items: members }) }
+      } else out.push(it)
+    }
+    return out
   }
 
   function itemRow(it) {
-    const C = core()
     const amt = itemAmount(it)
-    const flags = it.flags.map(f => `<span class="cm-badge ${f === 'imported' || f === 'duplicate' ? '' : 'amber'}">${esc(C.FLAG_LABELS[f] || f)}</span>`).join('')
     const title = itemTitle(it)
-    // The statement's own wording, when the title does not already say it.
-    const rawDesc = String(it.desc || '').replace(/\s+/g, ' ').trim().slice(0, 80)
-    const showDesc = rawDesc && rawDesc.toUpperCase() !== String(title).toUpperCase()
-    return `<label class="cm-row stmt-row${it.selected ? '' : ' is-off'}">
-      <input type="checkbox" class="stmt-check"${it.selected ? ' checked' : ''} aria-label="${esc(`เลือก ${title} ${amt.text}`)}" onchange="App._stmtToggle(${jsArg(it.id)}, this.checked)">
-      <span class="cm-row-main"><span class="cm-row-title">${esc(title)}</span><span class="cm-row-sub">${esc(itemSub(it))}</span>${showDesc ? `<span class="cm-row-sub stmt-desc">${esc(rawDesc)}</span>` : ''}${flags ? `<span class="cm-row-badges">${flags}</span>` : ''}</span>
-      <span class="stmt-row-end">
+    const needsPick = it.type === 'cc_payment' && !it.walletId
+    const sub = needsPick ? '<span class="cm-row-sub stmt-why">ยังไม่ได้เลือกบัญชีที่จ่าย</span>' : `<span class="cm-row-sub">${esc(itemSub(it))}</span>`
+    return `<div class="cm-row stmt-row${it.selected ? '' : ' is-off'}">
+      <input type="checkbox" class="stmt-check"${it.selected ? ' checked' : ''} aria-label="${esc(`นำเข้า ${title} ${amt.text}`)}" onchange="App._stmtToggle(${jsArg(it.id)}, this.checked)">
+      <button type="button" class="stmt-row-btn" onclick="App._stmtEdit(${jsArg(it.id)})" aria-label="${esc(`แก้ไข ${title}`)}">
+        <span class="cm-row-main"><span class="cm-row-title">${esc(title)}</span>${sub}</span>
         <span class="cm-row-value cm-num ${amt.tone}">${esc(amt.text)}</span>
-        <button type="button" class="cm-btn ghost mini" aria-label="${esc(`แก้ไข ${title}`)}" onclick="event.preventDefault();App._stmtEdit(${jsArg(it.id)})">แก้ไข</button>
-      </span>
-    </label>`
+      </button>
+    </div>`
   }
 
-  function summary(items) {
+  function groupRow(g) {
+    const first = g.items[0]
+    const on = g.items.filter(it => it.selected).length
+    const total = round2(g.items.reduce((t, it) => t + it.amount, 0))
+    const amt = itemAmount(first, total)
+    const title = itemTitle(first)
+    const dates = `${shortDate(g.items[0].date)} – ${shortDate(g.items[g.items.length - 1].date)}`
+    return `<div class="cm-row stmt-row${on ? '' : ' is-off'}">
+      <input type="checkbox" class="stmt-check"${on === g.items.length ? ' checked' : ''}${on && on < g.items.length ? ' data-mixed="1"' : ''} aria-label="${esc(`นำเข้าทั้ง ${g.items.length} รายการ ${title}`)}" onchange="App._stmtToggleGroup(${jsArg(g.key)}, this.checked)">
+      <button type="button" class="stmt-row-btn" onclick="App._stmtEditGroup(${jsArg(g.key)})" aria-label="${esc(`${title} ${g.items.length} รายการ`)}">
+        <span class="cm-row-main"><span class="cm-row-title">${esc(title)}</span><span class="cm-row-sub">${esc(`${g.items.length} รายการ · ${dates} · ${money(first.amount)} ต่อครั้ง`)}</span></span>
+        <span class="cm-row-value cm-num ${amt.tone}">${esc(amt.text)}</span>
+      </button>
+    </div>`
+  }
+
+  const rowHtml = r => (r.group ? groupRow(r) : itemRow(r))
+
+  function dayLabel(iso) {
+    const d = new Date(`${iso}T00:00:00`)
+    return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: '2-digit' })
+  }
+
+  // ต้องตรวจ: one section per reason. ทั้งหมด: one section per day.
+  function listHtml(items) {
+    const sections = []
+    if (imp.filter === 'review') {
+      for (const [flag, label, help] of REASONS) {
+        const rows = items.filter(it => reasonOf(it) === flag)
+        if (!rows.length) continue
+        sections.push(`<div class="cm-label"><span>${esc(label)}</span><span>${rows.length}</span></div>${help ? `<p class="cm-caption stmt-help">${esc(help)}</p>` : ''}<div class="cm-card stmt-list">${groupRepeats(rows).map(rowHtml).join('')}</div>`)
+      }
+      return sections.join('')
+    }
+    let count = 0
+    const days = new Map()
+    for (const r of groupRepeats(items)) {
+      const date = r.group ? r.items[0].date : r.date
+      days.set(date, [...(days.get(date) || []), r])
+    }
+    for (const [date, rows] of days) {
+      if (count >= LIST_LIMIT) break
+      count += rows.length
+      sections.push(`<div class="cm-label"><span>${esc(dayLabel(date))}</span></div><div class="cm-card stmt-list">${rows.map(rowHtml).join('')}</div>`)
+    }
+    return sections.join('') + (count >= LIST_LIMIT ? `<p class="cm-caption">แสดงบางส่วน ดูต่อได้หลังนำเข้า</p>` : '')
+  }
+
+  function totals(items) {
     let out = 0
     let inn = 0
+    let moves = 0
     for (const it of items) {
       if (it.type === 'expense') out += it.amount
       else if (it.type === 'income') inn += it.amount
+      else moves++
     }
-    const moves = items.filter(it => it.type === 'transfer' || it.type === 'cc_payment').length
-    return [`รายจ่าย ${money(round2(out))}`, `รายรับ ${money(round2(inn))}`, moves ? `โอนและจ่ายบัตร ${moves}` : ''].filter(Boolean).join(' · ')
+    return { out: round2(out), inn: round2(inn), moves }
   }
 
   function toggleRow(id, label, sub, on, handler) {
@@ -325,59 +395,106 @@
     </div>`
   }
 
-  function renderReview() {
-    const I = window.MTIcons
-    const scroll = document.querySelector('#sub-screen .sub-scroll')?.scrollTop || 0
-    const files = imp.files.filter(f => f.status !== 'ok')
-    const accs = accounts()
-    const items = imp.items || []
-    const selected = selectedItems()
-    const review = items.filter(needsReview)
-    const filters = [['review', 'ต้องตรวจ', review.length], ['selected', 'เลือกแล้ว', selected.length], ['all', 'ทั้งหมด', items.length]]
-    const shown = imp.filter === 'review' ? review : imp.filter === 'selected' ? items.filter(it => it.selected) : items
-    const seg = filters.map(([key, label, n]) => `<button type="button" aria-pressed="${imp.filter === key}" onclick="App._stmtFilter('${key}')">${label} ${n}</button>`).join('')
-    const targets = closingTargets()
-    const later = laterAdjustmentCount(selected)
-    const list = shown.length
-      ? `<div class="cm-card stmt-list">${shown.slice(0, LIST_LIMIT).map(itemRow).join('')}</div>${shown.length > LIST_LIMIT ? `<p class="cm-caption">แสดง ${LIST_LIMIT} จาก ${shown.length} รายการ</p>` : ''}`
-      : `<div class="cm-empty">${I.tile('review', { size: 'lg' })}<b>${imp.filter === 'review' ? 'ไม่มีรายการที่ต้องตรวจ' : 'ไม่มีรายการ'}</b></div>`
-    const fileRows = files.map(f => {
-      const [label, tone] = FILE_STATUS[f.status] || FILE_STATUS.error
-      return `<div class="cm-row"><div class="cm-row-main"><span class="cm-row-title stmt-file-name">${esc(f.name)}</span><span class="cm-row-badges"><span class="cm-badge ${tone}">${esc(label)}</span></span></div></div>`
-    }).join('')
-    const options = [
-      targets.length ? toggleRow('stmt-opt-closing', 'ปรับยอดให้ตรง statement', `${targets.length} กระเป๋า · ส่วนต่างบันทึกเป็นการปรับยอด ณ วันปิด statement ไม่นับเป็นรายรับหรือรายจ่าย`, imp.options.closing, '_stmtToggleClosing') : '',
-      later ? toggleRow('stmt-opt-keep', 'คงยอดที่เคยปรับไว้', `มีการปรับยอดหลังวันที่ของรายการ ${later} ครั้ง ยอดปัจจุบันจะไม่เปลี่ยนเพราะรายการย้อนหลัง`, imp.options.keep, '_stmtToggleKeep') : '',
-    ].filter(Boolean).join('')
-    App.openSubScreen(`${head('ตรวจรายการก่อนนำเข้า')}
-      <div class="sub-scroll stmt-calm">
-        ${fileRows ? `<div class="cm-label"><span>ไฟล์ที่ไม่ได้นำเข้า</span><span>${files.length} ไฟล์</span></div><div class="cm-card stmt-files">${fileRows}</div>` : ''}
-        <div class="cm-label"><span>บัญชีในไฟล์</span><span>${accs.length} บัญชี</span></div>
-        <div class="cm-card stmt-accs">${accs.map(accountRow).join('')}</div>
-        <div class="cm-label"><span>รายการ</span><button type="button" class="cm-btn text sm" onclick="App._stmtAddFiles()">เพิ่มไฟล์</button></div>
-        <div class="cm-seg scroll stmt-seg" role="group" aria-label="ตัวกรองรายการ">${seg}</div>
-        ${list}
-        ${options ? `<div class="cm-label"><span>ยอดคงเหลือ</span></div><div class="cm-card stmt-opts">${options}</div>` : ''}
-        <input type="file" id="stmt-file" accept="application/pdf,.pdf" multiple hidden onchange="App._stmtFiles(this)">
-        <div class="stmt-foot">
-          <p class="cm-caption stmt-total" aria-live="polite">${selected.length ? esc(summary(selected)) : 'ยังไม่ได้เลือกรายการ'}</p>
-          <button type="button" class="cm-btn" id="stmt-save" onclick="App._stmtSave()"${selected.length ? '' : ' disabled'}>${selected.length ? `นำเข้า ${selected.length} รายการ` : 'เลือกอย่างน้อย 1 รายการ'}</button>
-        </div>
-      </div>`)
+  // A re-render of the same step keeps its place and does not slide in again.
+  function openStep(step, html) {
+    const same = imp.shown === step
+    const scroll = same ? document.querySelector('#sub-screen .sub-scroll')?.scrollTop || 0 : 0
+    imp.shown = step
+    App.openSubScreen(html, { animate: !same })
     const el = document.querySelector('#sub-screen .sub-scroll')
     if (el && scroll) el.scrollTop = scroll
   }
 
+  function renderAccounts() {
+    const accs = accounts()
+    const skipped = imp.files.filter(f => f.status !== 'ok')
+    const unmapped = accs.filter(({ acc }) => !imp.mapping[acc.key]).length
+    const fileRows = skipped.map(f => {
+      const [label] = FILE_STATUS[f.status] || FILE_STATUS.error
+      return `<div class="cm-row stmt-file"><span class="cm-row-main"><span class="cm-row-title stmt-file-name">${esc(f.name)}</span><span class="cm-row-sub">${esc(label)}</span></span></div>`
+    }).join('')
+    openStep('accounts', `${head('บัญชีในไฟล์')}
+      <div class="sub-scroll stmt-calm">
+        <p class="cm-caption stmt-help">แตะบัญชีเพื่อเลือกกระเป๋าที่จะบันทึกลง แอปจำไว้ให้ครั้งหน้า${unmapped ? ` · ยังไม่ได้เลือก ${unmapped} บัญชี` : ''}</p>
+        <div class="cm-card stmt-accs">${accs.map(accountRow).join('')}</div>
+        ${fileRows ? `<div class="cm-label"><span>ไฟล์ที่ไม่ได้อ่าน</span><span>${skipped.length}</span></div><div class="cm-card stmt-files">${fileRows}</div>` : ''}
+        <button type="button" class="cm-btn ghost stmt-more-files" onclick="App._stmtAddFiles()">${MTIcons.glyph('plus', 18)}เพิ่มไฟล์</button>
+        <input type="file" id="stmt-file" accept="application/pdf,.pdf" multiple hidden onchange="App._stmtFiles(this)">
+        <div class="stmt-foot"><button type="button" class="cm-btn" onclick="App._stmtShowItems()">ตรวจรายการ</button></div>
+      </div>`)
+  }
+
+  function renderReview() {
+    const I = window.MTIcons
+    const accs = accounts()
+    const items = imp.items || []
+    const selected = selectedItems()
+    const review = items.filter(needsReview)
+    const t = totals(selected)
+    const mapped = accs.filter(({ acc }) => imp.mapping[acc.key]).length
+    const skipped = imp.files.filter(f => f.status !== 'ok').length
+    const accSub = [`บันทึกลงกระเป๋า ${mapped}/${accs.length}`, skipped ? `ข้าม ${skipped} ไฟล์` : ''].filter(Boolean).join(' · ')
+    const seg = [['review', 'ต้องตรวจ', review.length], ['all', 'ทั้งหมด', items.length]]
+      .map(([key, label, n]) => `<button type="button" aria-pressed="${imp.filter === key}" onclick="App._stmtFilter('${key}')">${label} ${n}</button>`).join('')
+    const shown = imp.filter === 'review' ? review : items
+    const list = shown.length
+      ? listHtml(shown)
+      : `<div class="cm-empty">${I.tile('review', { size: 'lg' })}<b>${imp.filter === 'review' ? 'ไม่มีรายการที่ต้องตรวจ' : 'ไม่มีรายการ'}</b>${imp.filter === 'review' ? '<p>รายการที่เหลือพร้อมนำเข้าแล้ว</p>' : ''}</div>`
+    openStep('review', `${head('ตรวจรายการก่อนนำเข้า')}
+      <div class="sub-scroll stmt-calm">
+        <section class="cm-card stmt-summary" aria-label="สรุป">
+          <span class="cm-caption">พร้อมนำเข้า</span>
+          <div class="cm-hero md">${selected.length} รายการ</div>
+          <span class="cm-caption stmt-sum-line">รายจ่าย <b class="cm-num">${esc(money(t.out))}</b> · รายรับ <b class="cm-num">${esc(money(t.inn))}</b>${t.moves ? ` · โอน/จ่ายบัตร ${t.moves}` : ''}</span>
+        </section>
+        <div class="cm-card stmt-acc-link">
+          <button type="button" class="cm-row" onclick="App._stmtShowAccounts()">
+            ${I.tile('bank', { size: 'sm' })}
+            <span class="cm-row-main"><span class="cm-row-title">${accs.length} บัญชีจากไฟล์</span><span class="cm-row-sub${mapped < accs.length ? ' stmt-why' : ''}">${esc(accSub)}</span></span>
+            ${I.glyph('chevR', 18)}
+          </button>
+        </div>
+        <div class="cm-seg stmt-seg" role="group" aria-label="ตัวกรองรายการ">${seg}</div>
+        ${list}
+        <div class="stmt-foot">
+          <button type="button" class="cm-btn" id="stmt-save" onclick="App._stmtConfirm()"${selected.length ? '' : ' disabled'}>${selected.length ? `นำเข้า ${selected.length} รายการ` : 'เลือกอย่างน้อย 1 รายการ'}</button>
+        </div>
+      </div>`)
+    document.querySelectorAll('#sub-screen .stmt-check[data-mixed]').forEach(el => { el.indeterminate = true })
+  }
+
   function render() {
     if (!imp) return
-    if (imp.step === 'review') renderReview()
+    if (imp.step === 'accounts') renderAccounts()
+    else if (imp.step === 'review') renderReview()
     else renderPick()
+  }
+
+  // The last step: what will be saved, and how balances are kept right.
+  function renderConfirm() {
+    const selected = selectedItems()
+    if (!selected.length) return
+    const t = totals(selected)
+    const targets = closingTargets()
+    const later = laterAdjustmentCount(selected)
+    const left = (imp.items || []).length - selected.length
+    const line = (label, value, tone = '') => `<div class="cm-row stmt-sum-row"><span class="cm-row-main"><span class="cm-row-title">${esc(label)}</span></span><span class="cm-row-value cm-num ${tone}">${esc(value)}</span></div>`
+    const options = [
+      targets.length ? toggleRow('stmt-opt-closing', 'ปรับยอดให้ตรง statement', `${targets.length} กระเป๋า ส่วนต่างเป็นการปรับยอด ณ วันปิด statement ไม่นับเป็นรายรับรายจ่าย`, imp.options.closing, '_stmtToggleClosing') : '',
+      later ? toggleRow('stmt-opt-keep', 'คงยอดที่เคยปรับไว้', 'ยอดวันนี้ไม่เปลี่ยนเพราะรายการย้อนหลัง', imp.options.keep, '_stmtToggleKeep') : '',
+    ].filter(Boolean).join('')
+    App.openDynamicSheet('stmt-confirm-sheet', `นำเข้า ${selected.length} รายการ`, `<div class="stmt-confirm">
+      <div class="cm-card stmt-sum">${line('รายจ่าย', `−${money(t.out)}`, 'expense')}${line('รายรับ', `+${money(t.inn)}`, 'income')}${t.moves ? line('โอนและจ่ายบัตร', `${t.moves} รายการ`) : ''}${left ? line('ไม่นำเข้า', `${left} รายการ`, 'meta') : ''}</div>
+      ${options ? `<div class="cm-card stmt-opts">${options}</div>` : ''}
+      <button type="button" class="cm-btn" onclick="App._stmtSave()">นำเข้า</button>
+      <p class="cm-caption stmt-help">บันทึกแล้วกดเลิกทำได้</p>
+    </div>`)
   }
 
   // ── Actions ────────────────────────────────────────────────
   App._openStatementImport = function () {
     if (!core() || !window.MTLedger) { toast('เปิดหน้านำเข้าไม่ได้ ลองรีโหลดแอป', 'error'); return }
-    imp = { step: 'pick', files: [], mapping: {}, edits: {}, hints: {}, items: [], filter: 'review', options: { closing: true, keep: true }, reading: null }
+    imp = { step: 'pick', files: [], mapping: {}, edits: {}, hints: {}, items: [], filter: 'review', options: { closing: true, keep: true }, reading: null, expanded: new Set() }
     renderPick()
   }
 
@@ -437,40 +554,83 @@
       imp.files = []
       return
     }
-    imp.step = 'review'
     rebuild()
     if (!imp.items.some(needsReview)) imp.filter = 'all'
-    renderReview()
+    imp.step = accounts().some(({ acc }) => !imp.mapping[acc.key]) ? 'accounts' : 'review'
+    render()
   }
 
-  App._stmtMap = function (key, walletId) {
-    if (!imp) return
-    imp.mapping[key] = walletId || ''
-    rebuild()
-    renderReview()
+  App._stmtShowAccounts = function () { if (imp) { imp.step = 'accounts'; render() } }
+  App._stmtShowItems = function () { if (imp) { imp.step = 'review'; render() } }
+
+  App._stmtPickAccountWallet = function (key) {
+    const found = imp && accounts().find(({ acc }) => acc.key === key)
+    if (!found) return
+    const { st, acc } = found
+    const current = imp.mapping[key] || ''
+    const choose = walletId => { imp.mapping[key] = walletId; rebuild(); render() }
+    const wallets = walletsFor(acc.kind === 'card' ? 'card' : 'deposit')
+    App.openActionSheet({
+      title: accountTitle(st, acc),
+      sub: wallets.length ? 'บันทึกลงกระเป๋าไหน' : (acc.kind === 'card' ? 'ยังไม่มีบัตรเครดิตในแอป เพิ่มบัตรก่อนแล้วเลือกไฟล์ใหม่' : 'ยังไม่มีบัญชีในแอป เพิ่มกระเป๋าก่อนแล้วเลือกไฟล์ใหม่'),
+      actions: [
+        ...wallets.map(w => ({ label: w.name || '', tone: w.id === current ? 'ghost is-current' : 'ghost', run: () => choose(w.id) })),
+        { label: 'ไม่นำเข้าบัญชีนี้', tone: current ? 'text danger' : 'ghost is-current', run: () => choose('') },
+      ],
+    })
   }
 
   App._stmtFilter = function (key) {
     if (!imp) return
     imp.filter = key
-    renderReview()
+    render()
   }
 
-  App._stmtToggleClosing = function () { if (imp) { imp.options.closing = !imp.options.closing; renderReview() } }
-  App._stmtToggleKeep = function () { if (imp) { imp.options.keep = !imp.options.keep; renderReview() } }
+  App._stmtToggleClosing = function () { if (imp) { imp.options.closing = !imp.options.closing; renderConfirm() } }
+  App._stmtToggleKeep = function () { if (imp) { imp.options.keep = !imp.options.keep; renderConfirm() } }
+  App._stmtConfirm = function () { if (imp) renderConfirm() }
+
+  function groupItems(key) {
+    return (imp?.items || []).filter(it => repeatKey(it) === key)
+  }
+
+  App._stmtToggleGroup = function (key, on) {
+    const items = groupItems(key)
+    if (!items.length) return
+    if (on && !items.every(it => core().isSelectable(it))) { render(); App._stmtEditGroup(key); return }
+    items.forEach(it => { it.selected = !!on; editOf(it).selected = !!on })
+    render()
+  }
+
+  App._stmtEditGroup = function (key) {
+    const items = groupItems(key)
+    if (!items.length) return
+    const first = items[0]
+    const actions = [
+      { label: `นำเข้าทั้ง ${items.length} รายการ`, icon: 'check', run: () => App._stmtToggleGroup(key, true) },
+      { label: 'ไม่นำเข้า', icon: 'x', run: () => App._stmtToggleGroup(key, false) },
+    ]
+    // A transfer naming one account: linking it converts every row at once.
+    if (core().accountRef(first.desc) && first.rows.length === 1 && first.rows[0].accountKind !== 'card' && (first.type === 'expense' || first.type === 'income')) {
+      const out = first.rows[0].flow < 0
+      actions.push({ label: out ? 'เป็นการโอนไปกระเป๋าของฉัน' : 'เป็นการโอนจากกระเป๋าของฉัน', icon: 'swap', run: () => App._stmtPickWallet(first.id, out ? 'to' : 'from') })
+    }
+    actions.push({ label: 'ดูทีละรายการ', icon: 'list', run: () => { imp.expanded.add(key); render() } })
+    App.openActionSheet({ title: itemTitle(first), sub: `${items.length} รายการ · ${money(first.amount)} ต่อครั้ง · ${String(first.desc || '').slice(0, 60)}`, actions })
+  }
 
   App._stmtToggle = function (id, on) {
     const it = imp?.items.find(x => x.id === id)
     if (!it) return
     if (on && !core().isSelectable(it)) {
-      renderReview()
+      render()
       toast(it.type === 'cc_payment' ? 'เลือกบัญชีที่ใช้จ่ายก่อน' : 'เลือกกระเป๋าของบัญชีนี้ก่อน', 'info')
       if (it.type === 'cc_payment') App._stmtPickWallet(id, 'from')
       return
     }
     it.selected = !!on
     editOf(it).selected = !!on
-    renderReview()
+    render()
   }
 
   App._stmtEdit = function (id) {
@@ -479,7 +639,9 @@
     const single = it.rows.length === 1
     const out = it.rows[0]?.flow < 0
     const onCard = it.rows[0]?.accountKind === 'card'
-    const actions = []
+    const actions = [it.selected
+      ? { label: 'ไม่นำเข้ารายการนี้', icon: 'x', run: () => App._stmtToggle(id, false) }
+      : { label: 'นำเข้ารายการนี้', icon: 'check', run: () => App._stmtToggle(id, true) }]
     if (it.type === 'expense' || it.type === 'income') {
       actions.push({ label: 'เปลี่ยนหมวด', icon: 'edit', run: () => App._stmtPickCategory(id) })
       if (single && !onCard) actions.push({ label: out ? 'เป็นการโอนไปกระเป๋าของฉัน' : 'เป็นการโอนจากกระเป๋าของฉัน', icon: 'swap', run: () => App._stmtPickWallet(id, out ? 'to' : 'from') })
@@ -491,8 +653,7 @@
     if (single && it.type !== (out ? 'expense' : 'income') && !(onCard && it.type === 'expense')) {
       actions.push({ label: out ? 'เป็นรายจ่ายธรรมดา' : 'เป็นรายรับธรรมดา', icon: 'list', run: () => App._stmtSetPlain(id) })
     }
-    if (!actions.length) { toast('รายการคู่นี้จับคู่จากสองบัญชี แก้ไม่ได้ ยกเลิกการเลือกได้', 'info'); return }
-    App.openActionSheet({ title: itemTitle(it), sub: `${money(it.amount)} · ${String(it.desc || '').slice(0, 60)}`, actions })
+    App.openActionSheet({ title: itemTitle(it), sub: [shortDate(it.date), money(it.amount), String(it.desc || '').replace(/\s+/g, ' ').slice(0, 70)].join(' · '), actions })
   }
 
   App._stmtPickCategory = function (id) {
@@ -505,7 +666,7 @@
       actions: list.map(c => ({ label: c.name || c.id, tone: c.id === it.categoryId ? 'ghost is-current' : 'ghost', run: () => {
         editOf(it).categoryId = c.id
         it.categoryId = c.id
-        renderReview()
+        render()
       } })),
     })
   }
@@ -535,7 +696,7 @@
         const ref = core().accountRef(it.desc)
         if (ref && !isCardPayment) imp.hints[ref] = other
         rebuild()
-        renderReview()
+        render()
       } })),
     })
   }
@@ -549,11 +710,12 @@
     const type = row.flow < 0 ? 'expense' : 'income'
     Object.assign(editOf(it), { type, walletId: row.walletId, toWalletId: '' })
     rebuild()
-    renderReview()
+    render()
   }
 
   App._stmtBack = async function () {
     if (imp?.reading) return
+    if (imp?.step === 'accounts' && (imp.items || []).length) { imp.step = 'review'; render(); return }
     if (imp?.step === 'review' && (imp.items || []).length) {
       const leave = await App.askConfirm({ title: 'ยกเลิกการนำเข้า?', body: 'รายการที่อ่านจากไฟล์จะยังไม่ถูกบันทึก', confirmLabel: 'ยกเลิกการนำเข้า', cancelLabel: 'ตรวจต่อ', danger: true })
       if (!leave) return
@@ -613,6 +775,7 @@
     const R = window.MTBalanceReconcile
     const items = selectedItems()
     if (!items.length) { toast('เลือกอย่างน้อย 1 รายการ', 'info'); return }
+    App.closeDynamicSheet('stmt-confirm-sheet')
     const txs = buildTransactions(items)
     const ids = new Set(txs.map(t => t.id))
     const createdAt = new Date().toISOString()

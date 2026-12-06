@@ -245,3 +245,25 @@ test('the screen is lazy, local-only and saves through commitMutation with undo'
   assert.match(app, /label: 'นำเข้า statement ธนาคารและบัตร'.*onclick: 'App\.openStatementImport\(\)'/)
   assert.doesNotMatch(read('index.html'), /statement_import/, 'not loaded at startup')
 })
+
+test('row titles drop bank channel codes, company suffixes and account holder names', () => {
+  const t = C.merchantFrom
+  assert.equal(t('ENET  รับโอนจาก BBL x1111 MR SOMEONE EXAMPLE'), 'รับโอนจาก BBL x1111')
+  assert.equal(t('ENET  จ่ายบิล FAKE CHICKEN CO.,LTD.'), 'FAKE CHICKEN')
+  assert.equal(t('ENET  จ่ายบิล บจก.ตัวอย่าง ไอศกรีม'), 'ตัวอย่าง ไอศกรีม')
+  assert.equal(t('ECOM  OMISE*Demo Shop'), 'Demo Shop')
+  assert.equal(t('LINEPAY *LP_DEMOMART123'), 'DEMOMART123')
+  assert.equal(t('GRAB*FOOD BANGKOK'), 'GRAB FOOD', 'a bare service word keeps its brand')
+  assert.equal(t('Grab* A-9ZZZZ9ZZZ9ZZZ'), 'Grab', 'a reference code is not a shop name')
+  assert.equal(t('WWW.SAMPLE.COM BANGKOK'), 'SAMPLE')
+  assert.equal(t('โอนเงิน K PLUS โอนไป พร้อมเพย์ X1234 นาย ตัวอย่าง'), 'โอนไป พร้อมเพย์ X1234')
+})
+
+test('the review screen keeps rows lean: no per-row buttons or badges, repeats collapsed', () => {
+  const ui = read('statement_import.js')
+  assert.doesNotMatch(ui, /cm-badge/, 'reasons are section headers, not badges on rows')
+  assert.doesNotMatch(ui, /<select/, 'accounts pick their wallet from an action sheet')
+  assert.match(ui, /function groupRepeats/)
+  assert.match(ui, /App\.openSubScreen\(html, \{ animate: !same \}\)/, 're-rendering the same step does not slide in again')
+  assert.match(ui, /openDynamicSheet\('stmt-confirm-sheet'/, 'balance options live in the confirm sheet')
+})
