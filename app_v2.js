@@ -8602,8 +8602,8 @@ App._pickMerchant = function(name, opts = {}) {
     const cycleSummary = w.cycleDay
       ? `ตัดวันที่ ${w.cycleDay}${_dueMode === 'fixedDay' ? ` · ชำระวันที่ ${_fixedDueDay} ของเดือนถัดไป` : w.dueAfterCycleDays ? ` · ชำระใน ${w.dueAfterCycleDays} วัน` : ''}`
       : 'ยังไม่ได้ตั้งค่า'
-    const fieldsHtml = `        <div class="benefit-form-grid">
-          <div class="form-group"><label class="form-label">วันตัดรอบบัญชี</label><input class="form-input" type="number" step="1" min="1" max="31" id="ccb-cycleDay" value="${w.cycleDay || ''}" placeholder="1–31" oninput="App._refreshCCBDueDatePreview?.()"></div>
+    const fieldsHtml = `        <div class="form-group"><label class="form-label">วันตัดรอบบัญชี</label>${App._cycleRulerHtml('ccb-cycleDay', w.cycleDay, '_refreshCCBDueDatePreview')}</div>
+        <div class="benefit-form-grid">
           <div class="form-group"><label class="form-label">ชำระหลังวันตัดยอดกี่วัน</label><input class="form-input" type="number" step="1" min="1" max="30" id="ccb-dueAfterCycleDays" value="${w.dueAfterCycleDays || ''}" placeholder="1–30" oninput="App._refreshCCBDueDatePreview?.()"></div>
         </div>
         <div class="form-group" style="margin-top:4px">
@@ -11825,8 +11825,8 @@ App._pickMerchant = function(name, opts = {}) {
               </div>
             </div>
           </div>
+          <div class="form-group"><label class="form-label">วันตัดรอบบัญชี</label>${App._cycleRulerHtml('wf-cycle-day', w?.cycleDay, '_refreshDueDatePreview')}</div>
           <div class="benefit-form-grid">
-            <div class="form-group"><label class="form-label">วันตัดรอบบัญชี</label><input class="form-input" type="number" id="wf-cycle-day" min="1" max="31" value="${w?.cycleDay||''}" oninput="App._refreshDueDatePreview?.()"></div>
             <div class="form-group"><label class="form-label">ชำระหลังวันตัดยอดกี่วัน</label><input class="form-input" type="number" id="wf-due-after-cycle-days" min="1" max="30" value="${w?.dueAfterCycleDays||''}" oninput="App._refreshDueDatePreview?.()"></div>
           </div>
           ${(() => {
@@ -12083,9 +12083,157 @@ App._pickMerchant = function(name, opts = {}) {
     if (!next) { previewEl.innerHTML = ''; return }
     const label = (typeof Calc?.labelDate === 'function') ? Calc.labelDate(next) : next
     const days  = (typeof Calc?.daysUntilDate === 'function') ? Calc.daysUntilDate(next) : null
-    const daysSuffix = (Number.isFinite(days) && days >= 0) ? ` · ${days === 0 ? 'วันนี้' : `เหลืออีก ${days} วัน`}` : ''
+    const daysSuffix = (Number.isFinite(days) && days > 0) ? ` · เหลืออีก ${days} วัน` : (days === 0 && label !== 'วันนี้' ? ' · วันนี้' : '')
     previewEl.innerHTML = `วันชำระรอบถัดไป (โดยประมาณ): <strong>${esc(label)}</strong>${daysSuffix}`
   }
+
+  // ── Cut-day ruler (spec §4.6): a time scrubber for วันตัดรอบบัญชี ──
+  // Ticks 1–31 slide under a fixed needle; drag coasts with inertia and
+  // snaps to a day, ‹ › step one day, and the track is a role="slider".
+  // The value lives in a hidden input with the old id, so save code and
+  // the due-date preview read it as before.
+  ;(function cycleRuler() {
+    const STEP = 22, MIN = 1, MAX = 31, COAST_MS = 220
+    const clampDay = d => Math.max(MIN, Math.min(MAX, Math.round(Number(d) || 25)))
+    const shortDate = d => d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })
+    const lastDay = (y, m) => new Date(y, m + 1, 0).getDate()
+    const cutIn = (y, m, day) => new Date(y, m, Math.min(day, lastDay(y, m)))
+
+    // The cycle that contains today: the day after last cut → the next cut.
+    App._cycleRange = function(day, today = new Date()) {
+      const t = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+      let end = cutIn(t.getFullYear(), t.getMonth(), day)
+      if (t > end) end = cutIn(t.getFullYear(), t.getMonth() + 1, day)
+      const prev = cutIn(end.getFullYear(), end.getMonth() - 1, day)
+      const start = new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + 1)
+      const daysLeft = Math.round((end - t) / 86400000)
+      return { start, end, daysLeft }
+    }
+
+    App._cycleRulerHtml = function(inputId, value, onChange) {
+      const day = clampDay(value)
+      const ticks = Array.from({ length: MAX }, (_, i) => {
+        const d = i + 1
+        const major = d === 1 || d % 5 === 0 || d === MAX
+        return `<i class="cycle-ruler-tick${major ? ' is-major' : ''}" style="--d:${i}">${major ? `<b>${d}</b>` : ''}</i>`
+      }).join('')
+      const G = name => (window.MTIcons ? MTIcons.glyph(name, 20) : '')
+      return `<div class="cycle-ruler" data-on="${esc(onChange || '')}" style="--pos:${day - 1}">
+        <input type="hidden" id="${esc(inputId)}" value="${day}">
+        <div class="cycle-ruler-head">
+          <button type="button" class="cycle-ruler-step" data-step="-1" aria-label="เลื่อนวันตัดรอบก่อนหน้า 1 วัน">${G('chevL')}</button>
+          <div class="cycle-ruler-day"><span class="cycle-ruler-num">${day}</span><span class="cycle-ruler-unit">ของทุกเดือน</span></div>
+          <button type="button" class="cycle-ruler-step" data-step="1" aria-label="เลื่อนวันตัดรอบถัดไป 1 วัน">${G('chevR')}</button>
+        </div>
+        <div class="cycle-ruler-track" role="slider" tabindex="0" aria-label="วันตัดรอบบัญชี" aria-valuemin="${MIN}" aria-valuemax="${MAX}" aria-valuenow="${day}" aria-valuetext="วันที่ ${day} ของทุกเดือน">
+          <div class="cycle-ruler-strip">${ticks}</div>
+          <span class="cycle-ruler-needle" aria-hidden="true"></span>
+        </div>
+        <div class="cycle-ruler-hint" aria-live="polite">${rangeText(day)}</div>
+      </div>`
+    }
+
+    function rangeText(day) {
+      const r = App._cycleRange(day)
+      const left = r.daysLeft === 0 ? 'ตัดรอบวันนี้' : `ตัดรอบอีก ${r.daysLeft} วัน`
+      return `รอบปัจจุบัน <strong>${shortDate(r.start)} – ${shortDate(r.end)}</strong> · ${left}`
+    }
+
+    // Moves the strip to pos (0-based, may be fractional while dragging)
+    // and commits the nearest day to the hidden input.
+    function setPos(el, pos, { settle = false } = {}) {
+      el.classList.toggle('is-settling', settle)
+      el.style.setProperty('--pos', String(pos))
+      const day = clampDay(pos + 1)
+      const input = el.querySelector('input[type="hidden"]')
+      if (!input || Number(input.value) === day) return
+      input.value = String(day)
+      const num = el.querySelector('.cycle-ruler-num')
+      if (num) {
+        num.textContent = String(day)
+        num.classList.remove('is-bump'); void num.offsetWidth; num.classList.add('is-bump')
+      }
+      const track = el.querySelector('.cycle-ruler-track')
+      track?.setAttribute('aria-valuenow', String(day))
+      track?.setAttribute('aria-valuetext', `วันที่ ${day} ของทุกเดือน`)
+      const hint = el.querySelector('.cycle-ruler-hint')
+      if (hint) hint.innerHTML = rangeText(day)
+      window.MTSound?.play('tick')
+      const fn = el.dataset.on && App[el.dataset.on]
+      if (typeof fn === 'function') fn.call(App)
+    }
+    const snapTo = (el, day) => setPos(el, clampDay(day) - 1, { settle: true })
+    const current = el => clampDay(el.querySelector('input[type="hidden"]')?.value)
+    App._cycleRulerSet = function(el, day) { if (el) snapTo(el, day) }
+
+    if (App._cycleRulerBound) return
+    App._cycleRulerBound = true
+
+    document.addEventListener('click', e => {
+      const btn = e.target.closest?.('.cycle-ruler-step')
+      if (!btn) return
+      const el = btn.closest('.cycle-ruler')
+      snapTo(el, current(el) + Number(btn.dataset.step))
+    })
+
+    document.addEventListener('keydown', e => {
+      const track = e.target.closest?.('.cycle-ruler-track')
+      if (!track) return
+      const el = track.closest('.cycle-ruler')
+      const day = current(el)
+      const next = { ArrowLeft: day - 1, ArrowDown: day - 1, ArrowRight: day + 1, ArrowUp: day + 1,
+        PageDown: day - 5, PageUp: day + 5, Home: MIN, End: MAX }[e.key]
+      if (next === undefined) return
+      e.preventDefault()
+      snapTo(el, next)
+    })
+
+    let drag = null
+    document.addEventListener('pointerdown', e => {
+      const track = e.target.closest?.('.cycle-ruler-track')
+      if (!track || (e.pointerType === 'mouse' && e.button !== 0)) return
+      const el = track.closest('.cycle-ruler')
+      const start = parseFloat(el.style.getPropertyValue('--pos')) || 0
+      drag = { el, track, id: e.pointerId, x0: e.clientX, start, pos: start, moved: false, samples: [[e.timeStamp, e.clientX]] }
+      try { track.setPointerCapture(e.pointerId) } catch (_) {}
+      el.classList.add('is-dragging')
+      el.classList.remove('is-settling')
+    })
+    document.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return
+      const dx = e.clientX - drag.x0
+      if (!drag.moved && Math.abs(dx) < 4) return
+      drag.moved = true
+      let pos = drag.start - dx / STEP
+      // Past either end the strip gives a little, then holds.
+      if (pos < 0) pos = -Math.min(1, -pos * 0.35)
+      if (pos > MAX - 1) pos = MAX - 1 + Math.min(1, (pos - (MAX - 1)) * 0.35)
+      drag.pos = pos
+      drag.samples.push([e.timeStamp, e.clientX])
+      if (drag.samples.length > 6) drag.samples.shift()
+      setPos(drag.el, pos)
+    })
+    const end = e => {
+      if (!drag || e.pointerId !== drag.id) return
+      const { el, track, moved, samples } = drag
+      drag.el.classList.remove('is-dragging')
+      if (!moved) {
+        // A tap picks the tick under the finger.
+        const r = track.getBoundingClientRect()
+        const day = current(el) + Math.round((e.clientX - (r.left + r.width / 2)) / STEP)
+        drag = null
+        if (e.type === 'pointerup') snapTo(el, day)
+        return
+      }
+      const [t0, x0] = samples[0], [t1, x1] = samples[samples.length - 1]
+      const v = t1 > t0 ? (x1 - x0) / (t1 - t0) : 0
+      const coast = drag.pos - (v * COAST_MS) / STEP
+      drag = null
+      snapTo(el, coast + 1)
+    }
+    document.addEventListener('pointerup', end)
+    document.addEventListener('pointercancel', end)
+  })()
 
   // ── CCB due-date mode helpers (benefit screen, ccb- IDs) ────
   App._selectCCBDueDateMode = function(mode) {
@@ -12128,7 +12276,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (!next) { previewEl.innerHTML = ''; return }
     const label = (typeof Calc?.labelDate === 'function') ? Calc.labelDate(next) : next
     const days  = (typeof Calc?.daysUntilDate === 'function') ? Calc.daysUntilDate(next) : null
-    const daysSuffix = (Number.isFinite(days) && days >= 0) ? ` · ${days === 0 ? 'วันนี้' : `เหลืออีก ${days} วัน`}` : ''
+    const daysSuffix = (Number.isFinite(days) && days > 0) ? ` · เหลืออีก ${days} วัน` : (days === 0 && label !== 'วันนี้' ? ' · วันนี้' : '')
     previewEl.innerHTML = `วันชำระรอบถัดไป (โดยประมาณ): <strong>${esc(label)}</strong>${daysSuffix}`
   }
 

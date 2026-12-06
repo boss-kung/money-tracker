@@ -924,6 +924,8 @@ html.ui-v2.dark {
 @keyframes cc-pay-spin { to { transform: rotate(360deg); } }
 @keyframes cc-pay-nudge { 0%, 100% { transform: translateX(0); } 35% { transform: translateX(26px); } 65% { transform: translateX(8px); } }
 @keyframes cc-pay-pop { 0% { transform: scale(.5); opacity: 0; } 60% { transform: scale(1.08); } 100% { transform: none; opacity: 1; } }
+.ui-v2 .cycle-ruler-num.is-bump { animation: cycle-ruler-bump 260ms var(--ease-spring); }
+@keyframes cycle-ruler-bump { from { transform: scale(.82); opacity: .55; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .ui-v2 .fab-menu, .ui-v2 body.fab-menu-on .fab-menu,
   .ui-v2 .fab-menu-item, .ui-v2 body.fab-menu-on .fab-menu-item { transform: none; transition: opacity var(--dur-fast) linear, visibility 0s; transition-delay: 0s; }
@@ -950,6 +952,8 @@ html.ui-v2.dark {
   .ui-v2 #cc-pay-content .cc-pay-slide-fill, .ui-v2 #cc-pay-content .cc-pay-slide-knob, .ui-v2 #cc-pay-content .cc-pay-slide-label { transition: none; }
   .ui-v2 #cc-pay-content .cc-pay-slide.is-nudge .cc-pay-slide-knob, .ui-v2 #cc-pay-content .cc-pay-slide[data-state="paid"] .cc-pay-slide-knob > svg:last-child { animation: none; }
   .ui-v2 #cc-pay-content .cc-pay-slide[data-state="busy"] .cc-pay-slide-knob > .cc-pay-slide-spin { animation-duration: 2.4s; }
+  .ui-v2 .cycle-ruler.is-settling .cycle-ruler-strip { transition: none; }
+  .ui-v2 .cycle-ruler-num.is-bump { animation: none; }
 }
 @keyframes cm-fade-only { from { opacity: 0; } }
 
@@ -3214,6 +3218,25 @@ html.ui-v2.dark {
 .ui-v2 #cc-pay-content .cc-pay-slide[data-state="paid"] .cc-pay-slide-knob > svg:last-child { display: block; animation: cc-pay-pop 450ms var(--ease-spring) both; }
 .ui-v2 #cc-pay-content .cc-pay-submit.is-fallback { display: block; width: auto; min-height: 44px; margin: 6px auto 0; padding: 0 12px; border: 0; background: transparent; box-shadow: none; color: var(--primary); font-size: 14px; font-weight: 400; }
 .ui-v2 #cc-pay-content .cc-pay-slide:not([data-state="idle"]) + .cc-pay-submit.is-fallback { visibility: hidden; }
+/* Cut-day ruler (spec §4.6): ticks 1–31 slide under a fixed --primary needle; --pos is the 0-based day. */
+.ui-v2 .cycle-ruler { display: grid; gap: 6px; --pos: 24; }
+.ui-v2 .cycle-ruler-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ui-v2 .cycle-ruler-step { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 999px; background: var(--elevated); color: var(--text); cursor: pointer; }
+.ui-v2 .cycle-ruler-step:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ui-v2 .cycle-ruler-day { display: flex; align-items: baseline; justify-content: center; gap: 6px; min-width: 0; }
+.ui-v2 .cycle-ruler-num { display: inline-block; min-width: 1.3em; font-size: 40px; font-weight: 700; line-height: 1.1; color: var(--text); text-align: center; font-variant-numeric: tabular-nums; }
+.ui-v2 .cycle-ruler-unit { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.ui-v2 .cycle-ruler-track { position: relative; height: 60px; border-radius: 14px; background: var(--elevated); overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-mask-image: linear-gradient(90deg, transparent, var(--text) 18%, var(--text) 82%, transparent); mask-image: linear-gradient(90deg, transparent, var(--text) 18%, var(--text) 82%, transparent); }
+.ui-v2 .cycle-ruler-track:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.ui-v2 .cycle-ruler.is-dragging .cycle-ruler-track { cursor: grabbing; }
+.ui-v2 .cycle-ruler-strip { position: absolute; inset: 0 auto 0 50%; width: 0; transform: translateX(calc(var(--pos) * -22px)); will-change: transform; }
+.ui-v2 .cycle-ruler.is-settling .cycle-ruler-strip { transition: transform var(--dur-slow) var(--ease-spring); }
+.ui-v2 .cycle-ruler-tick { --d: 0; position: absolute; left: calc(var(--d) * 22px - 1px); bottom: 10px; width: 2px; height: 10px; border-radius: 1px; background: var(--border-strong); }
+.ui-v2 .cycle-ruler-tick.is-major { height: 18px; background: var(--muted-2); }
+.ui-v2 .cycle-ruler-tick > b { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); font-size: 11px; font-style: normal; font-weight: 600; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ui-v2 .cycle-ruler-needle { position: absolute; left: 50%; bottom: 6px; width: 3px; height: 24px; margin-left: -1.5px; border-radius: 2px; background: var(--primary); pointer-events: none; }
+.ui-v2 .cycle-ruler-hint { font-size: 13px; line-height: 1.45; color: var(--muted); }
+.ui-v2 .cycle-ruler-hint > strong { color: var(--text); font-weight: 600; }
 /* Shortcut bank profiles — load error as the app's empty state (r215). */
 .ui-v2 .shortcut-profile-state.is-calm { display: grid; justify-items: center; gap: 6px; margin: 16px 0; padding: 24px 16px 20px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); color: var(--muted); text-align: center; }
 .ui-v2 .shortcut-profile-state.is-calm > strong { margin-top: 4px; font-size: 16px; color: var(--text); }
