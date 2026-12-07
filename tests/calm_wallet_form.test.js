@@ -35,7 +35,8 @@ test('every wallet type keeps its id, handler and an MTIcons tile', () => {
     assert.ok(icons.has(keys[type]), `${type} → ${keys[type]} is an MTIcons icon`)
   }
   assert.match(select, /b\.setAttribute\('aria-pressed', String\(b\.dataset\.type === type\)\)/)
-  for (const id of ['wf-name', 'wf-type', 'wf-balance', 'wf-limit', 'wf-cycle-day', 'wf-symbol', 'wf-units', 'wf-invest-acc', 'wf-cc-fields', 'wf-bnpl-fields']) {
+  assert.match(form, /App\._cycleRulerHtml\('wf-cycle-day', w\?\.cycleDay, '_refreshDueDatePreview'\)/, 'the cut day is the ruler (spec §4.6)')
+  for (const id of ['wf-name', 'wf-type', 'wf-balance', 'wf-limit', 'wf-symbol', 'wf-units', 'wf-invest-acc', 'wf-cc-fields', 'wf-bnpl-fields']) {
     assert.ok(form.includes(`id="${id}"`), `${id} is still rendered`)
   }
 })

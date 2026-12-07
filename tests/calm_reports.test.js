@@ -43,12 +43,12 @@ test('head: large title, month seg, view seg; handlers unchanged', () => {
 test('every built-in view is chart → summary → breakdown', () => {
   for (const name of ['assets', 'expense', 'income', 'cashflow', 'credit', 'budget']) {
     const part = name === 'budget' ? slice(calmRender, "view === 'budget'", 'const content = document.getElementById') : view(name)
-    const chart = part.indexOf('rptChart(')
+    const chart = name === 'expense' ? part.indexOf('rptExpenseChart(') : part.indexOf('rptChart(')
     const summary = part.indexOf('rptSummary(')
     const breakdown = part.indexOf('rptSection(')
     assert.ok(chart >= 0 && summary > chart && breakdown > summary, `${name}: chart, summary, breakdown in order`)
   }
-  assert.match(view('expense'), /rptBars\(series\.map/, 'expense: 6-month bars')
+  assert.match(calmBlock, /title = 'รายจ่าย 6 เดือน'[\s\S]{0,1400}rptBars\(series\.map/, 'expense: 6-month bars stay the first look')
   assert.match(view('income'), /rptDonut\(slices/, 'income: donut')
   assert.match(view('cashflow'), /a: s\.income, b: s\.expense/, 'cashflow: paired bars')
   assert.match(view('credit'), /snapLine\(snapshotsSince\(6\), 'debt'/, 'credit: debt line')

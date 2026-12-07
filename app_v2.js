@@ -675,20 +675,12 @@ window.__mountUpcomingBillsFeature = function() {
     return openBillPaymentCalm(bill)
   }
 
-  App.confirmUpcomingBillPayment = function(billId) {
-    const bill = (S.upcomingBills || []).find(b => b.id === billId)
-    if (!bill) return
-    // readNumberInput strips the thousands comma the field gets on blur;
-    // Number('1,912') is NaN, which rejected payments of ฿1,000 or more.
-    const amount = round2(readNumberInput('upcoming-pay-amount', 0))
-    const paidDate = document.getElementById('upcoming-pay-date')?.value || ''
-    const walletId = document.getElementById('upcoming-pay-wallet')?.value || ''
-    const categoryId = document.getElementById('upcoming-pay-category')?.value || ''
-    const merchant = String(document.getElementById('upcoming-pay-merchant')?.value || '').trim()
-    const note = String(document.getElementById('upcoming-pay-note')?.value || '').trim()
-    if (!paidDate) return toast('กรุณาเลือกวันที่จ่ายจริง', 'error')
-    if (!(amount > 0)) return toast('กรุณาระบุจำนวนที่จ่ายจริงมากกว่า 0', 'error')
-    if (!walletId) return toast('กรุณาเลือกกระเป๋าที่จะจ่าย', 'error')
+  // Records a bill as paid: one expense tied to the bill, the bill marked paid.
+  // Returns { tx, previousBill } or null (it has already said why).
+  function recordUpcomingBillPayment(bill, { amount, paidDate, walletId, categoryId, merchant, note }) {
+    if (!paidDate) { toast('กรุณาเลือกวันที่จ่ายจริง', 'error'); return null }
+    if (!(amount > 0)) { toast('กรุณาระบุจำนวนที่จ่ายจริงมากกว่า 0', 'error'); return null }
+    if (!walletId) { toast('กรุณาเลือกกระเป๋าที่จะจ่าย', 'error'); return null }
     const tx = {
       id: Calc.genId(),
       type: 'expense',
@@ -705,7 +697,7 @@ window.__mountUpcomingBillsFeature = function() {
     }
     tx.ledgerAmount = App.getLedgerAmountForTx?.(tx)
     const err = App.validateTransactionDraft?.(tx)
-    if (err) return toast(err, 'error')
+    if (err) { toast(err, 'error'); return null }
 
     const previousBill = { ...bill }
     try {
@@ -724,17 +716,74 @@ window.__mountUpcomingBillsFeature = function() {
       const directSaved = persistUpcomingPaymentKeys()
       const fullSaved = persist()
       if (!directSaved && !fullSaved) throw new Error('persist failed')
-      App.closeUpcomingDialog()
-      App.render?.()
-      App.openUpcomingBillsScreen(S.upcomingBillsFilter || 'pending')
-      toast('บันทึกการจ่ายและสร้างรายการรายจ่ายแล้ว', 'success')
+      return { tx, previousBill }
     } catch (errCaught) {
       console.error('upcoming bill payment failed', errCaught)
       S.transactions = (S.transactions || []).filter(row => row.id !== tx.id)
       Object.assign(bill, previousBill)
       App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
       toast('บันทึกการจ่ายไม่สำเร็จ', 'error')
+      return null
     }
+  }
+
+  App.confirmUpcomingBillPayment = function(billId) {
+    const bill = (S.upcomingBills || []).find(b => b.id === billId)
+    if (!bill) return
+    // readNumberInput strips the thousands comma the field gets on blur;
+    // Number('1,912') is NaN, which rejected payments of ฿1,000 or more.
+    const done = recordUpcomingBillPayment(bill, {
+      amount: round2(readNumberInput('upcoming-pay-amount', 0)),
+      paidDate: document.getElementById('upcoming-pay-date')?.value || '',
+      walletId: document.getElementById('upcoming-pay-wallet')?.value || '',
+      categoryId: document.getElementById('upcoming-pay-category')?.value || '',
+      merchant: String(document.getElementById('upcoming-pay-merchant')?.value || '').trim(),
+      note: String(document.getElementById('upcoming-pay-note')?.value || '').trim(),
+    })
+    if (!done) return
+    App.closeUpcomingDialog()
+    App._markNeedDone?.(bill.id)
+    App.render?.()
+    // Paid from the bills list: refresh it. Paid from Home: stay there, where the row ticks off.
+    if (document.getElementById('sub-screen')?.classList.contains('open')) App.openUpcomingBillsScreen(S.upcomingBillsFilter || 'pending')
+    toast('บันทึกการจ่ายและสร้างรายการรายจ่ายแล้ว', 'success')
+    window.MTSound?.play('paid')
+  }
+
+  // Small bills (spec §4.1): a bill of up to ฿5,000 whose wallet is set and
+  // still exists is paid in one tap from ต้องจัดการ, with เลิกทำ for 5 seconds
+  // instead of the form. Anything else opens the form as before.
+  const SMALL_BILL_MAX = 5000
+  App._isSmallBill = function(bill) {
+    const amount = Number(bill?.amount || 0)
+    return !!bill && bill.status !== 'paid' && amount > 0 && amount <= SMALL_BILL_MAX && !!walletById(bill.walletId)
+  }
+  App.quickPayUpcomingBill = function(billId) {
+    const bill = (S.upcomingBills || []).find(b => b.id === billId)
+    if (!bill) return
+    if (!App._isSmallBill(bill)) return App.openUpcomingBillPayment(billId)
+    const done = recordUpcomingBillPayment(bill, {
+      amount: round2(Number(bill.amount || 0)),
+      paidDate: today(),
+      walletId: bill.walletId,
+      categoryId: bill.categoryId || '',
+      merchant: getBillMerchantLabel(bill),
+      note: String(bill.note || ''),
+    })
+    if (!done) return
+    App._markNeedDone?.(bill.id)
+    App.render?.()
+    window.MTSound?.play('paid')
+    App._withUndo(`จ่าย “${bill.title || 'บิล'}” ${money(done.tx.amount)} แล้ว`, () => {
+      S.transactions = (S.transactions || []).filter(row => row.id !== done.tx.id)
+      // Saving can swap the bill objects, so find it again by id.
+      const live = (S.upcomingBills || []).find(b => b.id === billId)
+      if (live) Object.assign(live, done.previousBill)
+      App._unmarkNeedDone?.(bill.id)
+      App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
+      persistUpcomingPaymentKeys()
+      App.render?.()
+    }, () => {})
   }
 
   App._rollbackUpcomingBillPayment = function(tx) {
@@ -882,7 +931,7 @@ window.__mountUpcomingBillsFeature = function() {
             ${I.tile('calendar', { size: 'sm' })}
             <div class="cm-row-main"><div class="cm-row-title mt-alert-row-name">${esc(bill.title)}</div><div class="cm-row-sub">${tone ? `<span class="cm-badge ${tone}">${esc(meta.label)}</span>` : esc(meta.label)} · ${wallet ? esc(wallet.name) : 'ยังไม่ระบุกระเป๋า'}</div></div>
             <div class="cm-row-value">${money(bill.amount)}</div>
-            <button type="button" class="cm-btn sm home-need-pay" onclick="event.stopPropagation();App.openUpcomingBillPayment(${MTSafeRender.jsArg(bill.id)})">จ่ายแล้ว</button>
+            <button type="button" class="cm-btn sm home-need-pay" onclick="event.stopPropagation();App.quickPayUpcomingBill(${MTSafeRender.jsArg(bill.id)})"${App._isSmallBill(bill) ? ` aria-label="จ่าย ${esc(bill.title)} ${money(bill.amount)} ตอนนี้"` : ''}>จ่ายแล้ว</button>
           </div>`
         }).join('')
         list.appendChild(group)
@@ -1321,6 +1370,8 @@ function applyTheme() {
 // ── Toast ─────────────────────────────────────────────────────
 let lastToastMeta = { msg: '', type: '', at: 0 }
 function toast(msg, type = 'info') {
+  // The shared toast stack (toast_v2.js) owns every message once it is loaded.
+  if (window.MTToast?.show) return window.MTToast.show(msg, { type })
   const c = document.getElementById('toast-container')
   if (!c) { console[type === 'error' ? 'error' : 'log'](msg); return }
   const text = String(msg || '')
@@ -1651,15 +1702,18 @@ const App = {
         if (!App._syncAddTxAmountUI?.()) App._renderAddTxAmount()
         return
       } else {
+        if (v === '0') App._padReject?.()
         v = '0'
       }
     } else if (key === '.') {
       if (!v.includes('.')) v += '.'
+      else App._padReject?.()
     } else {
       if (v === '0') v = key
       else {
         const parts = (v + key).split('.')
         if (parts[0].length <= 10 && (parts[1] === undefined || parts[1].length <= 2)) v += key
+        else App._padReject?.()
       }
     }
     S.tx.amount = v
@@ -1754,12 +1808,19 @@ const App = {
         </div>
       </div>
       <div class="cc-pay-summary" id="cc-pay-preview" aria-live="polite"></div>
-      <button type="button" class="cm-btn cc-pay-submit" id="cc-pay-submit" data-editing="${editingTx ? '1' : ''}" onclick="App.saveCCPay()">${title}</button>`
+      ${editingTx ? '' : `<div class="cc-pay-slide" id="cc-pay-slide" data-state="idle">
+        <span class="cc-pay-slide-fill" aria-hidden="true"></span>
+        <span class="cc-pay-slide-mark" aria-hidden="true"></span>
+        <span class="cc-pay-slide-label" aria-hidden="true">เลื่อนเพื่อชำระ</span>
+        <button type="button" class="cc-pay-slide-knob" aria-label="ชำระ: เลื่อนไปทางขวา หรือกด Enter เพื่อยืนยัน">${I.glyph('chevR', 22)}<svg class="cc-pay-slide-spin" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 4a8 8 0 1 1-8 8"/></svg>${I.glyph('check', 24)}</button>
+      </div>`}
+      <button type="button" class="cm-btn cc-pay-submit${editingTx ? '' : ' is-fallback'}" id="cc-pay-submit" data-editing="${editingTx ? '1' : ''}" data-slide="${editingTx ? '' : '1'}" onclick="App.saveCCPay()">${editingTx ? title : 'ยืนยันด้วยปุ่มแทน'}</button>`
 
     document.getElementById('cc-pay-content').innerHTML = calmHtml
 
     App.updateCCPayPreview()
     App.openOverlay('overlay-cc-pay')
+    App._bindCCPaySlide?.()
   },
 
   selectCCPayStatement(statementId) {
@@ -1808,7 +1869,8 @@ const App = {
     const carryCredit = Math.max(0, Math.round((amount-remainingDebt)*100)/100)
     const finalDiscount = hasDiscount ? Math.max(0, Math.min(amount, amount - cashAmount)) : 0
     const submit = document.getElementById('cc-pay-submit')
-    if (submit && !submit.dataset.editing) submit.textContent = cashAmount > 0 ? `ชำระ ${Calc.fmt(cashAmount)}` : 'ชำระบัตรเครดิต'
+    if (submit && !submit.dataset.editing && !submit.dataset.slide) submit.textContent = cashAmount > 0 ? `ชำระ ${Calc.fmt(cashAmount)}` : 'ชำระบัตรเครดิต'
+    App._syncCCPaySlide?.(cashAmount)
     if (preview) {
       const line = (label, value, cls = '') => `<div class="cc-pay-line${cls}"><span>${label}</span><b>${value}</b></div>`
       preview.innerHTML = line('บัตรเครดิตลดลง', Calc.fmt(amount))
@@ -2468,32 +2530,35 @@ setTimeout(() => {
   App._undoState = null
 
   App._withUndo = function(label, undoFn, commitFn) {
-    if (App._undoState) {
-      clearTimeout(App._undoState._timer)
-      App._undoState._commit()
-    }
-    document.getElementById('mt-undo-bar')?.remove()
-    const bar = document.createElement('div')
-    bar.id = 'mt-undo-bar'
-    bar.className = 'mt-undo-bar'
-    const escLabel = MTSafeRender.escapeHtml(label)
-    const undoLabel = 'เลิกทำ'
-    bar.setAttribute('role', 'status')
-    bar.innerHTML = `<span class="mt-undo-bar-label">${escLabel}</span><button class="mt-undo-bar-btn" onclick="App._doUndo()">${undoLabel}</button>`
-    document.body.appendChild(bar)
-    App._undoState = {
+    App._undoState?._commit()
+    const state = {
       _undo: undoFn,
-      _commit() { document.getElementById('mt-undo-bar')?.remove(); commitFn?.(); App._undoState = null },
-      _timer: setTimeout(() => App._undoState?._commit(), 5000)
+      _done: false,
+      _toast: null,
+      _commit() {
+        if (state._done) return
+        state._done = true
+        if (App._undoState === state) App._undoState = null
+        state._toast?.dismiss('commit')
+        commitFn?.()
+      }
     }
+    App._undoState = state
+    // The label is user data (a wallet, goal or merchant name); MTToast sets it
+    // with textContent. Without the toast module there is no undo window.
+    const T = window.MTToast
+    if (!T?.undo) { state._commit(); return }
+    state._toast = T.undo(String(label ?? ''), { onUndo: () => App._doUndo(), onCommit: () => state._commit() })
+    if (!state._toast) state._commit()
   }
 
   App._doUndo = function() {
-    if (!App._undoState) return
-    clearTimeout(App._undoState._timer)
-    document.getElementById('mt-undo-bar')?.remove()
-    App._undoState._undo()
+    const state = App._undoState
+    if (!state || state._done) return
+    state._done = true
     App._undoState = null
+    state._toast?.dismiss('undo')
+    state._undo()
     // Any other save in the undo window already wrote the deleted state to
     // storage, so the restored item must be written too, or a reload brings
     // the deletion back.
@@ -2504,9 +2569,7 @@ setTimeout(() => {
   // The 5-second timer does not run once the app is hidden (iOS can then kill
   // the PWA), so a pending delete is committed as soon as the page is hidden.
   App._commitPendingUndo = function() {
-    if (!App._undoState) return
-    clearTimeout(App._undoState._timer)
-    App._undoState._commit()
+    App._undoState?._commit()
   }
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
@@ -2657,45 +2720,67 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     if (!root) return
     const walletId = root.querySelector('.wallet-detail-screen')?.dataset.walletId
     const ccId = root.querySelector('.cc-detail-screen')?.dataset.cardId
-    const confirmDelete = row => {
+    // Swipe actions (spec §4.2): a short swipe left shows แก้ไข / ลบ, a swipe
+    // past 55% of the row deletes it. Both go through the shared delete flow
+    // (App.confirmDeleteTx / App.deleteTxFromSub → commitMutation), so linked
+    // BNPL, reward and recurring rows are cleaned up and the toast offers undo.
+    const OPEN_X = -144
+    const setX = (row, x) => {
+      if (x) row.style.setProperty('--sx', `${Math.round(x)}px`)
+      else row.style.removeProperty('--sx')
+    }
+    const syncActions = (row, open) => {
+      const actions = row.querySelector('.tx-row-actions')
+      if (!actions) return
+      actions.setAttribute('aria-hidden', String(!open))
+      actions.querySelectorAll('button, [role="button"]').forEach(b => { b.tabIndex = open ? 0 : -1 })
+    }
+    const closeRow = row => {
+      if (!row) return
+      row.classList.remove('swipe-reveal-delete', 'is-swiping', 'is-past')
+      setX(row, 0)
+      syncActions(row, false)
+    }
+    const openRow = row => {
+      root.querySelectorAll('.tx-row.swipe-reveal-delete').forEach(r => { if (r !== row) closeRow(r) })
+      row.classList.remove('is-swiping', 'is-past')
+      row.classList.add('swipe-reveal-delete')
+      setX(row, OPEN_X)
+      syncActions(row, true)
+    }
+    const deleteRow = row => {
       const txId = row?.dataset.txid
       if (!txId) return
-      App.showConfirm({
-        title: 'ลบรายการ',
-        confirmLabel: 'ลบ',
-        danger: true,
-        onConfirm() {
-          const tx = (S.transactions || []).find(t => t.id === txId)
-          if (!tx) return
-          const previousTransactions = S.transactions
-          const previousWallets = cloneCommitValue(S.wallets || [])
-          commitMutation({
-            mutate: () => {
-              S.transactions = S.transactions.filter(t => t.id !== txId)
-              App.recalculateWalletBalances?.({ save: false, recordSnapshot: true })
-            },
-            rollback: () => {
-              S.transactions = previousTransactions
-              S.wallets = previousWallets
-            },
-            onSuccess: () => {
-              App.render()
-              toast('ลบรายการแล้ว', 'success')
-            },
-          })
-        },
-        onCancel() { row.classList.remove('swipe-reveal-delete') }
-      })
+      if (walletId) App.deleteTxFromSub(txId, 'wallet', walletId)
+      else if (ccId) App.deleteTxFromSub(txId, 'cc', ccId)
+      else { S.selectedTxId = txId; App.confirmDeleteTx() }
+      // Recurring, installment, bill and shared rows ask first; if the row is
+      // still there once the leave animation would have ended, slide it back.
+      setTimeout(() => {
+        if (row.isConnected && (S.transactions || []).some(t => t.id === txId)) closeRow(row)
+      }, 450)
     }
 
     root.querySelectorAll('.tx-row').forEach(row => {
       if (row.querySelector('.tx-row-delete-action')) return
+      const actions = document.createElement('div')
+      actions.className = 'tx-row-actions'
+      actions.setAttribute('aria-hidden', 'true')
+      const editBtn = document.createElement('div')
+      editBtn.className = 'tx-row-edit-action'
+      editBtn.setAttribute('role', 'button')
+      editBtn.setAttribute('aria-label', 'แก้ไขรายการ')
+      editBtn.tabIndex = -1
+      editBtn.innerHTML = window.MTIcons.glyph('edit', 20) + '<span>แก้ไข</span>'
       const delBtn = document.createElement('div')
       delBtn.className = 'tx-row-delete-action'
       delBtn.setAttribute('aria-label', 'ลบรายการ')
       delBtn.setAttribute('role', 'button')
+      delBtn.tabIndex = -1
       delBtn.innerHTML = window.MTIcons.glyph('trash', 20)
-      row.appendChild(delBtn)
+      delBtn.insertAdjacentHTML('beforeend', '<span>ลบ</span>')
+      actions.append(editBtn, delBtn)
+      row.appendChild(actions)
     })
     if (root._txDelegatedBound) return
     root._txDelegatedBound = true
@@ -2706,39 +2791,85 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       if (event.target.closest?.('.tx-row-delete-action')) {
         event.preventDefault()
         event.stopPropagation()
-        confirmDelete(row)
+        deleteRow(row)
         return
       }
+      if (event.target.closest?.('.tx-row-edit-action')) {
+        event.preventDefault()
+        event.stopPropagation()
+        closeRow(row)
+        App.openEditTx(row.dataset.txid)
+        return
+      }
+      if (row.dataset.swiped) return
       if (row.classList.contains('swipe-reveal-delete')) {
-        row.classList.remove('swipe-reveal-delete')
+        closeRow(row)
         return
       }
       if (walletId) return App.openTxDetailSub(row.dataset.txid, 'wallet', walletId)
       if (ccId) return App.openTxDetailSub(row.dataset.txid, 'cc', ccId)
       App.openTxDetail(row.dataset.txid)
     })
+    root.addEventListener('keydown', event => {
+      if ((event.key === 'Enter' || event.key === ' ') && event.target.closest?.('.tx-row-actions [role="button"]')) {
+        event.preventDefault()
+        event.target.click()
+      } else if (event.key === 'Escape') {
+        const row = event.target.closest?.('.tx-row.swipe-reveal-delete')
+        if (row) { closeRow(row); row.focus?.() }
+      }
+    })
     // Touch swipe detection is delegated from the container to avoid rebinding rows.
     root.addEventListener('touchstart', event => {
       const row = event.target.closest?.('.tx-row')
-      if (!row || !root.contains(row) || !event.touches?.[0]) return
-      root._txSwipe = { row, startX: event.touches[0].clientX, startY: event.touches[0].clientY }
+      if (!event.target.closest?.('.tx-row-actions')) root.querySelectorAll('.tx-row.swipe-reveal-delete').forEach(r => { if (r !== row) closeRow(r) })
+      if (!row || !root.contains(row) || !event.touches?.[0] || event.touches.length > 1) { root._txSwipe = null; return }
+      // The tray reaches the card's edge, past the card's own side padding.
+      const box = getComputedStyle(row.parentElement)
+      row.style.setProperty('--row-pad-r', box.paddingRight || '0px')
+      const radius = parseFloat(box.borderTopRightRadius) ? box.borderTopRightRadius : getComputedStyle(row.parentElement.parentElement || row.parentElement).borderTopRightRadius
+      row.style.setProperty('--row-r', radius || '0px')
+      root._txSwipe = { row, startX: event.touches[0].clientX, startY: event.touches[0].clientY, base: row.classList.contains('swipe-reveal-delete') ? OPEN_X : 0, axis: null, x: 0, width: row.getBoundingClientRect().width || 1 }
     }, { passive: true })
-    root.addEventListener('touchend', event => {
-      const gesture = root._txSwipe
-      root._txSwipe = null
-      if (!gesture || !event.changedTouches?.[0]) return
-      const dx = event.changedTouches[0].clientX - gesture.startX
-      const dy = event.changedTouches[0].clientY - gesture.startY
-      if (Math.abs(dy) > 40) return
-      if (dx < -60) {
-        document.querySelectorAll('.tx-row.swipe-reveal-delete').forEach(row => {
-          if (row !== gesture.row) row.classList.remove('swipe-reveal-delete')
-        })
-        gesture.row.classList.add('swipe-reveal-delete')
-      } else if (dx > 30) {
-        gesture.row.classList.remove('swipe-reveal-delete')
+    root.addEventListener('touchmove', event => {
+      const g = root._txSwipe
+      const t = event.touches?.[0]
+      if (!g || !t) return
+      const dx = t.clientX - g.startX
+      const dy = t.clientY - g.startY
+      if (!g.axis) {
+        if (Math.hypot(dx, dy) < 8) return
+        g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+        if (g.axis === 'x') g.row.classList.add('is-swiping')
       }
-    }, { passive: true })
+      if (g.axis !== 'x') return
+      if (event.cancelable) event.preventDefault()
+      g.x = Math.max(-g.width, Math.min(0, g.base + dx))
+      setX(g.row, g.x)
+      const past = -g.x > g.width * 0.55
+      if (past !== g.row.classList.contains('is-past')) {
+        g.row.classList.toggle('is-past', past)
+        try { navigator.vibrate?.(8) } catch (_) {}
+      }
+    }, { passive: false })
+    const endSwipe = cancelled => {
+      const g = root._txSwipe
+      root._txSwipe = null
+      if (!g || g.axis !== 'x') return
+      g.row.classList.remove('is-swiping')
+      if (!cancelled && g.row.classList.contains('is-past')) {
+        setX(g.row, -g.width)
+        deleteRow(g.row)
+      } else if (!cancelled && -g.x > 60) openRow(g.row)
+      else if (!cancelled && g.base && g.x > g.base + 30) closeRow(g.row)
+      else if (g.base) openRow(g.row)
+      else closeRow(g.row)
+      // The click that follows a drag must not open the detail.
+      g.row.dataset.swiped = '1'
+      setTimeout(() => { delete g.row.dataset.swiped }, 350)
+    }
+    root.addEventListener('touchend', () => endSwipe(false), { passive: true })
+    root.addEventListener('touchcancel', () => endSwipe(true), { passive: true })
   }
 })();
 
@@ -3114,6 +3245,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       ${`<div class="tx-detail-actions tx-detail-actions-calm">
         <button type="button" class="cm-btn" onclick="App.openEditTx(${MTSafeRender.jsArg(tx.id)})">${tx.installmentGroupId ? 'แก้ไขชุดผ่อน' : 'แก้ไขรายการ'}</button>
         <div class="tx-detail-actions-row"><button type="button" class="cm-btn ghost" onclick="App.openDuplicateTx(${MTSafeRender.jsArg(tx.id)})">ทำซ้ำ</button>${S.deleteConfirm ? '' : `<button type="button" class="cm-btn danger-soft tx-detail-delete" onclick="App.deleteTx()">ลบรายการ</button>`}</div>
+        <button type="button" class="tx-detail-more" aria-expanded="true" aria-controls="tx-detail-content" onclick="App._toggleTxSheet?.()">${window.MTIcons.glyph('chevD', 18)}<span>ย่อ</span></button>
       </div>`}`
     // Animated Beam (spec §6.1): a transfer's beam runs once when its detail opens.
     const flow = box.querySelector('.tx-detail-flow .cm-flow')
@@ -3157,6 +3289,29 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     return Number(String(raw || '0').replace(/,/g, '')) || 0
   }
 
+  // Amount pad (spec §4.3 · §6.1 exception): each character is its own span so
+  // the digit just typed can spring in; missing decimals show as faint ghosts
+  // (".00", then "0"). fresh: the index to animate, 'all' for a preset.
+  function amountPadHtml(prefix, display, fresh) {
+    const dec = display.includes('.') ? display.split('.')[1].length : -1
+    const ghost = dec < 0 ? '.00' : '0'.repeat(Math.max(0, 2 - dec))
+    const chars = [...display].map((c, i) => {
+      const isNew = fresh === 'all' || i === fresh
+      return `<span class="amt-ch${isNew ? ' is-new' : ''}"${fresh === 'all' ? ` style="--i:${i}"` : ''}>${esc(c)}</span>`
+    }).join('')
+    return `<span class="amt-sym">${esc(prefix)}</span>${chars}${ghost ? `<span class="amt-ghost" aria-hidden="true">${ghost}</span>` : ''}`
+  }
+  App._amountPadHtml = amountPadHtml
+  // Which character of the new display was just typed: one more character
+  // added at the end (or the first digit replacing 0), else nothing.
+  function amountFreshIndex(prevRaw, raw, display) {
+    const prev = String(prevRaw ?? '')
+    if (raw.length === prev.length + 1 && raw.startsWith(prev)) return display.length - 1
+    if (prev === '0' && raw.length === 1 && raw !== '0') return display.length - 1
+    return -1
+  }
+  App._amountFreshIndex = amountFreshIndex
+
   function handleFastTap(event, fn) {
     if (event) {
       if (event.pointerType === 'mouse' && event.button !== 0) return false
@@ -3186,7 +3341,11 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const hasLeft = !!S.tx.calcOp && numericAmount(S.tx.calcLeft || '0') > 0
     const canNext = num > 0 || hasLeft
     displayEl.style.color = (num > 0 || S.tx.calcOp) ? color : ('var(--border-strong)')
-    displayEl.textContent = `${S.tx.type === 'income' ? '+' : S.tx.type === 'expense' ? ('\u2212') : ''}฿${display}`
+    const prefix = `${S.tx.type === 'income' ? '+' : S.tx.type === 'expense' ? ('\u2212') : ''}฿`
+    const fresh = App._padPresetPending ? 'all' : amountFreshIndex(displayEl.dataset.raw, amount, display)
+    App._padPresetPending = false
+    displayEl.innerHTML = amountPadHtml(prefix, display, fresh)
+    displayEl.dataset.raw = amount
     displayEl.dataset.fit = amountFit(displayEl.textContent)
     if (exprHint) {
       exprHint.textContent = S.tx.calcOp
@@ -3264,6 +3423,26 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
   }
 
 
+  App._padPreset = function(n) {
+    const value = String(Math.max(0, Number(n) || 0))
+    if (!Number(value)) return
+    S.tx.amount = value
+    App._padPresetPending = true
+    if (!App._syncAddTxAmountUI?.()) App._renderAddTxAmount()
+    try { navigator.vibrate?.(6) } catch (_) {}
+  }
+
+  // A key the pad cannot take (a second ".", a third decimal, too many digits,
+  // backspace on nothing) shakes the amount instead of doing nothing.
+  App._padReject = function() {
+    const el = document.querySelector('#add-tx-content [data-role="tx-amount-display"]')
+    if (!el) return
+    el.classList.remove('cm-shake')
+    void el.offsetWidth
+    el.classList.add('cm-shake')
+    try { navigator.vibrate?.([10, 40, 10]) } catch (_) {}
+  }
+
   App._renderAddTxAmount = function() {
     const title = S.txMode === 'edit' ? 'แก้ไขรายการ' : S.txMode === 'duplicate' ? 'ทำซ้ำรายการ' : 'เพิ่มรายการ'
     const amount = String(S.tx.amount || '')
@@ -3282,9 +3461,10 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       <div class="type-tabs cm-seg tx-type-seg" role="group" aria-label="ประเภทรายการ">${tabs.map(v => `<button type="button" class="type-tab type-${v}${S.tx.type === v ? ' active' : ''}" aria-pressed="${S.tx.type === v}" onclick="App._setTxType('${v}')">${labels[v]}</button>`).join('')}</div>
       <div class="add-amount-stage">
         <div class="tx-amount-display-wrap">
-          <div class="amount-display" data-role="tx-amount-display" data-fit="${amountFit(`${sign}฿${display}`)}" style="color:${canNext ? color : 'var(--border-strong)'}">${sign}฿${display}</div>
+          <div class="amount-display" data-role="tx-amount-display" data-raw="${esc(amount)}" data-fit="${amountFit(`${sign}฿${display}${display.includes('.') ? '' : '.00'}`)}" style="color:${canNext ? color : 'var(--border-strong)'}">${amountPadHtml(`${sign}฿`, display, -1)}</div>
           <button type="button" class="tx-amount-clear" data-role="tx-amount-clear" aria-label="ล้างจำนวนเงิน" onclick="App._clearTxAmount()"${canNext ? '' : ' hidden disabled'}>${I.glyph('x', 18)}</button>
         </div>
+        <div class="amount-presets" role="group" aria-label="จำนวนที่ใช้บ่อย">${[50, 100, 500].map(n => `<button type="button" class="amount-preset" onclick="App._padPreset(${n})">฿${n}</button>`).join('')}</div>
         <div class="calc-expr-hint" data-role="calc-expr-hint">${S.tx.calcOp ? `฿${formatDraftAmount(S.tx.calcLeft || '0')} ${S.tx.calcOp}` : ''}</div>
         <div class="calc-op-row">${['+','-','×','÷'].map(op => `<button type="button" class="calc-op-btn${S.tx.calcOp === op ? ' active' : ''}" data-calc-op="${op}" aria-label="${op === '-' ? 'ลบ' : op}">${op === '-' ? '\u2212' : op}</button>`).join('')}<button type="button" class="calc-op-btn calc-eval-btn${S.tx.calcOp ? ' ready' : ''}" data-calc-eval="1">=</button></div>
       </div>
@@ -4094,6 +4274,71 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     preview.textContent = `งวดละ ≈ ${typeof Calc !== 'undefined' && Calc.fmt ? Calc.fmt(perInstallment) : '฿' + perInstallment.toFixed(2)} · ${installments} งวด`
   }
 
+  // Transfer (spec §4.3, bencho "Asset swap"): one card with จาก / ไป rows,
+  // each showing the balance before → after; a round swap button turns 180°
+  // and the rows trade places with a spring; tapping a row lists the wallets
+  // to pick from right under the card.
+  App._transferPairHtml = function(wallets, amount) {
+    const I = window.MTIcons
+    const byId = id => wallets.find(w => w.id === id)
+    const pick = S.tx._transferPick || ''
+    const turns = Number(S.tx._transferTurns || 0)
+    const fmtBal = n => (S.settings?.hideMoney ? '฿*****' : `฿${Calc.fmtNum(Math.round(Number(n || 0) * 100) / 100)}`)
+    const slot = (role, id) => {
+      const w = byId(id)
+      const delta = role === 'from' ? -amount : amount
+      const bal = w ? `คงเหลือ ${fmtBal(w.balance)} → ${fmtBal(Number(w.balance || 0) + delta)}` : 'แตะเพื่อเลือกกระเป๋า'
+      const label = role === 'from' ? 'จาก' : 'ไป'
+      return `<button type="button" class="transfer-slot ${role}${pick === role ? ' is-picking' : ''}" aria-expanded="${pick === role}" aria-label="${label} ${esc(w?.name || 'ยังไม่เลือก')} แตะเพื่อเปลี่ยน" onclick="App._pickTransferSlot('${role}')">
+        <span class="transfer-role">${label}</span>
+        <span class="cm-dot" style="--wallet-color:${esc(w?.color || 'var(--muted)')}"></span>
+        <span class="transfer-main"><span class="transfer-name">${esc(w?.name || 'เลือกกระเป๋า')}</span><span class="transfer-bal">${esc(bal)}</span></span>
+        ${I.glyph('chevD', 18)}
+      </button>`
+    }
+    const choices = pick ? (() => {
+      const other = pick === 'from' ? S.tx.toWalletId : S.tx.walletId
+      const current = pick === 'from' ? S.tx.walletId : S.tx.toWalletId
+      const rows = wallets.filter(w => w.id !== other).map(w => `<button type="button" role="radio" class="transfer-choice" aria-checked="${w.id === current}" onclick="App._chooseTransferWallet(${MTSafeRender.jsArg(w.id)})">
+          <span class="cm-dot" style="--wallet-color:${esc(w.color || 'var(--muted)')}"></span><span class="transfer-choice-name">${esc(w.name)}</span><span class="transfer-choice-bal">${esc(fmtBal(w.balance))}</span>${w.id === current ? I.glyph('check', 18) : ''}
+        </button>`).join('')
+      return `<div class="transfer-choices"><div class="cm-caption">${pick === 'from' ? 'โอนจากกระเป๋า' : 'โอนไปกระเป๋า'}</div><div class="cm-card" role="radiogroup" aria-label="${pick === 'from' ? 'โอนจากกระเป๋า' : 'โอนไปกระเป๋า'}">${rows}</div></div>`
+    })() : ''
+    return `<div class="transfer-pair${S.tx._transferSwapped ? ' swap-in' : ''}" style="--turns:${turns}">
+        ${slot('from', S.tx.walletId)}${slot('to', S.tx.toWalletId)}
+        <button type="button" class="transfer-swap" aria-label="สลับต้นทางกับปลายทาง" onclick="App._swapTransfer()"${S.tx.toWalletId ? '' : ' disabled'}>${I.glyph('swap', 20)}</button>
+      </div>${choices}`
+  }
+  App._pickTransferSlot = function(role) {
+    S.tx._transferPick = S.tx._transferPick === role ? '' : role
+    App._renderAddTxDetail()
+  }
+  App._chooseTransferWallet = function(id) {
+    const role = S.tx._transferPick
+    if (role === 'from') S.tx.walletId = id
+    else if (role === 'to') S.tx.toWalletId = id
+    S.tx._transferPick = ''
+    normalizeTransferDraft()
+    App._renderAddTxDetail()
+  }
+  App._swapTransfer = function() {
+    if (!S.tx.walletId || !S.tx.toWalletId) return
+    const from = S.tx.walletId
+    S.tx.walletId = S.tx.toWalletId
+    S.tx.toWalletId = from
+    S.tx._transferPick = ''
+    S.tx._transferTurns = Number(S.tx._transferTurns || 0) + 1
+    S.tx._transferSwapped = true
+    App._renderAddTxDetail()
+    S.tx._transferSwapped = false
+    // The new rows start where the old ones were, then spring into place.
+    const pair = document.querySelector('#add-tx-content .transfer-pair.swap-in')
+    if (!pair) return
+    void pair.offsetWidth
+    requestAnimationFrame(() => pair.classList.remove('swap-in'))
+    try { navigator.vibrate?.(8) } catch (_) {}
+  }
+
   App._renderAddTxDetail = function() {
     const type = S.tx.type
     const typeKey = type === 'income' ? 'income' : 'expense'
@@ -4134,16 +4379,17 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
           <div class="amount-summary-card ${type === 'income' ? 'income' : type === 'transfer' ? 'transfer' : 'expense'}" onclick="App._backToAmount()"><div><small><b>${type === 'income' ? 'รายรับ' : type === 'transfer' ? 'โอนเงิน' : 'รายจ่าย'}</b><span> · แตะเพื่อแก้ไข</span></small><strong>${sign}฿${display}</strong></div>${`<span class="amount-summary-edit" aria-hidden="true">${CI.glyph('edit', 20)}</span>`}</div>
           ${needsCat ? `<div class="form-group"><label class="form-label">หมวดหมู่ที่ใช้บ่อย</label><div id="cat-grid" class="cat-strip-calm" role="group" aria-label="หมวดหมู่">${orderedCats.map(c => `<button type="button" data-catid="${esc(c.id)}" class="cat-btn${S.tx.categoryId === c.id ? ' active' : ''}" aria-pressed="${S.tx.categoryId === c.id}" onclick="App._selectCat(${MTSafeRender.jsArg(c.id)})"><span class="cat-icon">${CI.tile(CI.iconFor(c, 'other'))}</span><span class="cat-label">${esc(c.label)}</span></button>`).join('')}</div></div>` : ''}
           ${isExpense ? `<div class="form-group"><label class="form-label">ช่องทางการใช้จ่าย</label><select class="form-input" id="tx-channel" onchange="App._txField('channel',this.value);App._renderAddTxDetail()">${(App.getBenefitChannelOptions?.() || [['','ไม่ระบุ'],['online','ออนไลน์'],['offline','หน้าร้าน / ออฟไลน์']]).map(([value,label]) => `<option value="${esc(value)}"${S.tx.channel === value ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></div>` : ''}
-          <div class="form-group"><label class="form-label">${type === 'transfer' ? 'จากบัญชี' : 'บัญชีที่ใช้'}</label><select class="form-input" id="tx-wallet" onchange="App._txField('walletId',this.value);App._renderAddTxDetail()">${walletOptions}</select></div>
           ${type === 'transfer'
-  ? `<div class="form-group">
-      <label class="form-label">ไปบัญชี</label>
-      <select class="form-input" id="tx-towallet" onchange="App._txField('toWalletId',this.value)">
+  ? `<div class="form-group transfer-pair-group">
+      <label class="form-label">โอนจาก → ไป</label>
+      ${App._transferPairHtml(transferWallets, Number(String(S.tx.amount || '0').replace(/,/g, '')) || 0)}
+      <select class="form-input" id="tx-wallet" hidden aria-hidden="true" tabindex="-1" onchange="App._txField('walletId',this.value);App._renderAddTxDetail()">${walletOptions}</select>
+      <select class="form-input" id="tx-towallet" hidden aria-hidden="true" tabindex="-1" onchange="App._txField('toWalletId',this.value)">
         <option value="">เลือกปลายทาง</option>${toWalletOptions}
       </select>
-      <div class="form-hint">รายการโอนจะแสดงเป็น “ต้นทาง → ปลายทาง”</div>
     </div>`
-  : `<div class="form-group">
+  : `<div class="form-group"><label class="form-label">บัญชีที่ใช้</label><select class="form-input" id="tx-wallet" onchange="App._txField('walletId',this.value);App._renderAddTxDetail()">${walletOptions}</select></div>
+    <div class="form-group">
       <label class="form-label">ร้านค้า / แหล่งที่มา</label>
       <div class="tx-merchant-input-wrap mt-merchant-wrap">
         <input
@@ -4706,7 +4952,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       const when = left < 0 ? `เลยกำหนด ${-left} วัน` : left === 0 ? 'ครบกำหนดวันนี้' : `อีก ${left} วัน`
       return `<div class="cm-row home-need-row" role="button" tabindex="0" onclick="App.openCCDetail(${MTSafeRender.jsArg(card.id)})">
         ${I.tile('card', { size: 'sm' })}
-        <div class="cm-row-main"><div class="cm-row-title">${ESC(card.name)}</div><div class="cm-row-sub">ครบกำหนด ${ESC(card.due?.dueStr || '')}${tone ? ` · <span class="cm-badge ${tone}">${ESC(when)}</span>` : ` · ${ESC(when)}`}</div></div>
+        <div class="cm-row-main"><div class="cm-row-title">${ESC(card.name)}</div><div class="cm-row-sub">${tone ? `<span class="cm-badge ${tone}">${ESC(when)}</span>` : ESC(when)} · ครบกำหนด ${ESC(card.due?.dueStr || '')}</div></div>
         <div class="cm-row-value">${FMT(card.used)}</div>
         <button type="button" class="cm-btn sm home-need-pay" onclick="event.stopPropagation();App.openCCPay(${MTSafeRender.jsArg(card.id)})">ชำระ</button>
       </div>`
@@ -4748,6 +4994,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         <div class="home-net-label"><span>สินทรัพย์สุทธิ</span><button type="button" class="home-eye" onclick="App.toggleHideMoney()" aria-label="${hide ? 'แสดงยอดเงิน' : 'ซ่อนยอดเงิน'}" aria-pressed="${hide}">${I.glyph(hide ? 'eyeOff' : 'eye', 18)}</button></div>
         <div class="cm-hero home-net-value mt-net-value" data-val-key="dashboard-net-worth">${signed(d.netWorth)}</div>
         ${netDelta}
+        <div class="home-ptr" aria-live="polite"><svg class="home-ptr-ring" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle class="t" cx="12" cy="12" r="8"/><circle class="a" cx="12" cy="12" r="8" pathLength="50.3" stroke-dasharray="50.3" transform="rotate(-90 12 12)"/></svg><span class="home-ptr-label"></span></div>
         <div class="home-hero-stats">
           <button type="button" class="home-usable" onclick="App.showPage('wallets')" aria-label="ดูเงินพร้อมใช้"><span class="home-hero-stat"><span>เงินพร้อมใช้</span><strong data-val-key="dashboard-usable-cash">${signed(d.usableNet)}</strong></span>${I.glyph('chevR', 18)}</button>
           <button type="button" class="home-hero-debt" onclick="App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-credits')))" aria-label="ดูหนี้สิน"><span class="home-hero-stat"><span>หนี้สิน</span><strong>${FMT(d.debtTotal)}</strong></span>${I.glyph('chevR', 18)}</button>
@@ -6598,9 +6845,11 @@ Calc.getUsableMoney = function(wallets, state = null) {
       App.recalculateWalletBalances({ save:false, recordSnapshot:false })
       return
     }
-    App.closeOverlay('overlay-cc-pay')
+    // After a slide, the slider shows the paid state for a moment and then closes the sheet.
+    if (!App._ccPayPaidThenClose?.()) App.closeOverlay('overlay-cc-pay')
     // Card detail plays the payment beam (source → card), then rolls the due amount.
     App._lastCCPay = existingTx ? null : { cardId: card.id, fromId: sourceId, amount: cashAmount }
+    if (!existingTx) { App._playSound?.('paid'); App._markNeedDone?.(card.id) }
     if (subScreenCardId && subScreenCardId === card.id) {
       App.openCCDetail(card.id)
     }
@@ -7002,11 +7251,11 @@ Calc.getUsableMoney = function(wallets, state = null) {
 
   // Charts (spec §3.8): neutral bars/lines, one highlighted period,
   // comparison as a dashed --muted-2 line, no grid except the baseline.
-  function rptBars(cols, label) {
+  function rptBars(cols, label, cls = '') {
     const pair = cols.some(c => c.b != null)
     const max = Math.max(1, ...cols.flatMap(c => [Number(c.a) || 0, Number(c.b) || 0]))
     const h = v => `${Number(v) > 0 ? Math.max(3, Math.round(Number(v) / max * 100)) : 0}%`
-    return `<div class="rpt-bars${pair ? ' is-pair' : ''}" role="img" aria-label="${esc(label)}">${cols.map(c => `<div class="rpt-bar-col${c.active ? ' is-active' : ''}"><div class="rpt-bar-stack"><i class="rpt-bar-a" style="--h:${h(c.a)}"></i>${pair ? `<i class="rpt-bar-b" style="--h:${h(c.b)}"></i>` : ''}</div><span>${esc(c.label)}</span></div>`).join('')}</div>`
+    return `<div class="rpt-bars${pair ? ' is-pair' : ''}${cls}" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}>${cols.map(c => `<div class="rpt-bar-col${c.active ? ' is-active' : ''}"><div class="rpt-bar-stack"><i class="rpt-bar-a" style="--h:${h(c.a)}"></i>${pair ? `<i class="rpt-bar-b" style="--h:${h(c.b)}"></i>` : ''}</div><span>${esc(c.label)}</span></div>`).join('')}</div>`
   }
   function rptLine({ points, ref = null, xMax, zero = false, label = '', axis = null }) {
     const ys = [...points, ...(ref || [])].map(p => Number(p.y) || 0)
@@ -7046,6 +7295,197 @@ Calc.getUsableMoney = function(wallets, state = null) {
       const pct = total > 0 ? Number(row.amount || 0) / total * 100 : 0
       return `<div class="cm-row rpt-cat-row">${I.tile(I.iconFor(row, 'other'), { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(row.label)}</div><div class="cm-row-sub">${Number(row.count || 0)} รายการ · ${rptPct(pct)}</div><div class="cm-meter rpt-cat-meter" aria-hidden="true"><i style="--v:${Math.min(100, Math.max(0, pct)).toFixed(1)}%"></i></div></div><div class="cm-row-value">${money(row.amount)}</div></div>`
     }).join('')}</div>`
+  }
+
+  // ── Expense chart with a scrub (spec §4.7) ──────────────────────
+  // One card, three looks: รายเดือน (6 bars), รายวัน (a bar per day) and
+  // สะสม (this month's running total over last month's, dashed). A finger,
+  // the mouse or the arrow keys pick a bar or a day; the line above the
+  // chart reads it out. Each point carries its own read-out text, built
+  // here with money() so hidden amounts stay hidden.
+  const RPT_EXP_MODES = [['month', 'รายเดือน'], ['day', 'รายวัน'], ['cum', 'สะสม']]
+  const rptDailyExpense = month => {
+    const days = {}
+    Calc.getMonthlyTransactions(S.transactions, month).forEach(t => {
+      if (t.type !== 'expense') return
+      const d = Number(String(t.date || '').slice(8, 10))
+      if (d) days[d] = (days[d] || 0) + (Number(Calc.getExpenseLedgerAmount(t)) || 0)
+    })
+    return days
+  }
+  const rptDaysIn = m => { const [y, mo] = String(m).split('-').map(Number); return new Date(y, mo, 0).getDate() }
+  const rptDayLabel = (m, d) => `${d} ${rptShortMonth(m)}`
+  const rptTone = (up, text) => `<span class="${up ? 'cm-out' : 'cm-in'}">${text}</span>`
+  function rptScrub({ mode, label, points, at, body, span = 0 }) {
+    const p = points[at] || { label: '', amt: '', sub: '' }
+    return `<div class="rpt-scrub-read" aria-hidden="true"><span class="rpt-scrub-label">${esc(p.label)}</span><b class="cm-num rpt-scrub-amt">${p.amt}</b><span class="rpt-scrub-sub">${p.sub}</span></div>
+      <div class="rpt-scrub rpt-scrub-${mode}" tabindex="0" role="slider" aria-label="${esc(label)} · ลากหรือใช้ลูกศรเพื่อดูแต่ละจุด" aria-valuemin="1" aria-valuemax="${points.length}" aria-valuenow="${at + 1}" aria-valuetext="${esc(`${p.label} ${String(p.amt).replace(/<[^>]*>/g, '')}`)}" data-at="${at}" data-home="${at}"${span ? ` data-span="${span}"` : ''} data-points="${esc(JSON.stringify(points))}">${body}</div>`
+  }
+  function rptExpenseChart(d, series, out) {
+    const { month, monthly } = d
+    const mode = RPT_EXP_MODES.some(([v]) => v === S.rptExpChart) ? S.rptExpChart : 'month'
+    const grow = App._rptExpGrow ? ' is-grow' : ''
+    App._rptExpGrow = false
+    const seg = `<div class="cm-seg rpt-exp-seg" role="group" aria-label="รูปแบบกราฟรายจ่าย">${RPT_EXP_MODES.map(([v, l]) => `<button type="button" aria-pressed="${v === mode}" onclick="App.setRptExpChart('${v}')">${l}</button>`).join('')}</div>`
+    const pctText = (a, b) => rptPct(Math.abs(a - b) / b * 100)
+    let title = ''
+    let chart = ''
+    if (mode === 'month') {
+      title = 'รายจ่าย 6 เดือน'
+      const at = Math.max(0, series.findIndex(x => x.m === month))
+      const points = series.map(({ m, s }, i) => {
+        const prev = i ? Number(series[i - 1].s.expense) || 0 : 0
+        const v = Number(s.expense) || 0
+        return {
+          label: `รายจ่าย ${Calc.monthLabel(m)}`, amt: out(v),
+          sub: i && prev > 0 ? `${rptTone(v > prev, `${v > prev ? 'เพิ่มขึ้น' : 'ลดลง'} ${pctText(v, prev)}`)} จากเดือนก่อน` : (i ? 'เดือนก่อนไม่มีรายจ่าย' : ''),
+        }
+      })
+      chart = rptScrub({ mode, label: 'กราฟรายจ่าย 6 เดือนล่าสุด', points, at, body: rptBars(series.map(({ m, s }) => ({ label: rptShortMonth(m), a: s.expense, active: m === month })), '', grow) })
+    } else if (mode === 'day') {
+      title = `รายจ่ายรายวัน ${Calc.monthLabel(month)}`
+      const n = rptDaysIn(month)
+      const daily = rptDailyExpense(month)
+      const avg = d.elapsedDays > 0 ? (Number(monthly.expense) || 0) / d.elapsedDays : 0
+      const at = Math.min(n, d.elapsedDays) - 1
+      const points = Array.from({ length: n }, (_, i) => {
+        const v = daily[i + 1] || 0
+        const future = d.isCurrentMonth && i + 1 > d.elapsedDays
+        return {
+          label: `รายจ่าย ${rptDayLabel(month, i + 1)}`, amt: future ? '—' : out(v),
+          sub: future ? 'ยังมาไม่ถึง' : avg > 0 && Math.abs(v - avg) >= 0.5 ? `${rptTone(v > avg, `${v > avg ? 'สูงกว่า' : 'ต่ำกว่า'}เฉลี่ย ${money(Math.abs(v - avg))}`)}` : avg > 0 ? 'เท่าค่าเฉลี่ยต่อวัน' : '',
+        }
+      })
+      const ticks = new Set([1, 5, 10, 15, 20, 25, n])
+      chart = rptScrub({ mode, label: `กราฟรายจ่ายรายวัน ${Calc.monthLabel(month)}`, points, at, body: rptBars(points.map((_, i) => ({ label: ticks.has(i + 1) ? String(i + 1) : '', a: daily[i + 1] || 0, active: i === at })), '', ` is-dense${grow}`) })
+    } else {
+      title = 'ใช้จ่ายสะสม เทียบเดือนก่อน'
+      const pm = rptPrevMonth(month)
+      const n = rptDaysIn(month)
+      const pn = rptDaysIn(pm)
+      const run = (days, len) => { let sum = 0; return Array.from({ length: len }, (_, i) => (sum += days[i + 1] || 0)) }
+      const cur = run(rptDailyExpense(month), Math.min(n, d.elapsedDays))
+      const prev = run(rptDailyExpense(pm), pn)
+      const xMax = Math.max(n, pn) - 1
+      const top = Math.max(1, ...cur, ...prev) * 1.08
+      const X = i => (xMax > 0 ? i / xMax * 100 : 0)
+      const Y = v => 100 - v / top * 100
+      const path = arr => arr.map((v, i) => `${i ? 'L' : 'M'}${(X(i) * 3).toFixed(1)} ${Y(v).toFixed(2)}`).join(' ')
+      const at = cur.length - 1
+      const points = cur.map((v, i) => {
+        const p = prev[Math.min(i, prev.length - 1)] || 0
+        return {
+          label: `สะสมถึง ${rptDayLabel(month, i + 1)}`, amt: out(v),
+          sub: p > 0 ? `${rptShortMonth(pm)} ณ วันเดียวกัน ${money(p)} · ${rptTone(v > p, `${v > p ? 'สูงกว่า' : 'ต่ำกว่า'} ${pctText(v, p)}`)}` : `${rptShortMonth(pm)} ณ วันเดียวกันยังไม่มีรายจ่าย`,
+          x: +X(i).toFixed(2), y: +Y(v).toFixed(2), py: +Y(p).toFixed(2),
+        }
+      })
+      const last = points[at]
+      chart = rptScrub({ mode, span: xMax, label: `กราฟรายจ่ายสะสม ${Calc.monthLabel(month)} เทียบ ${Calc.monthLabel(pm)}`, points, at, body: `<div class="rpt-line rpt-cum${grow}" style="--x:${last.x}%;--y:${last.y}%;--py:${last.py}%"><svg viewBox="0 0 300 100" preserveAspectRatio="none" aria-hidden="true"><line class="rpt-line-base" x1="0" y1="100" x2="300" y2="100"/><path class="rpt-line-ref" d="${path(prev)}"/><path class="rpt-line-main" pathLength="1" d="${path(cur)}"/></svg><i class="rpt-cum-rule" aria-hidden="true"></i><i class="rpt-cum-prev" aria-hidden="true"></i><i class="rpt-line-dot rpt-cum-dot" aria-hidden="true"></i></div><div class="rpt-axis" aria-hidden="true"><span>1 ${esc(rptShortMonth(month))}</span><span>${Math.max(n, pn)}</span></div>` })
+        + rptLegend([['rpt-key-main', rptShortMonth(month)], ['rpt-key-ref', `${rptShortMonth(pm)} (เดือนก่อน)`]])
+    }
+    return `<section class="cm-card rpt-chart rpt-exp-chart"><div class="rpt-chart-head"><span class="cm-caption">${esc(title)}</span>${seg}</div>${chart}</section>`
+  }
+
+  // Category meter (spec §4.7): one stacked bar, the top five in shades of
+  // --text and the rest as อื่น ๆ; tapping a row lights its share.
+  function rptCatMeter(rows, total) {
+    const top = rows.slice(0, 5)
+    const rest = rows.slice(5).reduce((sum, r) => sum + Number(r.amount || 0), 0)
+    const segs = top.map((r, i) => ({ k: String(i), amount: Number(r.amount || 0), o: rptShade(i), label: r.label }))
+    if (rest > 0) segs.push({ k: 'rest', amount: rest, o: rptShade(5), label: 'อื่น ๆ' })
+    const pctOf = v => (total > 0 ? Number(v || 0) / total * 100 : 0)
+    return `<div class="cm-card rpt-meter-card" data-on="">
+      <div class="rpt-meter" role="img" aria-label="${esc(`สัดส่วนรายจ่าย ${segs.map(s => `${s.label} ${rptPct(pctOf(s.amount))}`).join(', ')}`)}">${segs.map(s => `<i class="rpt-meter-seg" data-k="${s.k}" style="--g:${Math.max(0.0001, s.amount).toFixed(2)};--o:${s.o}"></i>`).join('')}</div>
+      ${rows.map((row, i) => {
+        const k = i < 5 ? String(i) : 'rest'
+        return `<button type="button" class="rpt-meter-row" data-k="${k}" aria-pressed="false"><i class="rpt-meter-dot" style="--o:${rptShade(Math.min(i, 5))}" aria-hidden="true"></i><span class="rpt-meter-name">${esc(row.label)}<small>${Number(row.count || 0)} รายการ · ${rptPct(pctOf(row.amount))}</small></span><b class="cm-num">${money(row.amount)}</b></button>`
+      }).join('')}
+    </div>`
+  }
+
+  App.setRptExpChart = function(mode) {
+    if (!RPT_EXP_MODES.some(([v]) => v === mode) || S.rptExpChart === mode) return
+    S.rptExpChart = mode
+    App._rptExpGrow = true
+    App.renderReports()
+  }
+
+  if (!App._rptScrubBound) {
+    App._rptScrubBound = true
+    const pointsOf = el => { try { return JSON.parse(el.dataset.points || '[]') } catch (_) { return [] } }
+    const scrubTo = (el, i) => {
+      const pts = pointsOf(el)
+      if (!pts.length) return
+      i = Math.max(0, Math.min(pts.length - 1, i))
+      if (String(i) === el.dataset.at) return
+      el.dataset.at = String(i)
+      const p = pts[i]
+      el.querySelectorAll('.rpt-bar-col').forEach((c, j) => c.classList.toggle('is-active', j === i))
+      const line = el.querySelector('.rpt-cum')
+      if (line && p.x != null) { line.style.setProperty('--x', `${p.x}%`); line.style.setProperty('--y', `${p.y}%`); line.style.setProperty('--py', `${p.py}%`) }
+      const read = el.previousElementSibling
+      if (read?.classList.contains('rpt-scrub-read')) {
+        read.querySelector('.rpt-scrub-label').textContent = p.label
+        read.querySelector('.rpt-scrub-amt').innerHTML = p.amt
+        read.querySelector('.rpt-scrub-sub').innerHTML = p.sub
+      }
+      el.setAttribute('aria-valuenow', String(i + 1))
+      el.setAttribute('aria-valuetext', `${p.label} ${String(p.amt).replace(/<[^>]*>/g, '')}`)
+      window.MTSound?.play('tick')
+    }
+    const indexAt = (el, x) => {
+      const n = pointsOf(el).length
+      const r = el.getBoundingClientRect()
+      const f = Math.max(0, Math.min(0.9999, (x - r.left) / r.width))
+      // Bars own equal slots; the line's days sit on a 0…span axis.
+      return el.dataset.span ? Math.round(f * Number(el.dataset.span)) : Math.floor(f * n)
+    }
+    let held = null
+    document.addEventListener('pointerdown', e => {
+      const el = e.target.closest?.('.rpt-scrub')
+      if (!el) return
+      held = { el, id: e.pointerId }
+      try { el.setPointerCapture(e.pointerId) } catch (_) {}
+      el.classList.add('is-scrubbing')
+      scrubTo(el, indexAt(el, e.clientX))
+    })
+    document.addEventListener('pointermove', e => {
+      if (held && e.pointerId === held.id) { scrubTo(held.el, indexAt(held.el, e.clientX)); return }
+      if (e.pointerType !== 'mouse') return
+      const el = e.target.closest?.('.rpt-scrub')
+      if (el) scrubTo(el, indexAt(el, e.clientX))
+    })
+    const release = e => { if (held && e.pointerId === held.id) { held.el.classList.remove('is-scrubbing'); held = null } }
+    document.addEventListener('pointerup', release)
+    document.addEventListener('pointercancel', release)
+    // The mouse leaving gives the chart back its own month or day.
+    document.addEventListener('pointerout', e => {
+      if (e.pointerType !== 'mouse' || held) return
+      const el = e.target.closest?.('.rpt-scrub')
+      if (el && !el.contains(e.relatedTarget)) scrubTo(el, Number(el.dataset.home) || 0)
+    })
+    document.addEventListener('keydown', e => {
+      const el = e.target.closest?.('.rpt-scrub')
+      if (!el) return
+      const at = Number(el.dataset.at) || 0
+      const n = pointsOf(el).length
+      const next = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: n - 1 }[e.key]
+      if (next === undefined) return
+      e.preventDefault()
+      scrubTo(el, next)
+    })
+    document.addEventListener('click', e => {
+      const row = e.target.closest?.('.rpt-meter-row')
+      if (!row) return
+      const card = row.closest('.rpt-meter-card')
+      const k = card.dataset.on === row.dataset.k ? '' : row.dataset.k
+      card.dataset.on = k
+      card.querySelectorAll('[data-k]').forEach(x => {
+        x.classList.toggle('is-on', !!k && x.dataset.k === k)
+        if (x.matches('button')) x.setAttribute('aria-pressed', String(!!k && x.dataset.k === k))
+      })
+    })
   }
 
   // Shared with the extension views (trend, calendar) in other blocks.
@@ -7121,7 +7561,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         ? `<div class="cm-card rpt-list">${shownAssetRows.map(([key, label, value, sub]) => `<div class="cm-row rpt-asset-row">${I.tile(key, { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(label)}</div>${sub ? `<div class="cm-row-sub">${esc(sub)}</div>` : ''}</div><div class="cm-row-value">${money(value)}</div></div>`).join('')}</div>`
         : rptEmpty('bank', 'ยังไม่มีข้อมูลสินทรัพย์', 'เพิ่มกระเป๋าเงินหรือพอร์ตลงทุนเพื่อดูภาพรวมสินทรัพย์'))
     } else if (view === 'expense') {
-      html += rptChart('รายจ่าย 6 เดือน', rptBars(series.map(({ m, s }) => ({ label: rptShortMonth(m), a: s.expense, active: m === month })), 'รายจ่าย 6 เดือนล่าสุด'))
+      html += rptExpenseChart(d, series, out)
       const count = d.expenseBreakdown.reduce((sum, r) => sum + Number(r.count || 0), 0)
       heroFigure = out(monthly.expense)
       html += rptSummary({
@@ -7131,7 +7571,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         stats: [['เฉลี่ยต่อวัน', money(d.elapsedDays > 0 ? monthly.expense / d.elapsedDays : 0)], ['จำนวนรายการ', `${count}`]],
       })
       html += coach
-      html += rptSection('ตามหมวดหมู่', d.expenseBreakdown.length ? rptCatRows(d.expenseBreakdown, monthly.expense) : rptEmpty('summary', 'ไม่มีข้อมูลหมวดหมู่', 'เพิ่มรายการพร้อมหมวดหมู่เพื่อดูการกระจาย'))
+      html += rptSection('ตามหมวดหมู่', d.expenseBreakdown.length ? rptCatMeter(d.expenseBreakdown, monthly.expense) : rptEmpty('summary', 'ไม่มีข้อมูลหมวดหมู่', 'เพิ่มรายการพร้อมหมวดหมู่เพื่อดูการกระจาย'), d.expenseBreakdown.length ? '<span class="cm-caption rpt-meter-note">แตะหมวดเพื่อไฮไลต์</span>' : '')
       if (d.merchantBreakdown.length) {
         const total = Math.max(0, Number(monthly.expense || 0))
         html += rptSection('ร้านค้าที่ใช้เงินมากที่สุด', `<div class="cm-card rpt-list">${d.merchantBreakdown.slice(0, 6).map(row => `<div class="cm-row rpt-merchant-row">${I.tile('store', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">${esc(row.merchant)}</div><div class="cm-row-sub">${Number(row.count || 0)} รายการ · ${rptPct(total > 0 ? row.amount / total * 100 : 0)}</div></div><div class="cm-row-value">${money(row.amount)}</div></div>`).join('')}</div>`)
@@ -7752,11 +8192,12 @@ App._pickMerchant = function(name, opts = {}) {
   }
 
   function currentTxFilteredV42() {
-    const q = String(S.txSearch || '').toLowerCase()
+    const q = String(S.txSearch || '').trim().toLowerCase()
     const amtMin = S.txAmtMin ? Number(S.txAmtMin) : null
     const amtMax = S.txAmtMax ? Number(S.txAmtMax) : null
     return (S.transactions || []).filter(t => {
-      if (S.txMonth !== 'all' && !String(t.date || '').startsWith(S.txMonth)) return false
+      // A search looks through every month; the month picker is hidden while it runs.
+      if (!q && S.txMonth !== 'all' && !String(t.date || '').startsWith(S.txMonth)) return false
       if (S.txType !== 'all' && t.type !== S.txType) return false
       if (S.txWalletFilter && t.walletId !== S.txWalletFilter && t.toWalletId !== S.txWalletFilter && t.cashWalletId !== S.txWalletFilter) return false
       if (S.txCategoryFilter && t.categoryId !== S.txCategoryFilter) return false
@@ -7818,7 +8259,7 @@ App._pickMerchant = function(name, opts = {}) {
         <div class="tx-filter-grid"><input class="form-input" type="number" inputmode="numeric" aria-label="ยอดต่ำสุด" placeholder="฿ ต่ำสุด" value="${esc(S.txAmtMin || '')}" oninput="App.setTxAmountFilter('min', this.value)"><input class="form-input" type="number" inputmode="numeric" aria-label="ยอดสูงสุด" placeholder="฿ สูงสุด" value="${esc(S.txAmtMax || '')}" oninput="App.setTxAmountFilter('max', this.value)"></div>
         <button type="button" class="cm-btn ghost sm" onclick="App.clearTxFilters()">ล้างตัวกรอง</button>
       </div>
-      <p class="cm-caption tx-calm-count" id="tx-compact-summary">กำลังคำนวณ...</p>
+      <p class="cm-caption tx-calm-count" id="tx-compact-summary" aria-live="polite">กำลังคำนวณ...</p>
     </div>`
   }
 
@@ -7845,25 +8286,51 @@ App._pickMerchant = function(name, opts = {}) {
     if (!header) return
     const activeCount = txActiveFilterCount()
     const I = window.MTIcons
-    header.innerHTML = `<div class="tx-calm-head"><div class="tx-calm-titlebar"><h1 class="cm-title">รายการ</h1><button type="button" class="tx-head-btn tx-filter-toggle${S.txFilterOpen ? ' is-on' : ''}" aria-expanded="${Boolean(S.txFilterOpen)}" aria-label="ตัวกรอง${activeCount ? ` ${activeCount} รายการ` : ''}" onclick="App.toggleTxFilterPanel()">${I.glyph('filter', 20)}<span class="tx-filter-count"${activeCount ? '' : ' hidden'}>${activeCount || ''}</span></button></div>
-        <div class="search-field-wrap cm-search tx-compact-search">${I.glyph('search', 18)}<input class="cm-input" id="tx-search" type="search" autocomplete="off" placeholder="ค้นหารายการ ร้านค้า หมวด จำนวนเงิน" aria-label="ค้นหารายการ" value="${esc(S.txSearch || '')}"><button type="button" class="search-clear-btn mt-search-clear" aria-label="ล้างการค้นหา"${S.txSearch ? '' : ' hidden'}>${I.glyph('x', 18)}</button></div></div>`
+    // Seek search (spec §4.2): a round button beside the filter grows into the field over the title.
+    const seeking = Boolean(S.txSeekOpen || S.txSearch)
+    header.innerHTML = `<div class="tx-calm-head"><div class="tx-calm-titlebar tx-seek${seeking ? ' is-open' : ''}"><h1 class="cm-title">รายการ</h1>
+        <div class="search-field-wrap cm-search tx-compact-search"><button type="button" class="tx-seek-btn" aria-label="ค้นหารายการ" aria-expanded="${seeking}" aria-controls="tx-search" onclick="App.openTxSeek()">${I.glyph('search', 20)}</button><input class="cm-input" id="tx-search" type="search" autocomplete="off" enterkeyhint="search" placeholder="ค้นหารายการ ร้านค้า หมวด จำนวนเงิน" aria-label="ค้นหารายการ ร้านค้า หมวด จำนวนเงิน" value="${esc(S.txSearch || '')}"${seeking ? '' : ' tabindex="-1"'}><button type="button" class="search-clear-btn mt-search-clear" aria-label="ปิดการค้นหา"${seeking ? '' : ' hidden'}>${I.glyph('x', 18)}</button></div><button type="button" class="tx-head-btn tx-filter-toggle${S.txFilterOpen ? ' is-on' : ''}" aria-expanded="${Boolean(S.txFilterOpen)}" aria-label="ตัวกรอง${activeCount ? ` ${activeCount} รายการ` : ''}" onclick="App.toggleTxFilterPanel()">${I.glyph('filter', 20)}<span class="tx-filter-count"${activeCount ? '' : ' hidden'}>${activeCount || ''}</span></button></div></div>`
     const search = document.getElementById('tx-search')
     const searchClear = header.querySelector('.mt-search-clear')
     if (search) search.oninput = e => {
       S.txSearch = e.target.value
       resetTxListWindow()
-      if (searchClear) searchClear.hidden = !e.target.value
       App.renderTransactionsList()
     }
-    if (search && searchClear) searchClear.onclick = () => {
-      search.value = ''
-      S.txSearch = ''
-      resetTxListWindow()
-      searchClear.hidden = true
-      App.renderTransactionsList()
-      search.focus()
+    if (search) search.onkeydown = e => {
+      if (e.key === 'Escape') { e.preventDefault(); App.closeTxSeek() }
+      else if (e.key === 'Enter') search.blur()
     }
+    if (searchClear) searchClear.onclick = () => App.closeTxSeek()
     App.renderTransactionsList()
+  }
+
+  function syncTxSeek(open) {
+    const bar = document.querySelector('#page-transactions .tx-seek')
+    if (!bar) return null
+    bar.classList.toggle('is-open', open)
+    const input = document.getElementById('tx-search')
+    const btn = bar.querySelector('.tx-seek-btn')
+    const close = bar.querySelector('.mt-search-clear')
+    if (input) input.tabIndex = open ? 0 : -1
+    if (btn) btn.setAttribute('aria-expanded', String(open))
+    if (close) close.hidden = !open
+    return { input, btn }
+  }
+  App.openTxSeek = function() {
+    S.txSeekOpen = true
+    const els = syncTxSeek(true)
+    // Focus in the same tap so iOS raises the keyboard.
+    els?.input?.focus({ preventScroll: true })
+  }
+  App.closeTxSeek = function() {
+    S.txSeekOpen = false
+    const had = Boolean(S.txSearch)
+    S.txSearch = ''
+    const els = syncTxSeek(false)
+    if (els?.input) els.input.value = ''
+    if (had) { resetTxListWindow(); App.renderTransactionsList() }
+    els?.btn?.focus({ preventScroll: true })
   }
 
   App.renderTransactionsList = function() {
@@ -7903,8 +8370,10 @@ App._pickMerchant = function(name, opts = {}) {
       el.innerHTML = html
       if (saved > 0) el.scrollTop = saved
     }
+    const query = String(S.txSearch || '').trim()
+    document.getElementById('page-transactions')?.classList.toggle('is-seeking', Boolean(query))
     const summary = document.getElementById('tx-compact-summary')
-    if (summary) summary.textContent = `${filtered.length} รายการ`
+    if (summary) summary.textContent = query ? `พบ ${filtered.length} รายการ สำหรับ “${query}”` : `${filtered.length} รายการ`
     const incEl = document.getElementById('tx-income-total'), expEl = document.getElementById('tx-expense-total')
     if (incEl) incEl.textContent = '+' + money(income)
     if (expEl) expEl.textContent = ('\u2212') + money(expense)
@@ -8324,8 +8793,8 @@ App._pickMerchant = function(name, opts = {}) {
     const cycleSummary = w.cycleDay
       ? `ตัดวันที่ ${w.cycleDay}${_dueMode === 'fixedDay' ? ` · ชำระวันที่ ${_fixedDueDay} ของเดือนถัดไป` : w.dueAfterCycleDays ? ` · ชำระใน ${w.dueAfterCycleDays} วัน` : ''}`
       : 'ยังไม่ได้ตั้งค่า'
-    const fieldsHtml = `        <div class="benefit-form-grid">
-          <div class="form-group"><label class="form-label">วันตัดรอบบัญชี</label><input class="form-input" type="number" step="1" min="1" max="31" id="ccb-cycleDay" value="${w.cycleDay || ''}" placeholder="1–31" oninput="App._refreshCCBDueDatePreview?.()"></div>
+    const fieldsHtml = `        <div class="form-group"><label class="form-label">วันตัดรอบบัญชี</label>${App._cycleRulerHtml('ccb-cycleDay', w.cycleDay, '_refreshCCBDueDatePreview')}</div>
+        <div class="benefit-form-grid">
           <div class="form-group"><label class="form-label">ชำระหลังวันตัดยอดกี่วัน</label><input class="form-input" type="number" step="1" min="1" max="30" id="ccb-dueAfterCycleDays" value="${w.dueAfterCycleDays || ''}" placeholder="1–30" oninput="App._refreshCCBDueDatePreview?.()"></div>
         </div>
         <div class="form-group" style="margin-top:4px">
@@ -11589,8 +12058,8 @@ App._pickMerchant = function(name, opts = {}) {
             <input type="hidden" id="wf-installment-limit-mode" value="${installmentLimitMode}">
             <div class="form-hint" id="wf-installment-limit-hint" style="margin-top:6px">${App._installmentLimitHint(installmentLimitMode)}</div>
           </div>
+          <div class="form-group"><label class="form-label">วันตัดรอบบัญชี</label>${App._cycleRulerHtml('wf-cycle-day', w?.cycleDay, '_refreshDueDatePreview')}</div>
           <div class="benefit-form-grid">
-            <div class="form-group"><label class="form-label">วันตัดรอบบัญชี</label><input class="form-input" type="number" id="wf-cycle-day" min="1" max="31" value="${w?.cycleDay||''}" oninput="App._refreshDueDatePreview?.()"></div>
             <div class="form-group"><label class="form-label">ชำระหลังวันตัดยอดกี่วัน</label><input class="form-input" type="number" id="wf-due-after-cycle-days" min="1" max="30" value="${w?.dueAfterCycleDays||''}" oninput="App._refreshDueDatePreview?.()"></div>
           </div>
           ${(() => {
@@ -11866,9 +12335,157 @@ App._pickMerchant = function(name, opts = {}) {
     if (!next) { previewEl.innerHTML = ''; return }
     const label = (typeof Calc?.labelDate === 'function') ? Calc.labelDate(next) : next
     const days  = (typeof Calc?.daysUntilDate === 'function') ? Calc.daysUntilDate(next) : null
-    const daysSuffix = (Number.isFinite(days) && days >= 0) ? ` · ${days === 0 ? 'วันนี้' : `เหลืออีก ${days} วัน`}` : ''
+    const daysSuffix = (Number.isFinite(days) && days > 0) ? ` · เหลืออีก ${days} วัน` : (days === 0 && label !== 'วันนี้' ? ' · วันนี้' : '')
     previewEl.innerHTML = `วันชำระรอบถัดไป (โดยประมาณ): <strong>${esc(label)}</strong>${daysSuffix}`
   }
+
+  // ── Cut-day ruler (spec §4.6): a time scrubber for วันตัดรอบบัญชี ──
+  // Ticks 1–31 slide under a fixed needle; drag coasts with inertia and
+  // snaps to a day, ‹ › step one day, and the track is a role="slider".
+  // The value lives in a hidden input with the old id, so save code and
+  // the due-date preview read it as before.
+  ;(function cycleRuler() {
+    const STEP = 22, MIN = 1, MAX = 31, COAST_MS = 220
+    const clampDay = d => Math.max(MIN, Math.min(MAX, Math.round(Number(d) || 25)))
+    const shortDate = d => d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })
+    const lastDay = (y, m) => new Date(y, m + 1, 0).getDate()
+    const cutIn = (y, m, day) => new Date(y, m, Math.min(day, lastDay(y, m)))
+
+    // The cycle that contains today: the day after last cut → the next cut.
+    App._cycleRange = function(day, today = new Date()) {
+      const t = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+      let end = cutIn(t.getFullYear(), t.getMonth(), day)
+      if (t > end) end = cutIn(t.getFullYear(), t.getMonth() + 1, day)
+      const prev = cutIn(end.getFullYear(), end.getMonth() - 1, day)
+      const start = new Date(prev.getFullYear(), prev.getMonth(), prev.getDate() + 1)
+      const daysLeft = Math.round((end - t) / 86400000)
+      return { start, end, daysLeft }
+    }
+
+    App._cycleRulerHtml = function(inputId, value, onChange) {
+      const day = clampDay(value)
+      const ticks = Array.from({ length: MAX }, (_, i) => {
+        const d = i + 1
+        const major = d === 1 || d % 5 === 0 || d === MAX
+        return `<i class="cycle-ruler-tick${major ? ' is-major' : ''}" style="--d:${i}">${major ? `<b>${d}</b>` : ''}</i>`
+      }).join('')
+      const G = name => (window.MTIcons ? MTIcons.glyph(name, 20) : '')
+      return `<div class="cycle-ruler" data-on="${esc(onChange || '')}" style="--pos:${day - 1}">
+        <input type="hidden" id="${esc(inputId)}" value="${day}">
+        <div class="cycle-ruler-head">
+          <button type="button" class="cycle-ruler-step" data-step="-1" aria-label="เลื่อนวันตัดรอบก่อนหน้า 1 วัน">${G('chevL')}</button>
+          <div class="cycle-ruler-day"><span class="cycle-ruler-num">${day}</span><span class="cycle-ruler-unit">ของทุกเดือน</span></div>
+          <button type="button" class="cycle-ruler-step" data-step="1" aria-label="เลื่อนวันตัดรอบถัดไป 1 วัน">${G('chevR')}</button>
+        </div>
+        <div class="cycle-ruler-track" role="slider" tabindex="0" aria-label="วันตัดรอบบัญชี" aria-valuemin="${MIN}" aria-valuemax="${MAX}" aria-valuenow="${day}" aria-valuetext="วันที่ ${day} ของทุกเดือน">
+          <div class="cycle-ruler-strip">${ticks}</div>
+          <span class="cycle-ruler-needle" aria-hidden="true"></span>
+        </div>
+        <div class="cycle-ruler-hint" aria-live="polite">${rangeText(day)}</div>
+      </div>`
+    }
+
+    function rangeText(day) {
+      const r = App._cycleRange(day)
+      const left = r.daysLeft === 0 ? 'ตัดรอบวันนี้' : `ตัดรอบอีก ${r.daysLeft} วัน`
+      return `รอบปัจจุบัน <strong>${shortDate(r.start)} – ${shortDate(r.end)}</strong> · ${left}`
+    }
+
+    // Moves the strip to pos (0-based, may be fractional while dragging)
+    // and commits the nearest day to the hidden input.
+    function setPos(el, pos, { settle = false } = {}) {
+      el.classList.toggle('is-settling', settle)
+      el.style.setProperty('--pos', String(pos))
+      const day = clampDay(pos + 1)
+      const input = el.querySelector('input[type="hidden"]')
+      if (!input || Number(input.value) === day) return
+      input.value = String(day)
+      const num = el.querySelector('.cycle-ruler-num')
+      if (num) {
+        num.textContent = String(day)
+        num.classList.remove('is-bump'); void num.offsetWidth; num.classList.add('is-bump')
+      }
+      const track = el.querySelector('.cycle-ruler-track')
+      track?.setAttribute('aria-valuenow', String(day))
+      track?.setAttribute('aria-valuetext', `วันที่ ${day} ของทุกเดือน`)
+      const hint = el.querySelector('.cycle-ruler-hint')
+      if (hint) hint.innerHTML = rangeText(day)
+      window.MTSound?.play('tick')
+      const fn = el.dataset.on && App[el.dataset.on]
+      if (typeof fn === 'function') fn.call(App)
+    }
+    const snapTo = (el, day) => setPos(el, clampDay(day) - 1, { settle: true })
+    const current = el => clampDay(el.querySelector('input[type="hidden"]')?.value)
+    App._cycleRulerSet = function(el, day) { if (el) snapTo(el, day) }
+
+    if (App._cycleRulerBound) return
+    App._cycleRulerBound = true
+
+    document.addEventListener('click', e => {
+      const btn = e.target.closest?.('.cycle-ruler-step')
+      if (!btn) return
+      const el = btn.closest('.cycle-ruler')
+      snapTo(el, current(el) + Number(btn.dataset.step))
+    })
+
+    document.addEventListener('keydown', e => {
+      const track = e.target.closest?.('.cycle-ruler-track')
+      if (!track) return
+      const el = track.closest('.cycle-ruler')
+      const day = current(el)
+      const next = { ArrowLeft: day - 1, ArrowDown: day - 1, ArrowRight: day + 1, ArrowUp: day + 1,
+        PageDown: day - 5, PageUp: day + 5, Home: MIN, End: MAX }[e.key]
+      if (next === undefined) return
+      e.preventDefault()
+      snapTo(el, next)
+    })
+
+    let drag = null
+    document.addEventListener('pointerdown', e => {
+      const track = e.target.closest?.('.cycle-ruler-track')
+      if (!track || (e.pointerType === 'mouse' && e.button !== 0)) return
+      const el = track.closest('.cycle-ruler')
+      const start = parseFloat(el.style.getPropertyValue('--pos')) || 0
+      drag = { el, track, id: e.pointerId, x0: e.clientX, start, pos: start, moved: false, samples: [[e.timeStamp, e.clientX]] }
+      try { track.setPointerCapture(e.pointerId) } catch (_) {}
+      el.classList.add('is-dragging')
+      el.classList.remove('is-settling')
+    })
+    document.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return
+      const dx = e.clientX - drag.x0
+      if (!drag.moved && Math.abs(dx) < 4) return
+      drag.moved = true
+      let pos = drag.start - dx / STEP
+      // Past either end the strip gives a little, then holds.
+      if (pos < 0) pos = -Math.min(1, -pos * 0.35)
+      if (pos > MAX - 1) pos = MAX - 1 + Math.min(1, (pos - (MAX - 1)) * 0.35)
+      drag.pos = pos
+      drag.samples.push([e.timeStamp, e.clientX])
+      if (drag.samples.length > 6) drag.samples.shift()
+      setPos(drag.el, pos)
+    })
+    const end = e => {
+      if (!drag || e.pointerId !== drag.id) return
+      const { el, track, moved, samples } = drag
+      drag.el.classList.remove('is-dragging')
+      if (!moved) {
+        // A tap picks the tick under the finger.
+        const r = track.getBoundingClientRect()
+        const day = current(el) + Math.round((e.clientX - (r.left + r.width / 2)) / STEP)
+        drag = null
+        if (e.type === 'pointerup') snapTo(el, day)
+        return
+      }
+      const [t0, x0] = samples[0], [t1, x1] = samples[samples.length - 1]
+      const v = t1 > t0 ? (x1 - x0) / (t1 - t0) : 0
+      const coast = drag.pos - (v * COAST_MS) / STEP
+      drag = null
+      snapTo(el, coast + 1)
+    }
+    document.addEventListener('pointerup', end)
+    document.addEventListener('pointercancel', end)
+  })()
 
   // ── CCB due-date mode helpers (benefit screen, ccb- IDs) ────
   App._selectCCBDueDateMode = function(mode) {
@@ -11911,7 +12528,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (!next) { previewEl.innerHTML = ''; return }
     const label = (typeof Calc?.labelDate === 'function') ? Calc.labelDate(next) : next
     const days  = (typeof Calc?.daysUntilDate === 'function') ? Calc.daysUntilDate(next) : null
-    const daysSuffix = (Number.isFinite(days) && days >= 0) ? ` · ${days === 0 ? 'วันนี้' : `เหลืออีก ${days} วัน`}` : ''
+    const daysSuffix = (Number.isFinite(days) && days > 0) ? ` · เหลืออีก ${days} วัน` : (days === 0 && label !== 'วันนี้' ? ' · วันนี้' : '')
     previewEl.innerHTML = `วันชำระรอบถัดไป (โดยประมาณ): <strong>${esc(label)}</strong>${daysSuffix}`
   }
 
@@ -13505,14 +14122,28 @@ App._pickMerchant = function(name, opts = {}) {
     }
     const err = App.validateTransactionDraft?.(tx)
     if (err) { notify(err, 'error'); return }
+    const previousRec = { lastPostedAt: r.lastPostedAt, nextDueDate: r.nextDueDate, nextOccurrenceNo: r.nextOccurrenceNo }
     S.transactions.unshift(tx)
     r.lastPostedAt = info.scheduledDate  // บันทึกวันที่ due จริง ไม่ใช่วันที่กดปุ่ม
     updateRecurringNext(r)
     App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
     try { persist() } catch (_) {}
-    if (document.getElementById('sub-screen')?.classList.contains('open')) App.openRecurringScreen?.()
-    else App.render?.()
-    notify(`บันทึก "${r.name}" แล้ว`, 'success')
+    App._markNeedDone?.(id)
+    window.MTSound?.play(tx.type === 'income' ? 'till' : 'paid')
+    const refresh = () => {
+      if (document.getElementById('sub-screen')?.classList.contains('open')) App.openRecurringScreen?.()
+      else App.render?.()
+    }
+    refresh()
+    // One tap records it (spec §4.1 small bills), so เลิกทำ stays for 5 seconds.
+    App._withUndo(`บันทึก “${r.name || 'รายการประจำ'}” แล้ว`, () => {
+      S.transactions = (S.transactions || []).filter(row => row.id !== tx.id)
+      Object.assign(r, previousRec)
+      updateRecurringNext(r)
+      App._unmarkNeedDone?.(id)
+      App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
+      refresh()
+    }, () => {})
   }
 
   App.skipRecurringNow = function(id) {
@@ -18416,6 +19047,7 @@ App._pickMerchant = function(name, opts = {}) {
       monthlyContribution: readNumberInput('goal-monthly', 0),
     }
     const p = App.getGoalProgress(draft)
+    goalWakeSync(draft, p)
     hint.classList.remove('cm-in', 'cm-out')
     if (!(p.target > 0)) { hint.textContent = ''; return }
     if (p.remaining <= 0) { hint.textContent = 'ยอดตอนนี้ครบเป้าแล้ว'; hint.classList.add('cm-in'); return }
@@ -18424,6 +19056,176 @@ App._pickMerchant = function(name, opts = {}) {
     const enough = draft.monthlyContribution > 0 && draft.monthlyContribution >= p.suggestedMonthly
     hint.textContent = `ต้องออมอย่างน้อย ${money(p.suggestedMonthly)}/เดือน จึงทัน${enough ? ' · ยอดนี้ทันเป้า' : ''}`
     if (enough) hint.classList.add('cm-in')
+  }
+
+  // ── Goal wake slider (spec §6.1) ──────────────────────────────
+  // ออมต่อเดือน as 48 bars: the bars up to the value are ink, and the bars a
+  // drag sweeps over rise and settle. Under it, when the goal would be met
+  // and a ring of what is saved so far; a dashed button glides to the
+  // suggested amount. The typed #goal-monthly input stays the saved value.
+  // Each frame reads the clock itself and the loop runs until every bar has
+  // settled, so no bar is left standing on an old timestamp.
+  const WAKE_N = 48
+  const WAKE_MS = 600
+  const WAKE_STEPS = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000]
+  const wake = { at: new Float64Array(WAKE_N), raf: 0, glide: 0, driving: false, min: 0, max: 0, step: 100, v: 0, key: '' }
+  const wakeCalm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const wakeEl = () => document.querySelector('#goal-form-overlay .goal-wake')
+
+  function wakeRange(p, v) {
+    const base = Math.max(1000, (p.remaining || 0) / 6, (p.suggestedMonthly || 0) * 1.6, v * 1.25)
+    const step = WAKE_STEPS.find(s => base / s <= 60) || 50000
+    return { min: 0, max: Math.ceil(base / step) * step, step }
+  }
+  const wakeFrac = v => (wake.max > wake.min ? Math.max(0, Math.min(1, (v - wake.min) / (wake.max - wake.min))) : 0)
+
+  function wakePaint() {
+    const el = wakeEl()
+    if (!el) { cancelAnimationFrame(wake.raf); wake.raf = 0; return }
+    const now = performance.now()
+    const f = wakeFrac(wake.v)
+    let moving = false
+    el.querySelectorAll('.goal-wake-bars > i').forEach((bar, i) => {
+      const age = now - wake.at[i]
+      const w = age < WAKE_MS ? Math.pow(1 - age / WAKE_MS, 2) : 0
+      if (w > 0) moving = true
+      bar.classList.toggle('is-on', i / (WAKE_N - 1) <= f + 1e-9)
+      bar.style.setProperty('--w', w.toFixed(3))
+    })
+    wake.raf = moving ? requestAnimationFrame(wakePaint) : 0
+  }
+
+  // Sets the value from the slider: rounds to the step, writes the input,
+  // wakes the bars between the old and new value, refreshes the read-out.
+  function wakeSet(v, mark = true) {
+    v = Math.max(wake.min, Math.min(wake.max, Math.round(v / wake.step) * wake.step))
+    if (mark && !wakeCalm()) {
+      const a = Math.round(wakeFrac(wake.v) * (WAKE_N - 1))
+      const b = Math.round(wakeFrac(v) * (WAKE_N - 1))
+      const now = performance.now()
+      for (let i = Math.min(a, b); i <= Math.max(a, b); i++) wake.at[i] = now
+    }
+    const changed = v !== wake.v
+    wake.v = v
+    const input = document.getElementById('goal-monthly')
+    if (input && changed) input.value = v ? String(v) : ''
+    wake.driving = true
+    App._goalCalmHint()
+    wake.driving = false
+    if (changed) window.MTSound?.play('tick')
+    if (!wake.raf) wake.raf = requestAnimationFrame(wakePaint)
+  }
+
+  function wakeGlide(to) {
+    cancelAnimationFrame(wake.glide)
+    if (wakeCalm()) { wakeSet(to, false); return }
+    const from = wake.v
+    const t0 = performance.now()
+    const tick = now => {
+      const k = Math.min(1, (now - t0) / 520)
+      wakeSet(from + (to - from) * (1 - Math.pow(1 - k, 3)))
+      if (k < 1) wake.glide = requestAnimationFrame(tick)
+    }
+    wake.glide = requestAnimationFrame(tick)
+  }
+
+  const shortMonthYear = iso => { const d = new Date(`${iso}T00:00:00`); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('th-TH', { month: 'short', year: 'numeric' }) }
+
+  // Called from _goalCalmHint on every change in the sheet.
+  function goalWakeSync(draft, p) {
+    const el = wakeEl()
+    if (!el) return
+    const typed = Number(draft.monthlyContribution) || 0
+    // The scale only moves when the goal itself changes or a typed value
+    // falls outside it, never under the finger.
+    const key = `${p.target}|${p.remaining}|${draft.targetDate}`
+    if (!wake.driving && (key !== wake.key || typed > wake.max)) {
+      Object.assign(wake, wakeRange(p, typed), { key })
+      el.querySelector('.goal-wake-max').textContent = money(wake.max)
+      const track = el.querySelector('.goal-wake-bars')
+      track.setAttribute('aria-valuemax', String(wake.max))
+    }
+    if (!wake.driving) { wake.v = Math.min(wake.max, typed); wakePaint() }
+    const months = p.remaining > 0 && typed > 0 ? Math.ceil(p.remaining / typed) : 0
+    const end = months ? addMonthsLocal(today(), months) : ''
+    const deadline = draft.targetDate ? shortMonthYear(draft.targetDate) : ''
+    const onTime = end && draft.targetDate ? end.slice(0, 7) <= draft.targetDate.slice(0, 7) : null
+    const finish = p.remaining <= 0 ? 'ครบเป้าแล้ว' : months ? shortMonthYear(end) : 'ใส่ยอดออมต่อเดือน'
+    const sub = p.remaining <= 0 ? '' : months ? `อีก ${months} เดือน${onTime === null ? '' : ` · ${onTime ? 'ทันกำหนด' : 'ช้ากว่ากำหนด'} ${deadline}`}` : `ยังขาด ${money(p.remaining)}`
+    el.querySelector('.goal-wake-amt').textContent = money(typed)
+    const track = el.querySelector('.goal-wake-bars')
+    track.setAttribute('aria-valuenow', String(typed))
+    track.setAttribute('aria-valuetext', `${money(typed)} ต่อเดือน${months ? ` ครบเป้า ${finish}` : ''}`)
+    const card = document.querySelector('#goal-form-overlay .goal-finish')
+    if (card) {
+      card.querySelector('.goal-finish-when').textContent = finish
+      const subEl = card.querySelector('.goal-finish-sub')
+      subEl.textContent = sub
+      subEl.classList.toggle('cm-out', onTime === false)
+      card.querySelector('.goal-finish-ring').style.setProperty('--p', String(Math.max(0, Math.min(1, (p.pct || 0) / 100))))
+    }
+    const tip = document.querySelector('#goal-form-overlay .goal-suggest')
+    if (tip) {
+      const show = p.remaining > 0 && p.suggestedMonthly > 0 && p.daysLeft > 0 && Math.abs(p.suggestedMonthly - typed) >= 1
+      tip.hidden = !show
+      if (show) {
+        const v = Math.ceil(p.suggestedMonthly / wake.step) * wake.step
+        tip.dataset.v = String(v)
+        tip.textContent = `ใช้แบบแนะนำ: ${money(v)} ต่อเดือน · ทันก่อน ${deadline}`
+      }
+    }
+  }
+
+  App._goalSuggest = function(btn) {
+    const v = Number(btn?.dataset.v) || 0
+    // A suggestion above the scale widens it first, so the glide can land.
+    if (v > wake.max) {
+      wake.max = Math.ceil(v * 1.25 / wake.step) * wake.step
+      const el = wakeEl()
+      if (el) { el.querySelector('.goal-wake-max').textContent = money(wake.max); el.querySelector('.goal-wake-bars').setAttribute('aria-valuemax', String(wake.max)) }
+    }
+    wakeGlide(v)
+  }
+
+  if (!App._goalWakeBound) {
+    App._goalWakeBound = true
+    let drag = null
+    const fromX = (track, x) => { const r = track.getBoundingClientRect(); return wake.min + Math.max(0, Math.min(1, (x - r.left) / r.width)) * (wake.max - wake.min) }
+    document.addEventListener('pointerdown', e => {
+      const track = e.target.closest?.('.goal-wake-bars')
+      if (!track) return
+      cancelAnimationFrame(wake.glide)
+      drag = { track, id: e.pointerId }
+      try { track.setPointerCapture(e.pointerId) } catch (_) {}
+      wakeSet(fromX(track, e.clientX))
+    })
+    document.addEventListener('pointermove', e => { if (drag && e.pointerId === drag.id) wakeSet(fromX(drag.track, e.clientX)) })
+    const end = e => { if (drag && e.pointerId === drag.id) drag = null }
+    document.addEventListener('pointerup', end)
+    document.addEventListener('pointercancel', end)
+    document.addEventListener('keydown', e => {
+      if (!e.target.closest?.('.goal-wake-bars')) return
+      const big = Math.max(wake.step, Math.round((wake.max - wake.min) / 10 / wake.step) * wake.step)
+      const to = { ArrowRight: wake.v + wake.step, ArrowUp: wake.v + wake.step, ArrowLeft: wake.v - wake.step, ArrowDown: wake.v - wake.step, PageUp: wake.v + big, PageDown: wake.v - big, Home: wake.min, End: wake.max }[e.key]
+      if (to === undefined) return
+      e.preventDefault()
+      wakeGlide(Math.max(wake.min, Math.min(wake.max, to)))
+    })
+  }
+
+  function goalWakeHtml() {
+    wake.key = ''
+    wake.at.fill(0)
+    return `<div class="goal-wake">
+        <div class="goal-wake-head"><span class="form-label" id="goal-wake-label">ปรับยอดออมต่อเดือน</span><b class="cm-num goal-wake-amt"></b></div>
+        <div class="goal-wake-bars" role="slider" tabindex="0" aria-labelledby="goal-wake-label" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">${'<i></i>'.repeat(WAKE_N)}</div>
+        <div class="goal-wake-axis" aria-hidden="true"><span>${money(0)}</span><span class="goal-wake-max"></span></div>
+      </div>
+      <div class="goal-finish" aria-live="polite">
+        <svg class="goal-finish-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" pathLength="1"/><circle class="goal-finish-arc" cx="22" cy="22" r="18" pathLength="1"/></svg>
+        <div class="goal-finish-text"><span class="cm-caption">ครบเป้าประมาณ</span><b class="goal-finish-when"></b><span class="goal-finish-sub"></span></div>
+      </div>
+      <button type="button" class="goal-suggest" hidden onclick="App._goalSuggest(this)"></button>`
   }
 
   function openGoalFormCalm(goalId, g, goal) {
@@ -18449,6 +19251,7 @@ App._pickMerchant = function(name, opts = {}) {
           <div class="form-group"><label class="form-label" for="goal-target-date">อยากให้ครบภายใน</label><input class="form-input" type="date" id="goal-target-date" value="${esc(g?.targetDate || '')}" onchange="App._goalCalmHint()"></div>
           <div class="form-group"><label class="form-label" for="goal-monthly">ออมต่อเดือน (฿)</label><input class="form-input" type="number" inputmode="decimal" min="0" id="goal-monthly" value="${g?.monthlyContribution || ''}" placeholder="0" ${sync}></div>
         </div>
+        ${goalWakeHtml()}
         <p class="cm-hint goal-monthly-hint" id="goal-monthly-hint" aria-live="polite"></p>
         <div class="form-group"><span class="form-label" id="goal-status-label">สถานะ</span><div class="cm-seg goal-form-seg" role="group" aria-labelledby="goal-status-label">${seg('goal-status', [['active', 'กำลังทำ'], ['completed', 'สำเร็จแล้ว'], ['archived', 'เก็บถาวร']], goal.status)}</div></div>
         ${g ? `<button type="button" class="cm-btn text danger goal-form-delete" onclick="App.deleteGoal(${MTSafeRender.jsArg(g.id)})">ลบเป้าหมาย</button>` : ''}
@@ -21215,10 +22018,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     if (intent === 'actions') {
       const actions = ctx.intelligence ? FinanceIntelligence.actionProposals(ctx.intelligence) : []
-      return ans('sparkle', 'สิ่งที่ระบบช่วยทำได้',
+      // The Calm thread shows each proposal as an approval card (askApproveCalm).
+      return { ...ans('sparkle', 'สิ่งที่ระบบช่วยทำได้',
         actions.length
           ? actions.map((a,i)=>`${i+1}. ${esc(a.title)} — ${esc(a.preview)}<br><button class="chip" onclick="App.openFinanceActionPreview(${MTSafeRender.jsArg(a.id)})">ดูตัวอย่าง</button>`).join('<br>')
-          : 'ตอนนี้ยังไม่มีสิ่งที่เหมาะจะให้ระบบช่วยทำ')
+          : 'ตอนนี้ยังไม่มีสิ่งที่เหมาะจะให้ระบบช่วยทำ'),
+        actions: actions.map(a => ({ id: a.id, type: a.type, title: a.title, preview: a.preview })) }
     }
 
     if (intent === 'health_score') {
@@ -21982,11 +22787,53 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       .replace(/(^|>)[ \t]+/g, '$1')
   }
 
-  function askThreadCalm() {
+  // Approval card (spec §4.8): a proposal the user says yes or no to in the
+  // chat; yes runs it here (App.applyFinanceAction with stay), and the card
+  // keeps the outcome.
+  const ASK_DONE_CALM = { goal: 'สร้างเป้าหมายแล้ว · ดูได้ที่ เป้าหมาย', recurring: 'เพิ่มรายการประจำแล้ว · ดูได้ที่ รายการประจำ' }
+  function askApproveCalm(m, i, a) {
     const I = window.MTIcons
-    return ASK_THREAD_CALM.map(m => m.role === 'q'
-      ? `<div class="ask-msg is-q"><p>${esc(m.text)}</p></div>`
-      : `<div class="ask-msg is-a"><div class="ask-a-head">${I.tile(I.has(m.icon) ? m.icon : 'chat', { size: 'sm' })}<b>${esc(plainC(m.title))}</b></div><div class="ask-a-body">${askBodyCalm(m.body).split(/<br\s*\/?>/i).filter(part => part.trim()).map(part => `<p>${part}</p>`).join('')}</div></div>`).join('')
+    const goal = a.type === 'create_goal'
+    const done = m.decisions?.[a.id]
+    const foot = done
+      ? `<p class="ask-approve-done${done === 'skip' ? '' : ' cm-in'}" role="status">${done === 'skip' ? 'ข้ามไปแล้ว' : `${I.glyph('check', 16)}${esc(ASK_DONE_CALM[done] || 'ทำแล้ว')}`}</p>`
+      : `<div class="ask-approve-actions"><button type="button" class="cm-btn ghost" onclick="App._askDecide(${i}, ${jsArgF(a.id)}, false)">ไม่ใช่ตอนนี้</button><button type="button" class="cm-btn" onclick="App._askDecide(${i}, ${jsArgF(a.id)}, true)">${goal ? 'สร้างเป้าหมาย' : 'ตั้งเป็นประจำ'}</button></div><button type="button" class="cm-btn text sm ask-approve-why" onclick="App.openFinanceActionPreview(${jsArgF(a.id)})">ดูเหตุผล</button>`
+    return `<div class="ask-approve" data-action="${esc(a.id)}"><div class="ask-approve-head">${I.tile(goal ? 'target' : 'recurring', { size: 'sm' })}<span class="ask-approve-text"><b>${esc(plainC(a.title))}</b><small>${esc(plainC(a.preview))}</small></span></div>${foot}</div>`
+  }
+
+  function askAnswerCalm(m, i) {
+    const I = window.MTIcons
+    const cards = (m.actions || []).length
+      ? `<p>อนุมัติทีละอย่าง ทุกอย่างย้อนกลับได้ที่ ผู้ช่วยส่วนตัว</p>${m.actions.map(a => askApproveCalm(m, i, a)).join('')}`
+      : ''
+    const body = cards || askBodyCalm(m.body).split(/<br\s*\/?>/i).filter(part => part.trim()).map(part => `<p>${part}</p>`).join('')
+    return `<div class="ask-msg is-a${cards ? ' has-cards' : ''}${m.fresh ? ' is-new' : ''}" data-i="${i}"><div class="ask-a-wrap"><div><div class="ask-a-head">${I.tile(I.has(m.icon) ? m.icon : 'chat', { size: 'sm' })}<b>${esc(plainC(m.title))}</b></div><div class="ask-a-body">${body}</div></div></div></div>`
+  }
+
+  function askThreadCalm() {
+    return ASK_THREAD_CALM.map((m, i) => m.role === 'q'
+      ? `<div class="ask-msg is-q${m.fresh ? ' is-new' : ''}"><p>${esc(m.text)}</p></div>`
+      : askAnswerCalm(m, i)).join('')
+  }
+
+  App._askDecide = function(i, id, yes) {
+    const m = ASK_THREAD_CALM[i]
+    if (!m || m.decisions?.[id]) return
+    let outcome = 'skip'
+    if (yes) {
+      outcome = App.applyFinanceAction(id, { stay: true })
+      if (outcome === 'form') return
+      if (!outcome) { toast('ทำรายการนี้ไม่ได้แล้ว ข้อมูลอาจเปลี่ยนไป', 'info'); return }
+      window.MTSound?.play('paid')
+    }
+    m.decisions = { ...(m.decisions || {}), [id]: outcome }
+    const card = document.querySelector(`#ask-answer-box .ask-msg[data-i="${i}"] .ask-approve[data-action="${CSS.escape(id)}"]`)
+    const a = (m.actions || []).find(x => x.id === id)
+    if (card && a) {
+      card.outerHTML = askApproveCalm(m, i, a)
+      document.querySelector(`#ask-answer-box .ask-msg[data-i="${i}"] .ask-approve[data-action="${CSS.escape(id)}"] .ask-approve-done`)?.setAttribute('tabindex', '-1')
+      document.querySelector(`#ask-answer-box .ask-msg[data-i="${i}"] .ask-approve[data-action="${CSS.escape(id)}"] .ask-approve-done`)?.focus({ preventScroll: true })
+    }
   }
 
   App.openAskMyMoney = function() {
@@ -22027,36 +22874,30 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     askRotateStop = () => { stop(); overlay.hidden = true; overlay.remove(); input.placeholder = placeholder; askRotateStop = null }
   }
 
-  // A new answer: a shimmer while it "thinks", then its first plain line types
-  // in, its key figure is highlighted, and the rest of the answer fades in.
+  // A new answer (spec §4.8): three dots while it "thinks", then the answer
+  // opens downward (grid rows 0fr → 1fr) and its key figure is highlighted.
+  // Screen readers hear the finished answer once.
   function playAskAnswerCalm(msgEl) {
     const M = window.MTMotion
-    if (!M || !msgEl || M.reduced()) return
-    const paras = Array.from(msgEl.querySelectorAll('.ask-a-body > p'))
-    const first = paras.find(p => !p.children.length && p.textContent.trim())
-    const rest = paras.filter(p => p !== first)
-    const head = msgEl.querySelector('.ask-a-head')
-    const body = msgEl.querySelector('.ask-a-body')
-    if (!first || !body) return
-    const text = first.textContent
+    if (!msgEl) return
+    const first = Array.from(msgEl.querySelectorAll('.ask-a-body > p')).find(p => !p.children.length && p.textContent.trim())
     const idx = ASK_THREAD_CALM.length
-    // Screen readers hear the finished answer once, not each typed frame.
+    const highlight = () => { if (first && App._highlightFigureHtml) first.innerHTML = App._highlightFigureHtml(first.textContent, `ask:${idx}`) }
+    if (!M || M.reduced()) { msgEl.classList.remove('is-new'); msgEl.classList.add('is-open'); highlight(); return }
     const live = msgEl.closest('[aria-live]')
     live?.setAttribute('aria-busy', 'true')
-    head?.setAttribute('hidden', '')
-    rest.forEach(p => { p.setAttribute('hidden', ''); p.classList.add('ask-later') })
-    first.innerHTML = '<span class="cm-shiny">กำลังคิด…</span>'
+    msgEl.classList.add('is-thinking')
+    msgEl.insertAdjacentHTML('afterbegin', '<span class="ask-dots" role="status" aria-label="กำลังคิด"><i></i><i></i><i></i></span>')
     setTimeout(() => {
-      if (!first.isConnected) return
-      head?.removeAttribute('hidden')
-      M.typeText(first, text).then(() => {
-        if (!first.isConnected) return
-        first.innerHTML = App._highlightFigureHtml ? App._highlightFigureHtml(text, `ask:${idx}`) : esc(text)
-        rest.forEach(p => p.removeAttribute('hidden'))
-        if (rest.length) M.blurFade(body, { selector: ':scope > .ask-later', max: 4 })
-        live?.removeAttribute('aria-busy')
-      })
-    }, 420)
+      if (!msgEl.isConnected) return
+      msgEl.querySelector('.ask-dots')?.remove()
+      msgEl.classList.remove('is-thinking')
+      void msgEl.offsetHeight // start the open from 0fr at full width
+      msgEl.classList.add('is-open')
+      highlight()
+      live?.removeAttribute('aria-busy')
+      setTimeout(() => msgEl.classList.remove('is-new'), 450)
+    }, 450)
   }
 
   function submitAskCalm(q) {
@@ -22065,12 +22906,14 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (!q) return
     let r
     try { r = buildAskAnswer(q) } catch (_) { r = { icon: '', title: 'ยังตอบไม่ได้', body: 'ประมวลผลคำถามนี้ไม่สำเร็จ ลองถามใหม่อีกครั้ง' } }
-    ASK_THREAD_CALM.push({ role: 'q', text: q }, { role: 'a', icon: r.icon, title: r.title, body: r.body })
+    ASK_THREAD_CALM.forEach(m => { m.fresh = false })
+    ASK_THREAD_CALM.push({ role: 'q', text: q, fresh: true }, { role: 'a', icon: r.icon, title: r.title, body: r.body, actions: r.actions || null, fresh: true })
     while (ASK_THREAD_CALM.length > 20) ASK_THREAD_CALM.shift()
     if (input) input.value = ''
     askRotateStop?.()
     const box = document.getElementById('ask-answer-box')
     if (box) box.innerHTML = askThreadCalm()
+    ASK_THREAD_CALM.forEach(m => { m.fresh = false })
     document.querySelector('.ask-calm .ask-intro')?.setAttribute('hidden', '')
     document.querySelector('.ask-calm .ask-quick')?.removeAttribute('hidden')
     const scroll = document.getElementById('ask-scroll')
@@ -22125,7 +22968,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         </div>
         <div class="fin-preview-actions">
           <button type="button" class="cm-btn ghost" onclick="App.closeDynamicSheet('fin-action-sheet')">ยกเลิก</button>
-          <button type="button" class="cm-btn" onclick="App.applyFinanceAction(${jsArgF(action.id)})">${goal ? 'สร้างเป้าหมาย' : 'เพิ่มรายการประจำ'}</button>
+          <button type="button" class="cm-btn" onclick="App.applyFinanceAction(${jsArgF(action.id)})">${goal ? 'สร้างเป้าหมาย' : 'ตั้งเป็นประจำ'}</button>
         </div>
       </div>`)
   }
@@ -22541,10 +23384,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     }
   }
 
-  App.applyFinanceAction = function(actionId) {
+  // opts.stay (the Ask approval card): do it without leaving the chat and
+  // report what happened: 'goal' | 'recurring' | 'form' (the form opened) | false.
+  App.applyFinanceAction = function(actionId, opts = {}) {
     const ctx = FinanceIntelligence.buildContext(S)
     const action = FinanceIntelligence.actionProposals(ctx).find(a => a.id === actionId)
-    if (!action) return
+    if (!action) return false
     App.closeDynamicSheet?.('fin-action-sheet')
     if (action.type === 'create_goal') {
       S.goals ||= []
@@ -22559,9 +23404,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       persist('finance-action')
       FinanceIntelligence.recordRecommendationOutcome(action.id, 'goal_created', { goalId:S.goals[0].id })
       FinanceIntelligence.recordActionLog({ type:'create_goal', title:action.title, payload:{ goalId:S.goals[0].id } })
+      if (opts.stay) return 'goal'
       toast('สร้างเป้าหมายเงินสำรองแล้ว', 'success')
       App.openGoalsScreen?.()
-      return
+      return 'goal'
     }
     if (action.type === 'create_recurring') {
       const rec = financeRecurringFromMerchant(action.payload)
@@ -22573,16 +23419,19 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         if (nameEl) nameEl.value = action.payload.merchant || ''
         if (amountEl) amountEl.value = Math.round(Number(action.payload.amount || 0)) || ''
         toast('เลือกกระเป๋าและหมวดหมู่ แล้วกดบันทึก')
-        return
+        return 'form'
       }
       S.recurring ||= []
       S.recurring.unshift(rec)
       persist('finance-action')
       FinanceIntelligence.recordRecommendationOutcome(action.id, 'recurring_created', { recurringId:rec.id })
       FinanceIntelligence.recordActionLog({ type:'create_recurring', title:action.title, payload:{ recurringId:rec.id } })
+      if (opts.stay) return 'recurring'
       toast('เพิ่มรายการประจำแล้ว', 'success')
       App.openRecurringScreen?.()
+      return 'recurring'
     }
+    return false
   }
 
   App.saveFinanceCoachProfile = function() {
@@ -22868,28 +23717,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   if (typeof App === 'undefined' || typeof S === 'undefined') return
   const M = () => window.MTMotion || null
 
-  // ── Kept from the old suite: toast exit, sub-screen exit, merchant clear ──
-  // ui_v2.css animates .toast.mt-hiding and #sub-screen.mt-sub-closing.
-  ;(function _patchToast() {
-    const _origT = window.toast
-    if (!_origT) return
-    window.toast = function (msg, type = 'info') {
-      const result = _origT(msg, type)
-      const toasts = document.getElementById('toast-container')?.querySelectorAll('.toast')
-      const latest = toasts && toasts[toasts.length - 1]
-      if (latest && !latest._mtPatchedRemove) {
-        latest._mtPatchedRemove = true
-        const _origRemove = latest.remove.bind(latest)
-        latest.remove = function () {
-          if (!latest.isConnected) return _origRemove()
-          latest.classList.add('mt-hiding')
-          setTimeout(_origRemove, 230)
-        }
-      }
-      return result
-    }
-  })()
-
+  // ── Kept from the old suite: sub-screen exit, merchant clear ──
+  // Toast exits live in toast_v2.js. ui_v2.css animates #sub-screen.mt-sub-closing.
   // The exit plays for 240ms before the real close. A screen opened in that
   // window cancels the pending close, so it is never shut by the old one.
   const _prevCloseSubScreen = App.closeSubScreen?.bind(App)
@@ -22968,6 +23797,106 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   else _ensureNavBlur()
 
   // ── Home (spec §4.1) ──
+  // A row of "ต้องจัดการ" that was paid or recorded is marked here by its id,
+  // so its leaving row shows a tick and a strike-through first (skip, postpone
+  // and other exits just fold away). Marks last a few seconds.
+  const NEED_DONE_HOLD = 700
+  const _needDone = new Map()
+  App._markNeedDone = function (id) { if (id != null && id !== '') _needDone.set(JSON.stringify(id), Date.now()) }
+  App._unmarkNeedDone = function (id) { _needDone.delete(JSON.stringify(id)) }
+  function needWasDone (key) {
+    const now = Date.now()
+    for (const [quoted, at] of _needDone) {
+      if (now - at > 4000) { _needDone.delete(quoted); continue }
+      if (key && key.includes(quoted)) return true
+    }
+    return false
+  }
+
+  // Pull the net-worth card down to sync (bencho Main): the card stretches as
+  // a ring fills; past 48px "ปล่อยเพื่อซิงก์", and letting go refreshes prices
+  // and the cloud copy. Only from the top of the page, never from a button.
+  const PULL_MAX = 90
+  const PULL_READY = 48
+  const PULL_LABELS = { idle: '', pull: 'ดึงลงเพื่อซิงก์', ready: 'ปล่อยเพื่อซิงก์', sync: 'กำลังซิงก์…' }
+  App._homePullDistance = dy => Math.round(PULL_MAX * (1 - Math.exp(-Math.max(0, dy) / 150)) * 10) / 10
+  let _pull = null
+  let _syncing = false
+  const heroOf = target => {
+    const hero = target?.closest?.('#dashboard-content .home-hero')
+    return hero && !target.closest('button, a, input, select, textarea') ? hero : null
+  }
+  const scrollTopOf = el => {
+    for (let n = el?.parentElement; n; n = n.parentElement) if (n.scrollHeight > n.clientHeight && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) return n.scrollTop
+    return document.scrollingElement?.scrollTop || 0
+  }
+  function setPull (hero, px, phase) {
+    if (!hero) return
+    hero.style.setProperty('--pull', px + 'px')
+    hero.style.setProperty('--pull-p', String(Math.min(1, px / PULL_READY)))
+    hero.dataset.pull = phase
+    const label = hero.querySelector('.home-ptr-label')
+    if (label && label.textContent !== PULL_LABELS[phase]) label.textContent = PULL_LABELS[phase]
+  }
+  function pullStart (target, y) {
+    if (_syncing || S.page !== 'dashboard') return
+    const hero = heroOf(target)
+    if (!hero || scrollTopOf(hero) > 0) return
+    _pull = { hero, y0: y, px: 0, active: false }
+  }
+  function pullMove (y, e) {
+    if (!_pull) return
+    const dy = y - _pull.y0
+    if (!_pull.active) {
+      if (dy < -4) { _pull = null; return }
+      if (dy < 8) return
+      _pull.active = true
+      _pull.hero.classList.add('is-pulling')
+    }
+    if (e?.cancelable) e.preventDefault()
+    _pull.px = App._homePullDistance(dy)
+    setPull(_pull.hero, _pull.px, _pull.px >= PULL_READY ? 'ready' : 'pull')
+  }
+  function pullEnd () {
+    const p = _pull
+    _pull = null
+    if (!p?.active) return
+    p.hero.classList.remove('is-pulling')
+    if (p.px >= PULL_READY) App._homeSync(p.hero)
+    else setPull(p.hero, 0, 'idle')
+  }
+  document.addEventListener('touchstart', e => { if (e.touches.length === 1) pullStart(e.target, e.touches[0].clientY) }, { passive: true })
+  document.addEventListener('touchmove', e => { if (_pull) pullMove(e.touches[0].clientY, e) }, { passive: false })
+  document.addEventListener('touchend', pullEnd, { passive: true })
+  document.addEventListener('touchcancel', pullEnd, { passive: true })
+  document.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0) pullStart(e.target, e.clientY) })
+  document.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && _pull) pullMove(e.clientY, e) })
+  document.addEventListener('pointerup', e => { if (e.pointerType === 'mouse') pullEnd() })
+
+  App._homeSync = async function (hero) {
+    if (_syncing) return false
+    _syncing = true
+    setPull(hero, 44, 'sync')
+    hero?.classList.add('is-syncing')
+    const A = window.MTAuthSync
+    const st = A?.state || {}
+    const jobs = [Promise.resolve().then(() => App.refreshMarketPrices?.())]
+    if (st.session?.access_token && !st.locked && st.dataKey && typeof A.syncNow === 'function') {
+      jobs.push(A.syncNow({ direction: st.dirty ? 'push' : 'pull', silent: true }))
+    }
+    // The ring spins for at least a moment, so a fast sync still reads as one.
+    const results = await Promise.allSettled([...jobs, new Promise(r => setTimeout(r, 700))])
+    hero?.classList.remove('is-syncing')
+    setPull(hero, 0, 'idle')
+    await new Promise(r => setTimeout(r, 380))
+    _syncing = false
+    try { App.recalculateWalletBalances?.({ save: false, recordSnapshot: true }) } catch (_) {}
+    if (S.page === 'dashboard') App.renderDashboard?.()
+    const failed = results.some(r => r.status === 'rejected')
+    toast(failed ? 'ซิงก์ไม่สำเร็จ ลองอีกครั้ง' : 'ข้อมูลล่าสุดแล้ว', failed ? 'error' : 'success')
+    return !failed
+  }
+
   // Before render: what the hero said and which "ต้องจัดการ" rows were there.
   const needKey = row => row.querySelector('.home-need-pay')?.getAttribute('onclick') || row.getAttribute('onclick') || ''
   MTScreenHooks.register('dashboard', 'motion.snapshot', function (context) {
@@ -23024,17 +23953,27 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (list && gone.length && !m.reduced()) {
       const wasHidden = needs.hidden
       needs.hidden = false
+      let anyDone = false
       const ghosts = gone.map(r => {
         const ghost = r.clone
         ghost.classList.add('home-need-ghost')
         ghost.setAttribute('aria-hidden', 'true')
         ghost.setAttribute('inert', '')
+        // Paid or recorded (not skipped or moved): tick it, strike it, then fold it away.
+        if (needWasDone(r.key)) {
+          anyDone = true
+          ghost.classList.add('is-done')
+          const btn = ghost.querySelector('.home-need-pay')
+          const check = '<span class="home-need-check"><span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 12.5l4 4 9-9.5" pathLength="24" stroke-dasharray="24"/></svg></span></span>'
+          btn ? btn.outerHTML = check : ghost.insertAdjacentHTML('beforeend', check)
+        }
         const rows = list.querySelectorAll('.home-need-row')
         const anchor = rows[r.index]
         anchor ? anchor.closest('.home-needs-list > *').before(ghost) : list.appendChild(ghost)
         return ghost
       })
-      Promise.all(ghosts.map(g => m.leave(g))).then(() => {
+      const hold = anyDone ? new Promise(resolve => setTimeout(resolve, NEED_DONE_HOLD)) : Promise.resolve()
+      hold.then(() => Promise.all(ghosts.map(g => m.leave(g)))).then(() => {
         ghosts.forEach(g => g.remove())
         if (wasHidden && !list.querySelector('.home-need-row')) needs.hidden = true
       })
@@ -23044,7 +23983,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     // Net worth changed (a save, a refresh): roll the new figure in.
     const hero = content.querySelector('[data-val-key="dashboard-net-worth"]')
     const now = hero?.textContent.trim() || ''
-    if (hero && before.net && now !== before.net && !before.net.includes('*')) m.roll(hero, now)
+    if (hero && before.net && now !== before.net && !before.net.includes('*')) m.roll(hero, now, { from: before.net })
   }
 
   // ── Reports: a period or view switch blurs the new body in; the same
@@ -23063,7 +24002,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (before.key !== key) {
       if (App._suppressScreenAnimations) return
       m.blurFade(body, { max: 6 })
-    } else if (hero && !hero.children.length && before.hero && before.hero !== now.hero && !before.hero.includes('*')) m.roll(hero, now.hero)
+    } else if (hero && !hero.children.length && before.hero && before.hero !== now.hero && !before.hero.includes('*')) m.roll(hero, now.hero, { from: before.hero })
   }, { priority: 900 })
 
   // ── Transactions: a new filter (month, type, wallet, category) blurs the
@@ -23108,9 +24047,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     ink.insertAdjacentHTML('afterend', `<div class="cc-pay-flow" aria-hidden="true">${m.flowHtml(walletFlowEnd(from), walletFlowEnd(card), fmt(pay.amount))}</div>`)
     const box = ink.nextElementSibling
     const amountEl = ink.querySelector('.cc-ink-amount')
-    const target = amountEl?.textContent || ''
+    const target = amountEl?.textContent.trim() || ''
+    // The figure before this payment: the new due amount plus what was paid.
+    const due = Number(target.replace(/[^0-9.-]/g, ''))
+    const before = /\d/.test(target) && Number.isFinite(due) ? fmt(due + Number(pay.amount || 0)) : ''
     m.playFlow(box.querySelector('.cm-flow')).then(() => {
-      if (amountEl?.isConnected) m.roll(amountEl, target)
+      if (amountEl?.isConnected) m.roll(amountEl, target, { from: before })
       setTimeout(() => { if (box.isConnected) m.leave(box).then(() => box.remove()) }, 1200)
     })
     return result
@@ -23137,7 +24079,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         if (walletId && document.querySelector(`#sub-screen.open ${opts.screen}[data-wallet-id="${CSS.escape(walletId)}"]`)) App.openWalletDetail?.(walletId, false)
         const fresh = document.querySelector(`#sub-screen.open ${opts.screen} ${opts.hero}`)
         const now = fresh?.textContent.trim() || ''
-        if (m && fresh && before && now && now !== before && !now.includes('*') && !fresh.children.length) m.roll(fresh, now)
+        if (m && fresh && before && now && now !== before && !now.includes('*') && !fresh.children.length) m.roll(fresh, now, { from: before })
       }
       const result = prev?.(...args)
       Promise.resolve(result).then(done, done)
@@ -23553,6 +24495,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       settings: [
         { title: 'ทั่วไป', rows: [
           { icon: 'moon', label: 'รูปลักษณ์', keywords: 'appearance theme dark mode โหมดมืด ธีม การแสดงผล', value: App._themeModeLabel(themeMode()), onclick: 'App.openAppearanceScreen()' },
+          { icon: 'bell', label: 'เสียงตอบสนอง', keywords: 'sound sounds เสียง feedback haptic', value: App._soundSummary(), onclick: 'App.openSoundSettings()' },
           { icon: 'lock', label: 'ล็อกแอป', keywords: 'app lock ความปลอดภัย', desc: lockStatus.supported ? '' : 'ต้องใช้ HTTPS/PWA ที่รองรับ Web Crypto', value: lockStatus.enabled ? 'เปิดอยู่' : 'ปิดอยู่', onclick: 'MTAppLock.openSettings()' }
         ], after: lockStatus.enabled ? `<button type="button" class="cm-btn ghost more-lock-now" onclick="MTAppLock.lockNow()">${MTIcons.glyph('lock', 20)}ล็อกแอปตอนนี้</button>` : '' },
         { title: 'เชื่อมต่อ', wrapId: 'shortcut-token-settings', rows: [
@@ -23611,6 +24554,75 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   App._refreshAppearanceScreen = function () {
     const body = document.querySelector('#sub-screen.open .appearance-calm')
     if (body) body.innerHTML = App._appearanceBody()
+  }
+
+  // ── Feedback sounds · Calm Minimal (docs/UI_DESIGN_SPEC.md §4.10) ─────
+  // Off by default; sounds_v2.js (window.MTSound) plays them.
+  const SOUND_ROWS = [
+    ['paid', 'จ่ายแล้ว', 'ชำระบิลหรือบัตรสำเร็จ', 'income', [8, 14, 10, 6]],
+    ['till', 'เงินเข้า', 'บันทึกรายรับ · นำเข้า statement เสร็จ', 'primary', [6, 16, 12, 18]],
+    ['tick', 'แตะ', 'สลับแท็บและตัวเลือก', 'amber', [4, 10, 4, 4]]
+  ]
+  const soundPrefs = () => window.MTSound?.prefsOf?.(S.settings) || { on: S.settings?.sounds?.on === true, level: S.settings?.sounds?.level || 'mid' }
+  const SOUND_LEVELS = [['low', 'เบา'], ['mid', 'กลาง'], ['high', 'ดัง']]
+  App._playSound = (name, opts) => window.MTSound?.play(name, opts) || false
+  App._soundSummary = function () {
+    const p = soundPrefs()
+    return p.on ? `เปิด · ${(SOUND_LEVELS.find(l => l[0] === p.level) || SOUND_LEVELS[1])[1]}` : 'ปิดอยู่'
+  }
+
+  App._soundBody = function () {
+    const p = soundPrefs()
+    const play = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>'
+    const rows = SOUND_ROWS.map(([key, name, when, tone, bars]) => `<div class="cm-row sound-row">
+        <span class="cm-wave tone-${tone}" aria-hidden="true">${bars.map(h => `<i style="--h:${h}"></i>`).join('')}</span>
+        <span class="cm-row-main"><span class="cm-row-title">${name}</span><span class="cm-row-sub">${when}</span></span>
+        <button type="button" class="sound-play" data-sound="${key}" aria-label="ฟังเสียง ${name}" onclick="App._previewSound('${key}', this)">${play}</button>
+      </div>`).join('')
+    return `<div class="cm-card"><div class="cm-row sound-toggle-row">
+        <span class="cm-row-main"><span class="cm-row-title">เปิดเสียงตอบสนอง</span><span class="cm-row-sub">เสียงสั้น ๆ เมื่อบันทึกหรือชำระสำเร็จ · ปิดไว้เป็นค่าเริ่มต้น</span></span>
+        <button type="button" class="cm-toggle" role="switch" aria-checked="${p.on ? 'true' : 'false'}" aria-label="เปิดเสียงตอบสนอง" onclick="App._setSoundOn(${p.on ? 'false' : 'true'})"></button>
+      </div></div>
+      <div class="cm-label"><span>ระดับเสียง</span></div>
+      <div class="cm-seg sound-level${p.on ? '' : ' is-off'}" role="group" aria-label="ระดับเสียง">${SOUND_LEVELS.map(([key, label]) => `<button type="button" data-level="${key}" aria-pressed="${p.level === key ? 'true' : 'false'}" onclick="App._setSoundLevel('${key}')">${label}</button>`).join('')}</div>
+      <div class="cm-label"><span>เสียงที่ใช้ · แตะปุ่มเล่นเพื่อฟัง</span></div>
+      <div class="cm-card">${rows}</div>
+      <p class="cm-caption sound-note">ถ้าเครื่องอยู่ในโหมดเงียบ อาจไม่ได้ยินเสียง</p>`
+  }
+
+  App.openSoundSettings = function () {
+    App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${MTIcons.glyph('chevL', 22)}</button><h2>เสียงตอบสนอง</h2></div>
+      <div class="sub-scroll sound-calm">${App._soundBody()}</div>`)
+  }
+
+  const refreshSound = () => {
+    const body = document.querySelector('#sub-screen.open .sound-calm')
+    if (body) body.innerHTML = App._soundBody()
+    App.renderMore?.()
+  }
+  App._setSoundOn = function (on) {
+    const p = soundPrefs()
+    S.settings.sounds = { on: !!on, level: p.level }
+    persist('settings')
+    refreshSound()
+    if (on) window.MTSound?.play('tick')
+  }
+  App._setSoundLevel = function (level) {
+    if (!SOUND_LEVELS.some(l => l[0] === level)) return
+    S.settings.sounds = { on: soundPrefs().on, level }
+    persist('settings')
+    refreshSound()
+    // The level is heard at once, even while sounds are off.
+    window.MTSound?.play('tick', { preview: true, level })
+  }
+  App._previewSound = function (key, btn) {
+    if (!window.MTSound?.play(key, { preview: true })) return toast('เครื่องนี้เล่นเสียงไม่ได้', 'info')
+    const wave = btn?.closest('.sound-row')?.querySelector('.cm-wave')
+    if (!wave) return
+    wave.classList.remove('is-playing')
+    void wave.offsetWidth
+    wave.classList.add('is-playing')
+    setTimeout(() => wave.classList.remove('is-playing'), key === 'tick' ? 160 : 420)
   }
 
   App._renderMoreCalm = function (content) {
@@ -23796,6 +24808,26 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     context.metadata.transactionMonth = (S.tx?.date || getTODAY()).slice(0, 7)
   }, { phase:'before', priority:20 })
 
+  // The save button turns green with a check while the sheet slides away (spec §4.3).
+  MTScreenHooks.register('transactionSave', 'addtx.saved-check', function (context) {
+    if (context.result !== true) return
+    const btn = document.querySelector('#add-tx-content .tx-save-btn')
+    if (!btn) return
+    const amountText = (btn.textContent.match(/[+\u2212]?฿[\d,.]+/) || [''])[0]
+    btn.classList.add('is-saved')
+    btn.innerHTML = `${window.MTIcons?.glyph?.('check', 20) || ''}<span></span>`
+    btn.querySelector('span').textContent = amountText ? `บันทึกแล้ว ${amountText}` : 'บันทึกแล้ว'
+  }, { priority:30 })
+
+  // Income gets the till sound (feedback sounds, off by default).
+  MTScreenHooks.register('transactionSave', 'sounds.capture-type', function (context) {
+    context.metadata.transactionType = S.tx?.type || ''
+  }, { phase:'before', priority:21 })
+  MTScreenHooks.register('transactionSave', 'sounds.till', function (context) {
+    if (context.result !== true) return
+    if (context.metadata.transactionType === 'income') window.MTSound?.play('till')
+  }, { priority:40 })
+
   MTScreenHooks.register('transactionSave', 'budgets.check-after-save', function (context) {
     if (context.result !== true) return
     const txMonth = context.metadata.transactionMonth
@@ -23838,6 +24870,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (!sheet) return
     const overlay = sheet.closest('.overlay.open')
     if (!overlay) return
+    // The transaction detail sheet has its own peek-to-full drag (txPeekSheet).
+    if (sheet.classList.contains('tx-sheet-peekable')) return
     _sh = sheet
     _ov = overlay
     _st = { y: e.touches[0].clientY, t: Date.now() }
@@ -23888,6 +24922,279 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (_sh) _cleanup(_sh)
     _sh = _ov = _st = null
   }, { passive: true })
+})()
+
+/* ============================================================
+   Card payment slide (docs/UI_DESIGN_SPEC.md §4.4)
+   Drag the knob past the mark (72%) to pay: the track floods with ink,
+   the knob spins while the payment is saved, then turns into a check on
+   --income before the sheet closes. Enter/Space on the knob and the
+   ยืนยันด้วยปุ่มแทน button pay without dragging. A refused payment (a field
+   error from App.saveCCPay) slides the knob back.
+   ============================================================ */
+;(function ccPaySlide(){
+  const MARK = 0.72
+  const FLOOD_MS = 320
+  const BUSY_MS = 450
+  const PAID_MS = 900
+  const el = () => document.getElementById('cc-pay-slide')
+  const reduced = () => !!window.MTMotion?.reduced?.()
+  let pending = false
+
+  function geometry(slide) {
+    const knob = slide.querySelector('.cc-pay-slide-knob')
+    const pad = 6
+    const max = Math.max(1, slide.clientWidth - pad * 2 - knob.offsetWidth)
+    return { knob, pad, max }
+  }
+  function setX(slide, x, max) {
+    slide.style.setProperty('--x', `${Math.round(x)}px`)
+    slide.style.setProperty('--p', Math.max(0, Math.min(1, x / max)).toFixed(3))
+  }
+
+  App._syncCCPaySlide = function(cashAmount) {
+    const slide = el()
+    if (!slide || slide.dataset.state !== 'idle') return
+    const amount = Calc.fmt(cashAmount || 0)
+    slide.dataset.amount = cashAmount > 0 ? amount : ''
+    const label = slide.querySelector('.cc-pay-slide-label')
+    if (label) label.textContent = cashAmount > 0 ? `เลื่อนเพื่อชำระ ${amount}` : 'ใส่ยอดที่ชำระ'
+    const knob = slide.querySelector('.cc-pay-slide-knob')
+    if (knob) knob.setAttribute('aria-label', `ชำระ ${amount}: เลื่อนไปทางขวา หรือกด Enter เพื่อยืนยัน`)
+  }
+
+  function reset(slide) {
+    slide.dataset.state = 'idle'
+    setX(slide, 0, 1)
+    App.updateCCPayPreview?.()
+  }
+
+  function complete(slide) {
+    if (slide.dataset.state !== 'idle') return
+    const { max } = geometry(slide)
+    setX(slide, max, max)
+    slide.dataset.state = 'flood'
+    const label = slide.querySelector('.cc-pay-slide-label')
+    if (label) label.textContent = 'กำลังบันทึก'
+    setTimeout(() => {
+      if (!slide.isConnected) return
+      slide.dataset.state = 'busy'
+      setTimeout(() => {
+        if (!slide.isConnected) return
+        pending = true
+        try { App.saveCCPay() } finally { pending = false }
+        // Still busy: the payment was refused with a field error, so let the user fix it.
+        if (slide.isConnected && slide.dataset.state === 'busy') reset(slide)
+      }, reduced() ? 0 : BUSY_MS)
+    }, reduced() ? 0 : FLOOD_MS)
+  }
+
+  App._ccPayPaidThenClose = function() {
+    const slide = el()
+    if (!pending || !slide) return false
+    slide.dataset.state = 'paid'
+    const label = slide.querySelector('.cc-pay-slide-label')
+    const done = `ชำระแล้ว ${slide.dataset.amount || ''}`.trim()
+    if (label) label.textContent = done
+    const knob = slide.querySelector('.cc-pay-slide-knob')
+    knob?.setAttribute('aria-label', done)
+    setTimeout(() => App.closeOverlay('overlay-cc-pay'), reduced() ? 300 : PAID_MS)
+    return true
+  }
+
+  App._bindCCPaySlide = function() {
+    const slide = el()
+    if (!slide || slide.dataset.bound) return
+    slide.dataset.bound = '1'
+    const knob = slide.querySelector('.cc-pay-slide-knob')
+    let drag = null
+    knob.addEventListener('pointerdown', e => {
+      if (slide.dataset.state !== 'idle' || (e.pointerType === 'mouse' && e.button !== 0)) return
+      const { max } = geometry(slide)
+      drag = { x0: e.clientX, max, x: 0, moved: 0, past: false }
+      knob.setPointerCapture?.(e.pointerId)
+      slide.classList.add('is-dragging')
+    })
+    knob.addEventListener('pointermove', e => {
+      if (!drag) return
+      const x = Math.max(0, Math.min(drag.max, e.clientX - drag.x0))
+      drag.x = x
+      drag.moved = Math.max(drag.moved, Math.abs(e.clientX - drag.x0))
+      setX(slide, x, drag.max)
+      const past = x >= drag.max * MARK
+      if (past !== drag.past) {
+        drag.past = past
+        slide.classList.toggle('is-past', past)
+        if (past) { window.MTSound?.play('tick'); try { navigator.vibrate?.(10) } catch (_) {} }
+      }
+    })
+    const end = () => {
+      if (!drag) return
+      const d = drag
+      drag = null
+      slide.classList.remove('is-dragging', 'is-past')
+      slide.dataset.moved = d.moved > 4 ? '1' : ''
+      if (d.past) complete(slide)
+      else setX(slide, 0, d.max)
+    }
+    knob.addEventListener('pointerup', end)
+    knob.addEventListener('pointercancel', end)
+    knob.addEventListener('click', e => {
+      if (slide.dataset.state !== 'idle') return
+      if (slide.dataset.moved) { slide.dataset.moved = ''; return }
+      // Enter / Space (no pointer) pays; a tap only hints at the slide.
+      if (e.detail === 0) { complete(slide); return }
+      slide.classList.remove('is-nudge')
+      void slide.offsetWidth
+      slide.classList.add('is-nudge')
+    })
+    slide.addEventListener('animationend', () => slide.classList.remove('is-nudge'))
+  }
+})()
+
+/* ============================================================
+   Transaction detail: peek → drag to expand (docs/UI_DESIGN_SPEC.md §4.2)
+   A row opens the detail as a peek (hero + actions). Dragging the top up,
+   or ดูรายละเอียด, expands it to the full sheet; a quick flick down from
+   full returns to the peek, and from the peek closes it.
+   ============================================================ */
+;(function txPeekSheet(){
+  const MIN_GAP = 96
+  const st = { mode: 'full', peekH: 0, fullH: 0, opening: false, drag: null }
+  const sheetEl = () => document.querySelector('#overlay-tx-detail .sheet')
+  const parts = () => {
+    const sheet = sheetEl()
+    const box = document.getElementById('tx-detail-content')
+    const scroll = box?.querySelector('.tx-detail-scroll')
+    const hero = scroll?.querySelector('.tx-detail-hero')
+    const actions = box?.querySelector('.tx-detail-actions')
+    return sheet && box && scroll && hero && actions ? { sheet, box, scroll, hero, actions } : null
+  }
+
+  function measure(p) {
+    const keep = p.sheet.style.height
+    p.sheet.style.height = ''
+    const top = p.sheet.getBoundingClientRect().top
+    const chrome = p.box.getBoundingClientRect().top - top
+    const max = parseFloat(getComputedStyle(p.sheet).maxHeight) || window.innerHeight * 0.94
+    const scrollTop = p.scroll.getBoundingClientRect().top
+    const heroBottom = p.hero.getBoundingClientRect().bottom - scrollTop + p.scroll.scrollTop
+    st.fullH = Math.round(Math.min(max, chrome + p.scroll.scrollHeight + p.actions.offsetHeight))
+    st.peekH = Math.round(Math.min(st.fullH, chrome + heroBottom + 8 + p.actions.offsetHeight))
+    p.sheet.style.height = keep
+  }
+
+  function paint(p, h) {
+    const span = Math.max(1, st.fullH - st.peekH)
+    const prog = Math.max(0, Math.min(1, (h - st.peekH) / span))
+    p.sheet.style.height = `${Math.round(h)}px`
+    p.sheet.style.setProperty('--p', prog.toFixed(3))
+  }
+
+  function apply(mode) {
+    const p = parts()
+    if (!p) return
+    // The toggle only shows once the sheet is peekable, so measure with it in place.
+    p.sheet.classList.add('tx-sheet-peekable')
+    p.sheet.classList.remove('no-peek')
+    measure(p)
+    const canPeek = st.fullH - st.peekH >= MIN_GAP
+    st.mode = canPeek ? mode : 'full'
+    p.sheet.classList.toggle('no-peek', !canPeek)
+    p.sheet.classList.toggle('is-peek', st.mode === 'peek')
+    if (st.mode === 'peek') p.scroll.scrollTop = 0
+    paint(p, st.mode === 'peek' ? st.peekH : st.fullH)
+    const more = p.box.querySelector('.tx-detail-more')
+    if (more) {
+      more.setAttribute('aria-expanded', String(st.mode === 'full'))
+      const label = more.querySelector('span')
+      if (label) label.textContent = st.mode === 'full' ? 'ย่อ' : 'ดูรายละเอียด'
+    }
+  }
+  App._txSheetMode = () => st.mode
+  App._setTxSheet = function(mode) { apply(mode === 'peek' ? 'peek' : 'full') }
+  App._toggleTxSheet = function() { apply(st.mode === 'full' ? 'peek' : 'full') }
+
+  function reset() {
+    const sheet = sheetEl()
+    if (!sheet) return
+    sheet.classList.remove('tx-sheet-peekable', 'is-peek', 'no-peek', 'is-dragging')
+    sheet.style.removeProperty('height')
+    sheet.style.removeProperty('--p')
+  }
+
+  const prevOpen = App.openTxDetail.bind(App)
+  App.openTxDetail = function(id) {
+    st.opening = true
+    st.mode = 'peek'
+    try { prevOpen(id) } finally { st.opening = false }
+    // The first layout lands without a height transition, so the sheet rises at the peek size.
+    requestAnimationFrame(() => {
+      const sheet = sheetEl()
+      sheet?.classList.add('is-dragging')
+      apply('peek')
+      requestAnimationFrame(() => sheet?.classList.remove('is-dragging'))
+    })
+  }
+  // The same overlay also shows other content (a card's pay-day list); only a transaction gets the peek.
+  const prevOverlay = App.openOverlay.bind(App)
+  App.openOverlay = function(id) {
+    if (id === 'overlay-tx-detail' && !st.opening) reset()
+    return prevOverlay(id)
+  }
+  const prevRender = App._renderTxDetail.bind(App)
+  App._renderTxDetail = function() {
+    const out = prevRender()
+    const sheet = sheetEl()
+    if (sheet?.classList.contains('tx-sheet-peekable')) apply(S.deleteConfirm ? 'full' : st.mode)
+    return out
+  }
+
+  document.addEventListener('touchstart', e => {
+    const t = e.target
+    const sheet = t.closest?.('#overlay-tx-detail.open .sheet.tx-sheet-peekable')
+    if (!sheet || t.closest('button, select, input, textarea, a')) return
+    const zone = t.closest('.sheet-handle, .sheet-header') || (st.mode === 'peek' && t.closest('.tx-detail-scroll'))
+    if (!zone || e.touches.length > 1) return
+    st.drag = { y: e.touches[0].clientY, h: sheet.offsetHeight, last: e.touches[0].clientY, t: performance.now(), v: 0, moved: false }
+  }, { passive: true })
+
+  document.addEventListener('touchmove', e => {
+    const d = st.drag
+    const p = d && parts()
+    if (!p) return
+    const y = e.touches[0].clientY
+    if (!d.moved && Math.abs(y - d.y) < 6) return
+    if (!d.moved) { d.moved = true; p.sheet.classList.add('is-dragging') }
+    if (e.cancelable) e.preventDefault()
+    const now = performance.now()
+    d.v = (y - d.last) / Math.max(1, now - d.t) * 1000
+    d.last = y; d.t = now
+    let h = d.h - (y - d.y)
+    if (h > st.fullH) h = st.fullH + (h - st.fullH) * 0.15
+    paint(p, Math.max(0, h))
+  }, { passive: false })
+
+  function endDrag() {
+    const d = st.drag
+    st.drag = null
+    const p = parts()
+    if (!d || !d.moved || !p) return
+    p.sheet.classList.remove('is-dragging')
+    const h = p.sheet.offsetHeight
+    const canPeek = !p.sheet.classList.contains('no-peek')
+    const floor = canPeek ? st.peekH : st.fullH
+    if (d.v > 700 || h < floor * 0.6) {
+      if (canPeek && d.v > 700 && d.h >= st.fullH - 4 && h > st.peekH) return apply('peek')
+      App.closeOverlay('overlay-tx-detail')
+      return
+    }
+    if (d.v < -500) return apply('full')
+    apply(canPeek && h < (st.peekH + st.fullH) / 2 ? 'peek' : 'full')
+  }
+  document.addEventListener('touchend', endDrag, { passive: true })
+  document.addEventListener('touchcancel', endDrag, { passive: true })
+  window.addEventListener('resize', () => { if (sheetEl()?.classList.contains('tx-sheet-peekable') && !st.drag) apply(st.mode) }, { passive: true })
 })()
 
 /* ============================================================
@@ -24603,6 +25910,155 @@ window.MTScreenHooks?.install?.(App, {
   more: 'renderMore',
   addTransactionDetail: '_renderAddTxDetail',
 })
+
+/* ============================================================
+   + button menu (docs/UI_DESIGN_SPEC.md §6.1)
+   A tap still opens a new expense. Holding the button (450ms), a
+   right-click or ArrowUp opens a menu of ways to record: expense,
+   income, transfer, Shortcut slips and a statement import.
+   ============================================================ */
+;(function(){
+  const HOLD_MS = 450
+  const ITEMS = [
+    { key: 'expense', label: 'รายจ่าย', sub: 'แป้นตัวเลข แล้วเลือกหมวด', glyph: 'down', tone: 'expense' },
+    { key: 'income', label: 'รายรับ', sub: 'เงินเดือน คืนเงิน', glyph: 'up', tone: 'income' },
+    { key: 'transfer', label: 'โอนเงิน', sub: 'ระหว่างกระเป๋าของคุณ', glyph: 'swap', tone: 'primary' },
+    { key: 'slip', label: 'สลิปและแจ้งเตือน', sub: 'รายการจาก Shortcut ที่รอตรวจ', glyph: 'inbox', tone: 'amber' },
+    { key: 'import', label: 'นำเข้า statement', sub: 'ไฟล์ PDF จากธนาคารหรือบัตร', glyph: 'download', tone: 'primary' }
+  ]
+  App._fabMenuItems = ITEMS
+
+  const fabEl = () => document.getElementById('fab')
+  const menuEl = () => document.getElementById('fab-menu')
+  const isOpen = () => !!fabEl()?.classList.contains('fab-menu-open')
+
+  function build() {
+    const fab = fabEl()
+    if (!fab) return null
+    let menu = menuEl()
+    if (menu) return menu
+    const glyph = (n) => window.MTIcons?.glyph?.(n, 20) || ''
+    const scrim = document.createElement('div')
+    scrim.className = 'fab-menu-scrim'
+    scrim.setAttribute('aria-hidden', 'true')
+    scrim.addEventListener('click', () => App.closeFabMenu())
+    menu = document.createElement('div')
+    menu.id = 'fab-menu'
+    menu.className = 'fab-menu'
+    menu.setAttribute('role', 'menu')
+    menu.setAttribute('aria-label', 'บันทึกรายการ')
+    menu.innerHTML = ITEMS.map((it, i) => `<button type="button" role="menuitem" class="fab-menu-item" tabindex="-1" style="--i:${ITEMS.length - 1 - i}" data-fab-item="${it.key}"><span class="fab-menu-tile tone-${it.tone}" aria-hidden="true">${glyph(it.glyph)}</span><span class="fab-menu-text"><span class="fab-menu-label">${it.label}</span><span class="fab-menu-sub">${it.sub}</span></span></button>`).join('')
+    menu.addEventListener('click', e => {
+      const btn = e.target.closest?.('[data-fab-item]')
+      if (btn) App._fabMenuGo(btn.dataset.fabItem)
+    })
+    menu.addEventListener('keydown', e => {
+      const items = [...menu.querySelectorAll('.fab-menu-item')]
+      const k = items.indexOf(document.activeElement)
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const n = items.length
+        items[((k < 0 ? (e.key === 'ArrowDown' ? -1 : 0) : k) + (e.key === 'ArrowDown' ? 1 : -1) + n) % n]?.focus()
+      } else if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1]?.focus()
+      } else if (e.key === 'Escape' || e.key === 'Tab') {
+        if (e.key === 'Escape') e.preventDefault()
+        App.closeFabMenu(e.key === 'Escape')
+      }
+    })
+    fab.parentElement.insertBefore(scrim, fab)
+    fab.parentElement.insertBefore(menu, fab)
+    return menu
+  }
+
+  App.openFabMenu = function(opts = {}) {
+    const fab = fabEl()
+    if (!fab || fab.classList.contains('hidden') || isOpen()) return false
+    const menu = build()
+    if (!menu) return false
+    fab.classList.add('fab-menu-open')
+    document.body.classList.add('fab-menu-on')
+    fab.setAttribute('aria-expanded', 'true')
+    fab.setAttribute('aria-label', 'ปิดเมนูบันทึก')
+    menu.querySelectorAll('.fab-menu-item').forEach(b => { b.tabIndex = 0 })
+    try { navigator.vibrate?.(10) } catch (_) {}
+    if (opts.focus !== false) requestAnimationFrame(() => menu.querySelector('.fab-menu-item')?.focus({ preventScroll: true }))
+    return true
+  }
+
+  App.closeFabMenu = function(focusFab = false) {
+    const fab = fabEl()
+    if (!fab || !isOpen()) return false
+    fab.classList.remove('fab-menu-open')
+    document.body.classList.remove('fab-menu-on')
+    fab.setAttribute('aria-expanded', 'false')
+    fab.setAttribute('aria-label', 'เพิ่มรายการ (กดค้างเพื่อเลือกประเภท)')
+    menuEl()?.querySelectorAll('.fab-menu-item').forEach(b => { b.tabIndex = -1 })
+    if (focusFab) fab.focus({ preventScroll: true })
+    return true
+  }
+
+  App._fabMenuGo = function(key) {
+    App.closeFabMenu()
+    if (key === 'expense' || key === 'income' || key === 'transfer') {
+      App.openAddTx()
+      if (key !== 'expense') App._setTxType?.(key)
+    } else if (key === 'slip') {
+      App.ensureFeatureAndCall('capture', 'openShortcutInbox')
+    } else if (key === 'import') {
+      App.openStatementImport?.()
+    }
+  }
+
+  function bind() {
+    const fab = fabEl()
+    if (!fab || fab.dataset.fabMenu) return
+    fab.dataset.fabMenu = '1'
+    fab.setAttribute('aria-haspopup', 'menu')
+    fab.setAttribute('aria-expanded', 'false')
+    fab.setAttribute('aria-controls', 'fab-menu')
+    fab.setAttribute('aria-label', 'เพิ่มรายการ (กดค้างเพื่อเลือกประเภท)')
+    let timer = 0
+    let start = null
+    let swallow = false
+    const cancel = () => { clearTimeout(timer); timer = 0; start = null; fab.classList.remove('is-holding') }
+    fab.addEventListener('pointerdown', e => {
+      if (e.button > 0 || isOpen()) return
+      start = { x: e.clientX, y: e.clientY }
+      fab.classList.add('is-holding')
+      timer = setTimeout(() => { cancel(); if (App.openFabMenu({ focus: false })) swallow = true }, HOLD_MS)
+    })
+    fab.addEventListener('pointermove', e => {
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) cancel()
+    })
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) fab.addEventListener(ev, cancel)
+    // A release away from the button sends no click, so the swallow must not outlive this press.
+    fab.addEventListener('pointerup', () => { if (swallow) setTimeout(() => { swallow = false }, 400) })
+    fab.addEventListener('contextmenu', e => {
+      e.preventDefault()
+      cancel()
+      if (!isOpen() && App.openFabMenu({ focus: e.button === 2 })) swallow = e.button !== 2
+    })
+    fab.addEventListener('keydown', e => {
+      if (e.key === 'ArrowUp' && !isOpen()) { e.preventDefault(); App.openFabMenu() }
+      else if (e.key === 'Escape' && isOpen()) { e.preventDefault(); App.closeFabMenu(true) }
+    })
+    // Runs before the button's own onclick: after a hold, the release must not also add an expense,
+    // and a tap while the menu is open closes it.
+    document.addEventListener('click', e => {
+      if (!e.target?.closest?.('#fab')) return
+      if (swallow || isOpen()) {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        if (!swallow) App.closeFabMenu(true)
+        swallow = false
+      }
+    }, true)
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind, { once: true })
+  else bind()
+})();
 
 // The initial frame renders after all features and screen adapters are installed.
 App.requestRender('features-ready')
