@@ -7269,6 +7269,12 @@ Calc.getUsableMoney = function(wallets, state = null) {
       g.paid = g.rows.filter(t => String(t.date) <= today()).reduce((s,t) => s + Number(t.amount || 0), 0)
       g.remaining = g.rows.filter(t => String(t.date) > today()).reduce((s,t) => s + Number(t.amount || 0), 0)
       g.next = g.rows.find(t => String(t.date) > today()) || null
+      const current = g.next || g.rows[g.rows.length - 1]
+      if (current) {
+        g.walletId = current.walletId
+        g.categoryId = current.categoryId
+        g.merchant = current.merchant || current.note || 'ผ่อนชำระ'
+      }
       return g
     }).sort((a,b) => String(a.next?.date || '9999').localeCompare(String(b.next?.date || '9999')))
   }
@@ -7391,6 +7397,9 @@ Calc.getUsableMoney = function(wallets, state = null) {
       recurrenceType: recType === 'monthly' ? 'monthly' : undefined,
       recurringDayOfMonth: recType === 'monthly' ? dayOfMonth : undefined,
       durationMonths: recType === 'monthly' && durationMonths ? durationMonths : undefined,
+      // The engine reads totalOccurrences before durationMonths, and either one
+      // marks the series monthly; a stale copy undid duration and frequency edits.
+      totalOccurrences: recType === 'monthly' && durationMonths ? durationMonths : undefined,
     }
     const previousRecurring = (S.recurring || []).map(row => ({ ...row }))
     commitMutation({
@@ -7398,7 +7407,10 @@ Calc.getUsableMoney = function(wallets, state = null) {
         if (!S.recurring) S.recurring = []
         if (id) {
           const idx = S.recurring.findIndex(r => r.id === id)
-          if (idx >= 0) S.recurring[idx] = { ...S.recurring[idx], ...data, paused: !!S.recurring[idx].paused }
+          if (idx >= 0) {
+            S.recurring[idx] = { ...S.recurring[idx], ...data, paused: !!S.recurring[idx].paused }
+            App._anchorRecurringNext?.(S.recurring[idx], nextDueDate, nextDueDateRaw)
+          }
         } else {
           S.recurring.push({ id: Calc.genId(), ...data })
         }
@@ -9072,6 +9084,12 @@ App._pickMerchant = function(name, opts = {}) {
     const rows = [...(g?.rows || [])].sort((a,b) => Number(a.installmentNo || 0) - Number(b.installmentNo || 0))
     return { rows, past: rows.filter(t => String(t.date || '') <= today()), future: rows.filter(t => String(t.date || '') > today()) }
   }
+  // The row whose wallet/category/merchant/note are the plan's current ones:
+  // the next unpaid installment, else the last one.
+  function installmentCurrentRow(rows) {
+    const sorted = [...(rows || [])].sort((a,b) => Number(a.installmentNo || 0) - Number(b.installmentNo || 0))
+    return sorted.find(t => String(t.date || '') > today()) || sorted[sorted.length - 1] || {}
+  }
   function distributeAmounts(total, count) {
     const n = Math.max(0, Number(count || 0))
     if (!n) return []
@@ -9125,10 +9143,14 @@ App._pickMerchant = function(name, opts = {}) {
   }
 
   function openEditInstallmentGroupCalm(g, groupId, cardId, rows, past, first, total, paidKept) {
-    const w = (S.wallets || []).find(x => x.id === first.walletId)
+    // "งวดที่เหลือ" leaves past rows' wallet as it was, so the next unpaid row
+    // carries the plan's current wallet; pre-filling from installment 1 made a
+    // saved change look lost. Every editable field comes from that row.
+    const current = installmentCurrentRow(rows)
+    const w = (S.wallets || []).find(x => x.id === current.walletId)
     const months = rows.length || first.installmentMonths || 2
-    const walletOpts = (S.wallets || []).filter(x => !isInvestWallet(x)).map(x => `<option value="${esc(x.id)}"${first.walletId === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')
-    const catOpts = (S.categories.expense || []).map(c => `<option value="${esc(c.id)}"${first.categoryId === c.id ? ' selected' : ''}>${esc(c.label)}</option>`).join('')
+    const walletOpts = (S.wallets || []).filter(x => !isInvestWallet(x)).map(x => `<option value="${esc(x.id)}"${current.walletId === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')
+    const catOpts = (S.categories.expense || []).map(c => `<option value="${esc(c.id)}"${current.categoryId === c.id ? ' selected' : ''}>${esc(c.label)}</option>`).join('')
     const recalc = 'oninput="App._installmentEditPreviewCalm()"'
     const body = `<div class="inst-edit-calm">
       <p class="cm-caption inst-edit-sub">${esc([g.merchant || 'ผ่อนชำระ', w?.name].filter(Boolean).join(' · '))}</p>
@@ -9149,13 +9171,13 @@ App._pickMerchant = function(name, opts = {}) {
         <div class="inst-fact"><span>คงเหลือ</span><b class="cm-num" data-k="left"></b></div>
       </div>
       <div class="cm-label inst-more-label"><span>รายละเอียด</span></div>
-      <div class="form-group"><label class="form-label" for="ieg-merchant">ชื่อร้านค้า / รายการ</label><input class="form-input" id="ieg-merchant" value="${esc(first.merchant || g.merchant || '')}"></div>
+      <div class="form-group"><label class="form-label" for="ieg-merchant">ชื่อร้านค้า / รายการ</label><input class="form-input" id="ieg-merchant" value="${esc(current.merchant || g.merchant || '')}"></div>
       <div class="inst-pair">
         <div class="form-group"><label class="form-label" for="ieg-start">วันที่งวดแรก</label><input class="form-input" type="date" id="ieg-start" value="${esc(rows[0]?.date || today())}"></div>
         <div class="form-group"><label class="form-label" for="ieg-wallet">บัตร / กระเป๋า</label><select class="form-input" id="ieg-wallet">${walletOpts}</select></div>
       </div>
       <div class="form-group"><label class="form-label" for="ieg-category">หมวดหมู่</label><select class="form-input" id="ieg-category">${catOpts}</select></div>
-      <div class="form-group"><label class="form-label" for="ieg-note">หมายเหตุ</label><input class="form-input" id="ieg-note" value="${esc(first.note || '')}"></div>
+      <div class="form-group"><label class="form-label" for="ieg-note">หมายเหตุ</label><input class="form-input" id="ieg-note" value="${esc(current.note || '')}"></div>
       <div class="inst-edit-actions">
         <button type="button" class="cm-btn danger-soft" onclick="App._deleteInstallmentGroupCalm(${MTSafeRender.jsArg(groupId)})">ลบแผนผ่อน</button>
         <button type="button" class="cm-btn" onclick="App.saveInstallmentGroupEdit(${MTSafeRender.jsArg(groupId)},${MTSafeRender.jsArg(cardId)})">บันทึก</button>
@@ -9203,12 +9225,24 @@ App._pickMerchant = function(name, opts = {}) {
       if (scope === 'future') {
         if (months < past.length) { toast(`จำนวนงวดต้องไม่น้อยกว่างวดที่เกิดขึ้นแล้ว (${past.length} งวด)`, 'error'); return }
         if (total < paidKept - 0.01) { toast(`ยอดรวมใหม่ต้องไม่น้อยกว่ายอดที่เกิดขึ้นแล้ว ${money(paidKept)}`, 'error'); return }
-        keep = past.map(t => ({ ...t, merchant, note, installmentMonths:months, installmentTotalAmount:total }))
+        // Category, merchant and note label the whole plan, so they change on
+        // past rows too; only money (amount, wallet, date) stays as it was.
+        keep = past.map(t => ({ ...t, categoryId, merchant, note, installmentMonths:months, installmentTotalAmount:total }))
         count = months - past.length
         amountPool = Math.round((total - paidKept) * 100) / 100
         startOffset = past.length
         if (count === 0 && amountPool > 0.01) {
           toast(`จำนวนงวดใหม่ไม่พอรองรับเงินต้นคงเหลือ ${money(amountPool)} กรุณาเพิ่มจำนวนงวด`, 'error')
+          return
+        }
+        // Past rows keep their wallet and dates in this scope. A change that
+        // only those rows could carry would be dropped without a word.
+        if (count === 0 && past.some(t => t.walletId !== walletId)) {
+          App._showFieldError('ieg-wallet', 'ไม่มีงวดที่เหลือให้เปลี่ยนบัตร เลือก “ทั้งชุด” เพื่อเปลี่ยนทุกงวด')
+          return
+        }
+        if (past.length && past[0].date && startDate !== past[0].date) {
+          App._showFieldError('ieg-start', 'งวดแรกผ่านไปแล้ว เลือก “ทั้งชุด” เพื่อเปลี่ยนวันที่งวดแรก')
           return
         }
       }
@@ -14427,6 +14461,30 @@ App._pickMerchant = function(name, opts = {}) {
   App._recurringOccurrenceDate = occurrenceDate
   App._recurringInstanceKey = instanceKey
   App._updateRecurringNext = updateRecurringNext
+  // The recurring form saves "ครบกำหนดถัดไป", but the engine derives every due
+  // date from startDate, so a bare nextDueDate edit was recomputed away on the
+  // next launch. Move the series anchor so the next unposted occurrence falls
+  // on the date the user chose; posted rows keep their occurrence numbers.
+  // A snooze the user left untouched stays a one-off override.
+  App._anchorRecurringNext = function(r, nextDueDate, enteredDate = nextDueDate) {
+    if (!r?.id || !/^\d{4}-\d{2}-\d{2}$/.test(String(nextDueDate || ''))) return
+    if (r.nextDueDateOverride && (r.nextDueDateOverride === nextDueDate || r.nextDueDateOverride === enteredDate)) {
+      updateRecurringNext(r)
+      return
+    }
+    delete r.nextDueDateOverride
+    delete r.nextOccurrenceNoOverride
+    r.startDate = recStartDate(r)
+    const info = nextOccurrence(r, { includeFuture: true })
+    if (!info) return
+    if (info.scheduledDate !== nextDueDate) {
+      const back = info.occurrenceNo - 1
+      r.startDate = recType(r) === 'monthly'
+        ? addMonths(nextDueDate, -back, preferredDay(r))
+        : addDays(nextDueDate, -back * Math.max(1, Number(r.everyDays || 30) || 30))
+    }
+    updateRecurringNext(r)
+  }
   function migrateRecurringLite() {
     if (!Array.isArray(S.recurring)) S.recurring = []
     if (!Array.isArray(S.transactions)) S.transactions = []
