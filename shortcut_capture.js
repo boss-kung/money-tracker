@@ -18,6 +18,13 @@
   let inboxView = 'pending'
   let inboxError = ''
   let tokenResult = null
+  // UX audit r257 P1-28: which view the loaded summaries belong to (a tab
+  // switch shows "loading", not the other tab's rows), one inbox load at a
+  // time, and the last token list kept when an action on it fails.
+  let summariesView = ''
+  let inboxLoading = false
+  let tokenList = null
+  let tokenBusy = false
 
   class TransportError extends Error {
     constructor(code, message = code, status = 0, retryable = false) {
@@ -127,6 +134,7 @@
       pendingCount = Math.max(serverCount, summaries.size)
     }
     loaded = true
+    summariesView = selectedView
     inboxError = ''
     updateInboxBadge()
     return snapshot()
@@ -440,12 +448,14 @@
             await restore(id)
             await openInbox(inboxView)
           } else if (action === 'toggle-view') {
+            if (inboxLoading) return
             await openInbox(inboxView === 'pending' ? 'dismissed' : 'pending')
           } else if (action === 'login') {
             const auth = root.MTAuthSync
             if (typeof auth?.signInWithGoogle === 'function') await auth.signInWithGoogle()
             else toast('เปิดหน้าเข้าสู่ระบบไม่ได้ ลองเปิดแอปใหม่', 'error')
           } else if (action === 'refresh') {
+            if (inboxLoading) return
             await openInbox(inboxView)
           }
         } catch (error) {
@@ -459,8 +469,9 @@
   async function openInbox(view = 'pending') {
     inboxView = view === 'dismissed' ? 'dismissed' : 'pending'
     inboxError = ''
+    inboxLoading = true
     mountInbox(renderInboxMarkup(snapshot(), inboxView))
-    try { await refresh(inboxView); rerenderInbox() } catch (error) { rerenderInbox(error) }
+    try { await refresh(inboxView); inboxLoading = false; rerenderInbox() } catch (error) { inboxLoading = false; rerenderInbox(error) }
   }
 
   const OUTCOME_LABELS = Object.freeze({
@@ -485,11 +496,15 @@
     screen.querySelector('[data-shortcut-token-action="close"]')?.addEventListener('click', () => { tokenResult = null; root.App?.closeSubScreen?.() })
     screen.querySelector('[data-shortcut-token-form]')?.addEventListener('submit', async event => {
       event.preventDefault()
+      if (tokenBusy) return
       const label = screen.querySelector('#shortcut-token-label')?.value || ''
-      try { tokenResult = await createToken(label); await openTokenSettings({ preserveIssued: true }) } catch (error) { rerenderToken(error) }
+      tokenBusy = true
+      const submit = screen.querySelector('[data-shortcut-token-form] button[type="submit"]')
+      if (submit) { submit.disabled = true; submit.setAttribute('aria-busy', 'true') }
+      try { tokenResult = await createToken(label); tokenBusy = false; await openTokenSettings({ preserveIssued: true }) } catch (error) { tokenBusy = false; rerenderToken(error, 'สร้าง Token ไม่สำเร็จ') }
     })
     screen.querySelectorAll('.shortcut-token-revoke').forEach(button => button.addEventListener('click', () => {
-      root.App?.showConfirm?.({ title: 'ยกเลิก Token นี้?', body: 'Shortcut ที่ใช้ Token นี้จะส่งข้อมูลไม่ได้อีก', danger: true, confirmLabel: 'ยกเลิก Token', onConfirm: async () => { try { await revokeToken(button.dataset.shortcutTokenId); await openTokenSettings() } catch (error) { rerenderToken(error) } } })
+      root.App?.showConfirm?.({ title: 'ยกเลิก Token นี้?', body: 'Shortcut ที่ใช้ Token นี้จะส่งข้อมูลไม่ได้อีก', danger: true, confirmLabel: 'ยกเลิก Token', onConfirm: async () => { try { await revokeToken(button.dataset.shortcutTokenId); await openTokenSettings() } catch (error) { rerenderToken(error, 'ยกเลิก Token ไม่สำเร็จ') } } })
     }))
     screen.querySelector('.shortcut-token-copy')?.addEventListener('click', async event => {
       const button = event.currentTarget
@@ -508,17 +523,19 @@
     })
   }
 
-  function rerenderToken(error = null) {
+  // A failed create or revoke keeps the list that was on screen; only a
+  // failed load has no list to show.
+  function rerenderToken(error = null, what = 'โหลด Token ไม่สำเร็จ') {
     if (!root.document?.querySelector?.('.shortcut-token-screen')) return
-    root.App?.openSubScreen?.(renderTokenMarkup({}, error), { animate: false })
+    root.App?.openSubScreen?.(renderTokenMarkup(tokenList || {}, error, what), { animate: false })
     bindTokenActions()
   }
 
   async function openTokenSettings({ preserveIssued = false } = {}) {
     if (!preserveIssued) tokenResult = null
-    root.App?.openSubScreen?.(renderTokenMarkup({ tokens: [] }), { animate: false })
+    root.App?.openSubScreen?.(renderTokenMarkup(tokenList || { loading: true }), { animate: false })
     bindTokenActions()
-    try { const result = await listTokens(); root.App?.openSubScreen?.(renderTokenMarkup(result), { animate: false }); bindTokenActions() } catch (error) { rerenderToken(error) }
+    try { const result = await listTokens(); tokenList = result; root.App?.openSubScreen?.(renderTokenMarkup(result), { animate: false }); bindTokenActions() } catch (error) { rerenderToken(error) }
   }
 
   function openShortcutProfileSettings() {
@@ -635,14 +652,20 @@
 
   function renderInboxMarkup(state = snapshot(), view = inboxView, error = inboxError) {
     const I = root.MTIcons
-    const items = Array.isArray(state.summaries) ? state.summaries : []
     const dismissed = view === 'dismissed'
+    // Rows loaded for the other tab are not this tab's: show loading until
+    // this tab's own list arrives.
+    const ownRows = !summariesView || summariesView === (dismissed ? 'dismissed' : 'pending')
+    const items = ownRows && Array.isArray(state.summaries) ? state.summaries : []
+    const loadingNow = !error && (inboxLoading || !state.loaded) && !items.length
     const duplicates = !dismissed && core?.inboxFlags ? core.inboxFlags(items, appState()?.transactions || [], appState()?.wallets || []) : new Map()
     const row = item => inboxRowCalm(item, dismissed, duplicates.get(String(item.capture_id)))
     const group = (label, list) => list.length ? `<div class="cm-label"><span>${label}</span><span>${list.length}</span></div><div class="cm-card sc-list">${list.map(row).join('')}</div>` : ''
     const needs = items.filter(item => item.parse_status === 'needs_review')
     const ready = items.filter(item => item.parse_status !== 'needs_review')
-    const empty = dismissed
+    const empty = loadingNow
+      ? `<div class="cm-empty sc-empty" role="status"><p class="cm-caption">กำลังโหลดรายการ…</p></div>`
+      : dismissed
       ? `<div class="cm-empty sc-empty">${I.tile('shortcut', { size: 'xl' })}<b>ไม่มีรายการที่ซ่อน</b><p class="cm-caption">รายการที่ซ่อนไว้จะอยู่ที่นี่ และกู้คืนกลับมาตรวจได้</p></div>`
       : state.loaded
         ? `<div class="cm-empty sc-empty"><span class="sc-empty-wait cm-ripple" style="--rip:84px">${I.tile('shortcut', { size: 'xl' })}</span><b>ไม่มีรายการรอตรวจ</b><p class="cm-caption">รายการใหม่จาก Shortcut จะมาอยู่ที่นี่ก่อนบันทึกจริง</p><button type="button" class="cm-btn ghost sm" onclick="App.openShortcutTokenSettings()">ดูการเชื่อมต่อ</button></div>`
@@ -659,7 +682,7 @@
         : empty
     const count = pendingCount > 99 ? '99+' : String(pendingCount || '')
     return `<section class="shortcut-inbox-screen sc-calm" aria-label="รายการจาก Shortcut">
-      <div class="sub-header cm-subhead"><button type="button" class="btn-icon" data-shortcut-inbox-action="close" aria-label="กลับ">${I.glyph('chevL', 22)}</button><h2>รายการจาก Shortcut</h2><button type="button" class="btn-icon" data-shortcut-inbox-action="refresh" aria-label="รีเฟรช">${I.glyph('refresh', 20)}</button></div>
+      <div class="sub-header cm-subhead"><button type="button" class="btn-icon" data-shortcut-inbox-action="close" aria-label="กลับ">${I.glyph('chevL', 22)}</button><h2>รายการจาก Shortcut</h2><button type="button" class="btn-icon" data-shortcut-inbox-action="refresh" aria-label="รีเฟรช"${inboxLoading ? ' aria-busy="true"' : ''}>${I.glyph('refresh', 20)}</button></div>
       <div class="sub-scroll sc-body">
         <div class="cm-seg sc-seg" role="group" aria-label="มุมมอง">
           <button type="button" aria-pressed="${!dismissed}"${dismissed ? ' data-shortcut-inbox-action="toggle-view"' : ''}>รอตรวจ${count ? ` ${count}` : ''}</button>
@@ -714,7 +737,7 @@
     return `<button type="button" class="cm-row sc-nav-row" onclick="${onclick}">${I.tile(tile, { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title">${title}</span>${sub ? `<span class="cm-row-sub">${sub}</span>` : ''}</span>${I.glyph('chevR', 18)}</button>`
   }
 
-  function renderTokenMarkup(result = {}, issue = null) {
+  function renderTokenMarkup(result = {}, issue = null, issueWhat = 'โหลด Token ไม่สำเร็จ') {
     const I = root.MTIcons
     const tokens = Array.isArray(result?.tokens) ? result.tokens : []
     const active = tokens.filter(item => !item.revoked_at)
@@ -730,12 +753,12 @@
       <div class="sub-header cm-subhead"><button type="button" class="btn-icon" data-shortcut-token-action="close" aria-label="กลับ">${I.glyph('chevL', 22)}</button><h2>เชื่อมต่อ iOS Shortcut</h2></div>
       <div class="sub-scroll sc-body">
         <p class="cm-caption sc-intro">สร้าง Token ให้ Shortcut ส่งแจ้งเตือนและสลิปเข้า Inbox เพื่อให้คุณตรวจก่อนบันทึก</p>
-        ${issue ? `<div class="cm-banner error sc-banner" role="alert">${I.glyph('warn', 18)}<span>โหลด Token ไม่สำเร็จ · ${escapeHtml(errorTextCalm(issue))}</span></div>` : ''}
+        ${issue ? `<div class="cm-banner error sc-banner" role="alert">${I.glyph('warn', 18)}<span>${escapeHtml(issueWhat)} · ${escapeHtml(errorTextCalm(issue))}</span></div>` : ''}
         ${neverReceived ? `<div class="cm-banner info sc-banner" role="status">${I.glyph('info', 18)}<span>ยังไม่เคยได้รับข้อมูล ตั้ง Automation แจ้งเตือนแล้วลองทำรายการเล็ก ๆ ดู</span></div>` : ''}
         ${issued}
         <form class="cm-card sc-token-form shortcut-token-form" data-shortcut-token-form><label class="form-label" for="shortcut-token-label">ชื่ออุปกรณ์หรือ Shortcut</label><div class="sc-token-input"><input id="shortcut-token-label" class="form-input" maxlength="64" required placeholder="เช่น iPhone ส่วนตัว" autocomplete="off"><button type="submit" class="cm-btn">สร้าง Token</button></div></form>
         <div class="cm-label"><span>Token</span>${tokens.length ? `<span>${tokens.length}</span>` : ''}</div>
-        <div class="cm-card sc-list shortcut-token-list">${rows || `<div class="cm-empty sc-empty-sm"><p class="cm-caption">ยังไม่มี Token</p></div>`}</div>
+        <div class="cm-card sc-list shortcut-token-list">${rows || `<div class="cm-empty sc-empty-sm"${result?.loading ? ' role="status"' : ''}><p class="cm-caption">${result?.loading ? 'กำลังโหลด Token…' : 'ยังไม่มี Token'}</p></div>`}</div>
         ${help}
         <div class="cm-label"><span>ขั้นต่อไป</span></div>
         <div class="cm-card sc-list">
@@ -921,7 +944,7 @@
   root.MTScreenHooks?.register?.('dashboard', 'shortcut-capture.home-needs', injectHomeInboxRow, { priority: 300 })
   root.MTScreenHooks?.register?.('addTransactionDetail', 'shortcut-capture.date-warning', injectDateFallbackWarning, { priority: 200 })
   root.MTScreenHooks?.register?.('addTransactionDetail', 'shortcut-capture.review-disclosure', injectReviewDisclosure, { priority: 200 })
-  root.addEventListener?.('mt:auth-state-changed', () => { summaries.clear(); claims.clear(); activeCaptureId = ''; activeDateFallback = null; pendingCount = 0; tokenResult = null; loaded = false })
+  root.addEventListener?.('mt:auth-state-changed', () => { summaries.clear(); claims.clear(); activeCaptureId = ''; activeDateFallback = null; pendingCount = 0; tokenResult = null; tokenList = null; loaded = false; summariesView = '' })
   root.addEventListener?.('online', () => { retryAcknowledgements().catch(() => {}) })
   root.addEventListener?.('pageshow', () => { refresh().catch(() => {}); retryAcknowledgements().catch(() => {}) })
   root.document?.addEventListener?.('visibilitychange', () => { if (root.document.visibilityState === 'visible') { refresh().catch(() => {}); retryAcknowledgements().catch(() => {}) } })

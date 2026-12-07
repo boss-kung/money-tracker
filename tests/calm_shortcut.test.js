@@ -36,7 +36,7 @@ const ITEMS = [
 test('screens render the Calm markup directly, with no legacy fork', () => {
   assert.ok(!/isCalmSc/.test(src), 'no Calm/legacy fork')
   // the markup functions are the Calm renderers themselves, with no forwarders
-  for (const fn of ['function renderNeedsReviewMarkup(payload, id) {', 'function renderInboxMarkup(state = snapshot(), view = inboxView, error = inboxError) {', 'function renderTokenMarkup(result = {}, issue = null) {', 'function injectReviewDisclosure() {']) assert.ok(src.includes(fn), fn)
+  for (const fn of ['function renderNeedsReviewMarkup(payload, id) {', 'function renderInboxMarkup(state = snapshot(), view = inboxView, error = inboxError) {', 'function renderTokenMarkup(result = {}, issue = null, issueWhat = \'โหลด Token ไม่สำเร็จ\') {', 'function injectReviewDisclosure() {']) assert.ok(src.includes(fn), fn)
   assert.doesNotMatch(src, /function \w+\([^)]*\) \{\n\s*return \w+Calm\([^)]*\)\n\s*\}/, 'no forwarders to a *Calm helper')
   assert.match(t.renderInboxMarkup({ summaries: ITEMS, loaded: true }, 'pending', ''), /sc-calm/)
 })

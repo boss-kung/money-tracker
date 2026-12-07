@@ -712,6 +712,18 @@
     return full.endsWith(year) ? full.slice(0, -year.length) : full
   }
 
+  // Pay-backs: expenses saved from "จ่ายคืน" carry splitBillPaybackId (the
+  // bill) and toSplitPersonId (whom you paid). Sum them per person.
+  function sbPaybacks(b) {
+    const out = {}
+    if (typeof S === 'undefined') return out
+    ;(S.transactions || []).forEach(t => {
+      if (t?.type !== 'expense' || !t.splitBillPaybackId || String(t.splitBillPaybackId) !== String(b.id) || !t.toSplitPersonId) return
+      out[t.toSplitPersonId] = r2((out[t.toSplitPersonId] || 0) + Number(t.amount || 0))
+    })
+    return out
+  }
+
   function billStateCalm(b) {
     const result = calcResult(b)
     const total = runPipeline(itemSubtotal(b), b.pipeline, b.rounding).finalTotal
@@ -721,11 +733,19 @@
     const owner = ownerId ? result.personResults.find(x => x.id === ownerId) : null
     const ownerNet = r2(owner?.net || 0)
     const waiting = ownerNet > 0.005 ? r2(receivable ? Number(receivable.remaining || 0) : ownerNet) : 0
-    const owe = ownerNet < -0.005 ? r2(-ownerNet) : 0
+    // What you still owe each person, less the pay-backs recorded against
+    // this bill (UX audit r257 P1-26).
+    const paidBack = sbPaybacks(b)
+    const oweTo = {}
+    result.transfers.forEach(t => {
+      if (!ownerId || String(t.from) !== String(ownerId)) return
+      oweTo[t.to] = r2(Math.max(0, Number(t.amount || 0) - (paidBack[t.to] || 0)))
+    })
+    const owe = ownerNet < -0.005 ? r2(Object.values(oweTo).reduce((sum, v) => sum + v, 0)) : 0
     const settlements = receivable?.transferSettlements || []
     const settledCount = settlements.filter(x => Number(x.remaining || 0) <= 0.005).length
-    const done = !result.transfers.length || (!!receivable && waiting <= 0.005 && owe <= 0.005)
-    return { result, total, ownerId, linkState, receivable, waiting, owe, settlements, settledCount, done }
+    const done = !result.transfers.length || ((!!receivable || ownerNet < -0.005) && waiting <= 0.005 && owe <= 0.005)
+    return { result, total, ownerId, linkState, receivable, waiting, owe, oweTo, paidBack, settlements, settledCount, done }
   }
 
   // Avatar Circles (spec §6.1): who is in a bill, as a stack of initials.
@@ -792,8 +812,12 @@
     const out = st.result.transfers.filter(t => t.from === p.id)
     const inn = st.result.transfers.filter(t => t.to === p.id)
     const settle = st.settlements.find(x => x.from === p.id && x.to === st.ownerId) || null
+    // You owe this person (they paid more than their share).
+    const owedTo = !isOwner && st.ownerId ? st.result.transfers.find(t => String(t.from) === String(st.ownerId) && String(t.to) === String(p.id)) : null
+    const oweLeft = owedTo ? Number(st.oweTo[p.id] ?? owedTo.amount) : 0
     let badge = ''
     if (isOwner) badge = '<span class="cm-badge primary">คุณ</span>'
+    else if (owedTo) badge = oweLeft <= 0.005 ? '<span class="cm-badge income">จ่ายคืนแล้ว</span>' : (st.paidBack[p.id] || 0) > 0 ? '<span class="cm-badge amber">จ่ายคืนบางส่วน</span>' : '<span class="cm-badge amber">คุณต้องจ่าย</span>'
     else if (settle) badge = Number(settle.remaining || 0) <= 0.005 ? '<span class="cm-badge income">คืนแล้ว</span>' : Number(settle.received || 0) > 0 ? '<span class="cm-badge amber">คืนบางส่วน</span>' : '<span class="cm-badge amber">ค้าง</span>'
     const sub = isOwner
       ? `ส่วนของคุณ · จ่ายไป ${fmt(p.paid)}`
@@ -803,7 +827,9 @@
     const canReceive = st.linkState.linkedTxId && settle && Number(settle.remaining || 0) > 0.005
     const action = canReceive
       ? `<button type="button" class="cm-btn ghost sm" onclick="App.openSharedExpenseReimbursement(${jsArg(st.linkState.linkedTxId)},{amount:${r2(settle.remaining)},splitBillId:${jsArg(bill.id)},fromSplitPersonId:${jsArg(settle.from)},toSplitPersonId:${jsArg(settle.to)},sourceName:${jsArg(bill.title || 'บิลร่วม')}})">ได้รับ</button>`
-      : ''
+      : oweLeft > 0.005
+        ? `<button type="button" class="cm-btn ghost sm" onclick="App._sbOpenPayback(${jsArg(bill.id)},${jsArg(p.id)})">จ่ายคืน</button>`
+        : ''
     return `<div class="cm-row sb-person-row">
       <span class="sb-initial" aria-hidden="true">${initialSb(p.name)}</span>
       <div class="cm-row-main"><span class="cm-row-title">${esc(p.name)}</span><span class="cm-row-sub">${esc(sub)}</span>${badge ? `<span class="cm-row-badges">${badge}</span>` : ''}</div>
@@ -832,6 +858,52 @@
       <div class="cm-row-main"><span class="cm-row-title">${title}</span><span class="cm-row-sub">${esc(ls.message || '')}</span></div>
       ${I.glyph('chevR', 18)}
     </div>`
+  }
+
+  // What was ordered, who shared each item, then service charge / VAT /
+  // discounts and rounding down to the total (UX audit r257 P1-26).
+  function sbDetailItemsCalm(bill) {
+    const items = (bill.items || []).filter(item => item && typeof item === 'object')
+    if (!items.length) return ''
+    const nameOf = id => String(id) === String(bill.ownerPersonId || '') ? 'คุณ' : (SbStore.getPerson(id)?.name || 'ไม่ทราบชื่อ')
+    const rows = items.map(item => {
+      const who = (item.participants || []).map(x => nameOf(x.personId))
+      const price = itemEffectivePrice(item)
+      const disc = item.discount?.enabled && Number(item.discount.value) > 0
+        ? `ลด ${item.discount.mode === 'percent' ? `${item.discount.value}%` : fmt(item.discount.value)}` : ''
+      const sub = [who.length ? `${who.length} คน · ${who.slice(0, 3).join(', ')}${who.length > 3 ? ` และอีก ${who.length - 3}` : ''}` : 'ยังไม่ได้เลือกคน', disc].filter(Boolean).join(' · ')
+      return `<div class="cm-row sb-item-row"><div class="cm-row-main"><span class="cm-row-title">${esc(item.name || 'ไม่มีชื่อ')}</span><span class="cm-row-sub">${esc(sub)}</span></div><b class="cm-num">${fmt(price)}</b></div>`
+    }).join('')
+    return `<div class="cm-label"><span>รายการในบิล</span><span>${items.length} รายการ</span></div>
+        <div class="cm-card sb-list">${rows}</div>
+        <div class="cm-card pad sb-breakdown">${sbBreakdownRows(bill)}</div>`
+  }
+
+  // You owe someone in this bill: open Add transaction as an expense to them,
+  // filled in, and tied to the bill so the amount you owe goes down.
+  App._sbOpenPayback = function (billId, personId) {
+    const bill = SbStore.getBill(billId)
+    if (!bill || typeof App.openAddTx !== 'function' || typeof S === 'undefined') return
+    const st = billStateCalm(bill)
+    const amount = r2(st.oweTo[personId] || 0)
+    if (!(amount > 0.005)) return notify('จ่ายคืนครบแล้ว', 'info')
+    const name = SbStore.getPerson(personId)?.name || 'เพื่อน'
+    const linkedCat = st.linkState.tx?.categoryId
+    const cats = (S.categories?.expense || []).filter(c => !c.archived)
+    const categoryId = (linkedCat && cats.some(c => c.id === linkedCat) ? linkedCat : '') || cats.find(c => /food|อาหาร/i.test(`${c.id} ${c.label}`))?.id || cats[0]?.id || ''
+    App.openAddTx()
+    Object.assign(S.tx, {
+      step: 'detail',
+      type: 'expense',
+      amount: String(amount),
+      categoryId,
+      merchant: `จ่ายคืน ${name}`,
+      note: `ค่า${bill.title || 'บิลร่วม'}`,
+      splitBillPaybackId: bill.id,
+      toSplitPersonId: personId,
+      fromSplitPersonId: bill.ownerPersonId || '',
+    })
+    App._renderAddTxDetail?.()
   }
 
   function openSplitBillDetailCalm(bill) {
@@ -870,6 +942,7 @@
         ${warns}
         ${result.personResults.length ? `<div class="cm-card sb-list">${result.personResults.map(p => sbPersonRowCalm(p, st, bill)).join('')}</div>` : '<p class="cm-caption sb-hint">ยังไม่มีคนในบิลนี้ แตะแก้ไขเพื่อเพิ่ม</p>'}
         ${unassigned > 0 ? `<p class="cm-caption sb-hint">รับคืนไม่ระบุคน ${fmt(unassigned)}</p>` : ''}
+        ${sbDetailItemsCalm(bill)}
         <div class="cm-label"><span>ผูกกับรายการจ่าย</span></div>
         <div class="cm-card sb-list">${sbLinkedCalm(bill, st)}</div>
         <textarea id="sb-detail-copy" class="sb-copy-buffer" aria-hidden="true" tabindex="-1">${esc(_lineText(bill, result))}</textarea>
@@ -886,6 +959,7 @@
       sub: `${fmt(st.result.finalTotal)} · ${thaiDate(bill.date)}`,
       actions: [
         { label: 'แก้ไขบิล', icon: 'edit', run: () => App.openSplitBillForm(billId) },
+        ...Object.entries(st.oweTo || {}).filter(([, v]) => v > 0.005).map(([id, v]) => ({ label: `จ่ายคืน ${SbStore.getPerson(id)?.name || 'เพื่อน'} ${fmt(v)}`, icon: 'up', run: () => App._sbOpenPayback(billId, id) })),
         rec && Number(rec.remaining || 0) > 0.005 ? { label: `บันทึกรับคืน ${fmt(rec.remaining)}`, icon: 'down', run: () => App.openSharedExpenseReimbursement(st.linkState.linkedTxId, { splitBillId: bill.id, sourceName: bill.title || 'บิลร่วม' }) } : null,
         { label: 'คัดลอกข้อความสรุป', icon: 'copy', run: () => App._sbDetailCopyLine() },
         { label: 'ทำซ้ำบิล', icon: 'list', run: () => App._sbCopy(billId) },
@@ -967,7 +1041,7 @@
           otherId = t.from; otherName = t.fromName
           waiting += amount
         } else if (String(t.from) === String(ownerId)) {
-          amount = -r2(t.amount)
+          amount = -r2(st.oweTo[t.to] ?? t.amount)
           otherId = t.to; otherName = t.toName
           owe += -amount
         } else return
@@ -1691,14 +1765,18 @@
     if (editing) setTimeout(() => document.getElementById('sbi-name')?.focus({ preventScroll: true }), 80)
   }
 
-  function _sbBuildPreviewRows() {
-    const sub = itemSubtotal(_draft)
-    const { finalTotal, steps, roundingDelta } = runPipeline(sub, _draft.pipeline, _draft.rounding)
+  function _sbBuildPreviewRows() { return sbBreakdownRows(_draft) }
+
+  // Food total, each service charge / VAT / discount step, rounding and the
+  // bill total: the wizard preview and the bill detail share these lines.
+  function sbBreakdownRows(bill) {
+    const sub = itemSubtotal(bill)
+    const { finalTotal, steps, roundingDelta } = runPipeline(sub, bill.pipeline, bill.rounding)
     const line = (label, value, cls = '') => `<div class="sb-fact${cls}"><span>${label}</span><b class="cm-num">${value}</b></div>`
     return [
       line('ยอดอาหาร', fmt(sub)),
       ...steps.slice(1).map(st => line(`${esc(st.label)}${st.base === 'food' ? ' (จากยอดอาหาร)' : ''}`, `${st.delta < 0 ? '−' : '+'}${fmt(Math.abs(st.delta))}`)),
-      _draft.rounding.mode !== 'off' && roundingDelta !== 0 ? line('ปัดเศษ', `${roundingDelta < 0 ? '−' : '+'}${fmt(Math.abs(roundingDelta))}`) : '',
+      (bill.rounding?.mode || 'off') !== 'off' && roundingDelta !== 0 ? line('ปัดเศษ', `${roundingDelta < 0 ? '−' : '+'}${fmt(Math.abs(roundingDelta))}`) : '',
       line('ยอดรวม', fmt(finalTotal), ' is-total'),
     ].join('')
   }

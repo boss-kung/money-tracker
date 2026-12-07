@@ -245,9 +245,18 @@
       : error
         ? `<div class="cm-card shortcut-profile-state is-error is-calm" role="alert">${root.MTIcons.tile('warn', { size: 'lg' })}<strong>โหลดโปรไฟล์เดิมไม่สำเร็จ</strong><p>${escape(errorMessage(error))} เพิ่มแอปธนาคารใหม่ได้เลย</p><button type="button" class="cm-btn outline sm" data-profile-action="retry">ลองอีกครั้ง</button></div>`
         : profiles.length
-          ? `<div class="shortcut-profile-list">${profiles.map(profile => `<button type="button" class="shortcut-profile-row" data-profile-open="${escape(profile.id)}"><span class="shortcut-profile-row-icon" aria-hidden="true">${bankIcon()}</span><span class="shortcut-profile-row-main"><strong>${escape(profile.name)}</strong><small>${escape(profile.app_label || profile.short_code || '')}</small></span><span class="shortcut-profile-row-status${profile.enabled ? ' is-enabled' : ''}">${profile.enabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span><span aria-hidden="true">${root.MTIcons.glyph('chevR', 18)}</span></button>`).join('')}</div>`
+          ? profileGroups(profiles)
           : `<div class="shortcut-profile-empty"><div aria-hidden="true">${bankIcon('xl')}</div><strong>ยังไม่มีแอปธนาคาร</strong><p>เพิ่มตัวอย่างแจ้งเตือน 2 รายการ แล้วให้ Money Tracker เรียนรู้รูปแบบ</p></div>`
     return `<section class="shortcut-profile-shell shortcut-profile-screen"><div class="sub-header shortcut-profile-header${calmHead()}"><button type="button" class="btn-icon" data-profile-action="close" aria-label="ย้อนกลับ">${backIcon()}</button><h2>รูปแบบแจ้งเตือนธนาคาร</h2><div></div></div><div class="sub-scroll shortcut-profile-scroll"><div class="shortcut-profile-intro"><h3>เพิ่มการตรวจจับแอปธนาคาร</h3><p>คัดลอกตัวอย่างแจ้งเตือน 2 รายการจากแอปเดียวกัน ตัวอย่างจะอยู่ในเครื่องนี้เท่านั้น</p></div>${body}</div>${!result.loading ? '<div class="shortcut-profile-footer"><button type="button" class="cm-btn" data-profile-action="new">เพิ่มแอปธนาคาร</button></div>' : ''}</section>`
+  }
+
+  // Profiles in use first; ones that were turned off or put away (เก็บ) sit
+  // in their own group below (UX audit r257 P1-28).
+  function profileGroups(profiles) {
+    const row = profile => `<button type="button" class="shortcut-profile-row" data-profile-open="${escape(profile.id)}"><span class="shortcut-profile-row-icon" aria-hidden="true">${bankIcon()}</span><span class="shortcut-profile-row-main"><strong>${escape(profile.name)}</strong><small>${escape(profile.app_label || profile.short_code || '')}</small></span><span class="shortcut-profile-row-status${profile.enabled ? ' is-enabled' : ''}">${profile.enabled ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}</span><span aria-hidden="true">${root.MTIcons.glyph('chevR', 18)}</span></button>`
+    const on = profiles.filter(profile => profile.enabled)
+    const off = profiles.filter(profile => !profile.enabled)
+    return `${on.length ? `<div class="shortcut-profile-list">${on.map(row).join('')}</div>` : ''}${off.length ? `<div class="cm-label shortcut-profile-off-label"><span>ปิดใช้งานหรือเก็บไว้</span><span>${off.length}</span></div><div class="shortcut-profile-list is-off">${off.map(row).join('')}</div>` : ''}`
   }
 
   function renderRuleSummary(profile) {
@@ -260,7 +269,7 @@
   function renderDetails(profile) {
     const enabled = detail?.enabled ?? profile.enabled
     const detailError = detail?.error ? `<p class="shortcut-profile-error" role="alert">${escape(detail.error)}</p>` : ''
-    return `<section class="shortcut-profile-shell shortcut-profile-details"><div class="sub-header shortcut-profile-header${calmHead()}"><button type="button" class="btn-icon" data-profile-action="back-list" aria-label="ย้อนกลับ">${backIcon()}</button><h2>รายละเอียดโปรไฟล์</h2><div></div></div><div class="sub-scroll shortcut-profile-scroll"><div class="shortcut-profile-detail-hero"><span aria-hidden="true">${bankIcon()}</span><div><h3>${escape(profile.name)}</h3><p>${escape(profile.app_label || profile.short_code || '')}</p></div></div>${renderRuleSummary(profile)}<div class="shortcut-profile-field"><label class="form-label" for="profile-detail-name">ชื่อโปรไฟล์</label><input id="profile-detail-name" class="form-input" data-detail-field="name" maxlength="64" value="${escape(detail?.name ?? profile.name)}"></div><div class="shortcut-profile-field"><label class="form-label" for="profile-detail-app">ชื่อแอป</label><input id="profile-detail-app" class="form-input" data-detail-field="app_label" maxlength="64" value="${escape((detail?.appLabel ?? profile.app_label) ?? '')}"></div><label class="shortcut-profile-toggle"><input type="checkbox" data-detail-field="enabled"${enabled ? ' checked' : ''}><span>เปิดใช้งานโปรไฟล์นี้</span></label><div class="shortcut-profile-marker"><span>รหัสสำหรับ Automation</span><code>MT-PROFILE:${escape(profile.short_code || '')}</code><button type="button" class="cm-btn ghost" data-profile-action="copy-marker">คัดลอก</button></div>${detailError}</div><div class="shortcut-profile-footer"><button type="button" class="cm-btn ghost" data-profile-action="relearn">เรียนรู้รูปแบบใหม่</button><button type="button" class="cm-btn" data-profile-action="save-detail">บันทึก</button></div></section>`
+    return `<section class="shortcut-profile-shell shortcut-profile-details"><div class="sub-header shortcut-profile-header${calmHead()}"><button type="button" class="btn-icon" data-profile-action="back-list" aria-label="ย้อนกลับ">${backIcon()}</button><h2>รายละเอียดโปรไฟล์</h2><div></div></div><div class="sub-scroll shortcut-profile-scroll"><div class="shortcut-profile-detail-hero"><span aria-hidden="true">${bankIcon()}</span><div><h3>${escape(profile.name)}</h3><p>${escape(profile.app_label || profile.short_code || '')}</p></div></div>${renderRuleSummary(profile)}<div class="shortcut-profile-field"><label class="form-label" for="profile-detail-name">ชื่อโปรไฟล์</label><input id="profile-detail-name" class="form-input" data-detail-field="name" maxlength="64" value="${escape(detail?.name ?? profile.name)}"></div><div class="shortcut-profile-field"><label class="form-label" for="profile-detail-app">ชื่อแอป</label><input id="profile-detail-app" class="form-input" data-detail-field="app_label" maxlength="64" value="${escape((detail?.appLabel ?? profile.app_label) ?? '')}"></div><label class="shortcut-profile-toggle"><input type="checkbox" data-detail-field="enabled"${enabled ? ' checked' : ''}><span>เปิดใช้งานโปรไฟล์นี้</span></label><div class="shortcut-profile-marker"><span>รหัสสำหรับ Automation</span><code>MT-PROFILE:${escape(profile.short_code || '')}</code><button type="button" class="cm-btn ghost" data-profile-action="copy-marker">คัดลอก</button></div>${detailError}${profile.id && profile.enabled !== false ? '<button type="button" class="cm-btn text danger shortcut-profile-archive" data-profile-action="archive">เก็บโปรไฟล์</button>' : ''}</div><div class="shortcut-profile-footer"><button type="button" class="cm-btn ghost" data-profile-action="relearn">เรียนรู้รูปแบบใหม่</button><button type="button" class="cm-btn" data-profile-action="save-detail">บันทึก</button></div></section>`
   }
 
   function renderCompletion(profile) {
@@ -482,6 +491,28 @@
     screen.querySelector('[data-profile-action="relearn"]')?.addEventListener('click', () => { state = createDraft('relearn', detail.profile); mountWizard() })
     screen.querySelector('[data-profile-action="save-detail"]')?.addEventListener('click', saveDetails)
     screen.querySelector('[data-profile-action="copy-marker"]')?.addEventListener('click', copyMarker)
+    screen.querySelector('[data-profile-action="archive"]')?.addEventListener('click', archiveDetails)
+  }
+
+  // เก็บ: the server turns the profile off and keeps its rule, so it stops
+  // matching notifications, frees an active slot and can be turned on again.
+  function archiveDetails() {
+    const profile = detail?.profile
+    if (!profile?.id) return
+    const run = async () => {
+      try {
+        await root.MTShortcutCapture.archiveProfile(profile.id, profile.profile_version)
+        notify('เก็บโปรไฟล์แล้ว เปิดใช้อีกครั้งได้จากรายการ', 'success')
+        openList()
+      } catch (error) {
+        if (String(error?.code || error?.message || '').includes('profile_conflict')) { notify(errorMessage(error), 'error'); return openDetails(profile.id) }
+        detail.error = errorMessage(error)
+        mount(renderDetails(detail.profile), bindDetails)
+      }
+    }
+    const body = 'แอปจะหยุดอ่านแจ้งเตือนด้วยรูปแบบนี้ รูปแบบที่เรียนรู้ไว้ยังอยู่ และเปิดใช้อีกครั้งได้'
+    if (root.App?.showConfirm) root.App.showConfirm({ title: `เก็บ ${profile.name || 'โปรไฟล์นี้'}?`, body, danger: true, confirmLabel: 'เก็บโปรไฟล์', onConfirm: run })
+    else run()
   }
 
   async function saveDetails() {
@@ -571,21 +602,34 @@
     screen.querySelectorAll('[data-profile-open]').forEach(button => button.addEventListener('click', () => openDetails(button.dataset.profileOpen)))
   }
 
+  // Back works while a screen is still loading (UX audit r257 P1-28), and a
+  // load that finishes after the person left does not bring the screen back.
+  let loadSeq = 0
+  const stillHere = seq => seq === loadSeq && !!root.document?.querySelector?.('#sub-screen.open .shortcut-profile-shell')
+
   async function openDetails(profileId) {
-    mount(renderDetails({ name: 'กำลังโหลด…', app_label: '', enabled: true }), () => {})
+    const seq = ++loadSeq
+    mount(renderDetails({ name: 'กำลังโหลด…', app_label: '', enabled: true }), () => {
+      root.document?.querySelector?.('.shortcut-profile-details [data-profile-action="back-list"]')?.addEventListener('click', () => openList())
+    })
     try {
       const result = await root.MTShortcutCapture.getProfile(profileId)
+      if (!stillHere(seq)) return
       showDetails(result.profile || result)
-    } catch (error) { mount(renderList({}, error), bindList) }
+    } catch (error) { if (stillHere(seq)) mount(renderList({}, error), bindList) }
   }
 
   async function openList() {
     completion = null
-    mount(renderList({ loading: true }), () => {})
+    const seq = ++loadSeq
+    mount(renderList({ loading: true }), () => {
+      root.document?.querySelector?.('.shortcut-profile-screen [data-profile-action="close"]')?.addEventListener('click', () => { loadSeq++; clear(); root.App?.closeSubScreen?.() })
+    })
     try {
       const result = await root.MTShortcutCapture.listProfiles()
+      if (!stillHere(seq)) return
       mount(renderList(result), bindList)
-    } catch (error) { mount(renderList({}, error), bindList) }
+    } catch (error) { if (stillHere(seq)) mount(renderList({}, error), bindList) }
   }
 
   function openEditor(profileId = '', handoff = {}) {

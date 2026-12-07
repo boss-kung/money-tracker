@@ -1,0 +1,148 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+
+// UX/UI audit r257, group E items that waited for wave 3 (#116): split bill
+// (P1-26, P2-21, P3-4), statement import (P1-27), Shortcut inbox, tokens and
+// profiles (P1-28), and the dead code in P3-9.
+const root = path.join(__dirname, '..')
+const read = file => fs.readFileSync(path.join(root, file), 'utf8')
+const app = read('app_v2.js')
+const split = read('split_bill.js')
+const stmt = read('statement_import.js')
+const capture = read('shortcut_capture.js')
+const profiles = read('shortcut_profiles.js')
+const quick = read('quick_capture.js')
+const auth = read('auth_sync.js')
+const demo = read('demo/demo_overrides.js')
+const css = read('ui_v2.css')
+const between = (src, start, end) => {
+  const a = src.indexOf(start)
+  assert.ok(a >= 0, `${start} exists`)
+  const b = src.indexOf(end, a + start.length)
+  assert.ok(b > a, `${end} follows ${start}`)
+  return src.slice(a, b)
+}
+
+test('P1-26 bill detail lists the items, then service charge / VAT / rounding to the total', () => {
+  const items = between(split, 'function sbDetailItemsCalm(bill) {', 'App._sbOpenPayback = function')
+  assert.match(items, /<span>รายการในบิล<\/span>/)
+  assert.match(items, /itemEffectivePrice\(item\)/)
+  assert.match(items, /sbBreakdownRows\(bill\)/)
+  assert.match(split, /function _sbBuildPreviewRows\(\) \{ return sbBreakdownRows\(_draft\) \}/, 'wizard and detail share one breakdown')
+  const detail = between(split, 'function openSplitBillDetailCalm(bill) {', 'App._sbDetailActionsCalm = ')
+  assert.match(detail, /\$\{sbDetailItemsCalm\(bill\)\}/)
+  assert.match(css, /\.ui-v2 \.sb-detail-calm \.sb-breakdown \.sb-fact \{/)
+})
+
+test('P1-26 when you owe someone, จ่ายคืน records an expense tied to the bill and lowers what you owe', () => {
+  const state = between(split, 'function sbPaybacks(b) {', 'function avatarsCalm(')
+  assert.match(state, /t\.splitBillPaybackId[\s\S]*t\.toSplitPersonId/)
+  assert.match(state, /oweTo\[t\.to\] = r2\(Math\.max\(0, Number\(t\.amount \|\| 0\) - \(paidBack\[t\.to\] \|\| 0\)\)\)/)
+  const open = between(split, 'App._sbOpenPayback = function (billId, personId) {', 'function openSplitBillDetailCalm(bill) {')
+  assert.match(open, /App\.openAddTx\(\)/)
+  assert.match(open, /type: 'expense'/)
+  assert.match(open, /splitBillPaybackId: bill\.id/)
+  assert.match(open, /toSplitPersonId: personId/)
+  // saveTx keeps the link, and editing the expense keeps it too.
+  assert.match(app, /const paybackBillId = S\.tx\.type === 'expense' \? \(S\.tx\.splitBillPaybackId \|\| ''\) : ''/)
+  assert.match(app, /splitBillPaybackId: paybackBillId \|\| undefined,/)
+  assert.match(app, /splitBillPaybackId:tx\.splitBillPaybackId \|\| ''/)
+  assert.match(app, /if \(S\.tx\.splitBillId \|\| S\.tx\.splitBillPaybackId\) return/, 'no หารกับเพื่อน panel on a pay-back')
+  // The shared-money totals use what is left, not the original transfer.
+  assert.match(split, /amount = -r2\(st\.oweTo\[t\.to\] \?\? t\.amount\)/)
+  const menu = between(split, 'App._sbDetailActionsCalm = function (billId) {', 'App.openSplitPeopleScreen = function(')
+  assert.match(menu, /label: `จ่ายคืน \$\{SbStore\.getPerson\(id\)\?\.name \|\| 'เพื่อน'\} \$\{fmt\(v\)\}`/)
+})
+
+test('P2-21 split bill: no ฿0 bill, clearing people clears items, quick add checks the name', () => {
+  assert.match(split, /function _sbEmptyBillError\(draft\)/)
+  for (const fn of ['App._sbNext3 = function () {', 'App._sbSaveBill = function () {']) {
+    const body = split.slice(split.indexOf(fn), split.indexOf(fn) + 400)
+    assert.match(body, /const empty = _sbEmptyBillError\(_draft\)\n\s+if \(empty\) return notify\(empty, 'warn'\)/, fn)
+  }
+  const clear = between(split, 'App._sbClearAllPeople = function () {', 'App._sbQuickAdd = function () {')
+  assert.match(clear, /item\.participants = \[\]/)
+  const add = between(split, 'App._sbQuickAdd = function () {', '// ══')
+  assert.match(add, /notify\('พิมพ์ชื่อก่อนกดเพิ่ม', 'warn'\)/)
+  assert.match(add, /toLocaleLowerCase\('th'\)/)
+  assert.match(add, /มี \$\{existing\.name\} อยู่แล้ว เลือกให้แล้ว/)
+})
+
+test('P3-4 split bill money drops .00 on whole baht and keeps satang otherwise', () => {
+  const line = split.split('\n').find(l => l.includes('const fmtRaw  ='))
+  const fmtRaw = vm.runInNewContext(`(${line.slice(line.indexOf('=') + 1).trim()})`)
+  assert.equal(fmtRaw(0), '฿0')
+  assert.equal(fmtRaw(450), '฿450')
+  assert.equal(fmtRaw(1234.5), '฿1,234.50')
+  assert.equal(fmtRaw(99.999), '฿100')
+})
+
+test('P1-27 statement import: PDF reader loading, failed files with reasons, show more, mismatched totals', () => {
+  const pick = between(stmt, 'function renderPick() {', 'const FILE_STATUS = {')
+  assert.match(pick, /const busy = imp\.reading \|\| imp\.loadingLib/)
+  assert.match(pick, /'กำลังเตรียมตัวอ่าน PDF…'/)
+  assert.match(pick, /imp\.failedFiles\.map\(f => \{\n\s+const \[label\] = FILE_STATUS\[f\.status\] \|\| FILE_STATUS\.error/)
+  const files = between(stmt, 'App._stmtFiles = async function (input) {', 'App._stmtPause = function')
+  assert.match(files, /if \(!imp \|\| imp\.reading \|\| imp\.loadingLib\) return/)
+  assert.match(files, /imp\.loadingLib = true/)
+  assert.match(files, /loadingRun\.loadingLib = false/)
+  assert.match(files, /imp\.failedFiles = imp\.files\.map\(f => \(\{ name: f\.name, status: f\.status \}\)\)/)
+  const list = between(stmt, 'function listHtml(items) {', 'function totals(items) {')
+  assert.match(list, /const limit = imp\.listLimit \|\| LIST_LIMIT/)
+  assert.match(list, /onclick="App\._stmtShowMore\(\)">แสดงเพิ่ม</)
+  assert.match(list, /รายการที่เลือกไว้จะนำเข้าด้วย/)
+  assert.doesNotMatch(stmt, /ดูต่อได้หลังนำเข้า/)
+  assert.match(stmt, /imp\.listLimit = \(imp\.listLimit \|\| LIST_LIMIT\) \+ LIST_LIMIT/)
+  const review = between(stmt, 'function renderReview() {', 'function render() {')
+  assert.match(review, /accs\.filter\(\(\{ acc \}\) => imp\.mapping\[acc\.key\] && acc\.check && !acc\.check\.ok\)/)
+  assert.match(review, /class="cm-banner stmt-off" role="note"/)
+})
+
+test('P1-28 inbox: a tab shows its own rows (or loading), one load at a time', () => {
+  assert.match(capture, /summariesView = selectedView/)
+  const markup = between(capture, 'function renderInboxMarkup(', 'function renderNeedsReviewMarkup(')
+  assert.match(markup, /const ownRows = !summariesView \|\| summariesView === \(dismissed \? 'dismissed' : 'pending'\)/)
+  assert.match(markup, /const empty = loadingNow\n\s+\? `<div class="cm-empty sc-empty" role="status"><p class="cm-caption">กำลังโหลดรายการ…<\/p><\/div>`/)
+  const actions = between(capture, 'function bindInboxActions() {', 'async function openInbox(')
+  assert.match(actions, /action === 'toggle-view'\) \{\n\s+if \(inboxLoading\) return/)
+  assert.match(actions, /action === 'refresh'\) \{\n\s+if \(inboxLoading\) return/)
+})
+
+test('P1-28 tokens: a failed create or revoke keeps the list; one create at a time; loading state', () => {
+  const rerender = between(capture, 'function rerenderToken(', 'async function openTokenSettings(')
+  assert.match(rerender, /renderTokenMarkup\(tokenList \|\| \{\}, error, what\)/)
+  const open = between(capture, 'async function openTokenSettings(', 'function openShortcutProfileSettings()')
+  assert.match(open, /renderTokenMarkup\(tokenList \|\| \{ loading: true \}\)/)
+  assert.match(open, /tokenList = result/)
+  const bind = between(capture, 'function bindTokenActions() {', 'function rerenderToken(')
+  assert.match(bind, /if \(tokenBusy\) return/)
+  assert.match(bind, /rerenderToken\(error, 'สร้าง Token ไม่สำเร็จ'\)/)
+  assert.match(bind, /rerenderToken\(error, 'ยกเลิก Token ไม่สำเร็จ'\)/)
+  assert.match(capture, /'กำลังโหลด Token…' : 'ยังไม่มี Token'/)
+})
+
+test('P1-28 profiles: Back works while loading, late loads stay closed, เก็บโปรไฟล์ with a confirm', () => {
+  const load = between(profiles, 'let loadSeq = 0', 'function openEditor(')
+  assert.match(load, /const stillHere = seq => seq === loadSeq && !!root\.document\?\.querySelector\?\.\('#sub-screen\.open \.shortcut-profile-shell'\)/)
+  assert.match(load, /\[data-profile-action="close"\]'\)\?\.addEventListener\('click'/)
+  assert.match(load, /\[data-profile-action="back-list"\]'\)\?\.addEventListener\('click'/)
+  assert.equal((load.match(/if \(!stillHere\(seq\)\) return/g) || []).length, 2)
+  assert.doesNotMatch(load, /mount\([^)]*\), \(\) => \{\}\)/, 'no loading screen without its Back')
+  assert.match(profiles, /data-profile-action="archive">เก็บโปรไฟล์</)
+  const archive = between(profiles, 'function archiveDetails() {', 'async function saveDetails() {')
+  assert.match(archive, /root\.MTShortcutCapture\.archiveProfile\(profile\.id, profile\.profile_version\)/)
+  assert.match(archive, /danger: true, confirmLabel: 'เก็บโปรไฟล์'/)
+  assert.match(profiles, /<span>ปิดใช้งานหรือเก็บไว้<\/span>/)
+})
+
+test('P3-9 dead code is gone and the demo keeps section headings', () => {
+  assert.doesNotMatch(quick, /function (parseQuickCapture|extractDate|extractAmount|matchWallet|splitItemMerchant)\b/)
+  assert.match(quick, /globalThis\.MTQuickCapture = Object\.freeze\(\{\n\s+inferCategoryId,\n\s+matchMerchant:/)
+  assert.doesNotMatch(auth, /function updateBootScreen\(\)/)
+  assert.match(demo, /const AI_ROW_ACTIONS = \['openFinanceSummary'\]/)
+  assert.match(demo, /if \(card\.querySelector\('\.more-row'\)\) return/)
+  assert.doesNotMatch(demo, /'วางแผนอนาคต'|'เข้าใจพฤติกรรม'/, 'section titles are not matched as text')
+})

@@ -2829,6 +2829,14 @@ html.ui-v2.dark {
 .ui-v2 .sb-wiz-calm .sb-fact > b { flex: none; color: var(--text); }
 .ui-v2 .sb-wiz-calm .sb-fact.is-total { border-bottom: 0; font-size: 16px; font-weight: 700; }
 .ui-v2 .sb-wiz-calm .sb-fact.is-total > span { color: var(--text); }
+/* Bill detail: the same total breakdown under the items (UX audit r257 P1-26). */
+.ui-v2 .sb-detail-calm .sb-breakdown .sb-fact { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 2px; border-bottom: 1px solid var(--border); font-size: 14.5px; }
+.ui-v2 .sb-detail-calm .sb-breakdown .sb-fact > span { min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+.ui-v2 .sb-detail-calm .sb-breakdown .sb-fact > b { flex: none; color: var(--text); }
+.ui-v2 .sb-detail-calm .sb-breakdown .sb-fact.is-total { border-bottom: 0; font-size: 16px; font-weight: 700; }
+.ui-v2 .sb-detail-calm .sb-breakdown .sb-fact.is-total > span { color: var(--text); }
+.ui-v2 .sb-detail-calm .sb-breakdown .sb-fact:last-child { padding-bottom: 0; }
+.ui-v2 .sb-detail-calm .sb-item-row .cm-num { flex: none; }
 .ui-v2 .sb-wiz-calm .sb-preview { margin-bottom: 12px; padding: 4px 14px; }
 .ui-v2 .sb-wiz-calm .sb-pipe { margin-bottom: 12px; padding: 0 14px; }
 .ui-v2 .sb-wiz-calm .sb-pipe-row { padding: 12px 0; border-bottom: 1px solid var(--border); }
@@ -3583,3 +3591,16 @@ html.ui-v2.dark {
   .ui-v2 .ask-calm .ask-msg.is-new, .ui-v2 .ask-calm .ask-dots > i { animation: none; }
   .ui-v2 .ask-calm .ask-a-wrap { transition: none; }
 }
+
+/* Statement import (UX audit r257 P1-27): files that could not be read, and
+   "แสดงเพิ่ม" under a long list. */
+.ui-v2 .stmt-calm .stmt-failed { margin-bottom: 8px; }
+.ui-v2 .stmt-calm .stmt-more { display: grid; justify-items: center; gap: 8px; padding: 8px 0 4px; text-align: center; }
+.ui-v2 .stmt-calm > .stmt-off { align-items: flex-start; margin-top: 8px; }
+.ui-v2 .stmt-calm > .stmt-off > svg { flex: none; margin-top: 2px; }
+
+/* Shortcut profiles (UX audit r257 P1-28): turned-off profiles in their own
+   group, and เก็บโปรไฟล์ at the end of the detail screen. */
+.ui-v2 .shortcut-profile-off-label { margin-top: 18px; }
+.ui-v2 .shortcut-profile-list.is-off .shortcut-profile-row-main strong { color: var(--muted); }
+.ui-v2 .shortcut-profile-archive { display: flex; margin: 20px auto 0; }

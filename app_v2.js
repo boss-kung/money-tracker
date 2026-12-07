@@ -3267,7 +3267,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     }
     S.txMode = 'edit'
     S.editingTxId = id
-    S.tx = { step:'detail', type:tx.type, amount:String(tx.benefitBaseAmount || tx.amount), walletId:tx.walletId || '', toWalletId:tx.toWalletId || '', categoryId:tx.categoryId || '', merchant:tx.merchant || '', channel:tx.channel || '', note:tx.note || '', date:tx.date || getTODAY(), benefitDateOverride:tx.benefitDateOverride || '', isRecurring:!!tx.isRecurring, isInstallment:!!tx.isInstallment, installmentMonths:tx.installmentMonths || '', sharedExpense:App._sharedExpenseFromTx?.(tx) || { enabled:false, peopleCount:2, myShare:0, reimbursableAmount:0, status:'pending' }, splitBillId:tx.splitBillId || '', splitBillOwnerPersonId:tx.splitBillOwnerPersonId || '', splitBillOwnerShare:Number(tx.ledgerAmount || 0), splitBillOwnerPaidAmount:Number(tx.amount || 0), reimbursesSharedExpenseTxId:tx.reimbursesSharedExpenseTxId || '', reimbursementSource:tx.reimbursementSource || '', incomeTreatment:tx.incomeTreatment || '', reimbursementSplitBillId:tx.reimbursementSplitBillId || '', fromSplitPersonId:tx.fromSplitPersonId || '', toSplitPersonId:tx.toSplitPersonId || '', rewardRuleIds:Array.isArray(tx.rewardRuleIds)?tx.rewardRuleIds:[], rewardRulesTouched:tx.rewardRulesTouched === true, txSuggestedFields:{}, rewardEstimate:tx.rewardEstimate || null, rewardIncludePoints:tx.rewardIncludePoints !== false, rewardIncludeCashback:tx.rewardIncludeCashback !== false }
+    S.tx = { step:'detail', type:tx.type, amount:String(tx.benefitBaseAmount || tx.amount), walletId:tx.walletId || '', toWalletId:tx.toWalletId || '', categoryId:tx.categoryId || '', merchant:tx.merchant || '', channel:tx.channel || '', note:tx.note || '', date:tx.date || getTODAY(), benefitDateOverride:tx.benefitDateOverride || '', isRecurring:!!tx.isRecurring, isInstallment:!!tx.isInstallment, installmentMonths:tx.installmentMonths || '', sharedExpense:App._sharedExpenseFromTx?.(tx) || { enabled:false, peopleCount:2, myShare:0, reimbursableAmount:0, status:'pending' }, splitBillId:tx.splitBillId || '', splitBillPaybackId:tx.splitBillPaybackId || '', splitBillOwnerPersonId:tx.splitBillOwnerPersonId || '', splitBillOwnerShare:Number(tx.ledgerAmount || 0), splitBillOwnerPaidAmount:Number(tx.amount || 0), reimbursesSharedExpenseTxId:tx.reimbursesSharedExpenseTxId || '', reimbursementSource:tx.reimbursementSource || '', incomeTreatment:tx.incomeTreatment || '', reimbursementSplitBillId:tx.reimbursementSplitBillId || '', fromSplitPersonId:tx.fromSplitPersonId || '', toSplitPersonId:tx.toSplitPersonId || '', rewardRuleIds:Array.isArray(tx.rewardRuleIds)?tx.rewardRuleIds:[], rewardRulesTouched:tx.rewardRulesTouched === true, txSuggestedFields:{}, rewardEstimate:tx.rewardEstimate || null, rewardIncludePoints:tx.rewardIncludePoints !== false, rewardIncludeCashback:tx.rewardIncludeCashback !== false }
     App.closeOverlay('overlay-tx-detail')
     App._renderAddTxDetail()
     App.openOverlay('overlay-add-tx')
@@ -6771,6 +6771,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       const disabledIds = new Set((App.getSuggestedBenefitRules?.(rewardDraft) || []).filter(rule => rule.fullyUsed).map(rule => rule.id))
       if (disabledIds.size) rewardRuleIds = rewardRuleIds.filter(id => !disabledIds.has(id))
     }
+    const paybackBillId = S.tx.type === 'expense' ? (S.tx.splitBillPaybackId || '') : ''
     const tx = {
       id,
       type: S.tx.type,
@@ -6798,8 +6799,10 @@ Calc.getUsableMoney = function(wallets, state = null) {
         ? (S.tx.reimbursementSource || (S.tx.splitBillId ? 'split_bill' : 'quick_shared'))
         : undefined,
       incomeTreatment: S.tx.reimbursesSharedExpenseTxId ? 'reimbursement' : undefined,
-      fromSplitPersonId: S.tx.reimbursesSharedExpenseTxId ? (S.tx.fromSplitPersonId || undefined) : undefined,
-      toSplitPersonId: S.tx.reimbursesSharedExpenseTxId ? (S.tx.toSplitPersonId || undefined) : undefined,
+      fromSplitPersonId: S.tx.reimbursesSharedExpenseTxId || paybackBillId ? (S.tx.fromSplitPersonId || undefined) : undefined,
+      toSplitPersonId: S.tx.reimbursesSharedExpenseTxId || paybackBillId ? (S.tx.toSplitPersonId || undefined) : undefined,
+      // Paying a friend back for a split bill (split_bill.js App._sbOpenPayback).
+      splitBillPaybackId: paybackBillId || undefined,
       splitBillId: S.tx.type === 'expense' ? (S.tx.splitBillId || undefined) : undefined,
       reimbursementSplitBillId: S.tx.reimbursesSharedExpenseTxId ? (S.tx.reimbursementSplitBillId || S.tx.splitBillId || undefined) : undefined,
       splitBillOwnerPersonId: S.tx.type === 'expense' ? (S.tx.splitBillOwnerPersonId || undefined) : undefined,
@@ -26074,7 +26077,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       if (!S.tx || S.tx.type !== 'expense') return
       const box = document.getElementById('add-tx-content')
       if (!box || box.querySelector('.shared-expense-panel')) return
-      if (S.tx.splitBillId) return
+      if (S.tx.splitBillId || S.tx.splitBillPaybackId) return
       const gross = txAmount()
       const shared = normalizeShared()
       const disabled = S.tx.isInstallment === true
