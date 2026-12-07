@@ -928,6 +928,8 @@ html.ui-v2.dark {
 @keyframes rpt-grow { from { transform: scaleY(0); } }
 @keyframes rpt-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes stmt-step-ring { 0% { box-shadow: 0 0 0 0 var(--border-strong); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
+@keyframes sb-av-join { from { transform: scale(.4); opacity: 0; } }
+@keyframes sb-pick-drop { from { opacity: 0; transform: translateY(-6px); } }
 @keyframes cycle-ruler-bump { from { transform: scale(.82); opacity: .55; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .ui-v2 .fab-menu, .ui-v2 body.fab-menu-on .fab-menu,
@@ -962,6 +964,8 @@ html.ui-v2.dark {
   .ui-v2 .rpt-meter-card:not([data-on=""]) .rpt-meter-seg.is-on { transform: none; }
   .ui-v2 .stmt-step-dot[data-state="now"] { animation: none; }
   .ui-v2 .stmt-step-dot, .ui-v2 .stmt-step-dot > svg, .ui-v2 .stmt-step-bar > i { transition: none; }
+  .ui-v2 .sb-av-stack > .sb-av.is-new, .ui-v2 .sb-picker.is-open .sb-pick-panel { animation: none; }
+  .ui-v2 .sb-picker-pill > svg { transition: none; }
 }
 @keyframes cm-fade-only { from { opacity: 0; } }
 
@@ -2764,6 +2768,36 @@ html.ui-v2.dark {
 .ui-v2 .sb-wiz-calm .sb-add-person { display: flex; gap: 8px; margin-bottom: 14px; }
 .ui-v2 .sb-wiz-calm .sb-add-person > .form-input { flex: 1 1 auto; min-width: 0; }
 .ui-v2 .sb-wiz-calm .sb-add-person > .cm-btn { flex: none; }
+/* Avatar picker (spec §6.1, r254): a pill of stacked avatars opens a checklist; tones come from tokens. */
+.ui-v2 .sb-picker { display: grid; gap: 6px; margin-bottom: 14px; }
+.ui-v2 .sb-picker-pill { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 12px 6px 20px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-xs); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ui-v2 .sb-picker.is-open .sb-picker-pill { border-color: var(--ink); }
+.ui-v2 .sb-picker-pill:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.ui-v2 .sb-picker-pill > svg { flex: none; color: var(--muted-2); transition: transform var(--dur-med) var(--ease); }
+.ui-v2 .sb-picker.is-open .sb-picker-pill > svg { transform: rotate(180deg); }
+.ui-v2 .sb-av-stack { flex: none; display: flex; align-items: center; }
+.ui-v2 .sb-av-stack > .sb-av { --z: 1; position: relative; z-index: var(--z); width: 38px; height: 38px; margin-left: -10px; border: 2.5px solid var(--surface); font-size: 15px; }
+.ui-v2 .sb-av-stack > .sb-av.is-new { transform-origin: left center; animation: sb-av-join 450ms var(--ease-spring) both; }
+.ui-v2 .sb-pick-sum { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-v2 .sb-av { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; font-size: 13.5px; font-weight: 700; background: var(--primary-soft); color: var(--primary); }
+.ui-v2 .sb-av-1 { background: var(--income-soft); color: var(--income); }
+.ui-v2 .sb-av-2 { background: var(--expense-soft); color: var(--expense); }
+.ui-v2 .sb-av-3 { background: var(--amber-soft); color: var(--amber); }
+.ui-v2 .sb-av-4 { background: var(--transfer-soft); color: var(--transfer); }
+.ui-v2 .sb-av-more { background: var(--elevated); color: var(--muted); font-size: 13px; }
+.ui-v2 .sb-av-empty { background: none; border: 1.5px dashed var(--border-strong) !important; color: var(--muted-2); }
+.ui-v2 .sb-pick-panel { padding: 0; overflow: hidden; box-shadow: var(--shadow-float); }
+.ui-v2 .sb-pick-panel[hidden] { display: none; }
+.ui-v2 .sb-picker.is-open .sb-pick-panel { animation: sb-pick-drop 280ms var(--ease) both; }
+.ui-v2 .sb-pick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 4px 16px; font-size: 13px; color: var(--muted-2); }
+.ui-v2 .sb-pick-head > span:last-child { display: flex; flex: none; }
+.ui-v2 .sb-pick-head .cm-btn { min-height: 44px; }
+.ui-v2 .sb-pick-row { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 4px 16px; border-top: 1px solid var(--border); cursor: pointer; }
+.ui-v2 .sb-pick-name { flex: 1; min-width: 0; font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.ui-v2 .sb-pick-name > small { font-size: 12.5px; color: var(--muted-2); }
+.ui-v2 .sb-pick-check { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--primary); }
+.ui-v2 .sb-pick-empty { margin: 0; padding: 12px 16px; border-top: 1px solid var(--border); }
+.ui-v2 .sb-wiz-calm .sb-pick-panel .sb-add-person { margin: 0; padding: 10px 12px; border-top: 1px solid var(--border); }
 .ui-v2 .sb-wiz-calm .sb-wiz-foot { position: sticky; bottom: calc(8px + var(--safe-b)); margin-top: 20px; }
 .ui-v2 .sb-wiz-calm .sb-wiz-foot > .cm-btn { width: 100%; box-shadow: var(--shadow-md); }
 .ui-v2 .sb-wiz-calm .sb-add-item { width: 100%; margin-bottom: 12px; }

@@ -332,6 +332,7 @@ Large title → ค้นหาฟีเจอร์ → segmented บัตร/
 | Word rotate | `MTMotion.rotateWords(input, overlay, words)` → `cm-wr` | ตัวอย่างคำถามในช่องพิมพ์ Ask My Money |
 | Theme reveal | `MTMotion.themeReveal(x, y, apply)` (View Transitions) | เปลี่ยนธีมในหน้ารูปลักษณ์ |
 | Avatar circles | `cm-avatars` | หารบิล (แถวรายการ + ปุ่มคนในหน้ารายละเอียด) |
+| Avatar picker | `sb-picker` (`App._sbTogglePicker`, r254) | หารบิลขั้น 1: ปุ่มเม็ดยาสูง 56px รวม avatar ที่เลือกซ้อนกัน (สูงสุด 5 + `+n`, คนที่เพิ่งเข้ากองเด้งเข้า) + สรุป `ชื่อ, ชื่อ และอีก n คน` → เปิดรายการ checkbox พร้อม `เลือกแล้ว n จาก m คน` · เลือกทั้งหมด · ล้าง · ช่องเพิ่มคนใหม่ (คนใหม่ถูกเลือกทันที); สีวงกลมมาจาก token 5 คู่ (`--*-soft` / สีเข้ม) ตามรหัสคน; บิลใหม่ที่ยังไม่มีคนเปิดรายการไว้ให้ก่อน; หลังแตะ focus กลับไปที่ checkbox เดิม |
 | iPhone mock | `cm-phone` | คู่มือตั้งค่า Shortcut |
 
 ---
