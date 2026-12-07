@@ -20,7 +20,7 @@ function slice (src, startMarker, endMarker) {
 }
 
 function runToast (calm, msg, type = 'info') {
-  const fn = slice(app, "function toast(msg, type = 'info') {", '\n// ── Overlay helpers')
+  const fn = slice(app, "function toast(msg, type = 'info', opts = {}) {", '\n// ── Overlay helpers')
   const made = []
   const el = () => {
     const node = { dataset: {}, classList: { contains: () => false }, setAttribute () {}, textContent: '', remove () {} }

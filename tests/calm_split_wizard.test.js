@@ -107,7 +107,7 @@ test('payments: the amount field is the one action; pay-all sits under the name'
 test('summary: transfers, shares, the emoji-free message, copy and save', () => {
   const s6 = slice(wiz, 'function _sbStep6(opts) {', '\n  }\n\n')
   assert.match(s6, /id="sb6-copy-text"/)
-  assert.match(s6, /App\._sbCopyLine\(\)/)
+  assert.match(s6, /App\._sbCopyLine\(this\)/, 'the copy button passes itself so it can confirm in place')
   assert.match(s6, /App\._sbSaveBill\(\)/)
   const msg = slice(src, '  function _lineText(bill, result) {', '\n  }\n')
   assert.doesNotMatch(msg, EMOJI)

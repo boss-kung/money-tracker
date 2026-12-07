@@ -271,5 +271,10 @@
     return result
   }
 
-  try { App.showPage(S.page || 'dashboard') } catch (_) {}
+  // The app has already painted the production sample data by now. Rebuild the
+  // balances from the demo ledger and repaint at once, so the net worth does
+  // not change several seconds after opening (it went 20,600 → 115,480 →
+  // 61,280 while background reconciliation caught up).
+  try { App.recalculateWalletBalances?.({ save: false, recordSnapshot: false }) } catch (_) {}
+  try { App.showPage(S.page || 'dashboard'); App.render?.() } catch (_) {}
 })()

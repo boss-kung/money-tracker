@@ -441,6 +441,10 @@
             await openInbox(inboxView)
           } else if (action === 'toggle-view') {
             await openInbox(inboxView === 'pending' ? 'dismissed' : 'pending')
+          } else if (action === 'login') {
+            const auth = root.MTAuthSync
+            if (typeof auth?.signInWithGoogle === 'function') await auth.signInWithGoogle()
+            else toast('เปิดหน้าเข้าสู่ระบบไม่ได้ ลองเปิดแอปใหม่', 'error')
           } else if (action === 'refresh') {
             await openInbox(inboxView)
           }
@@ -632,7 +636,12 @@
       : state.loaded
         ? `<div class="cm-empty sc-empty"><span class="sc-empty-wait cm-ripple" style="--rip:84px">${I.tile('shortcut', { size: 'xl' })}</span><b>ไม่มีรายการรอตรวจ</b><p class="cm-caption">รายการใหม่จาก Shortcut จะมาอยู่ที่นี่ก่อนบันทึกจริง</p><button type="button" class="cm-btn ghost sm" onclick="App.openShortcutTokenSettings()">ดูการเชื่อมต่อ</button></div>`
         : `<div class="cm-empty sc-empty" role="status"><p class="cm-caption">กำลังโหลดรายการ…</p></div>`
-    const body = error
+    // P1-21: signed out is not a failure to retry; the inbox lives in the
+    // account, so the way forward is signing in.
+    const signedOut = error?.code === 'AUTH_REQUIRED'
+    const body = signedOut
+      ? `<div class="cm-empty sc-empty sc-signin">${I.tile('lock', { size: 'xl' })}<b>Inbox ต้องใช้บัญชี</b><p class="cm-caption">รายการจาก Shortcut ส่งผ่านบัญชีของคุณ เข้าสู่ระบบเพื่อดูรายการที่รอตรวจ</p><button type="button" class="cm-btn sm" data-shortcut-inbox-action="login">เข้าสู่ระบบ</button></div>`
+      : error
       ? `<div class="cm-banner error sc-banner" role="alert">${I.glyph('warn', 18)}<span>โหลด Inbox ไม่สำเร็จ · ${escapeHtml(errorTextCalm(error))}</span></div><button type="button" class="cm-btn ghost sc-retry" data-shortcut-inbox-action="refresh">ลองอีกครั้ง</button>`
       : items.length
         ? (dismissed ? group('ที่ซ่อนไว้', items) : `${group('ต้องตรวจเอง', needs)}${group('พร้อมบันทึก', ready)}`)

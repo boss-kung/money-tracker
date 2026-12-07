@@ -682,7 +682,9 @@
     el.style.cssText = prev
   }
 
-  function _clipCopy(text, elId) {
+  function _clipCopy(text, elId, btn = null) {
+    // Shared helper: confirms on the pressed button (or with a toast).
+    if (typeof App.copyText === 'function') return App.copyText(text, btn)
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(text)
         .then(() => notify('คัดลอกแล้ว', 'success'))
@@ -1480,9 +1482,9 @@
   //  STEP 6 — สรุป
   // ══════════════════════════════════════════════════════════════
 
-  App._sbCopyLine = function () {
+  App._sbCopyLine = function (btn = null) {
     const el = document.getElementById('sb6-copy-text')
-    if (el) _clipCopy(el.value, 'sb6-copy-text')
+    if (el) _clipCopy(el.value, 'sb6-copy-text', btn)
   }
 
   App._sbSaveBill = function () {
@@ -1743,7 +1745,7 @@
         <div class="cm-card sb-preview">${shares}</div>
         <div class="cm-label"><span>ข้อความสรุปสำหรับส่งในแชต</span></div>
         <div class="cm-card sb-message"><textarea id="sb6-copy-text" class="sb-message-text" readonly rows="${copyText.split('\n').length + 1}" aria-label="ข้อความสรุป">${esc(copyText)}</textarea></div>
-        <button type="button" class="cm-btn ghost sb-copy-btn" onclick="App._sbCopyLine()">${I.glyph('copy', 18)}คัดลอกข้อความ</button>
+        <button type="button" class="cm-btn ghost sb-copy-btn" onclick="App._sbCopyLine(this)">${I.glyph('copy', 18)}คัดลอกข้อความ</button>
         ${sbWizFootCalm('บันทึกบิล', 'App._sbSaveBill()')}
       </div>`, opts)
   }

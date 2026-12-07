@@ -60,7 +60,7 @@ test('row menu: shared action sheet with closures, Escape and backdrop close', (
   assert.match(sheet, /e\.key === 'Escape'/)
   assert.match(sheet, /e\.target === el \|\| e\.target\.closest\('\.cm-action-close'\)/)
   const menu = slice(bills, 'App.openUpcomingBillActions = function', 'function billOptionsCalm')
-  for (const label of ['จ่ายแล้ว', 'เลื่อนกำหนด', 'แก้ไข', 'ยกเลิกบิล', 'ดูรายการที่บันทึก']) assert.ok(menu.includes(`label: '${label}'`), label)
+  for (const label of ['บันทึกการจ่าย', 'เลื่อนกำหนด', 'แก้ไข', 'ยกเลิกบิล', 'ดูรายการที่บันทึก']) assert.ok(menu.includes(`label: '${label}'`), label)
   assert.match(menu, /label: 'ยกเลิกบิล', tone: 'text danger', run: \(\) => App\.cancelUpcomingBill\(bill\.id\)/)
   const empty = icons.glyph('no-such-glyph', 16).length
   for (const name of ['check', 'cal', 'edit', 'list', 'chevL', 'chevR', 'plus']) assert.ok(icons.glyph(name, 16).length > empty, `glyph ${name}`)
@@ -80,7 +80,7 @@ test('bill form: legacy draft and save path, toggles change in place', () => {
 test('pay sheet: same ids and confirm, amount read without the thousands comma', () => {
   const pay = slice(bills, 'App._syncBillPayCalm = function(billId) {', 'function shiftDate')
   for (const id of ['upcoming-pay-amount', 'upcoming-pay-date', 'upcoming-pay-wallet', 'upcoming-pay-category', 'upcoming-pay-merchant', 'upcoming-pay-note', 'upcoming-pay-confirm', 'upcoming-pay-diff']) assert.ok(pay.includes(`id="${id}"`) || pay.includes(`'${id}'`), id)
-  assert.match(pay, /App\.openDynamicSheet\('upcoming-pay-sheet', 'จ่ายแล้ว'/)
+  assert.match(pay, /App\.openDynamicSheet\('upcoming-pay-sheet', 'บันทึกการจ่าย'/)
   assert.match(pay, /onclick="App\.confirmUpcomingBillPayment\(\$\{jsArg\(bill\.id\)\}\)"/)
   assert.match(pay, /round2\(readNumberInput\('upcoming-pay-amount', 0\)\)/)
   assert.match(pay, /btn\.disabled = !\(amount > 0\)/)

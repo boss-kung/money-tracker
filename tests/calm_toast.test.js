@@ -56,7 +56,7 @@ test('auto-dismiss: 6s life, paused while held, hovered, hidden or for 3s after 
 
 test('toast() and App._withUndo go through the shared stack', () => {
   const app = read('app_v2.js')
-  assert.match(app, /function toast\(msg, type = 'info'\) \{\n  \/\/ [^\n]*\n  if \(window\.MTToast\?\.show\) return window\.MTToast\.show\(msg, \{ type \}\)/)
+  assert.match(app, /function toast\(msg, type = 'info', opts = \{\}\) \{\n  \/\/ [^\n]*\n  if \(typeof window !== 'undefined' && window\.MTToast\?\.show\) return window\.MTToast\.show\(msg, \{ \.\.\.opts, type \}\)/)
   const undo = app.slice(app.indexOf('App._withUndo = function'), app.indexOf('App._doUndo = function'))
   assert.match(undo, /T\.undo\(String\(label \?\? ''\), \{ onUndo: \(\) => App\._doUndo\(\), onCommit: \(\) => state\._commit\(\) \}\)/)
   assert.match(undo, /if \(state\._done\) return/, 'a commit runs once')

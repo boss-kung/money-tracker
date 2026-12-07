@@ -330,11 +330,11 @@ const InsightEngine = (() => {
       payload.billsDue.filter(b => b.daysLeft <= 3).slice(0, 3).forEach(b => {
         const bname = b.title || b.name || 'บิล'
         const label = b.daysLeft < 0
-          ? `${bname} เลยกำหนดแล้ว!`
+          ? `${bname} เลยกำหนดแล้ว`
           : b.daysLeft === 0
-          ? `${bname} ครบกำหนดวันนี้!`
+          ? `${bname} ครบกำหนดวันนี้`
           : `${bname} ครบกำหนดใน ${b.daysLeft} วัน`
-        const bodyExtra = b.daysLeft < 0 ? ` — เลยกำหนดไป ${Math.abs(b.daysLeft)} วัน ควรจัดการทันที` : ''
+        const bodyExtra = b.daysLeft < 0 ? ` — เลยกำหนดไป ${Math.abs(b.daysLeft)} วัน` : ''
         add('04', (b.id || bname) + String(b.daysLeft), {
           title: label,
           body: `฿${Calc.fmtNum(b.amount)}${bodyExtra}`,
