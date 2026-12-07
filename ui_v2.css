@@ -446,73 +446,7 @@ html.dark.ui-v2 .mt-alert-title { color: var(--amber) !important; }
 .ui-v2 #dashboard-content .progress-fill { border-radius: 999px; }
 .ui-v2 #dashboard-content .daily-budget-chip { border-radius: 999px; font-size: 10px; padding: 2px 7px; }
 
-/* ════════════════════════════════════════════════════════════════════════════
-   DASHBOARD REDESIGN r103 — Calm Banking pass over every element
-   One visual language: weights 400/500, tighter type scale, two unified bento
-   rows under "ภาพรวม", one attention-card chrome, consistent headers & rhythm.
-   Everything scoped under .ui-v2 #dashboard-content so other screens are safe.
-   style_v2.css forces font-weight:800 / oversized clamps with !important on
-   .mt-net-value / .tx-amount / .tx-title — these rules out-specify + !important.
-   ════════════════════════════════════════════════════════════════════════════ */
-
-/* ── A. Weight & type discipline ──────────────────────────────────────────── */
-.ui-v2 #dashboard-content .mt-net-value {
-  font-size: clamp(28px, 8.2vw, 32px) !important;
-  font-weight: 700 !important;
-  line-height: 1.08 !important;
-  letter-spacing: -.5px !important;
-  text-shadow: none !important;
-}
-.ui-v2 #dashboard-content .tx-title  { font-size: 14px !important; font-weight: 500 !important; letter-spacing: 0 !important; }
-.ui-v2 #dashboard-content .tx-amount { font-size: 15px !important; font-weight: 600 !important; }
-.ui-v2 #dashboard-content .tx-icon {
-  width: 36px !important; height: 36px !important; min-width: 36px;
-  flex: 0 0 36px !important; /* tx-icon is a flex item; basis overrides width */
-  font-size: 17px !important; border-radius: 11px !important;
-}
-.ui-v2 #dashboard-content .tx-sub,
-.ui-v2 #dashboard-content .tx-row .list-item-sub { font-size: 11px !important; }
-
-/* ── B. Overview — two unified bento rows under one "ภาพรวม" label ─────────── */
-/* Both rows share one chrome: surface + hairline border, value 20/500, small
-   label. Colour lives only in the label/icon — calm, banking-like, consistent. */
-
-/* ── C. Attention cluster — ONE card chrome (soft tint + 3px semantic edge) ── */
-/* Shared shell for every "needs attention" surface, whatever injector made it. */
-.ui-v2 #dashboard-content .mt-summary-banner,
-.ui-v2 #dashboard-content .mt-recurring-alert,
-.ui-v2 #dashboard-content .mt-alert-card,
-.ui-v2 #dashboard-content .dashboard-upcoming-alerts,
-.ui-v2 #dashboard-content .dashboard-privilege-alerts,
-.ui-v2 #dashboard-content .ins-card {
-  border-radius: 14px !important;
-  border: 0 !important;
-  border-left: 3px solid var(--border) !important;
-  box-shadow: none !important;
-  padding: 11px 14px !important;
-  margin-bottom: 8px;
-}
-/* semantic edge + soft tint per type */
-.ui-v2 #dashboard-content .mt-summary-banner        { background: var(--income-soft)  !important; border-left-color: var(--income)  !important; }
-.ui-v2 #dashboard-content .mt-recurring-alert,
-.ui-v2 #dashboard-content .mt-alert-card,
-.ui-v2 #dashboard-content .dashboard-upcoming-alerts{ background: var(--amber-soft)   !important; border-left-color: var(--amber)   !important; }
-.ui-v2 #dashboard-content .dashboard-privilege-alerts{ background: var(--purple-soft) !important; border-left-color: var(--purple) !important; }
-.ui-v2 #dashboard-content .ins-card.severity-critical { background: var(--expense-soft) !important; border-left-color: var(--expense) !important; }
-.ui-v2 #dashboard-content .ins-card.severity-warning  { background: var(--amber-soft)   !important; border-left-color: var(--amber)   !important; }
-.ui-v2 #dashboard-content .ins-card.severity-info     { background: var(--primary-soft) !important; border-left-color: var(--primary) !important; }
-.ui-v2 #dashboard-content .ins-card.severity-positive { background: var(--income-soft)  !important; border-left-color: var(--income)  !important; }
-/* unified inner type — calm text titles, semantic carried by the edge */
-.ui-v2 #dashboard-content .mt-alert-title,
-.ui-v2 #dashboard-content .ins-title {
-  font-size: 13.5px !important; font-weight: 500 !important; color: var(--text) !important;
-}
-.ui-v2 #dashboard-content .mt-alert-row-name { font-size: 13px !important; font-weight: 500 !important; color: var(--text) !important; }
-.ui-v2 #dashboard-content .mt-alert-row-amt,
-.ui-v2 #dashboard-content .dashboard-privilege-row strong { font-size: 14px !important; font-weight: 600 !important; }
-.ui-v2 #dashboard-content .ins-body { font-size: 11px !important; color: var(--muted) !important; }
-/* keep the count/total pills readable but quiet */
-.ui-v2 #dashboard-content .mt-alert-title em { font-weight: 500 !important; }
+/* Retired r103 Calm Banking overrides removed in Wave 1 — Calm Minimal rules govern #dashboard-content */
 
 /* ── F. Recent list + new-user / empty states ─────────────────────────────── */
 .ui-v2 #dashboard-content .p2-setup-banner { border-radius: 16px; }
@@ -939,16 +873,6 @@ html.ui-v2.dark {
 @keyframes ask-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }
 @keyframes cycle-ruler-bump { from { transform: scale(.82); opacity: .55; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .ui-v2 .fab-menu, .ui-v2 body.fab-menu-on .fab-menu,
-  .ui-v2 .fab-menu-item, .ui-v2 body.fab-menu-on .fab-menu-item { transform: none; transition: opacity var(--dur-fast) linear, visibility 0s; transition-delay: 0s; }
-  .ui-v2 .transfer-slot,
-  .ui-v2 .transfer-swap { transition: none; }
-  .ui-v2 .add-amount-calm .amt-ch.is-new { animation: none; }
-  .ui-v2 .add-amount-calm .amount-display { transition: none; }
-  .ui-v2 .home-ptr { transition: none; }
-  .ui-v2 .home-hero.is-syncing .home-ptr-ring { animation: none; }
-  .ui-v2 .home-need-check > span,
-  .ui-v2 .home-need-check path { animation: none; }
   .ui-v2 .cm-roll-col, .ui-v2 .cm-roll-in, .ui-v2 .cm-ring-fill, .ui-v2 .cm-flow.run .cm-flow-beam, .ui-v2 .cm-hl > svg path, .ui-v2 .cm-wr-word { animation: none; }
   .ui-v2 .cm-ring-fill { transition: none; }
   .ui-v2 .cm-bf { animation: cm-fade-only .2s linear both; filter: none; transform: none; }
@@ -957,25 +881,6 @@ html.ui-v2.dark {
   .ui-v2 .cm-confetti { display: none; }
   .ui-v2 .cm-phone-notif { animation: none; }
   .ui-v2 .cm-avatar { transition: none; }
-  .ui-v2 .tx-seek > .cm-title, .ui-v2 .tx-seek > .tx-compact-search,
-  .ui-v2 .tx-seek > .tx-compact-search > .cm-input { transition: none; }
-  .ui-v2 .tx-row-calm > :not(.tx-row-actions), .ui-v2 .tx-row-actions, .ui-v2 .tx-row-actions > [role="button"] { transition: none; }
-  .ui-v2 #overlay-tx-detail .sheet.tx-sheet-peekable, .ui-v2 #overlay-tx-detail .tx-sheet-peekable .tx-detail-section, .ui-v2 #overlay-tx-detail .tx-sheet-peekable .tx-detail-flow, .ui-v2 .tx-detail-more svg { transition: none; }
-  .ui-v2 #cc-pay-content .cc-pay-slide-fill, .ui-v2 #cc-pay-content .cc-pay-slide-knob, .ui-v2 #cc-pay-content .cc-pay-slide-label { transition: none; }
-  .ui-v2 #cc-pay-content .cc-pay-slide.is-nudge .cc-pay-slide-knob, .ui-v2 #cc-pay-content .cc-pay-slide[data-state="paid"] .cc-pay-slide-knob > svg:last-child { animation: none; }
-  .ui-v2 #cc-pay-content .cc-pay-slide[data-state="busy"] .cc-pay-slide-knob > .cc-pay-slide-spin { animation-duration: 2.4s; }
-  .ui-v2 .cycle-ruler.is-settling .cycle-ruler-strip { transition: none; }
-  .ui-v2 .cycle-ruler-num.is-bump { animation: none; }
-  .ui-v2 .rpt-bars.is-grow .rpt-bar-stack > i, .ui-v2 .rpt-cum.is-grow .rpt-line-main { animation: none; }
-  .ui-v2 .rpt-meter-seg, .ui-v2 .rpt-meter-row, .ui-v2 .rpt-scrub .rpt-bar-stack > i { transition: none; }
-  .ui-v2 .rpt-meter-card:not([data-on=""]) .rpt-meter-seg.is-on { transform: none; }
-  .ui-v2 .stmt-step-dot[data-state="now"] { animation: none; }
-  .ui-v2 .stmt-step-dot, .ui-v2 .stmt-step-dot > svg, .ui-v2 .stmt-step-bar > i { transition: none; }
-  .ui-v2 .sb-av-stack > .sb-av.is-new, .ui-v2 .sb-picker.is-open .sb-pick-panel { animation: none; }
-  .ui-v2 .sb-picker-pill > svg { transition: none; }
-  .ui-v2 .goal-wake-bars > i, .ui-v2 .goal-finish-ring > .goal-finish-arc { transition: none; }
-  .ui-v2 .ask-calm .ask-msg.is-new, .ui-v2 .ask-calm .ask-dots > i { animation: none; }
-  .ui-v2 .ask-calm .ask-a-wrap { transition: none; }
 }
 @keyframes cm-fade-only { from { opacity: 0; } }
 
@@ -1153,14 +1058,17 @@ html.ui-v2.dark {
 /* Clears the top of the bottom nav and of the + button (same baseline), whatever the safe area (P1-11). */
 .ui-v2 #toast-container { top: auto !important; bottom: calc(var(--cm-nav-b, 12px) + var(--app-bottom-gap) + max(var(--cm-fab, 64px), var(--nav-h)) + 12px) !important; width: min(380px, calc(100% - 32px)) !important; max-width: calc(100% - 32px) !important; display: block !important; height: 0; overflow: visible; }
 .ui-v2 #toast-container { position: fixed !important; z-index: 9500 !important; }
-.ui-v2 #toast-container.cm-toast-top { top: calc(var(--safe-t) + 12px) !important; bottom: auto !important; }
+.ui-v2 #toast-container.cm-toast-top { top: calc(var(--safe-t, 0px) + 28px + var(--front-h, 56px)) !important; bottom: auto !important; }
 /* App.flashButtonDone: a copy button confirms in place ("✓ คัดลอกแล้ว"). */
 .ui-v2 .cm-btn.is-done { color: var(--income); }
 .ui-v2 .cm-btn.is-done svg { color: var(--income); }
 /* MTToast stack (toast_v2.js): every toast sits on the container's bottom edge; JS sets --ty/--sc/--op per place in the stack, --tx/--rot while a finger drags it. */
 .ui-v2 #toast-container .toast.cm-toast { position: absolute; left: 0; right: 0; bottom: 0; width: auto !important; min-height: 56px !important; padding: 6px 4px 6px 14px !important; gap: 10px; overflow: hidden; border: 0 !important; border-radius: 14px !important; background: var(--ink) !important; color: var(--on-ink) !important; font-size: 14px !important; font-weight: 400 !important; line-height: 1.4 !important; box-shadow: var(--shadow-float) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; cursor: default !important; touch-action: none; transform-origin: bottom center; transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(var(--sc, 1)) rotate(var(--rot, 0deg)); opacity: var(--op, 1); transition: transform 450ms var(--ease-spring), opacity 300ms var(--ease); animation: none !important; }
 /* With a sheet open the bottom holds its keypad and buttons, so the stack moves to the top (the front toast's height keeps it on screen). */
-.ui-v2 body:has(.overlay.open) #toast-container { bottom: auto !important; top: calc(var(--safe-t, 0px) + 28px + var(--front-h, 56px)) !important; }
+.ui-v2 body:has(.overlay.open:not(.mt-closing)) #toast-container,
+.ui-v2 body:has(.v23-confirm-overlay) #toast-container,
+.ui-v2 body:has(#mt-action-sheet) #toast-container,
+.ui-v2 body:has(.cm-rk-layer.is-sheet) #toast-container { bottom: auto !important; top: calc(var(--safe-t, 0px) + 28px + var(--front-h, 56px)) !important; }
 .ui-v2 body.fab-menu-on #toast-container { bottom: auto !important; top: calc(var(--safe-t, 0px) + 28px + var(--front-h, 56px)) !important; }
 .ui-v2 #toast-container .toast.cm-toast:not(.is-front) { height: var(--front-h, auto); pointer-events: none !important; }
 .ui-v2 #toast-container .toast.cm-toast > * { transition: opacity var(--dur-fast) var(--ease); }
@@ -1803,7 +1711,7 @@ html.ui-v2.dark {
 .ui-v2 #fab.is-holding { transform: scale(.92) !important; }
 .ui-v2 #fab.fab-menu-open { background: var(--surface) !important; color: var(--text) !important; box-shadow: none !important; z-index: 330 !important; }
 .ui-v2 #fab.fab-menu-open svg { transform: rotate(135deg) !important; }
-.ui-v2 .fab-menu-scrim { position: fixed; inset: 0; z-index: 328; background: var(--overlay); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease); }
+.ui-v2 .fab-menu-scrim { position: fixed; inset: 0; z-index: 328; background: var(--overlay); opacity: 0; pointer-events: none; transition: opacity var(--dur-med) var(--ease); }
 .ui-v2 body.fab-menu-on .fab-menu-scrim { opacity: 1; pointer-events: auto; }
 .ui-v2 .fab-menu { position: absolute; z-index: 329; right: max(16px, var(--safe-r)); bottom: calc(var(--cm-nav-b) + var(--app-bottom-gap)); width: min(280px, calc(100vw - 32px)); padding: 10px 8px calc(var(--cm-fab) + 6px); display: flex; flex-direction: column; border-radius: 26px; background: var(--surface); box-shadow: var(--shadow-float); transform-origin: calc(100% - var(--cm-fab) / 2) calc(100% - var(--cm-fab) / 2); transform: scale(.2); opacity: 0; visibility: hidden; transition: transform 450ms var(--ease-spring), opacity var(--dur-fast) var(--ease), visibility 0s linear 450ms; }
 .ui-v2 body.fab-menu-on .fab-menu { transform: none; opacity: 1; visibility: visible; transition: transform 500ms var(--ease-spring), opacity var(--dur-fast) var(--ease), visibility 0s; }
@@ -2911,7 +2819,7 @@ html.ui-v2.dark {
 .ui-v2 .sb-wiz-calm .sb-pay-clear[hidden] { display: none; }
 .ui-v2 .sb-wiz-calm .sb-pay-remaining { margin: 4px 2px 0; }
 .ui-v2 .sb-wiz-calm .sb-message { padding: 12px 14px; margin-bottom: 10px; }
-.ui-v2 .sb-wiz-calm .sb-message-text { width: 100%; min-height: 150px; height: auto; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 14px; line-height: 1.6; resize: none; outline: none; }
+.ui-v2 .sb-wiz-calm .sb-message-text { width: 100%; min-height: 150px; height: auto; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 16px; line-height: 1.6; resize: none; outline: none; }
 .ui-v2 .sb-wiz-calm .sb-copy-btn { width: 100%; }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -3383,7 +3291,7 @@ html.ui-v2.dark {
    amount with its quick chips, a switch row and the summary as lines. */
 .ui-v2 #cc-pay-content .cc-pay-card { margin-bottom: 12px; overflow: hidden; }
 .ui-v2 #cc-pay-content .cc-pay-pick { flex-wrap: nowrap; position: relative; cursor: pointer; }
-.ui-v2 #cc-pay-content .cc-pay-select { width: 100%; min-width: 0; height: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 15px; -webkit-appearance: none; appearance: none; text-overflow: ellipsis; cursor: pointer; }
+.ui-v2 #cc-pay-content .cc-pay-select { width: 100%; min-width: 0; height: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; text-overflow: ellipsis; cursor: pointer; }
 .ui-v2 #cc-pay-content .cc-pay-select:focus-visible { outline: none; }
 .ui-v2 #cc-pay-content .cc-pay-date { display: block; min-height: 22px; text-align: left; }
 .ui-v2 #cc-pay-content .cc-pay-pick:focus-within { box-shadow: inset 0 0 0 2px var(--primary); border-radius: 18px; }
@@ -3547,9 +3455,61 @@ html.ui-v2.dark {
 .ui-v2 .bnpl-pay-calm .bnpl-pay-amount { font-size: 34px; font-weight: 700; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; }
 .ui-v2 .bnpl-pay-calm .bnpl-pick { flex-wrap: nowrap; position: relative; cursor: pointer; }
 .ui-v2 .bnpl-pay-calm .bnpl-pick:focus-within { box-shadow: inset 0 0 0 2px var(--primary); border-radius: 18px; }
-.ui-v2 .bnpl-pay-calm .bnpl-select { width: 100%; min-width: 0; height: auto; min-height: 24px; margin: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 15px; -webkit-appearance: none; appearance: none; text-overflow: ellipsis; cursor: pointer; }
+.ui-v2 .bnpl-pay-calm .bnpl-select { width: 100%; min-width: 0; height: auto; min-height: 24px; margin: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; text-overflow: ellipsis; cursor: pointer; }
 .ui-v2 .bnpl-pay-calm .bnpl-select:focus-visible { outline: none; }
 .ui-v2 .bnpl-pay-calm .bnpl-switch-row { flex-wrap: nowrap; min-height: 58px; }
 .ui-v2 .bnpl-edit-calm .form-group { margin-bottom: 14px; }
 .ui-v2 .bnpl-edit-calm .form-label { display: block; margin-bottom: 6px; }
 .ui-v2 .bnpl-edit-calm .cm-hint { display: block; margin-top: 6px; }
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Global Wave-1 safeguards (must stay at end of ui_v2.css)
+   1. Input / select / textarea = 16px minimum (spec §1.2, prevents iOS Safari auto-zoom)
+   2. Consolidated prefers-reduced-motion: reduce overrides after all component rules
+   ════════════════════════════════════════════════════════════════════════════ */
+.ui-v2 input:not([type="checkbox"]):not([type="radio"]),
+.ui-v2 select,
+.ui-v2 textarea {
+  font-size: max(16px, 1em);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-v2 .fab-menu-scrim { transition: none; }
+  .ui-v2 .fab-menu, .ui-v2 body.fab-menu-on .fab-menu,
+  .ui-v2 .fab-menu-item, .ui-v2 body.fab-menu-on .fab-menu-item { transform: none; transition: opacity var(--dur-fast) linear, visibility 0s; transition-delay: 0s; }
+  .ui-v2 .transfer-slot,
+  .ui-v2 .transfer-swap { transition: none; }
+  .ui-v2 .add-amount-calm .amt-ch.is-new { animation: none; }
+  .ui-v2 .add-amount-calm .amount-display { transition: none; }
+  .ui-v2 .home-ptr { transition: none; }
+  .ui-v2 .home-hero.is-syncing .home-ptr-ring { animation: none; }
+  .ui-v2 .home-need-check > span,
+  .ui-v2 .home-need-check path { animation: none; }
+  .ui-v2 .cm-roll-col, .ui-v2 .cm-roll-in, .ui-v2 .cm-ring-fill, .ui-v2 .cm-flow.run .cm-flow-beam, .ui-v2 .cm-hl > svg path, .ui-v2 .cm-wr-word { animation: none; }
+  .ui-v2 .cm-ring-fill { transition: none; }
+  .ui-v2 .cm-bf { animation: cm-fade-only .2s linear both; filter: none; transform: none; }
+  .ui-v2 .cm-shiny { animation: none; background: none; color: var(--muted-2); }
+  .ui-v2 .cm-ripple::before, .ui-v2 .cm-ripple::after, .ui-v2 .cm-beam-border::before, .ui-v2 .cm-typing::after { animation: none; display: none; }
+  .ui-v2 .cm-confetti { display: none; }
+  .ui-v2 .cm-phone-notif { animation: none; }
+  .ui-v2 .cm-avatar { transition: none; }
+  .ui-v2 .tx-seek > .cm-title, .ui-v2 .tx-seek > .tx-compact-search,
+  .ui-v2 .tx-seek > .tx-compact-search > .cm-input { transition: none; }
+  .ui-v2 .tx-row-calm > :not(.tx-row-actions), .ui-v2 .tx-row-actions, .ui-v2 .tx-row-actions > [role="button"] { transition: none; }
+  .ui-v2 #overlay-tx-detail .sheet.tx-sheet-peekable, .ui-v2 #overlay-tx-detail .tx-sheet-peekable .tx-detail-section, .ui-v2 #overlay-tx-detail .tx-sheet-peekable .tx-detail-flow, .ui-v2 .tx-detail-more svg { transition: none; }
+  .ui-v2 #cc-pay-content .cc-pay-slide-fill, .ui-v2 #cc-pay-content .cc-pay-slide-knob, .ui-v2 #cc-pay-content .cc-pay-slide-label { transition: none; }
+  .ui-v2 #cc-pay-content .cc-pay-slide.is-nudge .cc-pay-slide-knob, .ui-v2 #cc-pay-content .cc-pay-slide[data-state="paid"] .cc-pay-slide-knob > svg:last-child { animation: none; }
+  .ui-v2 #cc-pay-content .cc-pay-slide[data-state="busy"] .cc-pay-slide-knob > .cc-pay-slide-spin { animation-duration: 2.4s; }
+  .ui-v2 .cycle-ruler.is-settling .cycle-ruler-strip { transition: none; }
+  .ui-v2 .cycle-ruler-num.is-bump { animation: none; }
+  .ui-v2 .rpt-bars.is-grow .rpt-bar-stack > i, .ui-v2 .rpt-cum.is-grow .rpt-line-main { animation: none; }
+  .ui-v2 .rpt-meter-seg, .ui-v2 .rpt-meter-row, .ui-v2 .rpt-scrub .rpt-bar-stack > i { transition: none; }
+  .ui-v2 .rpt-meter-card:not([data-on=""]) .rpt-meter-seg.is-on { transform: none; }
+  .ui-v2 .stmt-step-dot[data-state="now"] { animation: none; }
+  .ui-v2 .stmt-step-dot, .ui-v2 .stmt-step-dot > svg, .ui-v2 .stmt-step-bar > i { transition: none; }
+  .ui-v2 .sb-av-stack > .sb-av.is-new, .ui-v2 .sb-picker.is-open .sb-pick-panel { animation: none; }
+  .ui-v2 .sb-picker-pill > svg { transition: none; }
+  .ui-v2 .goal-wake-bars > i, .ui-v2 .goal-finish-ring > .goal-finish-arc { transition: none; }
+  .ui-v2 .ask-calm .ask-msg.is-new, .ui-v2 .ask-calm .ask-dots > i { animation: none; }
+  .ui-v2 .ask-calm .ask-a-wrap { transition: none; }
+}

@@ -9,7 +9,7 @@ const src = fs.readFileSync(path.join(root, 'bnpl.js'), 'utf8')
 const css = fs.readFileSync(path.join(root, 'ui_v2.css'), 'utf8')
 const EMOJI = /\p{Extended_Pictographic}/u
 const calmSrc = src.slice(src.indexOf('// ── Calm Minimal (gap atlas'), src.indexOf('// ── Global exposure'))
-const cssBlock = css.slice(css.indexOf('Calm Minimal — BNPL plans'))
+const cssBlock = css.slice(css.indexOf('Calm Minimal — BNPL plans'), css.indexOf('Global Wave-1 safeguards'))
 
 function load() {
   const els = new Map()

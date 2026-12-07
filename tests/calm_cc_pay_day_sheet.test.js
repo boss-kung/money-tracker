@@ -22,7 +22,7 @@ const calmDay = day.slice(day.indexOf('// Calm Minimal: stat line'))
 
 test('CC payment: Calm hero, no emoji, no legacy fallback, same ids and handlers', () => {
   assert.doesNotMatch(pay, /const calm = /, 'no Calm check left')
-  assert.match(pay, /<div class="cm-hero md cc-pay-owed">\$\{Calc\.fmt\(owed\)\}<\/div>/)
+  assert.match(pay, /<div class="cm-hero md cc-pay-owed">\$\{payMoney\(owed\)\}<\/div>/)
   assert.doesNotMatch(pay, /\$\{esc\(card\.icon\)\} \$\{esc\(card\.name\)\} · ยอดค้างชำระ/, 'legacy hero removed')
   assert.doesNotMatch(pay, /calmHtml \|\|/, 'no legacy template fallback')
   assert.doesNotMatch(pay, /srcIcon/)

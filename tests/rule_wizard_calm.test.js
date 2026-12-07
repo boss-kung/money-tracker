@@ -20,7 +20,7 @@ function slice(src, startMarker, endMarker) {
 const calmBlock = slice(app, '// ── Calm Minimal rule wizard', '  App._ccbrRenderStep = function(step, animate = true) {')
 const wizardSection = slice(app, '  App._ccbrSetType = function', '  App._ccbrRenderStep = function(step, animate = true) {')
 const render = slice(app, '  App._ccbrRenderStep = function(step, animate = true) {', '\n  }\n')
-const cssBlock = css.slice(css.indexOf('Calm Minimal — Benefit rule wizard, 3 steps'))
+const cssBlock = slice(css, 'Calm Minimal — Benefit rule wizard, 3 steps', 'Global Wave-1 safeguards')
 
 function fakeEl(id, value = '') {
   const classes = new Set()

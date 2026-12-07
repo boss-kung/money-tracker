@@ -29,6 +29,6 @@ test('avatar tones are tokens and initials skip Thai leading vowels', () => {
   for (let i = 1; i <= 4; i++) assert.match(css, new RegExp(`\\.ui-v2 \\.sb-av-${i} \\{ background: var\\(--[a-z]+-soft\\); color: var\\(--[a-z]+\\); \\}`))
   assert.match(src, /find\(ch => !\/\[เแโใไ\]\/\.test\(ch\)\)/)
   assert.match(css, /\.ui-v2 \.sb-pick-head \.cm-btn \{ min-height: 44px; \}/)
-  const reduced = css.match(/@media \(prefers-reduced-motion: reduce\) \{[^@]*sb-av[^@]*\}/)?.[0] || ''
+  const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'))
   assert.match(reduced, /\.sb-av-stack > \.sb-av\.is-new, \.ui-v2 \.sb-picker\.is-open \.sb-pick-panel \{ animation: none; \}/)
 })

@@ -1543,9 +1543,15 @@ const App = {
     App._suppressNextSubScreenAnimationUntil = Date.now() + 700
     clearTimeout(overlayCloseTimers[id])
     el.classList.add('mt-closing')
+    const syncToastTop = () => {
+      const hasOpenLayer = !!document.querySelector?.('.overlay.open:not(.mt-closing), .v23-confirm-overlay, #mt-action-sheet, .cm-rk-layer.is-sheet')
+      document.getElementById('toast-container')?.classList.toggle('cm-toast-top', hasOpenLayer)
+    }
+    syncToastTop()
     overlayCloseTimers[id] = setTimeout(() => {
       el.classList.remove('open', 'mt-closing')
       delete overlayCloseTimers[id]
+      syncToastTop()
     }, 380)
   },
   openSubScreen(html, opts = {}) {
@@ -1868,18 +1874,20 @@ const App = {
     // Calm Minimal (spec §3): same ids and handlers; no emoji, glyph icons, Calm hero.
     const I = window.MTIcons
 
-    const calmStatementOptions = (billing?.statements || []).filter(st=>st.balanceDue>0 || st.id===selected?.id).map(st=>`<option value="${esc(st.id)}"${st.id===selected?.id?' selected':''}>${App._ccRangeLabel ? App._ccRangeLabel(st.start, st.end) : `${esc(st.start)} – ${esc(st.end)}`} · ${Calc.fmt(st.balanceDue)}</option>`).join('')
+    const payMoney = n => (typeof moneyFmt === 'function' ? moneyFmt(Number(n) || 0) : Calc.fmt(Number(n) || 0))
+    const signedPayMoney = n => `${Number(n || 0) < 0 && !S.settings?.hideMoney ? '−' : ''}${payMoney(n)}`
+    const calmStatementOptions = (billing?.statements || []).filter(st=>st.balanceDue>0 || st.id===selected?.id).map(st=>`<option value="${esc(st.id)}"${st.id===selected?.id?' selected':''}>${App._ccRangeLabel ? App._ccRangeLabel(st.start, st.end) : `${esc(st.start)} – ${esc(st.end)}`} · ${payMoney(st.balanceDue)}</option>`).join('')
     const quickAmounts = [owed, Math.min(owed, 1000), Math.min(owed, 500)].filter((v,i,a) => a.indexOf(v)===i && v > 0)
     // Calm (r215): pick rows, amount with its quick chips, a plain switch row,
     // the summary as lines, and a button that names the amount. Same ids.
     const calmHtml = `
       <div class="cc-pay-hero">
         <div class="cm-caption">${esc(card.name)} · ยอดค้างชำระ</div>
-        <div class="cm-hero md cc-pay-owed">${Calc.fmt(owed)}</div>
+        <div class="cm-hero md cc-pay-owed">${payMoney(owed)}</div>
       </div>
       <div class="cm-card cc-pay-card">
         <label class="cm-row cc-pay-pick">${I.tile('calendar', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-sub">รอบที่ชำระ</span><select class="cc-pay-select" id="cc-pay-statement" onchange="App.selectCCPayStatement(this.value)">${calmStatementOptions}</select></span><span class="cm-chev">${I.glyph('chevR', 20)}</span></label>
-        <label class="cm-row cc-pay-pick">${I.tile('wallet', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-sub">จ่ายจาก</span><select class="cc-pay-select" id="cc-pay-wallet"><option value="">เลือกกระเป๋า</option>${sources.map(w => `<option value="${esc(w.id)}"${preselectId === w.id ? ' selected' : ''}>${esc(w.name)} (${Calc.fmt(w.balance)})</option>`).join('')}</select></span><span class="cm-chev">${I.glyph('chevR', 20)}</span></label>
+        <label class="cm-row cc-pay-pick">${I.tile('wallet', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-sub">จ่ายจาก</span><select class="cc-pay-select" id="cc-pay-wallet"><option value="">เลือกกระเป๋า</option>${sources.map(w => `<option value="${esc(w.id)}"${preselectId === w.id ? ' selected' : ''}>${esc(w.name)} (${signedPayMoney(w.balance)})</option>`).join('')}</select></span><span class="cm-chev">${I.glyph('chevR', 20)}</span></label>
         <label class="cm-row cc-pay-pick">${I.tile('calendar', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-sub">วันที่ชำระ</span><input class="cc-pay-select cc-pay-date" type="date" id="cc-pay-date" value="${esc(editingTx?.date || getTODAY())}"></span></label>
       </div>
       <div class="cm-card pad cc-pay-card cc-pay-amount">
@@ -1888,7 +1896,7 @@ const App = {
           <input class="form-input" type="text" inputmode="decimal" id="cc-pay-amount" placeholder="0" value="${owed}" oninput="App.updateCCPayPreview()">
           <button type="button" class="cc-pay-clear-btn" aria-label="ล้างยอดที่ต้องการตัดจากบัตร" onclick="App.clearCCPayAmount()">${I.glyph('x', 16)}</button>
         </div>
-        ${quickAmounts.length ? `<div class="cm-chips cc-pay-chips">${quickAmounts.map(v => `<button type="button" class="cm-chip" onclick="document.getElementById('cc-pay-amount').value='${v}';App.updateCCPayPreview()">${v===owed?'เต็มยอดรอบนี้':Calc.fmt(v)}</button>`).join('')}</div>` : ''}
+        ${quickAmounts.length ? `<div class="cm-chips cc-pay-chips">${quickAmounts.map(v => `<button type="button" class="cm-chip" onclick="document.getElementById('cc-pay-amount').value='${v}';App.updateCCPayPreview()">${v===owed?'เต็มยอดรอบนี้':payMoney(v)}</button>`).join('')}</div>` : ''}
       </div>
       <div class="cm-card cc-pay-card">
         <div class="cm-row cc-pay-discount-row"><span class="cm-row-main"><span class="cm-row-title" id="cc-pay-discount-label">มีส่วนลดตอนชำระ</span></span><button type="button" id="cc-pay-has-discount" class="cm-toggle${hasDiscount ? ' on' : ''}" role="switch" aria-checked="${hasDiscount ? 'true' : 'false'}" aria-labelledby="cc-pay-discount-label" onclick="App.toggleCCPayDiscount()"></button></div>
@@ -1958,15 +1966,16 @@ const App = {
     const remainingDebt = Number(App.getCreditCardBillingState?.(card)?.postedDebt || 0) + (old && App._isPostedTx(old) ? Number(old.amount || 0) : 0)
     const carryCredit = Math.max(0, Math.round((amount-remainingDebt)*100)/100)
     const finalDiscount = hasDiscount ? Math.max(0, Math.min(amount, amount - cashAmount)) : 0
+    const payMoney = n => (typeof moneyFmt === 'function' ? moneyFmt(Number(n) || 0) : Calc.fmt(Number(n) || 0))
     const submit = document.getElementById('cc-pay-submit')
-    if (submit && !submit.dataset.editing && !submit.dataset.slide) submit.textContent = cashAmount > 0 ? `ชำระ ${Calc.fmt(cashAmount)}` : 'ชำระบัตรเครดิต'
+    if (submit && !submit.dataset.editing && !submit.dataset.slide) submit.textContent = cashAmount > 0 ? `ชำระ ${payMoney(cashAmount)}` : 'ชำระบัตรเครดิต'
     App._syncCCPaySlide?.(cashAmount)
     if (preview) {
       const line = (label, value, cls = '') => `<div class="cc-pay-line${cls}"><span>${label}</span><b>${value}</b></div>`
-      preview.innerHTML = line('บัตรเครดิตลดลง', Calc.fmt(amount))
-        + line('เงินออกจากกระเป๋า', Calc.fmt(cashAmount))
-        + (finalDiscount > 0 ? line('ประหยัดจากโปร', Calc.fmt(finalDiscount), ' is-income') : '')
-        + (carryCredit > 0 ? line('เครดิตล่วงหน้า', Calc.fmt(carryCredit), ' is-note') : '')
+      preview.innerHTML = line('บัตรเครดิตลดลง', payMoney(amount))
+        + line('เงินออกจากกระเป๋า', payMoney(cashAmount))
+        + (finalDiscount > 0 ? line('ประหยัดจากโปร', payMoney(finalDiscount), ' is-income') : '')
+        + (carryCredit > 0 ? line('เครดิตล่วงหน้า', payMoney(carryCredit), ' is-note') : '')
     }
   },
 
@@ -3594,6 +3603,12 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
         if (!btn) return
         handleFastTap(event, () => App._numpad(btn.dataset.numpadKey || ''))
       })
+      numpad.addEventListener('click', (event) => {
+        if (event.detail !== 0) return
+        const btn = event.target.closest('[data-numpad-key]')
+        if (!btn) return
+        App._numpad(btn.dataset.numpadKey || '')
+      })
     }
     const calcOpRow = box.querySelector('.calc-op-row')
     if (calcOpRow && !calcOpRow.dataset.boundFastTap) {
@@ -3604,6 +3619,14 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
         const btn = event.target.closest('[data-calc-op]')
         if (!btn) return
         handleFastTap(event, () => App._calcOp(btn.dataset.calcOp))
+      })
+      calcOpRow.addEventListener('click', (event) => {
+        if (event.detail !== 0) return
+        const evalBtn = event.target.closest('[data-calc-eval]')
+        if (evalBtn) { App._evalCalc(); return }
+        const btn = event.target.closest('[data-calc-op]')
+        if (!btn) return
+        App._calcOp(btn.dataset.calcOp)
       })
     }
   }
@@ -5333,7 +5356,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       if (!b.monthlyLimit) return ''
       const remaining = b.monthlyLimit - b.spent
       const daily = remaining > 0 ? Math.round(remaining / remainDays) : 0
-      return `<span class="daily-budget-chip${remaining < 0 ? ' over' : ''}">฿${daily.toLocaleString('en-US')}/วัน</span>`
+      return `<span class="daily-budget-chip${remaining < 0 ? ' over' : ''}">${FMT(daily)}/วัน</span>`
     }
 
     // Month nav (last 6 months, newest first)
@@ -7087,7 +7110,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       tx.discountAmount = Math.round(discountAmount * 100) / 100
       tx.discountSource = 'platform'
     }
-    const subScreenCardId = document.querySelector('.cc-detail-screen')?.dataset.cardId || ''
+    const subScreenCardId = document.querySelector('#sub-screen.open .cc-detail-screen')?.dataset.cardId || ''
     if (existingTx) {
       const index = S.transactions.findIndex(row => row.id === editId)
       if (index < 0) { toast('ไม่พบรายการชำระบัตรที่ต้องการแก้ไข', 'error'); return }
@@ -7292,7 +7315,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
   // Make transaction rows readable for new types.
 
   // Delete/archive protection for referenced masters.
-  App.deleteWallet = function(id) {
+  App.deleteWallet = function(id, confirmed = false) {
     const transactionRefs = (S.transactions || []).filter(t => {
       const ids = window.MTLedger?.getTransactionWalletReferenceIds?.(t) || [t.walletId, t.toWalletId, t.cashWalletId, t.sourceWalletId]
       return ids.includes(id)
@@ -7302,14 +7325,40 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const bnplRefs = (S.bnplPlans || []).filter(plan => plan.walletId === id || (plan.schedule || []).some(row => row.walletId === id)).length
     const rewardRefs = (S.rewardLedger || []).filter(row => row.cardId === id || row.walletId === id).length
     const cryptoCashRefs = (S.cryptoTransactions || []).filter(row => row.cashLedger === true && row.sourceWalletId === id).length
-    const refs = transactionRefs + recurringRefs + loanRefs + bnplRefs + rewardRefs + cryptoCashRefs
+    const upcomingRefs = (S.upcomingBills || []).filter(bill => bill.walletId === id).length
+    const refs = transactionRefs + recurringRefs + loanRefs + bnplRefs + rewardRefs + cryptoCashRefs + upcomingRefs
+    const targetWallet = walletById(id)
+    if (!targetWallet) return
+    if (!confirmed && typeof App.showConfirm === 'function') {
+      const name = targetWallet.name || 'กระเป๋านี้'
+      App.showConfirm({
+        title: refs > 0 ? `ซ่อนกระเป๋า “${name}”?` : `ลบกระเป๋า “${name}”?`,
+        body: refs > 0
+          ? `กระเป๋านี้มีรายการอ้างอิงอยู่ ${refs} รายการ ระบบจะซ่อน (Archive) แทนการลบเพื่อรักษายอดและประวัติย้อนหลัง`
+          : 'การลบกระเป๋านี้จะไม่สามารถกู้คืนได้',
+        okLabel: refs > 0 ? 'ซ่อนกระเป๋า' : 'ลบกระเป๋า',
+        danger: true,
+        onConfirm: () => App.deleteWallet(id, true),
+      })
+      return
+    }
+    const closeIfViewingWallet = () => {
+      if (typeof document === 'undefined') return
+      const subOpen = document.getElementById('sub-screen')?.classList.contains('open')
+      if (!subOpen) return
+      const ccId = document.querySelector('#sub-screen.open .cc-detail-screen')?.dataset?.cardId
+      if (ccId === id || S.walletDetailId === id) App.closeSubScreen?.()
+    }
     if (refs > 0) {
-      const w = walletById(id)
+      const w = targetWallet
       if (w) {
         const previousArchived = w.archived
         w.archived = true
         if (!persist()) { w.archived = previousArchived; return }
-        App.closeOverlay('overlay-wallet-form'); App.render(); toast('มีรายการอ้างอิง จึง Archive กระเป๋าแทนการลบ', 'warn')
+        App.closeOverlay('overlay-wallet-form')
+        closeIfViewingWallet()
+        App.render()
+        toast('มีรายการอ้างอิง จึงซ่อนกระเป๋าแทนการลบ', 'warn')
       }
       return
     }
@@ -7335,7 +7384,10 @@ Calc.getUsableMoney = function(wallets, state = null) {
       S.creditCardPromoSearches = previousSearches
       return
     }
-    App.closeOverlay('overlay-wallet-form'); App.render(); toast('ลบกระเป๋าแล้ว', 'success')
+    App.closeOverlay('overlay-wallet-form')
+    closeIfViewingWallet()
+    App.render()
+    toast('ลบกระเป๋าแล้ว', 'success')
   }
   App.deleteCategory = function(id) {
     const type = S.catManageType || 'expense'
@@ -8636,7 +8688,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (search) search.oninput = e => {
       S.txSearch = e.target.value
       resetTxListWindow()
-      App.renderTransactionsList()
+      App.renderTransactionsList({ keepControls: true })
     }
     if (search) search.onkeydown = e => {
       if (e.key === 'Escape') { e.preventDefault(); App.closeTxSeek() }
@@ -8670,11 +8722,11 @@ App._pickMerchant = function(name, opts = {}) {
     S.txSearch = ''
     const els = syncTxSeek(false)
     if (els?.input) els.input.value = ''
-    if (had) { resetTxListWindow(); App.renderTransactionsList() }
+    if (had) { resetTxListWindow(); App.renderTransactionsList({ keepControls: true }) }
     els?.btn?.focus({ preventScroll: true })
   }
 
-  App.renderTransactionsList = function() {
+  App.renderTransactionsList = function(opts = {}) {
     const months = Calc.getMonths(6)
     const filtered = currentTxFilteredV42()
     if (!Number.isFinite(Number(S.txListLimit)) || Number(S.txListLimit) < TX_LIST_PAGE_SIZE) resetTxListWindow()
@@ -8689,8 +8741,7 @@ App._pickMerchant = function(name, opts = {}) {
     const visibleFiltered = filtered.slice(0, S.txListLimit)
     const byDate = {}; visibleFiltered.forEach(t => { (byDate[t.date] ||= []).push(t) })
     const dates = Object.keys(byDate).sort((a,b) => b.localeCompare(a))
-    let html = txStaticControlsHtml(months)
-    html += dates.length ? '' : App._emptyState('clipboard','ไม่มีรายการ', S.txSearch ? 'ไม่พบผลการค้นหา' : 'ยังไม่มีรายการในช่วงนี้')
+    let rowsHtml = dates.length ? '' : App._emptyState('clipboard','ไม่มีรายการ', S.txSearch ? 'ไม่พบผลการค้นหา' : 'ยังไม่มีรายการในช่วงนี้')
     dates.forEach(date => {
       const rows = byDate[date]
       const dayInc = rows.filter(t => t.type === 'income' && !(Calc.isReimbursementTx?.(t) || App.isReimbursementTx?.(t))).reduce((s,t) => s + Number(t.amount || 0), 0)
@@ -8699,17 +8750,22 @@ App._pickMerchant = function(name, opts = {}) {
         .reduce((s,t) => s + expenseAmountForList(t), 0)
       const label = Calc.labelDate ? Calc.labelDate(date) : date
       const dayTotal = [dayInc ? `<b class="cm-in">+${money(dayInc)}</b>` : '', dayExp ? `<b class="cm-out">\u2212${money(dayExp)}</b>` : ''].join('')
-      html += `<div class="cm-label tx-date-header"><span>${esc(label)}</span><span class="tx-day-total cm-num">${dayTotal}</span></div><div class="tx-group-card">${rows.map(t => App._txRow(t)).join('')}</div>`
+      rowsHtml += `<div class="cm-label tx-date-header"><span>${esc(label)}</span><span class="tx-day-total cm-num">${dayTotal}</span></div><div class="tx-group-card">${rows.map(t => App._txRow(t)).join('')}</div>`
       return
     })
     if (visibleFiltered.length < filtered.length) {
-      html += `<div class="tx-load-more-wrap"><button type="button" class="${'cm-btn ghost'} tx-load-more" aria-controls="tx-list-content" aria-label="แสดงรายการเพิ่มเติม" onclick="App.loadMoreTransactions()">แสดงรายการเพิ่มเติม (${visibleFiltered.length}/${filtered.length})</button></div>`
+      rowsHtml += `<div class="tx-load-more-wrap"><button type="button" class="${'cm-btn ghost'} tx-load-more" aria-controls="tx-list-content" aria-label="แสดงรายการเพิ่มเติม" onclick="App.loadMoreTransactions()">แสดงรายการเพิ่มเติม (${visibleFiltered.length}/${filtered.length})</button></div>`
     }
     const el = document.getElementById('tx-list-content')
     if (el) {
-      const saved = el.scrollTop
-      el.innerHTML = html
-      if (saved > 0) el.scrollTop = saved
+      const rowsEl = opts?.keepControls ? el.querySelector('#tx-list-rows') : null
+      if (rowsEl) {
+        rowsEl.innerHTML = rowsHtml
+      } else {
+        const saved = el.scrollTop
+        el.innerHTML = txStaticControlsHtml(months) + `<div id="tx-list-rows">${rowsHtml}</div>`
+        if (saved > 0) el.scrollTop = saved
+      }
     }
     const query = String(S.txSearch || '').trim()
     document.getElementById('page-transactions')?.classList.toggle('is-seeking', Boolean(query))
@@ -8723,15 +8779,15 @@ App._pickMerchant = function(name, opts = {}) {
   App.loadMoreTransactions = function() {
     const current = Number(S.txListLimit) || TX_LIST_PAGE_SIZE
     S.txListLimit = current + TX_LIST_PAGE_SIZE
-    App.renderTransactionsList()
+    App.renderTransactionsList({ keepControls: true })
   }
-  App.setTxWalletFilter = function(value) { S.txWalletFilter = value || ''; resetTxListWindow(); App.renderTransactionsList() }
-  App.setTxCategoryFilter = function(value) { S.txCategoryFilter = value || ''; resetTxListWindow(); App.renderTransactionsList() }
+  App.setTxWalletFilter = function(value) { S.txWalletFilter = value || ''; resetTxListWindow(); App.renderTransactionsList({ keepControls: true }) }
+  App.setTxCategoryFilter = function(value) { S.txCategoryFilter = value || ''; resetTxListWindow(); App.renderTransactionsList({ keepControls: true }) }
   App.setTxAmountFilter = function(kind, value) {
     if (kind === 'min') S.txAmtMin = value || ''
     if (kind === 'max') S.txAmtMax = value || ''
     resetTxListWindow()
-    App.renderTransactionsList()
+    App.renderTransactionsList({ keepControls: true })
   }
   App.setTxMonth = function(m) { S.txMonth = m; resetTxListWindow(); App.renderTransactions() }
   App.setTxType = function(t) { S.txType = t; resetTxListWindow(); App.renderTransactions() }
@@ -11394,7 +11450,12 @@ App._pickMerchant = function(name, opts = {}) {
         : Number((pendingUnlock ? usage.potentialCashbackUsedBefore : usage.cashbackUsedBefore) || 0)
     const cycleCap = Number(limits.maxRewardAmountPerCycle || 0)
     const pctOf = (u, c) => Math.min(100, c > 0 ? (u / c) * 100 : 0).toFixed(1)
-    const heroValue = isPoints ? `${Math.floor(used).toLocaleString('th-TH')} <small>คะแนน</small>` : `<span class="cm-baht">฿</span>${Number(used).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    const hideMoney = !!S.settings?.hideMoney
+    const heroValue = isPoints
+      ? `${Math.floor(used).toLocaleString('th-TH')} <small>คะแนน</small>`
+      : hideMoney
+        ? money(used)
+        : `<span class="cm-baht">฿</span>${Number(used).toLocaleString('th-TH', { minimumFractionDigits: Number.isInteger(used) ? 0 : 2, maximumFractionDigits: 2 })}`
     const heroSub = cycleCap > 0
       ? `จากเพดาน ${rewardValue(cycleCap)}/รอบ · ${used >= cycleCap ? 'เต็มแล้ว' : `เหลือ ${rewardValue(Math.max(0, cycleCap - used))}`}`
       : `${rewardLabel}รอบนี้ · ไม่จำกัดเพดานต่อรอบ`
@@ -12510,16 +12571,16 @@ App._pickMerchant = function(name, opts = {}) {
           <label class="form-label">สี</label>
           ${App.renderEditorColor?.('wf', w?.color || '#2563EB', 'wf-color') || ''}
         </div>
-        <div class="form-group" id="wf-balance-group" style="${isCC?'display:none':''}">
+        <div class="form-group" id="wf-balance-group" style="${(isCC || isBNPL)?'display:none':''}">
           <label class="form-label" id="wf-balance-label">${isInv?'มูลค่าปัจจุบัน / ราคาสำรอง (฿)':'มูลค่าปัจจุบัน (฿)'}</label>
-          <input class="form-input" type="number" id="wf-balance" value="${w && !isCC ? Math.abs(w.balance) : ''}">
+          <input class="form-input" type="number" step="0.01" id="wf-balance" value="${w && !isCC && !isBNPL ? Number(w.balance || 0) : ''}">
           ${w && !isCC && !isInv && !isBNPL ? '<div class="form-hint">ถ้าแก้ยอด ส่วนต่างจะบันทึกเป็นการปรับยอดวันนี้ ยอดย้อนหลังไม่เปลี่ยน</div>' : ''}
         </div>
-        ${(isCC || isBNPL) ? `<div class="form-group" id="wf-cc-balance-group">
+        <div class="form-group" id="wf-cc-balance-group" style="${(isCC || isBNPL)?'':'display:none'}">
           <label class="form-label">ยอดคงเหลือบัตร (฿) · ติดลบ = หนี้, บวก = เครดิต</label>
           <input class="form-input" type="number" step="0.01" id="wf-cc-balance" value="${w ? Number(w.balance || 0) : ''}">
           ${w?.type === 'credit' ? '<div class="form-hint">ส่วนต่างของยอดที่แก้จะลงในรอบล่าสุด</div>' : ''}
-        </div>` : ''}
+        </div>
       `)}
       <div id="wf-cc-fields" style="${isCC?'':'display:none'}">${ccExtraHtml}</div>
       <div id="wf-bnpl-fields" style="${isBNPL?'':'display:none'}">${formSection('wf-bnpl-acc', 'ตั้งค่า BNPL', `
@@ -14473,8 +14534,14 @@ App._pickMerchant = function(name, opts = {}) {
     App._markNeedDone?.(id)
     window.MTSound?.play(tx.type === 'income' ? 'till' : 'paid')
     const refresh = () => {
-      if (document.getElementById('sub-screen')?.classList.contains('open')) App.openRecurringScreen?.()
-      else App.render?.()
+      const ss = document.getElementById('sub-screen')
+      if (ss?.classList.contains('open')) {
+        if (ss.querySelector('.upcoming-calm')) App.openUpcomingScreen?.(false)
+        else if (ss.querySelector('.rec-calm')) App.openRecurringScreen?.()
+        else App.render?.()
+      } else {
+        App.render?.()
+      }
     }
     refresh()
     // One tap records it (spec §4.1 small bills), so เลิกทำ stays for 5 seconds.
@@ -14484,6 +14551,7 @@ App._pickMerchant = function(name, opts = {}) {
       updateRecurringNext(r)
       App._unmarkNeedDone?.(id)
       App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
+      try { persist('recurring-post-undo') } catch (_) {}
       refresh()
     }, () => {})
   }
@@ -14594,7 +14662,7 @@ App._pickMerchant = function(name, opts = {}) {
     const idx = (S.transactions || []).findIndex(t => t.id === tx.id)
     if (idx < 0) return
     const removed = S.transactions[idx]
-    const label = removed.merchant || removed.note || `฿${removed.amount}`
+    const label = removed.merchant || removed.note || App._findCat?.(removed.categoryId)?.label || (typeof moneyFmt === 'function' ? moneyFmt(removed.amount) : Calc.fmt(removed.amount))
     const previousTransactions = S.transactions.slice()
     const previousWallets = cloneCommitValue(S.wallets || [])
     const previousBnplPlans = cloneCommitValue(S.bnplPlans || [])
@@ -14647,7 +14715,7 @@ App._pickMerchant = function(name, opts = {}) {
     const idx = (S.transactions || []).findIndex(t => t.id === id)
     if (idx < 0) return
     const removed = S.transactions[idx]
-    const label = removed.merchant || removed.note || `฿${removed.amount}`
+    const label = removed.merchant || removed.note || App._findCat?.(removed.categoryId)?.label || (typeof moneyFmt === 'function' ? moneyFmt(removed.amount) : Calc.fmt(removed.amount))
     const previousTransactions = S.transactions.slice()
     const previousWallets = cloneCommitValue(S.wallets || [])
     const previousBnplPlans = cloneCommitValue(S.bnplPlans || [])
@@ -16124,7 +16192,7 @@ App._pickMerchant = function(name, opts = {}) {
       else if (type === 'sell' && units > Number(holding.units || 0) + 1e-9) msg = 'ขายเกินจำนวนที่ถืออยู่ไม่ได้'
       const total = type === 'buy' ? units * price + fee : units * price - fee
       const out = document.getElementById('crypto-tx-total')
-      if (out) out.textContent = units > 0 && raw('crypto-tx-price') !== '' ? plainMoney(Math.round(total * 100) / 100) : '—'
+      if (out) out.textContent = units > 0 && raw('crypto-tx-price') !== '' ? (S.settings?.hideMoney ? money(Math.round(total * 100) / 100) : plainMoney(Math.round(total * 100) / 100)) : '—'
       const wallet = type === 'buy' ? walletById(raw('crypto-tx-wallet')) : null
       if (!msg && wallet && Number(wallet.balance || 0) < Math.round(total * 100) / 100) msg = 'ยอดเงินในกระเป๋าที่เลือกไม่พอ'
     }
@@ -16168,7 +16236,7 @@ App._pickMerchant = function(name, opts = {}) {
       const avail = App.getAvailableCreditForCard ? App.getAvailableCreditForCard(w) : Math.max(0, limit - owed)
       const days = Number(due?.daysLeft)
       sub = due ? `ครบกำหนด ${due.dueStr} · ${days === 0 ? 'วันนี้' : days < 0 ? `เลยมา ${-days} วัน` : `อีก ${days} วัน`}` : (limit ? 'บัตรเครดิต' : 'ยังไม่ได้ตั้งวงเงิน')
-      value = owed > 0 ? `-${money(owed)}` : money(0)
+      value = owed > 0 && !hide ? `-${money(owed)}` : money(owed)
       valueCls = owed > 0 ? ' cm-out' : ''
       // Past the limit "เหลือ ฿0" hid by how much (P1-17).
       const limitUsed = creditDebtBalance(w) + Number(App.getInstallmentLimitHold?.(w) || 0)
@@ -16178,7 +16246,7 @@ App._pickMerchant = function(name, opts = {}) {
       open = `App.openCCDetail(${id})`
     } else if (w.type === 'bnpl') {
       const used = typeof BNPL !== 'undefined' ? Number(BNPL.calc?.getUsedCredit?.(w) || 0) : 0
-      value = used > 0 ? `-${money(used)}` : money(0)
+      value = used > 0 && !hide ? `-${money(used)}` : money(used)
       valueCls = used > 0 ? ' cm-out' : ''
     } else if (['gold', 'fcd', 'crypto'].includes(w.type)) {
       const units = Number(w.units || 0)
@@ -19068,7 +19136,7 @@ App._pickMerchant = function(name, opts = {}) {
           <span class="cc-ink-label">ยอดใบแจ้งยอด</span>
           <div class="cm-hero md cc-ink-amount">${money(dueAmount)}</div>
           ${strip}
-          <button type="button" class="cm-btn cc-ink-pay" onclick="App.closeSubScreen();App.openCCPay(${jsArg(cardId)}, '', ${jsArg(st?.id || '')})">ชำระบัตร</button>
+          <button type="button" class="cm-btn cc-ink-pay" onclick="App.openCCPay(${jsArg(cardId)}, '', ${jsArg(due?.statementId || '')})">ชำระบัตร</button>
           <span class="cc-ink-cycle">ตัดรอบวันที่ ${esc(statementText)}</span>
         </section>
         ${usage}
@@ -21667,7 +21735,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 ;(function(){
   'use strict'
   const esc = MTSafeRender.escapeHtml
-  const money = n => '฿' + Math.abs(Number(n||0)).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2})
+  const money = n => (typeof moneyFmt === 'function' ? moneyFmt(Number(n) || 0) : ('฿' + Math.abs(Number(n||0)).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2})))
   const today = () => getTODAY()
 
   // ── 3.2 Filter State Bug ──────────────────────────────────
@@ -21913,6 +21981,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   App.insightAct = function(id, fn) {
     InsightEngine.markActed(id)
+    App.closeReportsCoach?.()
     if (!fn || typeof fn !== 'string') return
     const direct = _INSIGHT_ACTION_MAP[fn]
     if (direct) { direct(); return }
@@ -21982,8 +22051,15 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   // The first money or percent figure in a line of insight text is set in
   // plain bold. The marker stroke it had read as a spelling underline (P1-23).
   const FIGURE_RE = /[-−+]?฿\s?[\d,]+(?:\.\d+)?|[\d,]+(?:\.\d+)?\s?(?:%|บาท)/
-  function highlightFigureHtml(text, key) {
+  const maskMoneyText = text => {
     const t = String(text || '')
+    if (!S.settings?.hideMoney) return t
+    return t
+      .replace(/[-−+]?฿\s?[\d,]+(?:\.\d+)?/g, '฿*****')
+      .replace(/[\d,]+(?:\.\d+)?\s?บาท/g, '***** บาท')
+  }
+  function highlightFigureHtml(text, key) {
+    const t = maskMoneyText(text)
     const hit = t.match(FIGURE_RE)
     if (!hit) return esc(t)
     return `${esc(t.slice(0, hit.index))}<b class="ins-fig cm-num">${esc(hit[0])}</b>${esc(t.slice(hit.index + hit[0].length))}`
@@ -21997,7 +22073,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     return `<div class="cm-card ins-card ins-card-calm severity-${esc(ins.severity)}" id="ins-${esc(ins.id)}"${source}>
         <div class="ins-card-top">
           ${I.tile(SEV_TILE[ins.severity] || 'sparkle', { size: 'sm' })}
-          <div class="ins-text"><div class="ins-title">${esc(ins.title)}</div><div class="ins-body">${highlightFigureHtml(ins.body, 'ins:' + ins.id)}</div></div>
+          <div class="ins-text"><div class="ins-title">${esc(maskMoneyText(ins.title))}</div><div class="ins-body">${highlightFigureHtml(ins.body, 'ins:' + ins.id)}</div></div>
           <button type="button" class="ins-dismiss-btn" onclick="App.insightDismiss(${MTSafeRender.jsArg(ins.id)})" aria-label="ปิด">${I.glyph('x', 18)}</button>
         </div>
         <div class="ins-card-actions">
@@ -22212,7 +22288,9 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   'use strict'
 
   const esc = MTSafeRender.escapeHtml
-  const fmt  = n => '฿' + Math.round(Math.abs(Number(n)||0)).toLocaleString('en-US')
+  const fmt  = n => (S.settings?.hideMoney && typeof moneyFmt === 'function')
+    ? moneyFmt(Math.round(Math.abs(Number(n) || 0)))
+    : ('฿' + Math.round(Math.abs(Number(n)||0)).toLocaleString('en-US'))
   const mlbl = m => Calc.monthLabel?.(m) || m
   const now  = () => getTHISMONTH()
   const prevM = m => {
@@ -24865,7 +24943,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const loans = (() => {
       const list = (typeof LoanStore !== 'undefined') ? LoanStore.outstanding() : []
       const total = list.reduce((s, l) => s + (Number(l.amount || 0) - (l.repayments || []).reduce((ss, r) => ss + Number(r.amount || 0), 0)), 0)
-      return list.length ? `${list.length} ราย · ${Calc.fmt(total)}` : ''
+      const fmtLoan = typeof moneyFmt === 'function' ? moneyFmt(total) : Calc.fmt(total)
+      return list.length ? `${list.length} ราย · ${fmtLoan}` : ''
     })()
     const channels = (S.settings?.customChannels || []).length
 
@@ -25370,7 +25449,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   App._syncCCPaySlide = function(cashAmount) {
     const slide = el()
     if (!slide || slide.dataset.state !== 'idle') return
-    const amount = Calc.fmt(cashAmount || 0)
+    const amount = typeof moneyFmt === 'function' ? moneyFmt(cashAmount || 0) : Calc.fmt(cashAmount || 0)
     slide.dataset.amount = cashAmount > 0 ? amount : ''
     const label = slide.querySelector('.cc-pay-slide-label')
     if (label) label.textContent = cashAmount > 0 ? `เลื่อนเพื่อชำระ ${amount}` : 'ใส่ยอดที่ชำระ'
@@ -26255,7 +26334,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         <button type="button" aria-pressed="${state.side === 'buy'}" onclick="App._investTradeSide('buy')">ซื้อ</button>
         <button type="button" aria-pressed="${state.side === 'sell'}" onclick="App._investTradeSide('sell')">ขาย</button>
       </div>
-      ${field('it-units', `จำนวน (${esc(unit)})`, `<input class="form-input" id="it-units" inputmode="decimal" autocomplete="off" value="${esc(state.units)}" oninput="App._investTradeInput('units')">`, state.side === 'sell' ? `มีอยู่ ${Number(maxSell).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${esc(unit)}` : '')}
+      ${field('it-units', `จำนวน (${esc(unit)})`, `<input class="form-input" id="it-units" inputmode="decimal" autocomplete="off" value="${esc(state.units)}" oninput="App._investTradeInput('units')">`, state.side === 'sell' && !S.settings?.hideMoney ? `มีอยู่ ${Number(maxSell).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${esc(unit)}` : '')}
       ${field('it-price', `ราคาต่อ${w.type === 'gold' ? 'บาททอง' : 'หน่วย'}`, `<input class="form-input" id="it-price" inputmode="decimal" autocomplete="off" value="${esc(state.price)}" oninput="App._investTradeInput('price')">`, w.type === 'gold' ? (state.side === 'sell' ? 'ราคารับซื้อ (เราขายได้)' : 'ราคาขายออก (เราซื้อ)') : '')}
       ${field('it-amount', state.side === 'sell' ? 'ยอดเงินที่ได้รับ' : 'ยอดเงินที่จ่าย', `<input class="form-input" id="it-amount" inputmode="decimal" autocomplete="off" value="${esc(state.amount)}" oninput="App._investTradeInput('amount')">`, 'รวมค่ากำเหน็จหรือค่าธรรมเนียมได้')}
       ${field('it-cash', state.side === 'sell' ? 'รับเงินเข้า' : 'จ่ายจาก', `<select class="form-input" id="it-cash" onchange="App._investTradeInput('cash')"><option value="">เลือกกระเป๋า</option>${cash.map(c => `<option value="${esc(c.id)}"${c.id === state.cashWalletId ? ' selected' : ''}>${esc(c.name || '')}</option>`).join('')}</select>`)}

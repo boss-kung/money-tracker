@@ -30,7 +30,7 @@ test('ink card: due date, status badge, statement amount, 7-day strip and pay', 
   assert.match(calm, /days === 0 \? \{ cls: 'amber', text: 'ครบกำหนดวันนี้' \}/)
   assert.match(calm, /text: 'ชำระครบแล้ว'/)
   assert.match(calm, /\[0, 1, 2, 3, 4, 5, 6\]\.map\(dayCell\)/)
-  assert.match(calm, /App\.openCCPay\(\$\{jsArg\(cardId\)\}, '', \$\{jsArg\(st\?\.id \|\| ''\)\}\)/)
+  assert.match(calm, /App\.openCCPay\(\$\{jsArg\(cardId\)\}, '', \$\{jsArg\(due\?\.statementId \|\| ''\)\}\)/)
   assert.match(calm, /money\(dueAmount\)/, 'amounts go through money(), which honours hide-money')
 })
 

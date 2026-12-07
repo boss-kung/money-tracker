@@ -57,7 +57,7 @@ test('ruler CSS: 44px steps, settle and bump calm down under reduced motion', ()
   assert.match(css, /\.ui-v2 \.cycle-ruler-step \{[^}]*width: 44px; height: 44px/)
   assert.match(css, /\.ui-v2 \.cycle-ruler-strip \{[^}]*translateX\(calc\(var\(--pos\) \* -22px\)\)/)
   assert.match(css, /\.ui-v2 \.cycle-ruler-needle \{[^}]*background: var\(--primary\)/)
-  const reduced = css.match(/@media \(prefers-reduced-motion: reduce\) \{[^@]*cycle-ruler[^@]*\}/)?.[0] || ''
+  const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'))
   assert.match(reduced, /\.cycle-ruler\.is-settling \.cycle-ruler-strip \{ transition: none; \}/)
   assert.match(reduced, /\.cycle-ruler-num\.is-bump \{ animation: none; \}/)
 })
