@@ -23,7 +23,7 @@ function slice (src, startMarker, endMarker) {
 const calm = slice(app, '// ── Calm Minimal categories, merchants, channels', '  // Calm Minimal tx row')
 const catSave = slice(app, '  saveCategory(id) {', '  saveMerchant(id) {')
 const merSave = slice(app, '  saveMerchant(id) {', '  _registerMerchantFromTx(tx) {')
-const channels = slice(app, '  function channelList() {', '  App.saveCustomChannel = function() {')
+const channels = slice(app, '  function channelList() {', '  App.saveCustomChannel = function(')
 const cssBlock = css.slice(css.lastIndexOf('/*', css.indexOf('Calm Minimal — Categories, merchants, channels')))
 const EMOJI = /\p{Extended_Pictographic}/u
 const choiceLists = ['CAT_ICONS_EXPENSE', 'CAT_ICONS_INCOME', 'MERCHANT_ICONS']
@@ -121,8 +121,8 @@ test('channels: shared menu, default channels can only be renamed', () => {
   assert.match(menu, /c\.isDefault \? null : \{ label: 'ลบ', icon: 'trash', tone: 'text danger', run: \(\) => App\.deleteCustomChannel\(c\.value\) \}/)
   assert.match(menu, /\]\.filter\(Boolean\)/, 'openActionSheet does not skip nulls itself')
   const screen = slice(calm, 'function openChannelScreenCalm(allChannels) {', 'App._channelActionsCalm = function')
-  assert.match(screen, /id="new-channel-label"[^>]*onkeydown="if\(event\.key==='Enter'\)App\.saveCustomChannel\(\)"/)
-  assert.match(screen, /onclick="App\.saveCustomChannel\(\)">เพิ่ม<\/button>/)
+  assert.match(screen, /aria-label="เพิ่มช่องทาง" onclick="App\.openAddChannel\(\)">\$\{I\.glyph\('plus', 22\)\}/, 'P2-31: + in the header like other lists')
+  assert.ok(!screen.includes('new-channel-label'), 'no inline add field')
   for (const key of Object.values({ online: 'internet', offline: 'store', truemoney: 'ewallet', line_pay: 'chat', shopeepay: 'shopping', rabbit_line_pay: 'card', qr_payment: 'qr' })) assert.ok(icons.has(key), key)
 })
 

@@ -290,7 +290,7 @@ const DEFAULT_PRIVILEGES = [
   },
   {
     id: 'priv_ccb_cashback5',
-    title: 'บัตรเครดิต ชำระโลกมติ ต้องจ่ายเงินคืน 5%',
+    title: 'บัตรเครดิต ชำระอัตโนมัติ รับเงินคืน 5%',
     source: 'credit_card',
     type: 'cashback',
     code: 'AUTOMATIC',

@@ -684,6 +684,7 @@ html.ui-v2.dark {
 .ui-v2 .cm-in { color: var(--income); }
 .ui-v2 .cm-out { color: var(--expense); }
 .ui-v2 .cm-row-value small.cm-out { color: var(--expense); }
+.ui-v2 .cm-row-value.cm-muted, .ui-v2 .cm-num.cm-muted { color: var(--muted); }
 .ui-v2 .cm-neutral { color: var(--muted); }
 
 /* ── Tile (2.5D icon holder) ──────────────────────────────────────────────── */
@@ -726,6 +727,13 @@ html.ui-v2.dark {
 .ui-v2 .cm-seg > button { flex: 1 0 auto; min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; white-space: nowrap; transition: background var(--dur-med) var(--ease), color var(--dur-med) var(--ease), box-shadow var(--dur-med) var(--ease); }
 .ui-v2 .cm-seg > button[aria-pressed="true"], .ui-v2 .cm-seg > button.on { background: var(--thumb); color: var(--text); font-weight: 700; box-shadow: var(--shadow-sm); }
 .ui-v2 .cm-seg.scroll > button { flex: 0 0 auto; }
+/* P2-26: the edge with more tabs beyond it fades (classes set by App._syncSegFades). */
+.ui-v2 .cm-seg.fade-r { -webkit-mask-image: linear-gradient(to right, var(--text) calc(100% - 32px), transparent); mask-image: linear-gradient(to right, var(--text) calc(100% - 32px), transparent); }
+.ui-v2 .cm-seg.fade-l { -webkit-mask-image: linear-gradient(to left, var(--text) calc(100% - 32px), transparent); mask-image: linear-gradient(to left, var(--text) calc(100% - 32px), transparent); }
+.ui-v2 .cm-seg.fade-l.fade-r { -webkit-mask-image: linear-gradient(to right, transparent, var(--text) 32px, var(--text) calc(100% - 32px), transparent); mask-image: linear-gradient(to right, transparent, var(--text) 32px, var(--text) calc(100% - 32px), transparent); }
+/* P2-34: the app's Thai reading under a native date field (non-Thai devices only). */
+.ui-v2 .th-date-hint { display: block; margin-top: 4px; }
+.ui-v2 .th-date-hint[hidden] { display: none; }
 
 /* ── Chip ─────────────────────────────────────────────────────────────────── */
 .ui-v2 .cm-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1466,8 +1474,11 @@ html.ui-v2.dark {
 .ui-v2 .tx-detail-calm .tx-detail-section h3 { padding: 14px 16px 0; font-size: 13px; font-weight: 500; color: var(--muted); }
 .ui-v2 .tx-detail-calm .tx-detail-section .detail-row { margin: 0 16px; gap: 12px; }
 .ui-v2 .tx-detail-calm .tx-detail-section .detail-row + .detail-row { border-top: 1px solid var(--border); }
-.ui-v2 .tx-detail-calm .detail-label { color: var(--muted); font-size: 14px; }
+.ui-v2 .tx-detail-calm .detail-label { flex: 0 0 auto; min-width: 7em; white-space: nowrap; color: var(--muted); font-size: 14px; }
 .ui-v2 .tx-detail-calm .detail-value { color: var(--text); font-size: 14px; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+/* P2-27: the label keeps one line; a long value (a wallet name) wraps instead of
+   running off the sheet, which the legacy nowrap/no-shrink rule made it do. */
+.ui-v2 .tx-detail-calm .detail-row .detail-value { flex: 1 1 auto !important; min-width: 0; white-space: normal !important; }
 .ui-v2 .tx-detail-calm .tx-detail-alert { background: var(--elevated); color: var(--muted); }
 .ui-v2 .tx-detail-actions-calm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px 16px calc(12px + var(--safe-b, 0px)); background: var(--surface); box-shadow: none; }
 .ui-v2 .tx-detail-sub-screen .tx-detail-actions-calm { padding: 16px 0 32px; background: none; border: 0; }
@@ -1607,6 +1618,7 @@ html.ui-v2.dark {
 .ui-v2 .home-net-delta b { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .ui-v2 .home-net-delta.up b { color: var(--income-on-card-ink); }
 .ui-v2 .home-net-delta.down b { color: var(--expense-on-card-ink); }
+.ui-v2 .home-net-note { display: block; margin-top: 4px; padding: 0; border: 0; background: none; font: inherit; font-size: 12.5px; text-align: left; text-decoration: underline; text-underline-offset: 2px; color: color-mix(in srgb, var(--on-card-ink) 72%, transparent); }
 .ui-v2 .home-hero-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .ui-v2 .home-usable, .ui-v2 .home-hero-debt { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; min-height: 52px; padding: 6px 8px 6px 12px; border: 0; border-radius: 14px; background: color-mix(in srgb, var(--on-card-ink) 8%, transparent); color: color-mix(in srgb, var(--on-card-ink) 72%, transparent); font: inherit; text-align: left; }
 .ui-v2 .home-hero-stat { display: grid; min-width: 0; font-size: 12px; }
@@ -1617,6 +1629,7 @@ html.ui-v2.dark {
 .ui-v2 .cm-action-sheet .cm-btn.is-current { font-weight: 700; }
 .ui-v2 .home-stats { padding: 14px 0; }
 .ui-v2 .home-stats b { font-size: 20px; font-weight: 700; }
+.ui-v2 .home-stats .home-ahead-note { display: block; }
 .ui-v2 .home-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 8px; }
 .ui-v2 .home-sec-head h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--text); }
 .ui-v2 .home-needs[hidden] { display: none; }
@@ -2171,7 +2184,6 @@ html.ui-v2.dark {
 .ui-v2 #sub-screen .cat-calm { padding: 4px 16px calc(32px + var(--safe-b)); }
 .ui-v2 .cat-calm > .cm-seg,
 .ui-v2 .cat-calm > .cm-search,
-.ui-v2 .cat-calm > .channel-add-calm { margin-bottom: 12px; }
 .ui-v2 .cat-calm-tabs > button { flex: 1 1 0; font-variant-numeric: tabular-nums; }
 .ui-v2 .cat-calm-list.is-empty { background: transparent; box-shadow: none; border-color: transparent; }
 .ui-v2 .cat-calm-list .cm-row { flex-wrap: nowrap; align-items: center; cursor: pointer; }
@@ -2181,9 +2193,6 @@ html.ui-v2.dark {
 .ui-v2 .cat-calm-list .cat-row.is-archived > .cm-tile { opacity: .55; }
 .ui-v2 .cat-calm-none { margin: 0; padding: 24px 8px; text-align: center; }
 .ui-v2 .cat-calm-hint { margin: 10px 4px 0; text-align: center; }
-.ui-v2 .channel-add-calm { display: flex; align-items: center; gap: 8px; }
-.ui-v2 .channel-add-calm > .cm-input { flex: 1 1 auto; min-width: 0; }
-.ui-v2 .channel-add-calm > .cm-btn.sm { min-height: 50px; padding: 0 18px; }
 .ui-v2 .cm-icon-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 8px; }
 .ui-v2 .cm-icon-pick > button { display: grid; place-items: center; min-height: 52px; padding: 4px; border: 1.5px solid transparent; border-radius: 14px; background: var(--elevated); }
 .ui-v2 .cm-icon-pick > button[aria-checked="true"] { border-color: var(--text); background: var(--surface); }

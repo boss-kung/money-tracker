@@ -33,16 +33,26 @@ const Calc = {
   },
 
   // ── Formatting ──────────────────────────────────────────────
+  // One money rule (P2-28): whole baht show no decimals, otherwise two.
+  // Round to satang first, so 123.999 reads ฿124 and not ฿124.00.
   fmt(n) {
-    const val = Math.abs(Number(n) || 0)
-    const isWhole = val === Math.floor(val)
-    return '฿' + val.toLocaleString('en-US', { minimumFractionDigits: isWhole ? 0 : 2, maximumFractionDigits: 2 })
+    return '฿' + Calc.fmtNum(n)
   },
 
   fmtNum(n) {
-    const val = Math.abs(Number(n) || 0)
-    const isWhole = val === Math.floor(val)
+    const cents = Math.round(Math.abs(Number(n) || 0) * 100)
+    const val = cents / 100
+    const isWhole = cents % 100 === 0
     return val.toLocaleString('en-US', { minimumFractionDigits: isWhole ? 0 : 2, maximumFractionDigits: 2 })
+  },
+
+  // Percentages are whole numbers; a small non-zero share reads "<1%".
+  fmtPct(n) {
+    const v = Number(n)
+    if (!Number.isFinite(v)) return '—'
+    const r = Math.round(v)
+    if (r === 0 && v > 0) return '<1%'
+    return `${r === 0 ? 0 : r}%`
   },
 
   fmtSigned(n, type) {
