@@ -15,10 +15,15 @@ test('openCCPay escapes wallet name/icon before interpolating into <option> and 
   assert.match(fnBody, /\$\{esc\(card\.name\)\}/, 'card name in the header must be escaped')
 })
 
-test('App._withUndo escapes its label before assigning innerHTML — closes off every call site at once', () => {
+test('App._withUndo never parses its label as HTML — closes off every call site at once', () => {
   const fnStart = app.indexOf('App._withUndo = function')
   assert.ok(fnStart >= 0, '_withUndo not found')
-  const fnBody = app.slice(fnStart, app.indexOf('\n  }', fnStart))
-  assert.match(fnBody, /bar\.innerHTML = `<span class="mt-undo-bar-label">\$\{escLabel\}/,
-    '_withUndo must escape its label before building innerHTML — it is called with raw user-controlled names/labels (removed.name, g.merchant, r.name, etc.) from ~9 call sites throughout the file')
+  const fnBody = app.slice(fnStart, app.indexOf('App._doUndo = function', fnStart))
+  // It is called with raw user-controlled names/labels (removed.name, g.merchant, r.name, etc.)
+  assert.doesNotMatch(fnBody, /innerHTML/)
+  assert.match(fnBody, /T\.undo\(String\(label \?\? ''\)/)
+  const toastSrc = fs.readFileSync(path.join(__dirname, '..', 'toast_v2.js'), 'utf8')
+  assert.match(toastSrc, /querySelector\('\.cm-toast-title'\)\.textContent = it\.text/)
+  assert.match(toastSrc, /small\.textContent = it\.sub/)
+  assert.doesNotMatch(toastSrc, /innerHTML[^\n]*it\.(text|sub|raw)/)
 })

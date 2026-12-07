@@ -63,8 +63,7 @@ test('P2-29 sheet close buttons render the x glyph, not the ✕ character', () =
 
 test('P2-30 a pending delete is the only action on the transaction sheet', () => {
   const render = slice(app, '  App._renderTxDetail = function() {', '\n  }\n')
-  assert.match(render, /\$\{S\.deleteConfirm \? '' : `<div class="tx-detail-actions tx-detail-actions-calm">/)
-  assert.match(render, /if \(S\.deleteConfirm\) box\.querySelector\('\.tx-detail-danger'\)\?\.scrollIntoView/)
+  assert.match(render, /\$\{S\.deleteConfirm \? '<div class="tx-detail-actions tx-detail-actions-calm is-confirming" hidden><\/div>' : `<div class="tx-detail-actions tx-detail-actions-calm">/, 'an empty box keeps the peek sheet measurable')
 })
 
 test('P2-31 payment channels add through + in the header', () => {
@@ -93,6 +92,7 @@ test('P2-33 future-dated rows are marked and kept out of totals everywhere', () 
   const list = slice(app, '  App.renderTransactionsList = function() {', '  App.loadMoreTransactions = function()')
   assert.match(list, /const posted = filtered\.filter\(t => String\(t\.date \|\| ''\) <= todayIso\)/)
   assert.match(list, /ล่วงหน้า \$\{aheadText\} ยังไม่นับในยอด/)
+  assert.match(list, /รายการ\$\{aheadNote\}`/)
   assert.match(app, /ไม่รวมล่วงหน้า \$\{FMT\(d\.aheadTotals\.income\)\}/, 'home stats already exclude future rows (Calc.isPostedTx)')
   assert.match(app, /ยังไม่นับในยอดจนถึงวันที่ของรายการ/)
 })

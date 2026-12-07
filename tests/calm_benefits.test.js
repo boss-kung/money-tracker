@@ -39,7 +39,9 @@ test('the benefit screen opens Calm directly, with no legacy accordion', () => {
 })
 
 test('cycle fields are shared, so the Calm sheet saves through App.saveCCBenefit', () => {
-  for (const id of ['ccb-cycleDay', 'ccb-dueAfterCycleDays', 'ccb-due-date-mode', 'ccb-fixed-due-day', 'ccb-holiday-shift', 'ccb-default-holidays', 'ccb-custom-holidays', 'ccb-due-preview']) assert.ok(cycleInfo.includes(`id="${id}"`), id)
+  // The cut day is the ruler's hidden input (spec §4.6), saved under the same id.
+  assert.match(cycleInfo, /App\._cycleRulerHtml\('ccb-cycleDay', w\.cycleDay, '_refreshCCBDueDatePreview'\)/)
+  for (const id of ['ccb-dueAfterCycleDays', 'ccb-due-date-mode', 'ccb-fixed-due-day', 'ccb-holiday-shift', 'ccb-default-holidays', 'ccb-custom-holidays', 'ccb-due-preview']) assert.ok(cycleInfo.includes(`id="${id}"`), id)
   assert.match(cycleInfo, /return \{ cycleSummary, fieldsHtml \}/)
   const sheet = slice(calm, 'App._openCCCycleSheetCalm = function(cardId) {', 'App._ccBenefitRuleActionsCalm = function')
   assert.match(sheet, /App\.openDynamicSheet\('cc-cycle-sheet', 'รอบบัญชีบัตร'/)

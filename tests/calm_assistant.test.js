@@ -129,7 +129,7 @@ test('feedback reason: chips + optional note in the Calm dialog; skip still reco
 test('actions persist and build a complete recurring row; legacy no-op calls are gone', () => {
   assert.doesNotMatch(ffi, /App\.saveAll\?\.\(\)/)
   assert.doesNotMatch(ffi, /App\.toast\?\.\(/)
-  const apply = slice(ffi, '  App.applyFinanceAction = function(actionId) {', '  App.saveFinanceCoachProfile = function() {')
+  const apply = slice(ffi, '  App.applyFinanceAction = function(actionId, opts = {}) {', '  App.saveFinanceCoachProfile = function() {')
   assert.equal((apply.match(/persist\('finance-action'\)/g) || []).length, 2)
   assert.match(apply, /App\.closeDynamicSheet\?\.\('fin-action-sheet'\)/)
   const rec = slice(ffi, '  function financeRecurringFromMerchant(payload = {}) {', '  App.applyFinanceAction = function')

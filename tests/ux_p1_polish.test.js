@@ -41,8 +41,8 @@ test('P1-11 the save toast offers แก้ไข and the new row flashes; toast
   assert.match(css, /\.ui-v2 \.cm-row-flash \{ animation: cm-row-flash/)
   assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.ui-v2 \.cm-row-flash \{ animation: none;/)
   assert.match(css, /bottom: calc\(var\(--cm-nav-b, 12px\) \+ var\(--app-bottom-gap\) \+ max\(var\(--cm-fab, 64px\), var\(--nav-h\)\) \+ 12px\)/)
-  // The motion block re-wraps window.toast: the action must pass through it.
-  assert.match(app, /window\.toast = function \(msg, type = 'info', opts\) \{\n\s+const result = _origT\(msg, type, opts\)/)
+  // toast() forwards opts (including action) to MTToast.show.
+  assert.match(app, /MTToast\?\.show\)\s+return\s+window\.MTToast\.show\(msg,\s*\{\s*\.\.\.opts,\s*type\s*\}\)/)
 })
 
 test('P1-11 toast() renders one action button that runs once and closes the toast', () => {
@@ -108,8 +108,8 @@ test('P1-14 a pending undo settles when a sheet opens or the page changes', () =
   const dyn = slice(app, '  App.openDynamicSheet = function(id, title, bodyHtml, actionsHtml = \'\') {', 'let overlay')
   assert.match(dyn, /App\._commitPendingUndo\?\.\(\)/)
   const undo = slice(app, '  App._withUndo = function(label, undoFn, commitFn) {', '  App._commitPendingUndo = function() {')
-  assert.match(undo, /_commit\(\) \{ document\.getElementById\('mt-undo-bar'\)\?\.remove\(\); App\._undoState = null; commitFn\?\.\(\) \}/, 'cleared before the commit runs')
-  assert.match(undo, /App\._undoState = null\n\s+state\._undo\(\)/, 'cleared before the undo runs, so a screen it opens cannot commit it')
+  assert.match(undo, /if \(App\._undoState === state\) App\._undoState = null[\s\S]*commitFn\?\.\(\)/, 'cleared before the commit runs')
+  assert.match(undo, /App\._undoState = null\n\s+state\._toast\?\.dismiss\('undo'\)\n\s+state\._undo\(\)/, 'cleared before the undo runs, so a screen it opens cannot commit it')
 })
 
 test('P1-15/16/17 card detail: debt explained, week strip only near the due day, over-limit badge', () => {

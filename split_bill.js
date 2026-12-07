@@ -699,7 +699,8 @@
   // One row per bill (the row opens the detail); per-person rows carry one
   // action ("ได้รับ") only when a linked payment can take the money back;
   // the rest sits in the "…" menu. People rows open a menu (แก้ชื่อ / เก็บ).
-  const initialSb = name => esc((Array.from(String(name || '').trim())[0] || '?').toUpperCase())
+  // The first letter, skipping Thai leading vowels (เมย์ → ม, ไผ่ → ผ).
+  const initialSb = name => esc((Array.from(String(name || '').trim()).find(ch => !/[เแโใไ]/.test(ch)) || Array.from(String(name || '').trim())[0] || '?').toUpperCase())
   const shortDateSb = d => {
     const full = thaiDate(d)
     const year = ' ' + String(Number(String(todayStr()).slice(0, 4)) + 543)
@@ -1116,7 +1117,7 @@
     _sbPrevStep = _step
 
     switch (_step) {
-      case 1: _sbStep1(noAnim); break
+      case 1: if (animate) _sbPickerOpen = !_draft.peopleIds.length; _sbStep1(noAnim); break
       case 2: _sbStep3(noAnim); break
       case 3: _sbStep4(noAnim); break
       case 4: _sbStep5(noAnim); break
@@ -1173,6 +1174,23 @@
     if (owner) _draft.ownerPersonId = owner.value || ''
   }
 
+  // Avatar picker (spec §6.1): a pill with the chosen people stacked as
+  // avatars; it opens a checklist with เลือกทั้งหมด / ล้าง and "add a new
+  // person". The list stays open across the step's re-renders.
+  let _sbPickerOpen = false
+  let _sbJoined = ''
+  App._sbTogglePicker = function () {
+    _sbKeepStep1Fields()
+    _sbPickerOpen = !_sbPickerOpen
+    _sbStep1(noAnim)
+    document.querySelector('#sub-screen .sb-picker-pill')?.focus({ preventScroll: true })
+  }
+  // After a re-render, focus goes back to the control the user just used.
+  function _sbRefocus(selector) {
+    const el = selector && document.querySelector(`#sub-screen ${selector}`)
+    el?.focus({ preventScroll: true })
+  }
+
   App._sbTogglePerson = function (id) {
     _sbKeepStep1Fields()
     const i = _draft.peopleIds.indexOf(id)
@@ -1184,15 +1202,19 @@
       })
     } else {
       _draft.peopleIds.push(id)
+      _sbJoined = id
     }
     _sbStep1(noAnim)
+    _sbRefocus(`.sb-pick-row input[data-person="${CSS.escape(String(id))}"]`)
   }
 
   App._sbSelectAllPeople = function () {
     _sbKeepStep1Fields()
     const people = SbStore.loadPeople().filter(p => !p.archived)
     people.forEach(p => { if (!_draft.peopleIds.includes(p.id)) _draft.peopleIds.push(p.id) })
+    _sbJoined = ''
     _sbStep1(noAnim)
+    _sbRefocus('.sb-pick-all')
   }
 
   App._sbClearAllPeople = function () {
@@ -1200,6 +1222,7 @@
     _draft.peopleIds = []
     _draft.ownerPersonId = ''
     _sbStep1(noAnim)
+    _sbRefocus('.sb-pick-clear')
   }
 
   App._sbQuickAdd = function () {
@@ -1210,7 +1233,9 @@
     if (!SbStore.upsertPerson(person)) return notify('เพิ่มสมาชิกไม่สำเร็จ กรุณาลองใหม่', 'error')
     _sbKeepStep1Fields()
     _draft.peopleIds.push(person.id)
+    _sbJoined = person.id
     _sbStep1(noAnim)
+    _sbRefocus('#sb2-newname')
   }
 
   // ══════════════════════════════════════════════════════════════
@@ -1516,10 +1541,30 @@
       const person = SbStore.getPerson(id)
       return person ? `<option value="${esc(id)}"${_draft.ownerPersonId === id ? ' selected' : ''}>${esc(person.name)}</option>` : ''
     }).join('')
-    const chips = people.map(p => {
+    // Avatar tones come from tokens, one per person, the same every time.
+    const tone = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h % 5 }
+    const avatar = (p, cls = '') => `<span class="sb-av sb-av-${tone(p.id)}${cls}" aria-hidden="true">${initialSb(p.name)}</span>`
+    const chosen = selected.map(id => SbStore.getPerson(id)).filter(Boolean)
+    const names = chosen.map(p => p.name)
+    const summary = !names.length ? 'เลือกคนในบิล' : names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} และอีก ${names.length - 2} คน`
+    const stack = chosen.length
+      ? chosen.slice(0, 5).map((p, i) => avatar(p, p.id === _sbJoined ? ' is-new' : '').replace('class="sb-av', `style="--z:${10 - i}" class="sb-av`)).join('') + (chosen.length > 5 ? `<span class="sb-av sb-av-more" aria-hidden="true">+${chosen.length - 5}</span>` : '')
+      : `<span class="sb-av sb-av-empty" aria-hidden="true">${I.glyph('plus', 18)}</span>`
+    _sbJoined = ''
+    const rows = people.map(p => {
       const on = selected.includes(p.id)
-      return `<button type="button" class="cm-chip sb-person-chip" aria-pressed="${on}" onclick="App._sbTogglePerson(${jsArg(p.id)})"><span class="sb-chip-initial" aria-hidden="true">${initialSb(p.name)}</span>${esc(p.name)}</button>`
+      const me = p.id === _draft.ownerPersonId ? '<small> · เรา</small>' : ''
+      return `<label class="sb-pick-row">${avatar(p)}<span class="sb-pick-name">${esc(p.name)}${me}</span><input type="checkbox" class="sb-pick-check" data-person="${esc(p.id)}"${on ? ' checked' : ''} onchange="App._sbTogglePerson(${jsArg(p.id)})"></label>`
     }).join('')
+    const picker = `<div class="sb-picker${_sbPickerOpen ? ' is-open' : ''}">
+          <span class="form-label" id="sb-pick-label">สมาชิกในบิลนี้</span>
+          <button type="button" class="sb-picker-pill" aria-expanded="${_sbPickerOpen}" aria-controls="sb-pick-panel" aria-labelledby="sb-pick-label sb-pick-sum" onclick="App._sbTogglePicker()"><span class="sb-av-stack">${stack}</span><span class="sb-pick-sum" id="sb-pick-sum">${esc(summary)}</span>${I.glyph('chevD', 18)}</button>
+          <div class="cm-card sb-pick-panel" id="sb-pick-panel"${_sbPickerOpen ? '' : ' hidden'}>
+            <div class="sb-pick-head"><span>เลือกแล้ว ${chosen.length} จาก ${people.length} คน</span><span><button type="button" class="cm-btn text sm sb-pick-all" onclick="App._sbSelectAllPeople()">เลือกทั้งหมด</button><button type="button" class="cm-btn text sm sb-pick-clear" onclick="App._sbClearAllPeople()">ล้าง</button></span></div>
+            ${rows || '<p class="cm-hint sb-pick-empty">ยังไม่มีสมาชิก พิมพ์ชื่อด้านล่างเพื่อเพิ่ม</p>'}
+            <div class="sb-add-person"><input class="form-input" id="sb2-newname" placeholder="เพิ่มคนใหม่" maxlength="50" aria-label="ชื่อสมาชิกใหม่" onkeydown="if(event.key==='Enter')App._sbQuickAdd()"><button type="button" class="cm-btn ghost sm" onclick="App._sbQuickAdd()">${I.glyph('plus', 18)}เพิ่ม</button></div>
+          </div>
+        </div>`
     sbWizOpenCalm(`${sbWizHeadCalm('App._sbBack()')}
       <div class="sub-scroll sb-calm sb-wiz-calm">
         <div class="form-group"><label class="form-label" for="sb1-title">ชื่อบิล</label><input class="form-input" id="sb1-title" value="${esc(_draft.title)}" placeholder="เช่น ข้าวเย็นวันศุกร์"></div>
@@ -1527,9 +1572,7 @@
           <div class="form-group"><label class="form-label" for="sb1-date">วันที่</label><input class="form-input" type="date" id="sb1-date" value="${esc(_draft.date)}"></div>
           <div class="form-group"><label class="form-label" for="sb1-total">ยอดบิล</label><div class="sb-suffix"><input class="form-input" type="text" inputmode="decimal" id="sb1-total" value="${_draft.manualTotal || ''}" placeholder="ไม่ระบุ" oninput="App._fmtNum(this)"><span>บาท</span></div></div>
         </div>
-        <div class="cm-label sb-wiz-label"><span>สมาชิกในบิลนี้</span><span class="sb-wiz-label-actions"><button type="button" class="cm-btn text sm" onclick="App._sbSelectAllPeople()">เลือกทั้งหมด</button><button type="button" class="cm-btn text sm" onclick="App._sbClearAllPeople()">ล้าง</button></span></div>
-        ${chips ? `<div class="cm-chips sb-person-chips" role="group" aria-label="สมาชิกในบิลนี้">${chips}</div>` : '<p class="cm-hint">ยังไม่มีสมาชิก พิมพ์ชื่อด้านล่างเพื่อเพิ่ม</p>'}
-        <div class="sb-add-person"><input class="form-input" id="sb2-newname" placeholder="เพิ่มคนใหม่" maxlength="50" aria-label="ชื่อสมาชิกใหม่" onkeydown="if(event.key==='Enter')App._sbQuickAdd()"><button type="button" class="cm-btn ghost sm" onclick="App._sbQuickAdd()">${I.glyph('plus', 18)}เพิ่ม</button></div>
+        ${picker}
         <div class="form-group"><label class="form-label" for="sb1-owner">คนที่เป็นเรา</label><select class="form-input" id="sb1-owner"><option value="">ยังไม่ระบุ</option>${ownerOptions}</select><span class="cm-hint">ใช้เชื่อมกับรายการจ่ายของคุณ และติดตามเงินที่เพื่อนต้องคืน</span></div>
         ${sbWizFootCalm(`ถัดไป: รายการอาหาร (${selected.length} คน)`, 'App._sbNext1()')}
       </div>`, opts)
