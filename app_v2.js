@@ -5029,7 +5029,10 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
   App.resetData = function() {
     App.showConfirm({
       title: 'รีเซ็ตข้อมูลทั้งหมด',
-      body: 'การรีเซ็ตจะลบข้อมูลทั้งหมดและไม่สามารถกู้คืนได้',
+      // Signed in with a cloud backup, the empty state is synced up too.
+      body: window.MTAuthSync?.state?.vaultMeta
+        ? 'การรีเซ็ตจะลบข้อมูลทั้งหมดและไม่สามารถกู้คืนได้ ข้อมูลสำรองบน cloud ของบัญชีนี้จะถูกแทนที่ด้วยข้อมูลว่างด้วย ส่งออกข้อมูลเก็บไว้ก่อน'
+        : 'การรีเซ็ตจะลบข้อมูลทั้งหมดและไม่สามารถกู้คืนได้',
       confirmLabel: 'รีเซ็ต', danger: true, requireText: 'RESET',
       onConfirm() {
         try { Storage.createLocalBackup?.(S, 'before-reset-data') } catch (_) {}
@@ -19280,7 +19283,7 @@ App._pickMerchant = function(name, opts = {}) {
     App.renderMore?.()
     notify(exportMetaSaved
       ? 'ส่งออกข้อมูลสำเร็จ'
-      : 'ส่งออกข้อมูลสำเร็จจากข้อมูลในหน่วยความจำ แต่ยังบันทึกลงเครื่องไม่สมบูรณ์', 'warn')
+      : 'ส่งออกข้อมูลสำเร็จจากข้อมูลในหน่วยความจำ แต่ยังบันทึกลงเครื่องไม่สมบูรณ์', exportMetaSaved ? 'success' : 'warn')
   }
 
   App.resetAppCache = function() {
@@ -20331,12 +20334,10 @@ App._pickMerchant = function(name, opts = {}) {
       })
     const csv = '\ufeff' + [headers.map(csvCell).join(','), ...rows].join('\r\n')
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `money-tracker-transactions-${today()}.csv`
-    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url)
-    notify('ส่งออก CSV สำเร็จ', 'success')
+    // Storage.triggerDownload shares the file on iOS and keeps the object URL
+    // alive long enough; revoking it right after click() broke iOS Safari.
+    const ok = Storage.triggerDownload(blob, `money-tracker-transactions-${today()}.csv`)
+    notify(ok === false ? 'ส่งออก CSV ไม่สำเร็จบนอุปกรณ์นี้' : 'ส่งออก CSV สำเร็จ', ok === false ? 'error' : 'success')
   }
 
   App.restorePreImportBackup = function() {
@@ -24894,8 +24895,9 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   App._looksLikeDemoData = function () {
     try {
-      const walletText = (S.wallets || []).map(w => `${w?.id || ''} ${w?.name || ''}`).join(' ')
-      return /demo_|SCB Main|KTC Cashback/.test(walletText)
+      // A name alone is not proof: "KTC Cashback" is a real card people add.
+      // Only the demo ids, or the sample card's id together with its name, count.
+      return (S.wallets || []).some(w => String(w?.id || '').startsWith('demo_') || (w?.id === 'w4' && w?.name === 'KTC Cashback'))
         || (S.transactions || []).some(t => String(t?.id || '').startsWith('demo_') || String(t?.walletId || '').startsWith('demo_'))
     } catch (_) {
       return false
@@ -25144,7 +25146,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const pane = (id, list, extra = '') => `<div class="more-tab-pane" data-pane="${id}"${activeTab === id ? '' : ' style="display:none"'}>${list.map(sectionHtml).join('')}${extra}</div>`
     const tabs = [['card', 'บัตร'], ['plan', 'วางแผน'], ['settings', 'ตั้งค่า']]
     const version = esc(window.MT_APP_VERSION || (typeof APP_VERSION !== 'undefined' ? APP_VERSION : ''))
-    const footer = `<div class="more-calm-footer">${I.tile('wallet', { size: 'lg' })}<b>Financial Tracker</b><span class="cm-caption" onclick="App._tapDemoEntry?.()" title="เวอร์ชัน">${version}</span><a class="cm-caption" href="./privacy.html">นโยบายความเป็นส่วนตัว</a></div>`
+    const footer = `<div class="more-calm-footer">${I.tile('wallet', { size: 'lg' })}<b>Financial Tracker</b><span class="cm-caption" onclick="App._tapDemoEntry?.()" title="เวอร์ชัน">${version}</span><a class="cm-caption" href="${window.MT_DEMO_MODE ? '../privacy.html' : './privacy.html'}">นโยบายความเป็นส่วนตัว</a></div>`
 
     content.innerHTML = `<div class="more-calm">
       <div class="more-sticky-header more-calm-header">

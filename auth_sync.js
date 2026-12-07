@@ -45,6 +45,13 @@
 
   try { document.documentElement.classList.add('mt-auth-gated') } catch (_) {}
 
+  const FLASH_KEY = 'mt_auth_flash'
+  function showPendingFlash() {
+    let flash = null
+    try { flash = JSON.parse(sessionStorage.getItem(FLASH_KEY) || 'null'); sessionStorage.removeItem(FLASH_KEY) } catch (_) {}
+    if (flash?.message) setTimeout(() => toastSafe(flash.message, flash.type || 'info'), 900)
+  }
+
   function toastSafe(message, type = 'info') {
     try {
       if (typeof root.toast === 'function') root.toast(message, type)
@@ -750,6 +757,22 @@
     try { localStorage.removeItem(FRESH_START_KEY) } catch (_) {}
   }
 
+  // Storage.init() falls back to DEFAULT_* values for missing keys, and several
+  // defaults hold sample data, so a clean start writes empty values explicitly.
+  function writeEmptyLocalData() {
+    try { appStorage()?.reset?.() } catch (_) {}
+    const emptyArrayKeys = [
+      'mt_wallets', 'mt_transactions', 'mt_upcoming_bills',
+      'mt_budgets', 'mt_income_budgets', 'mt_merchants',
+      'mt_reward_accounts', 'mt_privileges',
+    ]
+    const emptyObjectKeys = ['mt_cc_benefits']
+    try {
+      emptyArrayKeys.forEach(k => localStorage.setItem(k, '[]'))
+      emptyObjectKeys.forEach(k => localStorage.setItem(k, '{}'))
+    } catch (_) {}
+  }
+
   function currentDataLooksLikeDemo() {
     return typeof root.App?._looksLikeDemoData === 'function'
       ? root.App._looksLikeDemoData()
@@ -859,17 +882,7 @@
       // After reset(), Storage.init() falls back to DEFAULT_* values for missing keys.
       // Several defaults contain sample data (wallets, bills, budgets, etc.) so we must
       // explicitly write empty values for each to prevent them from reappearing on reload.
-      try { appStorage()?.reset?.() } catch (_) {}
-      const emptyArrayKeys = [
-        'mt_wallets', 'mt_transactions', 'mt_upcoming_bills',
-        'mt_budgets', 'mt_income_budgets', 'mt_merchants',
-        'mt_reward_accounts', 'mt_privileges',
-      ]
-      const emptyObjectKeys = ['mt_cc_benefits']
-      try {
-        emptyArrayKeys.forEach(k => localStorage.setItem(k, '[]'))
-        emptyObjectKeys.forEach(k => localStorage.setItem(k, '{}'))
-      } catch (_) {}
+      writeEmptyLocalData()
       try { location.reload() } catch (_) {}
       return null
     }
@@ -1446,7 +1459,10 @@
     const cloudPayload = await cryptoVault.decryptVault(remote.ciphertext, state.dataKey, remote.iv, remote.checksum)
     downloadBackup(cloudPayload, pick === 'merge' ? 'cloud-before-merge' : 'cloud-before-local')
     if (pick === 'merge') {
-      try { downloadBackup(currentPayload(), 'local-before-merge') } catch (_) {}
+      // iOS opens one share sheet per tap, so a second download here would be
+      // lost. A merge keeps every local row anyway; keep the local copy as an
+      // on-device backup (restorable from Settings) instead of a second file.
+      try { if (typeof S !== 'undefined') appStorage()?.createLocalBackup?.(S, 'local-before-merge') } catch (_) {}
       if (typeof root.App?._cloudMergePayload !== 'function' || !root.App._cloudMergePayload(cloudPayload)) {
         throw new Error('รวมข้อมูลไม่สำเร็จ ข้อมูลในเครื่องนี้ยังอยู่ครบ')
       }
@@ -1726,8 +1742,16 @@
     const saving = state.syncing || state.creatingVault
     const savedAt = formatWhen(state.vaultMeta?.updated_at)
     const row = (lead, title, sub, extra = '') => `${lead}<div class="cm-row-main"><div class="cm-row-title">${esc(title)}</div>${sub ? `<div class="cm-row-sub">${esc(sub)}</div>` : ''}</div>${extra}`
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false
     let status
-    if (saving) {
+    if (offline) {
+      // Never claim "saved" while the device cannot reach the cloud.
+      status = `<div class="cm-banner acct-calm-banner">${I.glyph('wifiOff', 20)}<span>${state.dirty ? 'ออฟไลน์อยู่ · ข้อมูลใหม่จะขึ้น cloud เมื่อกลับมาออนไลน์' : 'ออฟไลน์อยู่ · ยังเช็กสถานะบน cloud ไม่ได้'}</span></div>`
+    } else if (state.vaultMeta && (state.locked || !state.dataKey)) {
+      status = `<div class="cm-banner acct-calm-banner">${I.glyph('key', 20)}<span>ยังไม่ได้ปลดล็อกข้อมูลบน cloud ในเครื่องนี้</span><button type="button" data-mt-auth-action="unlock">ใส่รหัส</button></div>`
+    } else if (!state.vaultMeta && !saving) {
+      status = `<div class="cm-banner info acct-calm-banner">${I.glyph('upload', 20)}<span>ยังไม่มีข้อมูลบน cloud · บันทึกให้อัตโนมัติเมื่อเพิ่มรายการแรก</span></div>`
+    } else if (saving) {
       // Animated Shiny Text (spec §6.1) is the one moving thing while it saves.
       status = `<div class="cm-card"><div class="cm-row" role="status">${I.tile('cloud')}<div class="cm-row-main"><div class="cm-row-title"><span class="cm-shiny">กำลังบันทึกขึ้น cloud</span></div><div class="cm-row-sub">เข้ารหัสในเครื่องก่อนส่ง</div></div></div></div>`
     } else if (state.dirty) {
@@ -1739,7 +1763,7 @@
       <div class="cm-card"><div class="cm-row">${row(`<span class="acct-calm-avatar" aria-hidden="true">${esc(accountInitial(email))}</span>`, email, 'เข้าสู่ระบบด้วย Google')}</div></div>
       ${status}
       <div class="cm-card"><button type="button" class="cm-row" data-mt-auth-action="show-recovery-key">${row(I.tile('key'), 'รหัสกู้ข้อมูล', recoverySaved ? 'ดูและคัดลอกรหัสของเครื่องนี้' : 'ยังไม่มีรหัสบนเครื่องนี้', `<span class="cm-chev">${I.glyph('chevR', 18)}</span>`)}</button></div>
-      ${state.dirty || saving ? '' : `<button type="button" class="cm-btn ghost" data-mt-auth-action="sync">${I.glyph('upload', 20)}บันทึกข้อมูลตอนนี้</button>`}
+      ${state.dirty || saving || offline || !state.vaultMeta || state.locked ? '' : `<button type="button" class="cm-btn ghost" data-mt-auth-action="sync">${I.glyph('upload', 20)}บันทึกข้อมูลตอนนี้</button>`}
       <div class="acct-calm-foot">
         <button type="button" class="cm-btn ghost" data-mt-auth-action="confirm-sign-out">ออกจากระบบ</button>
         <button type="button" class="cm-btn text danger" data-mt-auth-action="delete-account">ลบบัญชีถาวร</button>
@@ -1876,7 +1900,8 @@
       ${mode === 'manual' ? `<div class="cm-rk-top"><button class="btn-icon" type="button" data-mt-auth-action="close-recovery-key" aria-label="ปิด">${I.glyph('x', 22)}</button></div>` : ''}
       <div class="cm-rk-hero">${I.tile('cloud', { size: 'xl' })}<h2 class="cm-rk-title" id="mt-recovery-key-title">${mode === 'manual' ? 'กรอกรหัสกู้ข้อมูล' : 'พบข้อมูลของคุณบน Cloud'}</h2><p class="cm-rk-sub">ใส่รหัสกู้ข้อมูลที่จดไว้ตอนเข้าสู่ระบบครั้งแรก</p></div>
       <div class="cm-rk-grid is-input${error ? ' is-error' : ''}" role="group" aria-label="รหัสกู้ข้อมูล 6 ช่อง">${cells}</div>
-      ${error ? '<p class="cm-rk-error" role="alert">รหัสไม่ตรงกับข้อมูลบน cloud ลองดูตัวที่คล้ายกัน เช่น 8 กับ B</p>' : `<button class="cm-btn ghost cm-rk-paste" type="button" data-mt-auth-action="paste-recovery-key">${I.glyph('copy', 18)}วางรหัส</button>`}
+      ${error ? '<p class="cm-rk-error" role="alert">รหัสไม่ตรงกับข้อมูลบน cloud ลองดูตัวที่คล้ายกัน เช่น 8 กับ B</p>' : ''}
+      <button class="cm-btn ghost cm-rk-paste" type="button" data-mt-auth-action="paste-recovery-key">${I.glyph('copy', 18)}วางรหัส</button>
       <div class="cm-rk-foot">
         <button class="cm-btn" type="button" data-mt-auth-action="enter-recovery-key-submit"${filled && !error ? '' : ' disabled'}>ดึงข้อมูลกลับมา</button>
         ${mode === 'locked' ? '<button class="cm-btn text" type="button" data-mt-auth-action="recovery-no-key">ไม่มีรหัส</button>' : ''}
@@ -1980,9 +2005,13 @@
     clearDeviceRecoveryKey()
     deleteVault()
       .then(() => {
-        try { appStorage()?.reset?.() } catch (_) {}
-        toastSafe('ล้าง cloud vault แล้ว — เพิ่มข้อมูลจริงและระบบจะ sync อัตโนมัติ', 'success')
-        render()
+        // Write empty collections (not just remove them) so the sample data in
+        // DEFAULT_* does not come back on the next boot, and record that the
+        // cloud is known to be empty so the first real entry creates a new vault.
+        writeEmptyLocalData()
+        state.vaultConfirmedEmpty = true
+        try { sessionStorage.setItem(FLASH_KEY, JSON.stringify({ message: 'ล้าง cloud แล้ว เริ่มเพิ่มข้อมูลจริงได้เลย ระบบจะบันทึกขึ้น cloud ให้เอง', type: 'success' })) } catch (_) {}
+        try { location.reload() } catch (_) { render() }
       })
       .catch(err => toastSafe(`ล้าง vault ไม่สำเร็จ: ${err.message}`, 'error'))
   }
@@ -2109,6 +2138,9 @@
 
   async function initializeAuthSync() {
     bindUi()
+    showPendingFlash()
+    window.addEventListener('online', refreshAccountScreen, { passive: true })
+    window.addEventListener('offline', refreshAccountScreen, { passive: true })
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') autoSyncIfReady()
     }, { passive: true })

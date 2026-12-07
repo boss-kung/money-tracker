@@ -78,6 +78,7 @@
     .warn { color: var(--amber); font-weight: 700; }
     .note { padding: 12px 14px; border-radius: 14px; background: var(--amber-soft); color: var(--amber); font-size: 14px; line-height: 1.5; margin: 0; }
     .note.ok { background: var(--income-soft); color: var(--income); }
+    .note.ok.is-error { background: var(--amber-soft); color: var(--amber); }
   </style>
 </head>
 <body>
@@ -141,8 +142,9 @@ function readJSON(key, fallback = null) {
 function looksDemo() {
   const wallets = readJSON('mt_wallets', [])
   const txs = readJSON('mt_transactions', [])
-  const names = Array.isArray(wallets) ? wallets.map(w => w && w.id + ' ' + w.name).join(' ') : ''
-  return /demo_|SCB Main|KTC Cashback/.test(names) || (Array.isArray(txs) && txs.some(t => String(t?.id || '').startsWith('demo_') || String(t?.walletId || '').startsWith('demo_')))
+  // Same rule as App._looksLikeDemoData: a real card may be named "KTC Cashback".
+  const demoWallet = Array.isArray(wallets) && wallets.some(w => String(w?.id || '').startsWith('demo_') || (w?.id === 'w4' && w?.name === 'KTC Cashback'))
+  return demoWallet || (Array.isArray(txs) && txs.some(t => String(t?.id || '').startsWith('demo_') || String(t?.walletId || '').startsWith('demo_')))
 }
 function summarizePayload(payload) {
   return {
@@ -158,7 +160,7 @@ function candidates() {
   const localRows = readJSON('mt_local_backup_snapshots', [])
   if (Array.isArray(localRows)) {
     localRows.forEach((row, index) => {
-      if (row?.payload) rows.push({ id:`local-${index}`, label:`สำรองในเครื่อง: ${row.reason || 'backup'}`, payload:row.payload, summary:summarizePayload(row.payload) })
+      if (row?.payload) rows.push({ id:`local-${index}`, label:`สำรองในเครื่อง: ${row.reason || 'backup'}`, createdAt:row.createdAt || '', payload:row.payload, summary:summarizePayload(row.payload) })
     })
   }
   const preImport = readJSON('mt_pre_import_backup')
@@ -175,20 +177,56 @@ function candidates() {
   }
   return rows
 }
+function showRestoreError(message) {
+  const done = document.getElementById('restore-done')
+  done.textContent = message
+  done.classList.add('is-error')
+  done.hidden = false
+}
+// Keep only the newest copy of what a rescue overwrote, so a full device can
+// still take the next safety copy.
+function pruneOverwrittenCopies() {
+  const keys = []
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i)
+    if (key && key.startsWith('mt_rescue_overwritten_')) keys.push(key)
+  }
+  keys.sort().slice(0, -1).forEach(key => { try { localStorage.removeItem(key) } catch (_) {} })
+}
 function restore(candidateId) {
   const row = candidates().find(c => c.id === candidateId)
   if (!row) { scan(); return }
-  localStorage.setItem(`mt_rescue_overwritten_${Date.now()}`, JSON.stringify(Object.fromEntries(APP_KEYS.map(k => [k, localStorage.getItem(k)]))))
-  if (row.partial) {
-    if (row.payload.transactions) localStorage.setItem('mt_transactions', JSON.stringify(row.payload.transactions))
-    if (row.payload.wallets) localStorage.setItem('mt_wallets', JSON.stringify(row.payload.wallets))
-  } else {
-    Object.entries(FIELD_MAP).forEach(([field, key]) => {
-      if (row.payload[field] !== undefined) localStorage.setItem(key, JSON.stringify(row.payload[field]))
-    })
+  const before = Object.fromEntries(APP_KEYS.map(k => [k, localStorage.getItem(k)]))
+  const snapshot = JSON.stringify(before)
+  try {
+    pruneOverwrittenCopies()
+    localStorage.setItem(`mt_rescue_overwritten_${Date.now()}`, snapshot)
+  } catch (_) {
+    // Without a safety copy the current data could be lost: stop here.
+    showRestoreError('พื้นที่เก็บข้อมูลในเครื่องเต็ม จึงยังไม่กู้คืน ข้อมูลตอนนี้ยังอยู่ครบ ลองลบแอปอื่นหรือรูปเพื่อเพิ่มพื้นที่ แล้วเปิดหน้านี้ใหม่')
+    return
   }
-  localStorage.setItem('mt_rescue_restored_at', new Date().toISOString())
+  try {
+    if (row.partial) {
+      if (row.payload.transactions) localStorage.setItem('mt_transactions', JSON.stringify(row.payload.transactions))
+      if (row.payload.wallets) localStorage.setItem('mt_wallets', JSON.stringify(row.payload.wallets))
+    } else {
+      Object.entries(FIELD_MAP).forEach(([field, key]) => {
+        if (row.payload[field] !== undefined) localStorage.setItem(key, JSON.stringify(row.payload[field]))
+      })
+    }
+    localStorage.setItem('mt_rescue_restored_at', new Date().toISOString())
+  } catch (_) {
+    // A half-written restore is worse than none: put every key back.
+    Object.entries(before).forEach(([key, value]) => {
+      try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value) } catch (_) {}
+    })
+    showRestoreError('กู้คืนไม่สำเร็จเพราะพื้นที่ในเครื่องไม่พอ ข้อมูลตอนนี้ยังอยู่ครบ')
+    scan()
+    return
+  }
   const done = document.getElementById('restore-done')
+  done.classList.remove('is-error')
   done.textContent = `กู้คืน "${row.label}" แล้ว กำลังกลับแอปจริง`
   done.hidden = false
   document.getElementById('restore-options').replaceChildren()
@@ -222,6 +260,11 @@ function renderRestoreButton(candidate, actions) {
   button.textContent = 'กู้คืนชุดนี้'
   button.addEventListener('click', () => askRestore(candidate, actions))
   actions.replaceChildren(button)
+}
+function whenText(value) {
+  const date = new Date(value)
+  if (!value || Number.isNaN(date.getTime())) return ''
+  return `บันทึกเมื่อ ${date.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' })} ${date.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' })}`
 }
 function fact(label, value, tone) {
   const li = document.createElement('li')
@@ -265,7 +308,8 @@ function scan() {
     const title = document.createElement('strong')
     title.textContent = candidate.label
     const summary = document.createElement('p')
-    summary.textContent = `${candidate.summary.transactions.toLocaleString('th-TH')} รายการ · ${candidate.summary.wallets} กระเป๋า${candidate.summary.firstWallets ? `\n${candidate.summary.firstWallets}` : ''}`
+    const when = whenText(candidate.createdAt || candidate.summary.exportedAt)
+    summary.textContent = `${when ? `${when}\n` : ''}${candidate.summary.transactions.toLocaleString('th-TH')} รายการ · ${candidate.summary.wallets} กระเป๋า${candidate.summary.firstWallets ? `\n${candidate.summary.firstWallets}` : ''}`
     const actions = document.createElement('div')
     renderRestoreButton(candidate, actions)
     card.append(title, summary, actions)

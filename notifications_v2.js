@@ -1152,12 +1152,34 @@
     await App._showCustomNotificationRule(temp)
   }
 
+  // Test notifications: every path ends in a toast, so a tap is never silent.
+  // iPhone Safari has no Notification API until the app is on the Home Screen.
+  async function showTestNotification(title, options) {
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+      const ios = /iP(hone|ad|od)/.test(navigator.userAgent || '') && navigator.standalone !== true
+      return notify(ios ? 'บน iPhone ให้กดแชร์ แล้วเลือก "เพิ่มไปยังหน้าจอโฮม" ก่อน จึงจะรับแจ้งเตือนได้' : 'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน', 'warn')
+    }
+    try {
+      const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
+      if (permission !== 'granted') {
+        return notify(permission === 'denied' ? 'การแจ้งเตือนถูกปิดไว้ เปิดได้ที่การตั้งค่าของเครื่อง' : 'ยังไม่ได้อนุญาตการแจ้งเตือน', 'warn')
+      }
+      const reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('sw-timeout')), 8000)),
+      ])
+      await reg.showNotification(title, options)
+      notify('ส่งแจ้งเตือนทดสอบแล้ว', 'success')
+      return true
+    } catch (err) {
+      console.warn('[notifications] test failed', err)
+      notify('ส่งแจ้งเตือนทดสอบไม่สำเร็จ ลองปิดแล้วเปิดแอปใหม่', 'error')
+      return false
+    }
+  }
+
   App._showCustomNotificationRule = async function(rule) {
-    if (!('Notification' in window)) return notify('เบราว์เซอร์นี้ไม่รองรับ Notification', 'warn')
-    const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
-    if (permission !== 'granted') return notify('ยังไม่ได้อนุญาตการแจ้งเตือน', 'warn')
-    const reg = await navigator.serviceWorker.ready
-    await reg.showNotification(rule.title || 'Financial Tracker', {
+    return showTestNotification(rule.title || 'Financial Tracker', {
       body: rule.body || '',
       tag: `mt-custom-test-${rule.id}`,
       data: { type: 'custom_rule', ruleId: rule.id, route: rule.route || 'dashboard' },
@@ -1207,11 +1229,7 @@
   }
 
   App.testLocalNotification = async function() {
-    if (!('Notification' in window)) return notify('เบราว์เซอร์นี้ไม่รองรับ Notification', 'warn')
-    const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
-    if (permission !== 'granted') return notify('ยังไม่ได้อนุญาตการแจ้งเตือน', 'warn')
-    const reg = await navigator.serviceWorker.ready
-    await reg.showNotification('อย่าลืมจดรายจ่ายวันนี้', {
+    return showTestNotification('อย่าลืมจดรายจ่ายวันนี้', {
       body: 'นี่คือ noti ทดสอบจาก Financial Tracker',
       tag: 'mt-test-notification',
       data: { route: 'addTx' },
