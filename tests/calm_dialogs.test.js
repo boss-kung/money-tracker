@@ -58,7 +58,7 @@ test('toast and undo bar render the Calm Minimal toast directly', () => {
   assert.match(toast, /el\.className = `toast \$\{type\} cm-toast\$\{tone\}`/, 'keeps .toast for the N4 hide animation')
   assert.match(toast, /querySelector\('\.cm-toast-body'\)\.textContent = text/, 'message text is never parsed as HTML')
   assert.doesNotMatch(toast, /el\.textContent = text/, 'legacy toast removed')
-  assert.match(app, /const undoLabel = 'เลิกทำ'/)
+  assert.match(read('toast_v2.js'), /label: 'เลิกทำ'/, 'undo goes through the shared toast')
 })
 
 test('toast and dialog styles are tokens only and respect reduced motion', () => {

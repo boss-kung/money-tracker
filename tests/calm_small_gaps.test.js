@@ -23,7 +23,8 @@ test('CC pay (Calm): pick rows keep the select ids, amount chips sit under the a
 })
 
 test('CC pay (Calm): summary renders as lines and the button names the amount', () => {
-  assert.match(app, /if \(submit && !submit\.dataset\.editing\) submit\.textContent = cashAmount > 0 \? `ชำระ \$\{Calc\.fmt\(cashAmount\)\}` : 'ชำระบัตรเครดิต'/)
+  assert.match(app, /if \(submit && !submit\.dataset\.editing && !submit\.dataset\.slide\) submit\.textContent = cashAmount > 0 \? `ชำระ \$\{Calc\.fmt\(cashAmount\)\}` : 'ชำระบัตรเครดิต'/)
+  assert.match(app, /App\._syncCCPaySlide\?\.\(cashAmount\)/, 'with the slide, the slide names the amount')
   assert.match(app, /if \(preview\) \{\n\s*const line = \(label, value, cls = ''\) => `<div class="cc-pay-line/)
   assert.match(app, /btn\.setAttribute\(btn\.classList\.contains\('cm-toggle'\) \? 'aria-checked' : 'aria-pressed'/)
 })
@@ -44,4 +45,18 @@ test('CSS: r215 rules are scoped and use tokens only', () => {
   const blocks = [css.slice(css.indexOf('Calm Minimal — CC pay sheet (r215)')), css.slice(css.indexOf('Shortcut bank profiles — load error'))]
   for (const b of blocks) for (const r of b.split('\n').filter(l => l.startsWith('.ui-v2'))) assert.doesNotMatch(r, /#[0-9a-f]{3,8}\b/i, r)
   assert.match(css, /\.ui-v2 \.benefit-cycle-shift-calm \.cm-row \{ flex-wrap: nowrap;/)
+})
+
+test('CC pay slide: drag past 72%, ink flood, busy, paid; Enter and a button pay too', () => {
+  const block = app.slice(app.indexOf('   Card payment slide (docs/UI_DESIGN_SPEC.md'), app.indexOf('   Transaction detail: peek'))
+  assert.match(block, /const MARK = 0\.72/)
+  assert.match(block, /slide\.dataset\.state = 'flood'[\s\S]*slide\.dataset\.state = 'busy'[\s\S]*try \{ App\.saveCCPay\(\) \} finally \{ pending = false \}/)
+  assert.match(block, /if \(slide\.isConnected && slide\.dataset\.state === 'busy'\) reset\(slide\)/, 'a refused payment slides back')
+  assert.match(block, /if \(e\.detail === 0\) \{ complete\(slide\); return \}/, 'Enter / Space pays')
+  assert.match(app, /if \(!App\._ccPayPaidThenClose\?\.\(\)\) App\.closeOverlay\('overlay-cc-pay'\)/)
+  assert.match(app, /\$\{editingTx \? '' : `<div class="cc-pay-slide" id="cc-pay-slide" data-state="idle">/, 'editing keeps the plain button')
+  assert.match(app, /onclick="App\.saveCCPay\(\)">\$\{editingTx \? title : 'ยืนยันด้วยปุ่มแทน'\}<\/button>/)
+  const css = fs.readFileSync(path.join(__dirname, '..', 'ui_v2.css'), 'utf8')
+  assert.match(css, /\.cc-pay-slide:not\(\[data-state="idle"\]\) \.cc-pay-slide-fill \{ width: 100%; background: var\(--ink\); \}/)
+  assert.match(css, /\.cc-pay-slide\[data-state="paid"\] \.cc-pay-slide-fill \{ background: var\(--income\); \}/)
 })

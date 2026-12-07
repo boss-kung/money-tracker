@@ -49,7 +49,7 @@ test('header: back, title, step count and a 5-part progress bar; one sticky next
 test('step 1 keeps the legacy ids so _sbNext1 reads the same fields', () => {
   const s1 = slice(wiz, 'function _sbStep1(opts) {', 'function _sbItemFormCalm')
   for (const id of ['sb1-title', 'sb1-date', 'sb1-total', 'sb1-owner', 'sb2-newname']) assert.ok(s1.includes(`id="${id}"`), id)
-  assert.match(s1, /class="cm-chip sb-person-chip" aria-pressed="\$\{on\}" onclick="App\._sbTogglePerson\(/)
+  assert.match(s1, /<input type="checkbox" class="sb-pick-check" data-person="\$\{esc\(p\.id\)\}"\$\{on \? ' checked' : ''\} onchange="App\._sbTogglePerson\(/)
   assert.match(s1, /App\._sbQuickAdd\(\)/)
   assert.match(s1, /App\._sbNext1\(\)/)
 })
