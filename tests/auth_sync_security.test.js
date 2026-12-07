@@ -47,7 +47,7 @@ test('auth sync gates app data before sign in and moves account controls into th
   assert.match(source, /function renderAuthGate\(\)/)
   assert.match(source, /mt-auth-gated/)
   assert.match(source, /gate\.id = 'mt-auth-gate'/)
-  assert.match(source, /Sign in with Google/)
+  assert.match(source, /ดำเนินการต่อด้วย Google/)
   assert.match(source, /function accountMenuHtml\(\)/)
   assert.match(source, /function closeAccountMenu\(\)/)
   assert.match(source, /บัญชีและการกู้ข้อมูล/)

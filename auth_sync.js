@@ -1591,51 +1591,6 @@
     render()
   }
 
-  function updateBootScreen() {
-    const subtitleEl = document.getElementById('mt-boot-subtitle')
-    const barEl = document.getElementById('mt-boot-bar')
-    const actionsEl = document.getElementById('mt-boot-actions')
-    if (!subtitleEl) return false  // boot screen gone or missing IDs
-
-    if (state.session?.access_token && !state.restoring) {
-      document.documentElement.classList.remove('mt-auth-gated')
-      window.MTBootScreen?.release?.('auth-done')
-      return true
-    }
-
-    const saved = storageLoad()
-    const hasSavedSession = Boolean(saved.refreshToken || saved.userId)
-    const hasNetworkError = Boolean(state.restoreError) && hasSavedSession
-
-    window.MTBootScreen?.hold?.()
-    document.documentElement.classList.add('mt-auth-gated')
-
-    if (state.restoring) {
-      subtitleEl.textContent = 'กำลังเชื่อมต่อบัญชี...'
-      return true
-    }
-
-    // Need user action — show interactive UI inside boot screen
-    if (barEl) barEl.style.display = 'none'
-    if (actionsEl) {
-      actionsEl.style.display = ''
-      if (hasNetworkError) {
-        const emailHtml = saved.email ? `<div style="font-size:13px;opacity:.6;margin-bottom:10px">${esc(saved.email)}</div>` : ''
-        subtitleEl.textContent = 'เชื่อมต่อไม่ได้'
-        actionsEl.innerHTML = `${emailHtml}<p style="font-size:14px;color:var(--muted);margin:0 0 16px;line-height:1.55">ไม่สามารถเชื่อมต่อได้ในขณะนี้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วลองใหม่</p><button class="cm-btn" type="button" data-mt-auth-action="retry-restore">ลองใหม่</button><button class="cm-btn ghost" type="button" data-mt-auth-action="login" style="margin-top:8px">เข้าสู่ระบบด้วย Google</button>`
-      } else {
-        subtitleEl.innerHTML = 'ข้อมูลการเงินของคุณจะถูกซ่อนไว้<br>จนกว่าจะเข้าสู่ระบบด้วยบัญชี Google'
-        actionsEl.innerHTML = `<button class="cm-btn" type="button" data-mt-auth-action="login">Sign in with Google</button>`
-      }
-      const loginBtn = actionsEl.querySelector('[data-mt-auth-action="login"]')
-      if (loginBtn) {
-        loginBtn.disabled = !configured()
-        if (!configured()) loginBtn.textContent = 'ยังไม่พร้อมเข้าสู่ระบบ'
-      }
-    }
-    return true
-  }
-
   // ── Calm Minimal auth gate (spec §4.11) ──────────────────────────────
   // Same states and data-mt-auth-action hooks as the legacy gate, plus
   // "session expired": the token was rejected (refresh token cleared) but the
@@ -1689,10 +1644,8 @@
   }
 
   function renderAuthGate() {
-    // During boot: update boot screen in place instead of creating a separate overlay
-    if (updateBootScreen()) return
-
-    // Post-boot (boot screen already gone): use the auth gate as before
+    // The boot screen has no auth UI of its own (its old subtitle/actions
+    // panel is gone), so the gate is always this overlay (UX audit r257 P3-9).
     let gate = document.getElementById('mt-auth-gate')
     if (state.session?.access_token && !state.restoring) {
       document.documentElement.classList.remove('mt-auth-gated')

@@ -9897,13 +9897,14 @@ App._pickMerchant = function(name, opts = {}) {
     return App._ccbrRenderCalm(step, body, animate)
   }
 
-  App.openCCBenefitRuleForm = function(cardId, ruleId = '', template = 'base_cashback') {
+  App.openCCBenefitRuleForm = function(cardId, ruleId = '', template = 'base_cashback', opts = {}) {
     App.ensureCCBenefitRulesState?.()
-    const current = ruleId ? (S.ccBenefitRules || []).find(rule => rule.id === ruleId) : null
+    const current = opts?.draftRule || (ruleId ? (S.ccBenefitRules || []).find(rule => rule.id === ruleId) : null)
     const base = App.normalizeBenefitRule?.(current || App._benefitRuleTemplate(template, cardId), cardId) || (current || App._benefitRuleTemplate(template, cardId))
     App._ccbrDraft = {
       ...base,
       _cardId: cardId, _ruleId: ruleId, _step: 1,
+      _isImportDraft: Boolean(opts?.draftRule),
       _cashbackMode: base.cashback?.mode === 'fixed' ? 'fixed' : 'percent',
       _channels: [...(base.suggestedConditions?.channels || [])],
       _categories: [...(base.suggestedConditions?.categories || [])],
@@ -9969,6 +9970,19 @@ App._pickMerchant = function(name, opts = {}) {
     if (!rule?.name) { notify('กรุณาระบุชื่อกฎ', 'error'); return }
     const validationError = App.validateBenefitRule?.(rule) || ''
     if (validationError) { notify(validationError, 'error'); return }
+    const isImportDraft = Boolean(d._isImportDraft)
+    if (isImportDraft && App._benefitDraftEditReturn === cardId) {
+      App._ccbrDraft = null
+      App._benefitDraftEditReturn = null
+      const preview = App._ccBenefitImportPreview
+      if (preview) {
+        const draft = (preview.ruleDrafts || []).find(dr => dr.rule?.id === rule.id)
+        if (draft) draft.rule = rule
+      }
+      App._reopenCCBenefitImportDialog(cardId)
+      notify('อัปเดตตัวอย่างกฎแล้ว — กดนำเข้าเมื่อพร้อม', 'success')
+      return
+    }
     const previousRules = (S.ccBenefitRules || []).slice()
     const idx = (S.ccBenefitRules || []).findIndex(row => row.id === rule.id)
     if (idx >= 0) S.ccBenefitRules[idx] = rule
@@ -11059,18 +11073,11 @@ App._pickMerchant = function(name, opts = {}) {
     if (draft.rule && !draft.rule.id) draft.rule.id = genId()
     const rule = App.normalizeBenefitRule?.({ ...(draft.rule || {}), cardId }, cardId)
     if (!rule) return
-    App.ensureCCBenefitRulesState?.()
-    const existing = (S.ccBenefitRules || []).find(r => r.id === rule.id)
-    if (!existing) {
-      const previousRules = (S.ccBenefitRules || []).slice()
-      S.ccBenefitRules.push(rule)
-      if (!persist()) { S.ccBenefitRules = previousRules; return }
-    }
-    // Set flag so saveCCBenefitRule / back button returns to import dialog
+    // Edit in memory only — do not persist into S.ccBenefitRules until user taps นำเข้า
     App._benefitDraftEditReturn = cardId
     // Close the import dialog (z-index 780) before opening sub-screen (z-index 600)
     App.closeDynamicSheet('cc-benefit-import-dialog')
-    App.openCCBenefitRuleForm(cardId, rule.id)
+    App.openCCBenefitRuleForm(cardId, rule.id, 'base_cashback', { draftRule: rule })
   }
 
   App.analyzeCCBenefitLink = async function(cardId) {
@@ -13369,7 +13376,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (!calcPoints && !calcCashback) { notify('ไม่มีสิทธิประโยชน์ในรอบนี้', 'warn'); return }
 
     const alreadyRecorded = statementRewardRecorded(st.id)
-    const otherWallets    = (S.wallets||[]).filter(w => w.id !== cardId && w.type !== 'credit')
+    const otherWallets    = (S.wallets||[]).filter(w => w.id !== cardId && !w.archived && !w.hiddenFromWalletList && ['bank', 'cash', 'ewallet', 'saving'].includes(w.type))
     return recordActualRewardsCalm(card, st, calcPoints, calcCashback, alreadyRecorded, otherWallets)
   }
 
@@ -13386,7 +13393,8 @@ App._pickMerchant = function(name, opts = {}) {
     const arg = MTSafeRender.jsArg
     document.getElementById(id)?.remove()
     const dest = otherWallets.length ? 'income' : 'history_only'
-    const walletOpts = otherWallets.map(w => `<option value="${esc(w.id)}">${esc(`${w.name} (${money(w.balance || 0)})`)}</option>`).join('')
+    const signedBal = n => `${Number(n || 0) < 0 && !S.settings?.hideMoney ? '−' : ''}${money(n || 0)}`
+    const walletOpts = otherWallets.map(w => `<option value="${esc(w.id)}">${esc(`${w.name} (${signedBal(w.balance)})`)}</option>`).join('')
     const body = `<div class="reward-form-calm reward-record-calm">
       <p class="cm-caption reward-record-sub">${esc(`${card.name} · รอบ ${thaiDate(st.start)} – ${thaiDate(st.end)}`)}</p>
       ${alreadyRecorded ? `<div class="cm-banner reward-record-dup">${MTIcons.glyph('warn', 18)}<span>รอบนี้บันทึกแล้ว ถ้าบันทึกอีกครั้งจะเพิ่มเป็นอีกรายการ</span></div>` : ''}
@@ -13426,6 +13434,21 @@ App._pickMerchant = function(name, opts = {}) {
     const incomeWalletId = document.getElementById('v50-income-wallet')?.value || ''
     const recordDate     = document.getElementById('v50-actual-date')?.value || today()
 
+    if (actualCashback < 0) {
+      if (App._showFieldError) App._showFieldError('v50-actual-cashback', 'ยอดเงินคืนต้องไม่ติดลบ')
+      else notify('ยอดเงินคืนต้องไม่ติดลบ', 'error')
+      return
+    }
+    if (actualPoints < 0) {
+      if (App._showFieldError) App._showFieldError('v50-actual-points', 'คะแนนต้องไม่ติดลบ')
+      else notify('คะแนนต้องไม่ติดลบ', 'error')
+      return
+    }
+    if (actualCashback === 0 && actualPoints === 0) {
+      notify('ไม่มียอดที่บันทึก', 'warn')
+      return
+    }
+
     // Idempotency guard: if this statement was already recorded, require a second
     // deliberate confirmation rather than silently double-counting.
     // The guard is bypassed when _forceRecordRewards is the caller.
@@ -13445,7 +13468,12 @@ App._pickMerchant = function(name, opts = {}) {
       return
     }
 
-    if (actualCashback > 0 && destination === 'income' && !incomeWalletId) { notify('กรุณาเลือกกระเป๋าที่รับเงินคืน', 'error'); return }
+    const incomeWallet = actualCashback > 0 && destination === 'income' ? walletById(incomeWalletId) : null
+    if (actualCashback > 0 && destination === 'income' && !incomeWallet) {
+      if (App._showFieldError) App._showFieldError('v50-income-wallet', 'กรุณาเลือกกระเป๋าที่รับเงินคืน')
+      else notify('กรุณาเลือกกระเป๋าที่รับเงินคืน', 'error')
+      return
+    }
     const previousTransactions = S.transactions.slice()
     const previousRewardLedger = (S.rewardLedger || []).slice()
     closeRecordRewardsSheet()
@@ -13467,26 +13495,17 @@ App._pickMerchant = function(name, opts = {}) {
     // ── Cashback handling
     if (actualCashback > 0) {
       if (destination === 'income') {
-        const wallet = walletById(incomeWalletId)
-        if (wallet) {
-          const tx = { id:genId(), type:'income', amount:actualCashback, walletId:incomeWalletId, categoryId:'other_income', merchant:'Cashback', note:`รับ Cashback ${card?.name||''}`, date:recordDate, isRewardReceived:true, statementId, rewardLedgerId:ledgerId, createdAt: now, createdSequence: nextTransactionCreationSequence() }
-          S.transactions.unshift(tx)
-          S.rewardLedger.push({ id:ledgerId, type:'cashback_received', cardId, statementId, amount:actualCashback, points:0, date:recordDate, note:'รับเป็นรายรับ', createdAt:now })
-          App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
-        } else {
-          notify('กรุณาเลือกกระเป๋าที่รับเงินคืน', 'error'); return
-        }
+        const tx = { id:genId(), type:'income', amount:actualCashback, walletId:incomeWalletId, categoryId:'other_income', merchant:'Cashback', note:`รับ Cashback ${card?.name||''}`, date:recordDate, isRewardReceived:true, statementId, rewardLedgerId:ledgerId, createdAt: now, createdSequence: nextTransactionCreationSequence() }
+        S.transactions.unshift(tx)
+        S.rewardLedger.push({ id:ledgerId, type:'cashback_received', cardId, statementId, amount:actualCashback, points:0, date:recordDate, note:'รับเป็นรายรับ', createdAt:now })
+        App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
       } else if (destination === 'statement_credit') {
-        // Record as a proper income transaction on the credit card wallet so the
-        // balance reduction flows through the auditable ledger instead of directly
-        // mutating openingBalance (which is invisible to history and export).
-        // income to cardId → _ledgerFlows adds +cashback → wallet balance becomes
-        // less negative → owed amount decreases correctly.
         const stCreditTx = {
           id: genId(), type: 'income', amount: actualCashback,
           walletId: cardId, categoryId: 'other_income',
           merchant: 'Cashback', note: `Statement Credit – ${card?.name || ''}`,
           date: recordDate, isRewardReceived: true, statementId, rewardLedgerId: ledgerId,
+          createdAt: now, createdSequence: nextTransactionCreationSequence(),
         }
         S.transactions.unshift(stCreditTx)
         S.rewardLedger.push({ id:ledgerId, type:'cashback_statement_credit', cardId, statementId, amount:actualCashback, points:0, date:recordDate, note:'เครดิตคืนลดหนี้บัตร', createdAt:now })
@@ -13495,8 +13514,6 @@ App._pickMerchant = function(name, opts = {}) {
         // history_only
         S.rewardLedger.push({ id:ledgerId, type:'cashback_received', cardId, statementId, amount:actualCashback, points:0, date:recordDate, note:'บันทึกเฉพาะประวัติ', createdAt:now })
       }
-    } else if (actualCashback === 0 && actualPoints === 0) {
-      notify('ไม่มียอดที่บันทึก', 'warn'); return
     }
 
     if (!persist('credit-reward')) {
@@ -19630,6 +19647,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (!hint) return
     const mode = document.getElementById('goal-mode')?.value === 'linked' ? 'linked' : 'manual'
     const draft = {
+      id: document.getElementById('goal-id')?.value || '',
       mode,
       targetAmount: readNumberInput('goal-target', 0),
       currentAmount: readNumberInput('goal-current', 0),
@@ -19714,7 +19732,7 @@ App._pickMerchant = function(name, opts = {}) {
     const t0 = performance.now()
     const tick = now => {
       // The sheet closed mid-glide: stop, no more frames or tick sounds.
-      if (!wakeEl()) { wake.glide = 0; return }
+      if (!wakeEl()?.isConnected) { wake.glide = 0; return }
       const k = Math.min(1, (now - t0) / 520)
       wakeSet(from + (to - from) * (1 - Math.pow(1 - k, 3)))
       if (k < 1) wake.glide = requestAnimationFrame(tick)
@@ -19765,13 +19783,13 @@ App._pickMerchant = function(name, opts = {}) {
     const tip = document.querySelector('#goal-form-overlay .goal-suggest')
     if (tip) {
       // Only while the typed saving is below what the date needs; once it is
-      // enough (for example after tapping this) the button goes away.
-      const show = p.remaining > 0 && p.suggestedMonthly > 0 && p.daysLeft > 0 && typed < p.suggestedMonthly
+      // enough (for example after tapping this) the button goes away. The
+      // slider moves in steps, so the amount is rounded up to one and the
+      // button says that, matching "ต้องออมอย่างน้อย …" under it.
+      const v = p.suggestedMonthly > 0 ? Math.ceil(p.suggestedMonthly / wake.step) * wake.step : 0
+      const show = p.remaining > 0 && p.suggestedMonthly > 0 && p.daysLeft > 0 && typed < p.suggestedMonthly && Math.abs(v - typed) >= 1
       tip.hidden = !show
       if (show) {
-        // The slider moves in steps, so the amount is rounded up to one and
-        // the button says that, matching "ต้องออมอย่างน้อย …" under it.
-        const v = Math.ceil(p.suggestedMonthly / wake.step) * wake.step
         tip.dataset.v = String(v)
         tip.textContent = `ใช้แบบแนะนำ: ${money(v)} ต่อเดือน${v > p.suggestedMonthly ? ` (ขั้นต่ำ ${money(p.suggestedMonthly)})` : ''} · ทันก่อน ${deadline}`
       }
@@ -19835,9 +19853,10 @@ App._pickMerchant = function(name, opts = {}) {
     const choices = GOAL_ICON_CHOICES.some(([e]) => e === goal.icon) ? GOAL_ICON_CHOICES : [[goal.icon, 'ไอคอนเดิม'], ...GOAL_ICON_CHOICES]
     const icons = choices.map(([emoji, label]) => `<button type="button" role="radio" aria-checked="${emoji === goal.icon}" aria-label="${esc(label)}" onclick="App._goalIconPick(this, ${MTSafeRender.jsArg(emoji)})">${I.tile(I.iconFor({ icon: emoji }, 'target'))}</button>`).join('')
     const seg = (field, items, current) => items.map(([value, label]) => `<button type="button" aria-pressed="${current === value}" onclick="App._goalSegCalm(this, '${field}', '${value}')">${label}</button>`).join('')
-    const wallets = (S.wallets || []).filter(w => w.type !== 'credit')
+    const wallets = (S.wallets || []).filter(w => w.type !== 'credit' && (!w.archived || w.id === goal.linkedWalletId))
     const sync = 'oninput="App._goalCalmHint()"'
     App.openDynamicSheet('goal-form-overlay', g ? 'แก้ไขเป้าหมาย' : 'เพิ่มเป้าหมาย', `<div class="goal-form-calm">
+        <input type="hidden" id="goal-id" value="${esc(goalId || '')}">
         <input type="hidden" id="goal-icon" value="${esc(goal.icon)}">
         <input type="hidden" id="goal-mode" value="${goal.mode === 'linked' ? 'linked' : 'manual'}">
         <input type="hidden" id="goal-status" value="${esc(goal.status)}">
@@ -22627,7 +22646,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const wals = S.wallets || []
     const cats = S.categories || {}
     const gls  = (S.goals || []).filter(g => g.status === 'active')
-    const category = askFindCategory(q, cats) || (ASK_CTX.lastCategoryId
+    const category = askFindCategory(q, cats) || ((ASK_CTX.lastCategoryId && /แล้ว.*ล่ะ|เทียบเดือนก่อน|เดือนก่อน|3 เดือน|6 เดือน/.test(q))
       ? [...(cats.expense || []), ...(cats.income || [])].find(c => c.id === ASK_CTX.lastCategoryId)
       : null)
     const merchant = (S.merchants || []).find(m => q.includes(String(m.name || '').toLowerCase()))?.name
@@ -22958,9 +22977,9 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const rows = gls.map(g => {
         let p = null
         try { if (typeof App.getGoalProgress === 'function') p = App.getGoalProgress(g) } catch(_) {}
-        const saved  = Number(p?.saved || p?.currentAmount || 0)
-        const target = Number(g.targetAmount || g.target || 0)
-        const pv     = target > 0 ? Math.min(100, saved/target*100) : 0
+        const saved  = Number(p?.current ?? p?.saved ?? p?.currentAmount ?? g.currentAmount ?? 0)
+        const target = Number(p?.target ?? g.targetAmount ?? g.target ?? 0)
+        const pv     = p?.pct != null ? Number(p.pct) : (target > 0 ? Math.min(100, saved/target*100) : 0)
         return `${esc(g.name)}: ${pv.toFixed(0)}% (${fmt(saved)}/${fmt(target)})`
       })
       return ans('target', 'เป้าหมายการออม', rows.join('<br>'))
@@ -23008,8 +23027,20 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         ms.slice(0,5).map((m,i) => `${i+1}. ${esc(m.merchant||m.name||'')}: <strong>${fmt(m.amount||0)}</strong>`).join('<br>'))
     }
 
-    // ── Top category ─────────────────────────────────────────────
+    // ── Top category / specific category ─────────────────────────
     if (intent === 'category') {
+      if (ctx.category) {
+        const hit = expCats.find(c => c.id === ctx.category.id)
+        const amt = Number(hit?.amount || 0)
+        const share = expense > 0 ? (amt / expense * 100).toFixed(0) : '0'
+        const prevHit = (ctx.prevExpCats || []).find(c => c.id === ctx.category.id)
+        const prevAmt = Number(prevHit?.amount || 0)
+        const diffLine = prevAmt > 0 ? `<br>เดือนก่อน ${fmt(prevAmt)} (${amt >= prevAmt ? '+' : '−'}${fmt(Math.abs(amt - prevAmt))})` : ''
+        return ans('other', `หมวด${ctx.category.label} · ${ml}`,
+          amt > 0
+            ? `ใช้ไป <strong>${fmt(amt)}</strong> ในเดือน${ml} (${share}% ของรายจ่ายทั้งหมด)${diffLine}${askEvidence(ctx)}`
+            : `ยังไม่มีรายจ่ายหมวด${esc(ctx.category.label)} ในเดือน${ml}${diffLine}`)
+      }
       if (!expCats.length) return ans('other', 'หมวดรายจ่าย', 'ยังไม่มีข้อมูลในเดือนนี้')
       return ans('other', 'หมวดรายจ่ายสูงสุดเดือน'+ml,
         expCats.slice(0,5).map((c,i) => `${i+1}. ${esc(c.label)}: <strong>${fmt(c.amount)}</strong>`).join('<br>'))

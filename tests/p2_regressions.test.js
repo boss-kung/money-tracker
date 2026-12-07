@@ -8,6 +8,9 @@ const Calc = require('../calculations.js')
 const root = path.join(__dirname, '..')
 const read = file => fs.readFileSync(path.join(root, file), 'utf8')
 
+// The old free-text parser was removed (UX audit r257 P3-9); merchant matching
+// lives on as MTQuickCapture.matchMerchant, which Shortcut review and
+// statement import call with the merchant text alone.
 function quickParser(overrides = {}) {
   const source = read('quick_capture.js')
   const context = {
@@ -17,16 +20,11 @@ function quickParser(overrides = {}) {
       merchants: [],
       ...overrides,
     },
-    App: {},
-    MTSafeRender: require('../safe_render.js'),
-    getTODAY: () => '2026-10-01',
-    moneyFmt: value => String(value),
-    window: {},
-    document: {},
     console,
   }
-  vm.runInNewContext(source.replace(/\}\)\(\)\s*$/, 'App.__parseQuickCapture = parseQuickCapture;})()'), context)
-  return context.App.__parseQuickCapture
+  context.globalThis = context
+  vm.runInNewContext(source, context)
+  return text => ({ merchant: context.MTQuickCapture.matchMerchant(text)?.name ?? text })
 }
 
 test('merchant matching prefers the most specific canonical name independent of array order', () => {
@@ -35,8 +33,8 @@ test('merchant matching prefers the most specific canonical name independent of 
     [{ id:'food', name:'SHOPEEFOOD' }, { id:'shopee', name:'SHOPEE' }],
   ]) {
     const parse = quickParser({ merchants })
-    assert.equal(parse('SHOPEE*SHOPEEFOOD 450').merchant, 'SHOPEEFOOD')
-    assert.equal(parse('SHOPEE 450').merchant, 'SHOPEE')
+    assert.equal(parse('SHOPEE*SHOPEEFOOD').merchant, 'SHOPEEFOOD')
+    assert.equal(parse('SHOPEE').merchant, 'SHOPEE')
   }
 })
 
@@ -45,8 +43,8 @@ test('merchant matching removes corporate noise and accepts a clear near spellin
     { id:'gowabi', name:'Gowabi' },
     { id:'starbucks', name:'Starbucks' },
   ] })
-  assert.equal(parse('GoWabi (Thailand) Co., Ltd. 990').merchant, 'Gowabi')
-  assert.equal(parse('Starbuks 180').merchant, 'Starbucks')
+  assert.equal(parse('GoWabi (Thailand) Co., Ltd.').merchant, 'Gowabi')
+  assert.equal(parse('Starbuks').merchant, 'Starbucks')
 })
 
 test('merchant matching keeps the imported text when a fuzzy result is ambiguous', () => {
@@ -54,31 +52,18 @@ test('merchant matching keeps the imported text when a fuzzy result is ambiguous
     { id:'cafe-amazon', name:'Cafe Amazon' },
     { id:'amazon-prime', name:'Amazon Prime' },
   ] })
-  assert.equal(parse('Amazon 250').merchant, 'Amazon')
+  assert.equal(parse('Amazon').merchant, 'Amazon')
 
   const nearTie = quickParser({ merchants: [
     { id:'starbucks', name:'Starbucks' },
     { id:'starbacks', name:'Starbacks' },
   ] })
-  assert.equal(nearTie('Starbcks 180').merchant, 'Starbcks')
+  assert.equal(nearTie('Starbcks').merchant, 'Starbcks')
 })
 
 test('merchant matching does not use a Latin phonetic skeleton for unrelated brands', () => {
   const parse = quickParser({ merchants: [{ id:'grab', name:'Grab' }] })
-  assert.equal(parse('GoWabi (Thailand) Co., Ltd. 990').merchant, 'GoWabi (Thailand) Co., Ltd.')
-})
-
-test('Thai word amounts keep the merchant and use the local calendar date', () => {
-  const parse = quickParser()
-  const result = parse('กาแฟ สองร้อยห้าสิบ บาท เมื่อวาน')
-  assert.equal(result.amount, 250)
-  assert.equal(result.merchant, 'กาแฟ')
-  assert.equal(result.categoryId, 'food')
-  assert.equal(result.date, '2026-09-30')
-  assert.equal(result.confidence, 'high')
-  const ambiguous = parse('กาแฟ 2050')
-  assert.equal(ambiguous.amount, 2050)
-  assert.equal(ambiguous.confidence, 'medium')
+  assert.equal(parse('GoWabi (Thailand) Co., Ltd.').merchant, 'GoWabi (Thailand) Co., Ltd.')
 })
 
 test('asset-unit formatting preserves integer zeroes while trimming only fractional zeroes', () => {
@@ -103,6 +88,5 @@ test('P2 fixes keep durable ordering, explicit long-PIN verification, and recurr
   assert.doesNotMatch(lock, /if \(enteredPin\.length >= MIN_PIN_LENGTH\) verifyEnteredPin\(\)/)
   assert.match(notificationFunction, /snapshot\?\.snapshot_date !== now\.date/)
   assert.deepEqual(require('../notification_snapshot.js').buildBillSignals({bills:[{status:'pending',dueDate:'2026-05-24'}],snapshotDate:'2026-06-03'}), [{daysLeft:-10}])
-  assert.match(quick, /localDate\(d\)/)
-  assert.doesNotMatch(quick, /text\s*=\s*replaceThaiNumbers\(text\)/)
+  assert.doesNotMatch(quick, /function parseQuickCapture|text\s*=\s*replaceThaiNumbers\(text\)/, 'the unused free-text parser stays removed')
 })

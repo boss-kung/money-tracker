@@ -119,7 +119,8 @@
   const walletName = id => walletById(id)?.name || 'ไม่ได้เลือก'
   const catName = (id, type) => {
     const list = S.categories?.[type === 'income' ? 'income' : 'expense'] || []
-    return list.find(c => c.id === id)?.name || App._findCat?.(id)?.name || ''
+    const found = list.find(c => c.id === id) || App._findCat?.(id)
+    return found?.label || found?.name || ''
   }
 
   function inferCategory(text, type) {
@@ -791,26 +792,41 @@
       : { label: 'นำเข้ารายการนี้', icon: 'check', run: () => App._stmtToggle(id, true) }]
     if (it.type === 'expense' || it.type === 'income') {
       actions.push({ label: 'เปลี่ยนหมวด', icon: 'edit', run: () => App._stmtPickCategory(id) })
+      if (single && (!onCard || (it.flags || []).includes('unsure'))) {
+        actions.push({ label: it.type === 'income' ? 'เปลี่ยนเป็นรายจ่าย' : 'เปลี่ยนเป็นรายรับ', icon: 'swap', run: () => App._stmtFlipType(id) })
+      }
       if (single && !onCard) actions.push({ label: out ? 'เป็นการโอนไปกระเป๋าของฉัน' : 'เป็นการโอนจากกระเป๋าของฉัน', icon: 'swap', run: () => App._stmtPickWallet(id, out ? 'to' : 'from') })
     }
     if (it.type === 'cc_payment' && single && onCard) actions.push({ label: 'เลือกบัญชีที่ใช้จ่าย', icon: 'wallet', run: () => App._stmtPickWallet(id, 'from') })
     if ((it.type === 'transfer' || it.type === 'cc_payment') && single && !onCard) {
       actions.push({ label: 'เปลี่ยนกระเป๋าอีกฝั่ง', icon: 'swap', run: () => App._stmtPickWallet(id, out ? 'to' : 'from') })
     }
-    if (single && it.type !== (out ? 'expense' : 'income') && !(onCard && it.type === 'expense')) {
+    if (single && it.type !== (out ? 'expense' : 'income') && !(onCard && it.type === 'expense') && !(it.flags || []).includes('unsure')) {
       actions.push({ label: out ? 'เป็นรายจ่ายธรรมดา' : 'เป็นรายรับธรรมดา', icon: 'list', run: () => App._stmtSetPlain(id) })
     }
     App.openActionSheet({ title: itemTitle(it), sub: [shortDate(it.date), money(it.amount), String(it.desc || '').replace(/\s+/g, ' ').slice(0, 70)].join(' · '), actions })
   }
 
+  App._stmtFlipType = function (id) {
+    const it = imp?.items.find(x => x.id === id)
+    if (!it) return
+    const nextType = it.type === 'income' ? 'expense' : 'income'
+    const nextCat = inferCategory(it.merchant || it.desc, nextType) || ''
+    Object.assign(editOf(it), { type: nextType, categoryId: nextCat, toWalletId: '' })
+    it.type = nextType
+    it.categoryId = nextCat
+    rebuild()
+    render()
+  }
+
   App._stmtPickCategory = function (id) {
     const it = imp?.items.find(x => x.id === id)
     if (!it) return
-    const list = S.categories?.[it.type === 'income' ? 'income' : 'expense'] || []
+    const list = (S.categories?.[it.type === 'income' ? 'income' : 'expense'] || []).filter(c => c && !c.archived)
     App.openActionSheet({
       title: 'เลือกหมวด',
       sub: itemTitle(it),
-      actions: list.map(c => ({ label: c.name || c.id, tone: c.id === it.categoryId ? 'ghost is-current' : 'ghost', run: () => {
+      actions: list.map(c => ({ label: c.label || c.name || c.id, tone: c.id === it.categoryId ? 'ghost is-current' : 'ghost', run: () => {
         editOf(it).categoryId = c.id
         it.categoryId = c.id
         render()
@@ -862,9 +878,8 @@
 
   App._stmtBack = async function () {
     if (imp?.reading) { App._stmtCancel(); return }
-    if (imp?.player) { App._stmtContinue(); return }
-    if (imp?.step === 'accounts' && (imp.items || []).length) { imp.step = 'review'; render(); return }
-    if (imp?.step === 'review' && (imp.items || []).length) {
+    if (imp?.step === 'accounts' && (imp.items || []).length && !imp?.player) { imp.step = 'review'; render(); return }
+    if (imp?.player || (imp?.step === 'review' && (imp.items || []).length) || (imp?.step === 'accounts' && (imp.files || []).length)) {
       const leave = await App.askConfirm({ title: 'ยกเลิกการนำเข้า?', body: 'รายการที่อ่านจากไฟล์จะยังไม่ถูกบันทึก', confirmLabel: 'ยกเลิกการนำเข้า', cancelLabel: 'ตรวจต่อ', danger: true })
       if (!leave) return
     }
@@ -1000,7 +1015,7 @@
     dupReview = { items, keep, ids, res: {}, toast: null }
     const sub = items.slice(0, 2).map(it => `${itemTitle(it)} ${money(it.amount)}`).join(' · ') + (items.length > 2 ? ` · อีก ${items.length - 2}` : '')
     dupReview.toast = window.MTToast?.show(`ข้าม ${items.length} รายการที่อาจซ้ำ`, {
-      type: 'warn', sub, force: true,
+      type: 'warn', sub, force: true, life: Infinity,
       action: { label: 'ตรวจ', run: () => App.openStmtDuplicates() },
     }) || null
   }
@@ -1038,6 +1053,7 @@
 
   function renderDuplicates(animate) {
     if (!dupReview) return
+    const prevScroll = !animate ? (document.querySelector('#sub-screen .sub-scroll')?.scrollTop || 0) : 0
     const left = dupReview.items.filter((_, i) => !dupReview.res[i]).length
     App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${MTIcons.glyph('chevL', 22)}</button><h2>อาจซ้ำ</h2></div>
       <div class="sub-scroll stmt-calm stmt-dups">
@@ -1045,6 +1061,10 @@
         ${dupReview.items.map(dupCard).join('')}
         ${left ? '' : '<div class="stmt-foot"><button type="button" class="cm-btn" onclick="App.closeSubScreen()">เสร็จ</button></div>'}
       </div>`, { animate })
+    if (prevScroll > 0) {
+      const next = document.querySelector('#sub-screen .sub-scroll')
+      if (next) next.scrollTop = prevScroll
+    }
   }
 
   App.openStmtDuplicates = function () {
