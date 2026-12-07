@@ -18980,6 +18980,7 @@ App._pickMerchant = function(name, opts = {}) {
       monthlyContribution: readNumberInput('goal-monthly', 0),
     }
     const p = App.getGoalProgress(draft)
+    goalWakeSync(draft, p)
     hint.classList.remove('cm-in', 'cm-out')
     if (!(p.target > 0)) { hint.textContent = ''; return }
     if (p.remaining <= 0) { hint.textContent = 'ยอดตอนนี้ครบเป้าแล้ว'; hint.classList.add('cm-in'); return }
@@ -18988,6 +18989,176 @@ App._pickMerchant = function(name, opts = {}) {
     const enough = draft.monthlyContribution > 0 && draft.monthlyContribution >= p.suggestedMonthly
     hint.textContent = `ต้องออมอย่างน้อย ${money(p.suggestedMonthly)}/เดือน จึงทัน${enough ? ' · ยอดนี้ทันเป้า' : ''}`
     if (enough) hint.classList.add('cm-in')
+  }
+
+  // ── Goal wake slider (spec §6.1) ──────────────────────────────
+  // ออมต่อเดือน as 48 bars: the bars up to the value are ink, and the bars a
+  // drag sweeps over rise and settle. Under it, when the goal would be met
+  // and a ring of what is saved so far; a dashed button glides to the
+  // suggested amount. The typed #goal-monthly input stays the saved value.
+  // Each frame reads the clock itself and the loop runs until every bar has
+  // settled, so no bar is left standing on an old timestamp.
+  const WAKE_N = 48
+  const WAKE_MS = 600
+  const WAKE_STEPS = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000]
+  const wake = { at: new Float64Array(WAKE_N), raf: 0, glide: 0, driving: false, min: 0, max: 0, step: 100, v: 0, key: '' }
+  const wakeCalm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const wakeEl = () => document.querySelector('#goal-form-overlay .goal-wake')
+
+  function wakeRange(p, v) {
+    const base = Math.max(1000, (p.remaining || 0) / 6, (p.suggestedMonthly || 0) * 1.6, v * 1.25)
+    const step = WAKE_STEPS.find(s => base / s <= 60) || 50000
+    return { min: 0, max: Math.ceil(base / step) * step, step }
+  }
+  const wakeFrac = v => (wake.max > wake.min ? Math.max(0, Math.min(1, (v - wake.min) / (wake.max - wake.min))) : 0)
+
+  function wakePaint() {
+    const el = wakeEl()
+    if (!el) { cancelAnimationFrame(wake.raf); wake.raf = 0; return }
+    const now = performance.now()
+    const f = wakeFrac(wake.v)
+    let moving = false
+    el.querySelectorAll('.goal-wake-bars > i').forEach((bar, i) => {
+      const age = now - wake.at[i]
+      const w = age < WAKE_MS ? Math.pow(1 - age / WAKE_MS, 2) : 0
+      if (w > 0) moving = true
+      bar.classList.toggle('is-on', i / (WAKE_N - 1) <= f + 1e-9)
+      bar.style.setProperty('--w', w.toFixed(3))
+    })
+    wake.raf = moving ? requestAnimationFrame(wakePaint) : 0
+  }
+
+  // Sets the value from the slider: rounds to the step, writes the input,
+  // wakes the bars between the old and new value, refreshes the read-out.
+  function wakeSet(v, mark = true) {
+    v = Math.max(wake.min, Math.min(wake.max, Math.round(v / wake.step) * wake.step))
+    if (mark && !wakeCalm()) {
+      const a = Math.round(wakeFrac(wake.v) * (WAKE_N - 1))
+      const b = Math.round(wakeFrac(v) * (WAKE_N - 1))
+      const now = performance.now()
+      for (let i = Math.min(a, b); i <= Math.max(a, b); i++) wake.at[i] = now
+    }
+    const changed = v !== wake.v
+    wake.v = v
+    const input = document.getElementById('goal-monthly')
+    if (input && changed) input.value = v ? String(v) : ''
+    wake.driving = true
+    App._goalCalmHint()
+    wake.driving = false
+    if (changed) window.MTSound?.play('tick')
+    if (!wake.raf) wake.raf = requestAnimationFrame(wakePaint)
+  }
+
+  function wakeGlide(to) {
+    cancelAnimationFrame(wake.glide)
+    if (wakeCalm()) { wakeSet(to, false); return }
+    const from = wake.v
+    const t0 = performance.now()
+    const tick = now => {
+      const k = Math.min(1, (now - t0) / 520)
+      wakeSet(from + (to - from) * (1 - Math.pow(1 - k, 3)))
+      if (k < 1) wake.glide = requestAnimationFrame(tick)
+    }
+    wake.glide = requestAnimationFrame(tick)
+  }
+
+  const shortMonthYear = iso => { const d = new Date(`${iso}T00:00:00`); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('th-TH', { month: 'short', year: 'numeric' }) }
+
+  // Called from _goalCalmHint on every change in the sheet.
+  function goalWakeSync(draft, p) {
+    const el = wakeEl()
+    if (!el) return
+    const typed = Number(draft.monthlyContribution) || 0
+    // The scale only moves when the goal itself changes or a typed value
+    // falls outside it, never under the finger.
+    const key = `${p.target}|${p.remaining}|${draft.targetDate}`
+    if (!wake.driving && (key !== wake.key || typed > wake.max)) {
+      Object.assign(wake, wakeRange(p, typed), { key })
+      el.querySelector('.goal-wake-max').textContent = money(wake.max)
+      const track = el.querySelector('.goal-wake-bars')
+      track.setAttribute('aria-valuemax', String(wake.max))
+    }
+    if (!wake.driving) { wake.v = Math.min(wake.max, typed); wakePaint() }
+    const months = p.remaining > 0 && typed > 0 ? Math.ceil(p.remaining / typed) : 0
+    const end = months ? addMonthsLocal(today(), months) : ''
+    const deadline = draft.targetDate ? shortMonthYear(draft.targetDate) : ''
+    const onTime = end && draft.targetDate ? end.slice(0, 7) <= draft.targetDate.slice(0, 7) : null
+    const finish = p.remaining <= 0 ? 'ครบเป้าแล้ว' : months ? shortMonthYear(end) : 'ใส่ยอดออมต่อเดือน'
+    const sub = p.remaining <= 0 ? '' : months ? `อีก ${months} เดือน${onTime === null ? '' : ` · ${onTime ? 'ทันกำหนด' : 'ช้ากว่ากำหนด'} ${deadline}`}` : `ยังขาด ${money(p.remaining)}`
+    el.querySelector('.goal-wake-amt').textContent = money(typed)
+    const track = el.querySelector('.goal-wake-bars')
+    track.setAttribute('aria-valuenow', String(typed))
+    track.setAttribute('aria-valuetext', `${money(typed)} ต่อเดือน${months ? ` ครบเป้า ${finish}` : ''}`)
+    const card = document.querySelector('#goal-form-overlay .goal-finish')
+    if (card) {
+      card.querySelector('.goal-finish-when').textContent = finish
+      const subEl = card.querySelector('.goal-finish-sub')
+      subEl.textContent = sub
+      subEl.classList.toggle('cm-out', onTime === false)
+      card.querySelector('.goal-finish-ring').style.setProperty('--p', String(Math.max(0, Math.min(1, (p.pct || 0) / 100))))
+    }
+    const tip = document.querySelector('#goal-form-overlay .goal-suggest')
+    if (tip) {
+      const show = p.remaining > 0 && p.suggestedMonthly > 0 && p.daysLeft > 0 && Math.abs(p.suggestedMonthly - typed) >= 1
+      tip.hidden = !show
+      if (show) {
+        const v = Math.ceil(p.suggestedMonthly / wake.step) * wake.step
+        tip.dataset.v = String(v)
+        tip.textContent = `ใช้แบบแนะนำ: ${money(v)} ต่อเดือน · ทันก่อน ${deadline}`
+      }
+    }
+  }
+
+  App._goalSuggest = function(btn) {
+    const v = Number(btn?.dataset.v) || 0
+    // A suggestion above the scale widens it first, so the glide can land.
+    if (v > wake.max) {
+      wake.max = Math.ceil(v * 1.25 / wake.step) * wake.step
+      const el = wakeEl()
+      if (el) { el.querySelector('.goal-wake-max').textContent = money(wake.max); el.querySelector('.goal-wake-bars').setAttribute('aria-valuemax', String(wake.max)) }
+    }
+    wakeGlide(v)
+  }
+
+  if (!App._goalWakeBound) {
+    App._goalWakeBound = true
+    let drag = null
+    const fromX = (track, x) => { const r = track.getBoundingClientRect(); return wake.min + Math.max(0, Math.min(1, (x - r.left) / r.width)) * (wake.max - wake.min) }
+    document.addEventListener('pointerdown', e => {
+      const track = e.target.closest?.('.goal-wake-bars')
+      if (!track) return
+      cancelAnimationFrame(wake.glide)
+      drag = { track, id: e.pointerId }
+      try { track.setPointerCapture(e.pointerId) } catch (_) {}
+      wakeSet(fromX(track, e.clientX))
+    })
+    document.addEventListener('pointermove', e => { if (drag && e.pointerId === drag.id) wakeSet(fromX(drag.track, e.clientX)) })
+    const end = e => { if (drag && e.pointerId === drag.id) drag = null }
+    document.addEventListener('pointerup', end)
+    document.addEventListener('pointercancel', end)
+    document.addEventListener('keydown', e => {
+      if (!e.target.closest?.('.goal-wake-bars')) return
+      const big = Math.max(wake.step, Math.round((wake.max - wake.min) / 10 / wake.step) * wake.step)
+      const to = { ArrowRight: wake.v + wake.step, ArrowUp: wake.v + wake.step, ArrowLeft: wake.v - wake.step, ArrowDown: wake.v - wake.step, PageUp: wake.v + big, PageDown: wake.v - big, Home: wake.min, End: wake.max }[e.key]
+      if (to === undefined) return
+      e.preventDefault()
+      wakeGlide(Math.max(wake.min, Math.min(wake.max, to)))
+    })
+  }
+
+  function goalWakeHtml() {
+    wake.key = ''
+    wake.at.fill(0)
+    return `<div class="goal-wake">
+        <div class="goal-wake-head"><span class="form-label" id="goal-wake-label">ปรับยอดออมต่อเดือน</span><b class="cm-num goal-wake-amt"></b></div>
+        <div class="goal-wake-bars" role="slider" tabindex="0" aria-labelledby="goal-wake-label" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">${'<i></i>'.repeat(WAKE_N)}</div>
+        <div class="goal-wake-axis" aria-hidden="true"><span>${money(0)}</span><span class="goal-wake-max"></span></div>
+      </div>
+      <div class="goal-finish" aria-live="polite">
+        <svg class="goal-finish-ring" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" pathLength="1"/><circle class="goal-finish-arc" cx="22" cy="22" r="18" pathLength="1"/></svg>
+        <div class="goal-finish-text"><span class="cm-caption">ครบเป้าประมาณ</span><b class="goal-finish-when"></b><span class="goal-finish-sub"></span></div>
+      </div>
+      <button type="button" class="goal-suggest" hidden onclick="App._goalSuggest(this)"></button>`
   }
 
   function openGoalFormCalm(goalId, g, goal) {
@@ -19013,6 +19184,7 @@ App._pickMerchant = function(name, opts = {}) {
           <div class="form-group"><label class="form-label" for="goal-target-date">อยากให้ครบภายใน</label><input class="form-input" type="date" id="goal-target-date" value="${esc(g?.targetDate || '')}" onchange="App._goalCalmHint()"></div>
           <div class="form-group"><label class="form-label" for="goal-monthly">ออมต่อเดือน (฿)</label><input class="form-input" type="number" inputmode="decimal" min="0" id="goal-monthly" value="${g?.monthlyContribution || ''}" placeholder="0" ${sync}></div>
         </div>
+        ${goalWakeHtml()}
         <p class="cm-hint goal-monthly-hint" id="goal-monthly-hint" aria-live="polite"></p>
         <div class="form-group"><span class="form-label" id="goal-status-label">สถานะ</span><div class="cm-seg goal-form-seg" role="group" aria-labelledby="goal-status-label">${seg('goal-status', [['active', 'กำลังทำ'], ['completed', 'สำเร็จแล้ว'], ['archived', 'เก็บถาวร']], goal.status)}</div></div>
         ${g ? `<button type="button" class="cm-btn text danger goal-form-delete" onclick="App.deleteGoal(${MTSafeRender.jsArg(g.id)})">ลบเป้าหมาย</button>` : ''}

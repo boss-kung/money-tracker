@@ -966,6 +966,7 @@ html.ui-v2.dark {
   .ui-v2 .stmt-step-dot, .ui-v2 .stmt-step-dot > svg, .ui-v2 .stmt-step-bar > i { transition: none; }
   .ui-v2 .sb-av-stack > .sb-av.is-new, .ui-v2 .sb-picker.is-open .sb-pick-panel { animation: none; }
   .ui-v2 .sb-picker-pill > svg { transition: none; }
+  .ui-v2 .goal-wake-bars > i, .ui-v2 .goal-finish-ring > .goal-finish-arc { transition: none; }
 }
 @keyframes cm-fade-only { from { opacity: 0; } }
 
@@ -2768,6 +2769,27 @@ html.ui-v2.dark {
 .ui-v2 .sb-wiz-calm .sb-add-person { display: flex; gap: 8px; margin-bottom: 14px; }
 .ui-v2 .sb-wiz-calm .sb-add-person > .form-input { flex: 1 1 auto; min-width: 0; }
 .ui-v2 .sb-wiz-calm .sb-add-person > .cm-btn { flex: none; }
+/* Goal wake slider (spec §6.1, r255): bars up to the value are ink; bars a drag sweeps rise by --w and settle. */
+.ui-v2 .goal-wake { display: grid; gap: 4px; margin-top: 4px; }
+.ui-v2 .goal-wake-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ui-v2 .goal-wake-head > .form-label { margin: 0; }
+.ui-v2 .goal-wake-amt { font-size: 24px; font-weight: 700; color: var(--text); }
+.ui-v2 .goal-wake-bars { display: flex; align-items: flex-end; gap: 3px; height: 64px; margin-top: 6px; border-radius: 6px; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
+.ui-v2 .goal-wake-bars:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
+.ui-v2 .goal-wake-bars > i { --w: 0; flex: 1; min-width: 0; height: calc(12px + var(--w) * 30px); border-radius: 2px; background: var(--border-strong); transition: background var(--dur-fast) var(--ease); }
+.ui-v2 .goal-wake-bars > i.is-on { height: calc(26px + var(--w) * 30px); background: var(--ink); }
+.ui-v2 .goal-wake-axis { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted-2); font-variant-numeric: tabular-nums; }
+.ui-v2 .goal-finish { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding: 14px; border-radius: 16px; background: var(--elevated); }
+.ui-v2 .goal-finish-ring { --p: 0; flex: none; width: 52px; height: 52px; transform: rotate(-90deg); }
+.ui-v2 .goal-finish-ring > circle { fill: none; stroke: var(--border-strong); stroke-width: 4; }
+.ui-v2 .goal-finish-ring > .goal-finish-arc { stroke: var(--primary); stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--p)); transition: stroke-dashoffset var(--dur-slow) var(--ease); }
+.ui-v2 .goal-finish-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.ui-v2 .goal-finish-when { font-size: 20px; font-weight: 700; color: var(--text); }
+.ui-v2 .goal-finish-sub { font-size: 12.5px; color: var(--muted-2); }
+.ui-v2 .goal-finish-sub.cm-out { color: var(--expense); }
+.ui-v2 .goal-suggest { width: 100%; min-height: 44px; margin-top: 10px; padding: 8px 12px; border: 1px dashed var(--border-strong); border-radius: 14px; background: none; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.ui-v2 .goal-suggest[hidden] { display: none; }
+.ui-v2 .goal-suggest:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 /* Avatar picker (spec §6.1, r254): a pill of stacked avatars opens a checklist; tones come from tokens. */
 .ui-v2 .sb-picker { display: grid; gap: 6px; margin-bottom: 14px; }
 .ui-v2 .sb-picker-pill { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 6px 12px 6px 20px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-xs); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
