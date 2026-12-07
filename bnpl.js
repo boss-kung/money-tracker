@@ -158,7 +158,8 @@
     payInstallment(planId, no, { walletId: sourceWalletId, date } = {}) {
       const plan = BNPLStore.getById(planId)
       if (!plan) return null
-      const item = plan.schedule.find(s => s.no === no)
+      const targetNo = Number(no)
+      const item = plan.schedule.find(s => Number(s.no) === targetNo)
       if (!item || item.paidTxId) return null
 
       // Defense-in-depth: validate source wallet type
@@ -247,7 +248,7 @@
       const paymentDate = date || todayStr()
       if (paymentDate > todayStr() || paymentDate < String(plan.purchaseDate || '')) return null
 
-      const total = unpaid.reduce((s, i) => s + Number(i.amount || 0), 0)
+      const total = Math.round(unpaid.reduce((s, i) => s + Number(i.amount || 0), 0) * 100) / 100
       const txId = 'tx_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
       const tx = {
         id: txId,
@@ -279,30 +280,33 @@
       const plan = BNPLStore.getById(planId)
       if (!plan) return null
       const srcTx = (typeof S !== 'undefined' ? S.transactions : [])?.find(t => t.id === plan.txId)
-      if (merchant !== undefined) {
-        plan.merchant = merchant
-        if (srcTx) srcTx.merchant = merchant
-      }
       const newTotal = totalAmount != null && totalAmount !== '' ? Number(totalAmount) : Number(plan.totalAmount)
       const rawN = installments != null && installments !== '' ? installments : plan.installments
       const newN = BNPLCalc.normalizeInstallments(rawN, 2)
       if (!(newTotal > 0) || !Number.isFinite(newTotal)) return { error:'invalid_values' }
       if (newN === null) return { error:'invalid_installments' }
       const structureChanged = newTotal !== plan.totalAmount || newN !== plan.installments
+      let rebuilt = null
       if (structureChanged) {
         const wallet = (typeof S !== 'undefined' ? S.wallets : [])?.find(w => w.id === plan.walletId)
-        const rebuilt = BNPLCalc.rebuildSchedulePreservingPayments(plan, newTotal, newN, wallet?.payDay || null)
+        rebuilt = BNPLCalc.rebuildSchedulePreservingPayments(plan, newTotal, newN, wallet?.payDay || null)
         if (rebuilt.error) return rebuilt
+      }
+      if (merchant !== undefined) {
+        plan.merchant = merchant
+        if (srcTx) srcTx.merchant = merchant
+      }
+      if (rebuilt) {
         plan.schedule = rebuilt.schedule
         plan.totalAmount = rebuilt.totalAmount
         plan.installments = rebuilt.installments
         plan.status = plan.schedule.every(s => s.paidTxId) ? 'paid_off' : 'active'
-        if (srcTx && newTotal !== Number(srcTx.amount)) {
-          srcTx.amount = newTotal
+        if (srcTx && rebuilt.totalAmount !== Number(srcTx.amount)) {
+          srcTx.amount = rebuilt.totalAmount
           delete srcTx.ledgerAmount
           srcTx.ledgerAmount = typeof App !== 'undefined' && typeof App._expectedLedgerAmountForTx === 'function'
             ? App._expectedLedgerAmountForTx(srcTx)
-            : newTotal
+            : rebuilt.totalAmount
         }
       }
       try { App?.recalculateWalletBalances?.({ save: false }) } catch (_) {}
@@ -368,7 +372,8 @@
     openPayModal(planId, no) {
       const plan = BNPLStore.getById(planId)
       if (!plan) return
-      const item = plan.schedule.find(s => s.no === no)
+      const targetNo = Number(no)
+      const item = plan.schedule.find(s => Number(s.no) === targetNo)
       if (!item || item.paidTxId) return
       App.openDynamicSheet('bnpl-pay-sheet', 'จ่ายงวด', BNPLui._calmPayHtml(plan, item))
     },
@@ -377,7 +382,8 @@
     _togglePayoff(planId, no) {
       const plan = BNPLStore.getById(planId)
       if (!plan) return
-      const item = plan.schedule.find(s => s.no === no)
+      const targetNo = Number(no)
+      const item = plan.schedule.find(s => Number(s.no) === targetNo)
       const payoff = payoffChecked()
       const remaining = plan.schedule.filter(s => !s.paidTxId)
       const remainingTotal = remaining.reduce((s, i) => s + Number(i.amount || 0), 0)
@@ -386,7 +392,7 @@
       const total = payoff ? remainingTotal : Number(item?.amount || 0)
       if (amountEl) amountEl.textContent = money(total)
       {
-        if (subEl) subEl.textContent = payoff ? `ปิดยอดทั้งหมด ${remaining.length} งวด · ${plan.merchant || 'BNPL'}` : `จ่ายงวด ${no} จาก ${plan.installments} · ${plan.merchant || 'BNPL'}`
+        if (subEl) subEl.textContent = payoff ? `ปิดยอดทั้งหมด ${remaining.length} งวด · ${plan.merchant || 'BNPL'}` : `จ่ายงวด ${targetNo} จาก ${plan.installments} · ${plan.merchant || 'BNPL'}`
         const submit = document.getElementById('bnpl-pay-submit')
         if (submit) submit.textContent = `${payoff ? 'ยืนยันปิดยอด' : 'ยืนยันจ่าย'} ${money(total)}`
         return
@@ -394,6 +400,7 @@
     },
 
     _confirmPay(planId, no) {
+      const targetNo = Number(no)
       const notify = (msg, type = 'info') => {
         try {
           if (typeof toast === 'function') toast(msg, type)
@@ -410,7 +417,7 @@
       const payoff = payoffChecked()
       const tx = payoff
         ? BNPLStore.payoffAll(planId, { walletId: sourceWalletId, date })
-        : BNPLStore.payInstallment(planId, no, { walletId: sourceWalletId, date })
+        : BNPLStore.payInstallment(planId, targetNo, { walletId: sourceWalletId, date })
       if (!tx) {
         const plan = BNPLStore.getById(planId)
         const today = todayStr()

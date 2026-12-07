@@ -1868,6 +1868,8 @@ const App = {
   openTxDetail(id) {
     S.selectedTxId = id
     S.deleteConfirm = false
+    const h2 = document.querySelector('#overlay-tx-detail .sheet-header h2')
+    if (h2) h2.textContent = 'รายละเอียด'
     App._renderTxDetail()
     App.openOverlay('overlay-tx-detail')
   },
@@ -3263,6 +3265,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     }
     if (tx.type === 'cc_payment') {
       App.openCCPay(tx.toWalletId, tx.id)
+      App.closeOverlay('overlay-tx-detail')
       return
     }
     S.txMode = 'edit'
@@ -3276,6 +3279,15 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
   App.openDuplicateTx = function(id) {
     const tx = S.transactions.find(t => t.id === id)
     if (!tx) return
+    if (tx.type === 'cc_payment' && App.openCCPay) {
+      App.closeOverlay('overlay-tx-detail')
+      App.openCCPay(tx.toWalletId)
+      return
+    }
+    if (tx.type === 'bnpl_payment') {
+      toast('รายการจ่ายค่างวด BNPL ไม่สามารถทำซ้ำได้ กรุณาจ่ายผ่านหน้าแผน BNPL', 'info')
+      return
+    }
     if (((tx.type === 'investment_buy' || tx.type === 'investment_sell') && App.openInvestTrade)) {
       App.closeOverlay('overlay-tx-detail')
       App.openInvestTrade(tx.walletId, tx.type === 'investment_sell' ? 'sell' : 'buy', { copyFrom: tx.id })
@@ -6156,6 +6168,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         App._withUndo(`ปรับยอด ${changes.length} กระเป๋าแล้ว`, () => {
           R.revert(S.wallets, changes)
           App.recalculateWalletBalances?.({ save: false, recordSnapshot: false })
+          persist('balance-reconcile-undo', { dirtyKeys: ['wallets'] })
           App.render()
         }, () => {})
       },
@@ -7488,8 +7501,11 @@ Calc.getUsableMoney = function(wallets, state = null) {
   App.deleteCategory = function(id) {
     const type = S.catManageType || 'expense'
     const refs = (S.transactions || []).filter(t => t.categoryId === id).length + (S.recurring || []).filter(r => r.categoryId === id).length
+    const extraRefs = (S.budgets || []).filter(b => b.categoryId === id).length
+      + (S.incomeBudgets || []).filter(b => b.categoryId === id).length
+      + (S.upcomingBills || []).filter(b => b.categoryId === id).length
     const cat = (S.categories[type] || []).find(c => c.id === id)
-    if (refs > 0 && cat) {
+    if ((refs + extraRefs) > 0 && cat) {
       const previousArchived = cat.archived
       commitMutation({
         mutate: () => { cat.archived = true },
@@ -12259,7 +12275,7 @@ App._pickMerchant = function(name, opts = {}) {
   // ── Persist extension ──────────────────────────────────────
   App._beforePersistV50 = function() {
     migrateToV5()
-    ensureUpcomingBillsState()
+    if (typeof App.ensureUpcomingBillsState === 'function') App.ensureUpcomingBillsState()
   }
 
   // ── ═══════════════════════════════════════════════════════
@@ -14572,6 +14588,8 @@ App._pickMerchant = function(name, opts = {}) {
     document.getElementById('v65-rec-delete-overlay')?.remove()
     // Calm (App.openActionSheet): each way out says what happens; the
     // destructive one is last and red; ปิด cancels.
+    const totalCount = totalOccurrences(recurring)
+    const total = totalCount ? `/${totalCount}` : ''
     App.openActionSheet({
       title: 'ลบรายการประจำ',
       sub: `จาก "${recurring.name || tx.merchant || 'รายการประจำ'}" · รอบที่ ${occurrence.occurrenceNo}${total} · ${dateLabel(occurrence.scheduledDate)}`,
@@ -16589,7 +16607,6 @@ App._pickMerchant = function(name, opts = {}) {
     // Find card under cursor
     d.ghost.style.pointerEvents = 'none'
     const el = document.elementFromPoint(touch.clientX, touch.clientY)
-    d.ghost.style.pointerEvents = ''
     const targetCard = el?.closest('[data-wallet-id]')
     const targetId = targetCard?.dataset?.walletId
     const targetType = targetCard?.dataset?.walletType
@@ -20518,7 +20535,12 @@ App._pickMerchant = function(name, opts = {}) {
 
   App.exportCSV = function() {
     const headers = ['date','benefitDateOverride','type','amount','wallet','toWallet','category','merchant','note','status','budgetAmount','sharedBill','sharedPeople','myShare','reimbursed','reimbursableRemaining','reimbursesSharedExpenseTxId','incomeTreatment','reimbursementSource','reimbursementSplitBillId','fromSplitPersonId','toSplitPersonId','splitBillId','recurringId','installmentGroupId','installmentNo','installmentMonths','installmentTotalAmount','isInstallment','rewardRuleIds','createdAt']
-    const csvCell = value => `"${String(value ?? '').replace(/"/g, '""')}"`
+    const csvCell = value => {
+      if (typeof value === 'number') return `"${String(value)}"`
+      const text = String(value ?? '')
+      const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
+      return `"${safe.replace(/"/g, '""')}"`
+    }
     const rows = [...(S.transactions || [])]
       .sort((a,b) => String(b.date || '').localeCompare(String(a.date || '')))
       .map(t => {
@@ -20534,7 +20556,7 @@ App._pickMerchant = function(name, opts = {}) {
         const shared = t.type === 'expense' && (t.sharedExpense?.enabled || t.splitBillId) ? (App._sharedExpenseFromTx?.(t) || t.sharedExpense || null) : null
         const settlement = receivable || (shared ? (App.getSharedExpenseSettlement?.(t.id) || null) : null)
         const budgetAmount = t.type === 'expense'
-          ? Number(Calc.getExpenseLedgerAmount?.(t) || t.ledgerAmount || t.amount || 0)
+          ? Number(Calc.getExpenseLedgerAmount?.(t) ?? t.ledgerAmount ?? t.amount ?? 0)
           : ''
         return [
           t.date || '',
@@ -20829,6 +20851,7 @@ App._pickMerchant = function(name, opts = {}) {
         newTx.date = dueDate
         // dueDate is past → not scheduled
         if (newTx.scheduled === true) delete newTx.scheduled
+        App.refreshTransactionRewardEstimates?.({ transactionIds: [newTx.id] })
         App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
         persist()
         App._refreshRecurringSurface()
@@ -22655,7 +22678,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const category = askFindCategory(q, cats) || ((ASK_CTX.lastCategoryId && /แล้ว.*ล่ะ|เทียบเดือนก่อน|เดือนก่อน|3 เดือน|6 เดือน/.test(q))
       ? [...(cats.expense || []), ...(cats.income || [])].find(c => c.id === ASK_CTX.lastCategoryId)
       : null)
-    const merchant = (S.merchants || []).find(m => q.includes(String(m.name || '').toLowerCase()))?.name
+    const merchant = (S.merchants || []).find(m => {
+        const name = String(m?.name || '').trim().toLowerCase()
+        return Boolean(name) && q.includes(name)
+      })?.name
       || (ASK_CTX.lastMerchant && /แล้ว.*ล่ะ|เทียบเดือนก่อน/.test(q) ? ASK_CTX.lastMerchant : null)
     const range = askParseRange(q)
     const intelligence = typeof FinanceIntelligence !== 'undefined'
@@ -22665,12 +22691,37 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       ? InsightEngine.buildPayload(S)
       : null
     const monthly = range.kind === 'window'
-      ? null
+      ? (() => {
+          const ms = (range.months || []).map(m => Calc.getMonthlyIncomeExpense(txs, m, S.loans, S.wallets))
+          const income = ms.reduce((s, r) => s + Number(r.income || 0), 0)
+          const expense = ms.reduce((s, r) => s + Number(r.expense || 0), 0)
+          const netCashflow = income - expense
+          return {
+            income: Math.round(income * 100) / 100,
+            expense: Math.round(expense * 100) / 100,
+            netCashflow: Math.round(netCashflow * 100) / 100,
+            savingsRate: income > 0 ? Math.round((netCashflow / income) * 1000) / 10 : null,
+          }
+        })()
       : Calc.getMonthlyIncomeExpense(txs, range.month, S.loans, S.wallets)
     const prevMonth = range.month ? prevM(range.month) : prevM(now())
     const previous = Calc.getMonthlyIncomeExpense(txs, prevMonth, S.loans, S.wallets)
     const expCats = range.kind === 'window'
-      ? []
+      ? (() => {
+          const byId = new Map()
+          ;(range.months || []).forEach(m => {
+            ;(Calc.getCategoryBreakdown(txs, m, { type:'expense', categories:cats.expense || [] }) || []).forEach(c => {
+              const cur = byId.get(c.id) || { ...c, amount: 0, count: 0 }
+              cur.amount = Math.round((cur.amount + Number(c.amount || 0)) * 100) / 100
+              cur.count += Number(c.count || 0)
+              byId.set(c.id, cur)
+            })
+          })
+          const rows = [...byId.values()].sort((a, b) => b.amount - a.amount)
+          const total = rows.reduce((s, r) => s + r.amount, 0)
+          rows.forEach(r => { r.pct = total > 0 ? Math.round((r.amount / total) * 1000) / 10 : 0 })
+          return rows
+        })()
       : Calc.getCategoryBreakdown(txs, range.month, { type:'expense', categories:cats.expense || [] })
     const history = (payload?.history || Calc.getMonths?.(6)?.map(m => {
       const s = Calc.getMonthlyIncomeExpense(txs, m, S.loans, S.wallets)
@@ -23054,7 +23105,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     // ── Recent transactions ──────────────────────────────────────
     if (intent === 'recent') {
-      const recent = [...txs].sort((a,b) => (b.date||'').localeCompare(a.date||'')).slice(0,5)
+      const posted = typeof Calc?.getPostedTransactions === 'function' ? Calc.getPostedTransactions(txs) : txs
+      const recent = [...posted].sort((a,b) => (b.date||'').localeCompare(a.date||'')).slice(0,5)
       if (!recent.length) return ans('clipboard', 'รายการล่าสุด', 'ยังไม่มีรายการ')
       return ans('clipboard', 'รายการล่าสุด 5 รายการ',
         recent.map(t => {
@@ -25012,7 +25064,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const dk = String(t.date || '').slice(8, 10)
       if (dk) {
         const spendAmount = t.type === 'expense'
-          ? Number(Calc.getExpenseLedgerAmount?.(t) || t.amount || 0)
+          ? Number(Calc.getExpenseLedgerAmount?.(t) ?? t.ledgerAmount ?? t.amount ?? 0)
           : (t.type === 'cc_payment' && App.getCCPaymentCashAmount ? App.getCCPaymentCashAmount(t) : Number(t.amount || 0))
         dailySpend[dk] = (dailySpend[dk] || 0) + spendAmount
       }
@@ -25076,7 +25128,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       )
       .sort((a, b) => String(a.id).localeCompare(String(b.id)))
 
-    const expense = txs.filter(t => t.type === 'expense').reduce((s, t) => s + Number(Calc.getExpenseLedgerAmount?.(t) || t.amount || 0), 0)
+    const expense = txs.filter(t => t.type === 'expense').reduce((s, t) => s + Number(Calc.getExpenseLedgerAmount?.(t) ?? t.ledgerAmount ?? t.amount ?? 0), 0)
     const income  = txs.filter(t => t.type === 'income' && !(Calc.isReimbursementTx?.(t) || App.isReimbursementTx?.(t))).reduce((s, t) => s + Number(t.amount || 0), 0)
     // The heatmap counts card payments ("รวมชำระบัตร"), so the day sheet
     // shows them as their own stat and the totals agree.
@@ -26163,6 +26215,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   function deleteTxOnly(tx) {
     S.transactions = (S.transactions || []).filter(t => t.id !== tx.id)
+    S.rewardLedger = (S.rewardLedger || []).filter(r => r.transactionId !== tx.id)
     if (typeof BNPL !== 'undefined') {
       App._takeBnplPlanPayments?.((S.bnplPlans || []).find(p => p.txId === tx.id))
       S.bnplPlans = (S.bnplPlans || []).filter(p => p.txId !== tx.id)
@@ -26184,7 +26237,9 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const deleteAll = () => {
       const ids = new Set([tx.id, ...reimbursements.map(t => t.id)])
       S.transactions = (S.transactions || []).filter(t => !ids.has(t.id))
+      S.rewardLedger = (S.rewardLedger || []).filter(r => !ids.has(r.transactionId))
       if (typeof BNPL !== 'undefined') {
+        ;(S.bnplPlans || []).filter(p => ids.has(p.txId)).forEach(p => App._takeBnplPlanPayments?.(p))
         S.bnplPlans = (S.bnplPlans || []).filter(p => !ids.has(p.txId))
         ids.forEach(_id => BNPL.store.unlinkPaymentByTxId(_id))
       }
@@ -26486,7 +26541,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   const _showConfirm = App.showConfirm.bind(App)
   App.showConfirm = function (opts) {
-    pushLayer()
+    const replacing = !!document.getElementById('v23-confirm-overlay')
+    if (!replacing) pushLayer()
     _showConfirm(opts)
     const el = document.getElementById('v23-confirm-overlay')
     el?.querySelector('.v23-cancel-btn')?.addEventListener('click', () => popLayer())

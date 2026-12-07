@@ -86,21 +86,43 @@
     return variant
   }
   function compileProfileVariantRule(input) { return { format_version: 1, variants: [compileProfileVariant(input)] } }
+  function parseProfileDate(raw) {
+    if (!raw) return null
+    const iso = raw.match(/(\d{4})-(\d{1,2})-(\d{1,2})/)
+    if (iso) {
+      let y = Number(iso[1])
+      if (y >= 2400) y -= 543
+      return `${String(y).padStart(4, '0')}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`
+    }
+    const dmy = raw.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})/)
+    if (!dmy) return null
+    let y = Number(dmy[3])
+    if (dmy[3].length === 2) y = y >= 43 ? 2500 + y - 543 : 2000 + y
+    else if (y >= 2400) y -= 543
+    return `${String(y).padStart(4, '0')}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`
+  }
   function matchProfileRule(rule, text, capturedAt) {
     const normalized = normalizeProfileText(text); if (!normalized) return { status: 'needs_review', reason: 'notification_content_unavailable' }
-    if ((rule.variants || []).some(variant => (variant.mustNotContain || []).some(anchor => normalized.includes(normalizeProfileText(anchor))))) return { status: 'ignored' }
     const complete = []
+    let sawIgnored = false
+    let sawCandidate = false
     for (const variant of rule.variants || []) {
+      if ((variant.mustNotContain || []).some(anchor => { const a = normalizeProfileText(anchor); return Boolean(a) && normalized.includes(a) })) {
+        sawIgnored = true
+        continue
+      }
       if ((variant.mustContain || []).some(anchor => !normalized.includes(normalizeProfileText(anchor)))) continue
+      sawCandidate = true
       const extract = field => { if (!field) return null; const before = field.before ? normalizeProfileText(field.before) : ''; const after = field.after ? normalizeProfileText(field.after) : ''; let start = before ? normalized.indexOf(before) + before.length : 0; if (before && start === before.length - 1) return null; const end = after ? normalized.indexOf(after, start) : Math.min(normalized.length, start + Number(field.maxLength || 64)); const raw = normalized.slice(start, end < 0 ? start : end).trim(); if (!raw || raw.length > field.maxLength) return null; return raw }
       const raw = extract(variant.amount); const number = raw && raw.match(/[0-9][0-9,]*(?:\.\d{1,2})?/); if (!number) continue
-      const dateRaw = extract(variant.date); const dateMatch = dateRaw && dateRaw.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/); const date = dateMatch ? `${dateMatch[3]}-${dateMatch[2].padStart(2, '0')}-${dateMatch[1].padStart(2, '0')}` : null
+      const dateRaw = extract(variant.date); const date = parseProfileDate(dateRaw)
       const timeRaw = extract(variant.time); const timeMatch = timeRaw && timeRaw.match(/([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?/); const time = timeMatch ? `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}:${timeMatch[3] || '00'}` : null
       if (variant.date && !date || variant.time && !time) continue
       complete.push({ direction: variant.direction, amount: `${Number(number[0].replace(/,/g, '')).toFixed(2)}`, transactionDate: date, transactionDateTime: date && time ? `${date}T${time}+07:00` : null, merchant: extract(variant.merchant), accountLast4: extract(variant.accountLast4), cardLast4: extract(variant.cardLast4), transactionReference: extract(variant.transactionReference), variantId: variant.id })
     }
     if (complete.length > 1) return { status: 'needs_review', reason: 'ambiguous_variant' }
     if (complete.length === 1) return { status: 'complete', value: complete[0] }
+    if (sawIgnored && !sawCandidate) return { status: 'ignored' }
     return { status: 'needs_review', reason: 'no_variant_match' }
   }
   function profileAmountNumber(value) {

@@ -29,7 +29,7 @@
       words: ['ค่าไฟ','ค่าน้ำ','ค่าอินเทอร์เน็ต','internet','ais','dtac','true','nt',
               'ค่าโทรศัพท์','ค่าโทร','ค่าเน็ต','wifi','electricity','water','pea','mea','pwa'] },
     { ids: ['health','สุขภาพ','medical','ยารักษาโรค'],
-      words: ['ยา','หมอ','โรงพยาบาล','คลินิก','ฟัน','แว่น','วิตามิน','ออกกำลัง',
+      words: ['ร้านยา','ค่ายา','ซื้อยา','หมอ','โรงพยาบาล','คลินิก','ฟัน','แว่น','วิตามิน','ออกกำลัง',
               'ฟิตเนส','gym','hospital','pharmacy','เภสัช','พยาบาล','ตรวจสุขภาพ','นวด','spa'] },
     { ids: ['shopping','ช้อปปิ้ง','retail','การช้อปปิ้ง'],
       words: ['shopee','lazada','amazon','ห้าง','central','สยาม','มาบุญครอง','mbk',
@@ -37,18 +37,31 @@
               'robinson','bigc','big c','lotus','tops','makro','ikea','uniqlo','zara','h&m'] },
   ]
 
+  function wordMatches(lower, word) {
+    const w = String(word || '').toLowerCase()
+    if (!w) return false
+    // Use word boundaries for ASCII words so short tokens like 'nt'/'sf'/'ais'/'spa'
+    // never match inside unrelated words like 'central', 'payment', or 'transfer'.
+    if (/^[a-z0-9 &]+$/.test(w)) {
+      const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`).test(lower)
+    }
+    return lower.includes(w)
+  }
+
   function inferCategoryId(text, type) {
-    const lower = text.toLowerCase()
+    const lower = String(text || '').toLowerCase()
+    if (!lower.trim()) return ''
     const cats  = (type === 'income' ? S.categories?.income : S.categories?.expense) || []
 
     for (const g of CAT_GROUPS) {
-      if (!g.words.some(w => lower.includes(w.toLowerCase()))) continue
+      if (!g.words.some(w => wordMatches(lower, w))) continue
       for (const k of g.ids) {
-        const c = cats.find(c =>
-          c.id === k ||
-          c.label.toLowerCase().includes(k.toLowerCase()) ||
-          k.toLowerCase().includes(c.label.toLowerCase())
-        )
+        const kLower = k.toLowerCase()
+        const c = cats.find(c => {
+          const label = String(c?.label || '').trim().toLowerCase()
+          return c?.id === k || (label && (label.includes(kLower) || kLower.includes(label)))
+        })
         if (c) return c.id
       }
     }

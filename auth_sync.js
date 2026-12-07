@@ -949,9 +949,45 @@
     return null
   }
 
-  async function vaultRequest(method, body, expectedVersion = null) {
+  let runtimeRefreshPromise = null
+  async function ensureFreshSession({ force = false } = {}) {
+    if (!state.session?.access_token) return state.session
+    const refreshToken = state.session.refresh_token || storageLoad().refreshToken
+    if (!refreshToken) return state.session
+    const expiresAtMs = Number(state.session.expires_at || 0) * 1000
+    const needsRefresh = force || (expiresAtMs > 0 && expiresAtMs <= Date.now() + 60_000)
+    if (!needsRefresh) return state.session
+    if (runtimeRefreshPromise) return runtimeRefreshPromise
+    const generation = authGeneration
+    runtimeRefreshPromise = (async () => {
+      const refreshed = await refreshSessionWithRetry(refreshToken)
+      assertAuthGeneration(generation)
+      refreshed.expires_at = Math.floor(Date.now() / 1000) + Number(refreshed.expires_in || 3600)
+      state.session = {
+        ...(state.session || {}),
+        ...refreshed,
+        refresh_token: refreshed.refresh_token || refreshToken,
+      }
+      storageSave({
+        refreshToken: state.session.refresh_token,
+        accessToken: state.session.access_token || '',
+        expiresAt: state.session.expires_at || 0,
+        userId: state.user?.id || '',
+        email: state.user?.email || '',
+      })
+      return state.session
+    })()
+    try {
+      return await runtimeRefreshPromise
+    } finally {
+      runtimeRefreshPromise = null
+    }
+  }
+
+  async function vaultRequest(method, body, expectedVersion = null, _retriedAuth = false) {
     const cfg = getConfig()
     if (!state.session?.access_token) throw new Error('ต้องเข้าสู่ระบบก่อน sync')
+    try { await ensureFreshSession() } catch (_) {}
     let query = method === 'POST'
       ? ''
       : `user_id=eq.${encodeURIComponent(state.user.id)}`
@@ -975,6 +1011,10 @@
         const response = await fetch(url, options)
         return { response, data: await response.json().catch(() => null) }
       })()
+    if (response.status === 401 && !_retriedAuth && (state.session?.refresh_token || storageLoad().refreshToken)) {
+      await ensureFreshSession({ force: true })
+      return vaultRequest(method, body, expectedVersion, true)
+    }
     if (!response.ok) throw new Error(data?.message || data?.error || `Vault request failed: ${method}`)
     return data
   }
@@ -1511,8 +1551,13 @@
           const remoteVersion = Number(remote.data_version || 0)
           const lastApplied = effectiveLastAppliedVaultVersion(remoteVersion, { localIsDemo: currentDataLooksLikeDemo(), localHasUserContent: localPayloadHasUserContent() })
           if (remoteVersion > lastApplied) {
-            console.debug('[MTAuthSync] pull: applying newer remote version', { remoteVersion, lastApplied })
-            await restoreRemoteWithCurrentKey(remote)
+            // Re-check dirty in case the user edited local data while pullRemoteVault() was in flight.
+            if (state.dirty) {
+              await handleRemoteConflict(remote)
+            } else {
+              console.debug('[MTAuthSync] pull: applying newer remote version', { remoteVersion, lastApplied })
+              await restoreRemoteWithCurrentKey(remote)
+            }
           } else {
             console.debug('[MTAuthSync] pull: already up to date', { remoteVersion, lastApplied })
           }
@@ -1526,6 +1571,9 @@
     } finally {
       state.syncing = false
       render()
+      if (direction === 'push' && state.dirty && !state.locked && state.dataKey && !state.creatingVault) {
+        setTimeout(autoSyncIfReady, 0)
+      }
     }
   }
 
@@ -1544,24 +1592,27 @@
 
   function markDirty() {
     if (!state.session?.access_token) return
+    const isDemo = currentDataLooksLikeDemo()
+    if (!isDemo) {
+      const saved = storageLoad()
+      const sameUser = String(saved?.dirtyUserId || saved?.userId || '') === String(state.user?.id || '')
+      const durableRevision = sameUser ? Number(saved?.localRevision || 0) : 0
+      state.dirtyRevision = Math.max(Number(state.dirtyRevision || 0), durableRevision) + 1
+      state.dirty = true
+      storageSave({
+        dirtyUserId: state.user?.id || '',
+        localRevision: state.dirtyRevision,
+        syncedRevision: sameUser ? Number(saved?.syncedRevision || 0) : 0,
+      })
+    }
     if (state.locked && !state.creatingVault) {
       // New user flow: no vault yet but user just added real data — create vault now
-      if (!state.vaultMeta && state.vaultConfirmedEmpty && !currentDataLooksLikeDemo() && !state.creatingVault) {
+      if (!state.vaultMeta && state.vaultConfirmedEmpty && !isDemo && !state.creatingVault) {
         ensureFirstRunBackup()
           .catch(err => console.warn('[MTAuthSync] ensureFirstRunBackup in markDirty:', err.message))
       }
       return
     }
-    const saved = storageLoad()
-    const sameUser = String(saved?.dirtyUserId || saved?.userId || '') === String(state.user?.id || '')
-    const durableRevision = sameUser ? Number(saved?.localRevision || 0) : 0
-    state.dirtyRevision = Math.max(Number(state.dirtyRevision || 0), durableRevision) + 1
-    state.dirty = true
-    storageSave({
-      dirtyUserId: state.user?.id || '',
-      localRevision: state.dirtyRevision,
-      syncedRevision: sameUser ? Number(saved?.syncedRevision || 0) : 0,
-    })
     clearTimeout(state.debounceTimer)
     state.debounceTimer = setTimeout(() => {
           syncNow({ direction: 'push' }).catch(error => toastSafe(`บันทึกข้อมูลล้มเหลว: ${error.message}`, 'warn'))
@@ -2097,7 +2148,14 @@
   async function initializeAuthSync() {
     bindUi()
     showPendingFlash()
-    window.addEventListener('online', refreshAccountScreen, { passive: true })
+    window.addEventListener('online', () => {
+      refreshAccountScreen()
+      if (state.session && state.locked && !state.vaultMeta && !state.restoring) {
+        restoreSession().catch(err => console.warn('[MTAuthSync] online restore retry failed', err?.message || err))
+      } else {
+        autoSyncIfReady()
+      }
+    }, { passive: true })
     window.addEventListener('offline', refreshAccountScreen, { passive: true })
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') autoSyncIfReady()
@@ -2130,6 +2188,7 @@
     createVaultFromLocalData,
     accountMenuHtml,
     ensureFirstRunBackup,
+    ensureFreshSession,
     initAuthSync,
     isGoogleSession,
     confirmSignOut,

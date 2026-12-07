@@ -105,7 +105,7 @@
     if (!year) {
       const [ry, rm] = String(ref || '').split('-').map(Number)
       if (!ry) return ''
-      year = d.month > rm + 1 ? ry - 1 : ry
+      year = d.month > rm + 1 ? ry - 1 : (rm === 12 && d.month === 1 ? ry + 1 : ry)
     }
     return isoDate(year, d.month, d.day)
   }
@@ -303,7 +303,12 @@
       if (pick) {
         if (opening === null && rows.every(r => r.unsure)) opening = round2(pick.balance - pick.flow)
         prev = pick.balance
-      } else unmatched++
+      } else {
+        unmatched++
+        // Re-sync running balance from the trailing printed balance so a single
+        // fee/garbled row does not cascade-fail every subsequent row in the statement.
+        if (tokens.length >= 2) prev = tokens[tokens.length - 1].value
+      }
       rows.push(row)
       last = row
     }
@@ -329,7 +334,7 @@
   }
 
   // ── 6. Card statements ──────────────────────────────────────────────────
-  const CREDIT_WORDS = /PAYMENT|ชำระ|CASH ?BACK|เงินคืน|REFUND|คืนเงิน|REVERSAL|CREDIT ADJ|ยกเลิก/i
+  const CREDIT_WORDS = /PAYMENT\s*(?:RECEIVED|THANK|BY|VIA|-|—)|AUTO\s*PAYMENT|DIRECT\s*DEBIT\s*PAYMENT|รับชำระ|ชำระค่าบัตร|ชำระเงินผ่าน|CASH ?BACK|เงินคืน|REFUND|คืนเงิน|REVERSAL|CREDIT ADJ|ยกเลิก/i
 
   // Split the end of a card row into its THB amount, an optional foreign
   // amount and a CR marker; what is left in front is the description.
@@ -802,8 +807,17 @@
     }
   }
   const applyKeep = (wallets, changes) => setAdjustmentAmounts(wallets, changes, 'after')
-  // Undo walks back: one row can be moved twice (rows, then the closing adjustment).
-  const revertKeep = (wallets, changes) => setAdjustmentAmounts(wallets, (changes || []).slice().reverse(), 'before')
+  // Undo by subtracting the exact delta each change applied so out-of-order undos
+  // on the duplicate-review screen never clobber another row's adjustment.
+  const revertKeep = (wallets, changes) => {
+    const byId = new Map((wallets || []).map(w => [w.id, w]))
+    for (const c of (changes || []).slice().reverse()) {
+      const row = adjustmentRows(byId.get(c.walletId)).find(r => r?.id === c.rowId)
+      if (!row) continue
+      const delta = round2(Number(c.after || 0) - Number(c.before || 0))
+      row.amount = round2(Number(row.amount || 0) - delta)
+    }
+  }
 
   /**
    * What each mapped wallet held when its statement closed, for the closing

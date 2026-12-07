@@ -5,7 +5,7 @@
   const GOLD_CACHE_KEY = 'MT_GOLD_LAST'
   const GOLD_CACHE_FRESH_MS = 12 * 60 * 60 * 1000
   const DEFAULT_GOLDTRADERS_READABLE_URLS = [
-    'https://r.jina.ai/http://r.jina.ai/http://https://www.goldtraders.or.th/',
+    'https://r.jina.ai/https://www.goldtraders.or.th/',
   ]
   const DEFAULT_AURORA_PROXY_URLS = [
     'https://api.allorigins.win/raw?url=' + encodeURIComponent(AURORA_GOLD_URL),
@@ -111,8 +111,10 @@
       }
     }
 
+    if (!/aurora|ออโรร่า/i.test(clean)) return null
     const jewelryIdx = clean.search(/รับซื้อรูปพรรณออโรร่า/i)
-    const tail = jewelryIdx >= 0 ? clean.slice(jewelryIdx) : clean
+    if (jewelryIdx < 0) return null
+    const tail = clean.slice(jewelryIdx)
     const nums = tail.match(/\d{1,3}(?:,\d{3})+(?:\.\d+)?/g) || []
     for (let i = 0; i <= nums.length - 3; i++) {
       const a = toNumber(nums[i])

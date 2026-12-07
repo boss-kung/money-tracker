@@ -220,8 +220,12 @@ export function matchShortcutProfile(rule: ShortcutProfileRule, text: string, ca
   const complete: Array<NonNullable<ReturnType<typeof matchVariant>['value']>> = []
   let sawUnsupported = false
   let sawCandidate = false
+  let sawIgnored = false
   for (const variant of rule.variants) {
-    if (variant.mustNotContain.some(anchor => normalized.includes(anchor))) return { status: 'ignored' }
+    if (variant.mustNotContain.some(anchor => anchor && normalized.includes(anchor))) {
+      sawIgnored = true
+      continue
+    }
     const result = matchVariant(variant, normalized, capturedAt)
     if (variant.mustContain.every(anchor => normalized.includes(anchor))) sawCandidate = true
     if (result.unsupported) sawUnsupported = true
@@ -230,6 +234,7 @@ export function matchShortcutProfile(rule: ShortcutProfileRule, text: string, ca
   if (complete.length > 1) return { status: 'needs_review', reason: 'ambiguous_variant' }
   if (complete.length === 1) return { status: 'complete', value: complete[0] }
   if (sawUnsupported) return { status: 'needs_review', reason: 'unsupported_currency' }
+  if (sawIgnored && !sawCandidate) return { status: 'ignored' }
   return { status: 'needs_review', reason: sawCandidate ? 'incomplete_fields' : 'no_variant_match' }
 }
 

@@ -259,9 +259,11 @@
       rewardForTx,
       preferStored:false,
     })
-    const derivedCommitted = (wallets || [])
-      .filter(wallet => String(wallet?.type || '').toLowerCase() === 'credit' && !wallet?.excludeFromNetWorth)
-      .reduce((sum, wallet) => sum + getCommittedInstallmentDebt({
+    const derivedCommitted = excludedTypes.has('credit')
+      ? 0
+      : (wallets || [])
+        .filter(wallet => String(wallet?.type || '').toLowerCase() === 'credit' && !wallet?.excludeFromNetWorth)
+        .reduce((sum, wallet) => sum + getCommittedInstallmentDebt({
         transactions,
         today,
         walletId:wallet.id,

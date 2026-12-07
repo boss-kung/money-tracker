@@ -80,6 +80,8 @@
   const networkFirstFiles = Object.freeze(coreAssets
     .map(asset => asset.split('/').pop())
     .filter(name => /\.(?:js|css|ttf|woff2)$/.test(name)))
-  const immutableFiles = Object.freeze([...networkFirstFiles])
+  const immutableFiles = Object.freeze(coreAssets
+    .map(asset => asset.split('/').pop())
+    .filter(name => /\.(?:ttf|woff2)$/.test(name)))
   return Object.freeze({ version, coreAssets, deferredAssets, networkFirstFiles, immutableFiles })
 })

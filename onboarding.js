@@ -122,7 +122,7 @@
 
   const _prevShowPageOB = App.showPage?.bind(App)
   App.showPage = function (page) {
-    if (page === 'reports' && !_obDismissed() && !_obGet().reportVisited) {
+    if (page === 'reports' && _obDataIsReal() && (S.transactions || []).length > 0 && !_obDismissed() && !_obGet().reportVisited) {
       _obPatch({ reportVisited: true })
     }
     return _prevShowPageOB?.(page)
@@ -134,11 +134,11 @@
   // ════════════════════════════════════════════════════════════
 
   MTScreenHooks.register('transactionSave', 'onboarding.capture-first-save', function (context) {
-    context.metadata.onboardingFirstSave = (S.transactions || []).length === 0 && !(S.txMode === 'edit' && S.editingTxId)
+    context.metadata.onboardingFirstSave = (typeof _obDataIsReal !== 'function' || _obDataIsReal()) && (S.transactions || []).length === 0 && !(S.txMode === 'edit' && S.editingTxId)
   }, { phase:'before', priority:30 })
 
   MTScreenHooks.register('transactionSave', 'onboarding.first-save-nudge', function (context) {
-    if (context.result !== true || !context.metadata.onboardingFirstSave || !(S.transactions || []).length) return
+    if ((typeof _obDataIsReal === 'function' && !_obDataIsReal()) || context.result !== true || !context.metadata.onboardingFirstSave || !(S.transactions || []).length) return
     if (!_obGet().firstTxNudgeSeen) {
       _obPatch({ firstTxNudgeSeen:true })
       setTimeout(function () {
@@ -161,12 +161,16 @@
     const content = document.getElementById('reports-content')
     if (!content || content.querySelector('.ob-reports-hint')) return
 
+    const hasWallet = (S.wallets || []).length > 0
     const hint = document.createElement('div')
     hint.className = 'ob-reports-hint'
     hint.style.cssText = 'display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;padding:14px 16px;background:var(--card);border-radius:var(--radius,12px);border:1px solid var(--border);margin-bottom:12px;font-size:13px;color:var(--muted)'
     const calmHead = content.querySelector(':scope > .rpt-head')
-    hint.innerHTML = `<span>รายงานจะแสดงทันทีหลังบันทึกรายการแรก</span>
+    hint.innerHTML = hasWallet
+      ? `<span>รายงานจะแสดงทันทีหลังบันทึกรายการแรก</span>
       <button type="button" class="cm-btn sm" onclick="App.openAddTx()">บันทึกรายการ</button>`
+      : `<span>เพิ่มกระเป๋าเงินก่อนเริ่มบันทึกรายการแรก</span>
+      <button type="button" class="cm-btn sm" onclick="App.showPage('wallets')">เพิ่มกระเป๋า</button>`
     if (calmHead) calmHead.insertAdjacentElement('afterend', hint)
     else content.insertAdjacentElement('afterbegin', hint)
   }, { priority: 100 })
@@ -178,7 +182,7 @@
   // ════════════════════════════════════════════════════════════
 
   App._dismissMoreHint = function () {
-    _obPatch({ moreHintSeen: true })
+    if (_obDataIsReal()) _obPatch({ moreHintSeen: true })
     document.querySelector('.ob-more-hint')?.remove()
   }
 

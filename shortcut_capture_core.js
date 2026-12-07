@@ -16,7 +16,9 @@
   }
 
   function sameAlias(left, right) {
-    return Boolean(left && right && left.source === right.source && left.kind === right.kind && (left.last4 === right.last4 || left.profileId === right.profileId))
+    if (!left || !right || left.source !== right.source || left.kind !== right.kind) return false
+    if (left.kind === 'profile') return Boolean(left.profileId) && left.profileId === right.profileId
+    return Boolean(left.last4) && left.last4 === right.last4
   }
 
   function findWalletByAlias(wallets, key) {
@@ -84,10 +86,13 @@
 
   function rememberWalletAlias(wallets, walletId, key) {
     if (!key) return (wallets || []).map(wallet => ({ ...wallet }))
+    const storedAlias = key.kind === 'profile'
+      ? { source: key.source, kind: key.kind, profileId: key.profileId }
+      : { source: key.source, kind: key.kind, last4: key.last4 }
     return (wallets || []).map(wallet => {
       if (wallet.id !== walletId) return { ...wallet }
       const aliases = Array.isArray(wallet.shortcutCaptureAliases) ? wallet.shortcutCaptureAliases : []
-      return { ...wallet, shortcutCaptureAliases: aliases.some(alias => sameAlias(alias, key)) ? aliases.map(alias => ({ ...alias })) : [...aliases.map(alias => ({ ...alias })), { source: key.source, kind: key.kind, last4: key.last4 }] }
+      return { ...wallet, shortcutCaptureAliases: aliases.some(alias => sameAlias(alias, key)) ? aliases.map(alias => ({ ...alias })) : [...aliases.map(alias => ({ ...alias })), storedAlias] }
     })
   }
 
@@ -113,7 +118,7 @@
   }
 
   function itemDate(item) {
-    return datePart(item?.transaction_date) || datePart(item?.transaction_datetime) || bangkokDatePart(item?.captured_at)
+    return datePart(item?.transaction_date) || bangkokDatePart(item?.transaction_datetime) || bangkokDatePart(item?.captured_at)
   }
 
   function itemAmount(item) {
@@ -159,7 +164,7 @@
   // both. When both sides map to two different cash wallets, the pair is
   // offered as one transfer. Like duplicates, it only suggests.
   const TRANSFER_WINDOW_MS = 30 * 60 * 1000
-  const TRANSFER_WALLET_TYPES = new Set(['bank', 'cash', 'ewallet', 'savings'])
+  const TRANSFER_WALLET_TYPES = new Set(['bank', 'cash', 'ewallet', 'saving', 'savings'])
 
   function findTransferPairs(items, wallets = []) {
     const result = new Map()

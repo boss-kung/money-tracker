@@ -232,7 +232,12 @@
       }
       state.txMode = 'add'
       state.editingTxId = null
-      state.tx = { ...(state.tx || {}), ...mapped.draft, externalCapture: { provider: 'ios_shortcut', captureId: String(id), dedupeVersion: payload.dedupe_version, dedupeKey: payload.dedupe_key } }
+      state.tx = {
+        type: 'expense', amount: '', walletId: '', toWalletId: '', categoryId: '', merchant: '', note: '', date: '',
+        isRecurring: false, isInstallment: false, sharedExpense: { enabled: false }, reimbursesSharedExpenseTxId: '', splitBillId: '',
+        ...mapped.draft,
+        externalCapture: { provider: 'ios_shortcut', captureId: String(id), dedupeVersion: payload.dedupe_version, dedupeKey: payload.dedupe_key },
+      }
       activeCaptureId = String(id)
       activeDateFallback = mapped.usedCapturedAtFallback ? { captureId: String(id), date: mapped.draft.date } : null
       root.App?.openOverlay?.('overlay-add-tx')
@@ -317,7 +322,11 @@
     const date = capturedDate(payload.captured_at)
     state.txMode = 'add'; state.editingTxId = null
     const seed = manualReviewSeed(payload, state.tx?.type)
-    state.tx = { ...(state.tx || {}), type: seed.type, amount: seed.amount, walletId: '', toWalletId: '', categoryId: '', merchant: '', note: '', date, externalCapture: { provider: 'ios_shortcut', captureId: String(id), dedupeVersion: payload.dedupe_version, dedupeKey: payload.dedupe_key } }
+    state.tx = {
+      type: seed.type, amount: seed.amount, walletId: '', toWalletId: '', categoryId: '', merchant: '', note: '', date,
+      isRecurring: false, isInstallment: false, sharedExpense: { enabled: false }, reimbursesSharedExpenseTxId: '', splitBillId: '',
+      externalCapture: { provider: 'ios_shortcut', captureId: String(id), dedupeVersion: payload.dedupe_version, dedupeKey: payload.dedupe_key },
+    }
     activeCaptureId = String(id)
     activeDateFallback = date ? { captureId: String(id), date } : null
     root.App?.openOverlay?.('overlay-add-tx'); root.App?._renderAddTxDetail?.(); injectReviewDisclosure()

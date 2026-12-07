@@ -150,7 +150,7 @@
     if (!edit) return
     if (edit.type) {
       it.type = edit.type
-      it.walletId = edit.walletId || ''
+      if (edit.walletId !== undefined) it.walletId = edit.walletId || ''
       it.toWalletId = edit.toWalletId || ''
       it.flags = it.flags.filter(f => !['payment_source', 'own_account', 'card_credit', 'no_wallet'].includes(f))
       if (it.type === 'transfer' || it.type === 'cc_payment') delete it.categoryId
@@ -861,7 +861,7 @@
     if (!it) return
     const nextType = it.type === 'income' ? 'expense' : 'income'
     const nextCat = inferCategory(it.merchant || it.desc, nextType) || ''
-    Object.assign(editOf(it), { type: nextType, categoryId: nextCat, toWalletId: '' })
+    Object.assign(editOf(it), { type: nextType, categoryId: nextCat, walletId: it.rows?.[0]?.walletId || it.walletId || '', toWalletId: '' })
     it.type = nextType
     it.categoryId = nextCat
     rebuild()

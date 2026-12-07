@@ -69,7 +69,12 @@
       pendingReasons.add(String(reason || 'unspecified'))
       if (scheduled) return
       scheduled = true
-      enqueue(flush)
+      try {
+        enqueue(flush)
+      } catch (err) {
+        scheduled = false
+        throw err
+      }
     }
 
     return Object.freeze({

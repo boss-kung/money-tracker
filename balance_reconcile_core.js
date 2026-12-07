@@ -112,9 +112,15 @@
         patch,
       })
     }
-    // Net worth effect: a card's debt going down raises net worth, which is
-    // the same sign as its signed balance going up.
-    const net = round2(changes.reduce((t, c) => t + c.amount, 0))
+    // Net worth effect: skip excluded wallets, and for credit cards only debt
+    // changes (negative balances) affect net worth (overpayments are not cash assets).
+    const walletById = new Map((Array.isArray(wallets) ? wallets : []).map(w => [w?.id, w]))
+    const net = round2(changes.reduce((t, c) => {
+      const w = walletById.get(c.walletId)
+      if (w?.excludeFromNetWorth) return t
+      if (c.kind === 'credit') return t + (Math.min(0, c.after) - Math.min(0, c.before))
+      return t + c.amount
+    }, 0))
     return { changes, invalid, net }
   }
 

@@ -547,13 +547,21 @@
   async function verifyCurrentPin() {
     const config = readConfig()
     if (!config?.enabled) return renderSettings()
+    if (Date.now() < Number(config.lockedUntil || 0)) {
+      renderCurrentPinCalm({ error: true })
+      return false
+    }
     try {
       const hash = await deriveHash(enteredPin, config.salt, config.iterations)
       if (safeEqual(hash, config.hash)) {
         startSetupCalm('change')
+        writeConfig({ ...config, failureCount: 0, lockedUntil: 0 })
         return true
       }
     } catch (_) {}
+    const nextFailures = Number(config.failureCount || 0) + 1
+    const lockMs = nextFailures >= 5 ? Math.min(5 * 60 * 1000, 30 * 1000 * Math.pow(2, nextFailures - 5)) : 0
+    writeConfig({ ...config, failureCount: nextFailures, lockedUntil: lockMs ? Date.now() + lockMs : 0 })
     renderCurrentPinCalm({ error: true })
     return false
   }
