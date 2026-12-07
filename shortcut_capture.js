@@ -493,7 +493,18 @@
     }))
     screen.querySelector('.shortcut-token-copy')?.addEventListener('click', async event => {
       const button = event.currentTarget
-      try { await root.navigator?.clipboard?.writeText(button.dataset.shortcutTokenCopy || ''); button.textContent = 'คัดลอกแล้ว'; button.disabled = true } catch (_) { toast('คัดลอกไม่สำเร็จ ให้แตะค้างที่ Token', 'warn') }
+      const secret = button.dataset.shortcutTokenCopy || ''
+      if (typeof root.App?.copyText === 'function') {
+        await root.App.copyText(secret, button, { okLabel: 'คัดลอกแล้ว', toastMsg: 'คัดลอก Token แล้ว' })
+        return
+      }
+      try {
+        if (!root.navigator?.clipboard?.writeText) throw new Error('clipboard_unavailable')
+        await root.navigator.clipboard.writeText(secret)
+        toast('คัดลอก Token แล้ว', 'success')
+      } catch (_) {
+        toast('คัดลอกไม่สำเร็จ ให้แตะค้างที่ Token', 'warn')
+      }
     })
   }
 

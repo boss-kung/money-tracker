@@ -1357,41 +1357,55 @@
   // ══════════════════════════════════════════════════════════════
 
   App._sbUpdatePreview = function () {
+    _sbPipeSaveAll()
+    const sub = itemSubtotal(_draft)
+    const run = runPipeline(sub, _draft.pipeline, _draft.rounding)
+    let enabledIdx = 0
+    ;(_draft.pipeline || []).forEach((p, i) => {
+      const step = p.enabled ? run.steps[++enabledIdx] : null
+      const nameEl = document.getElementById(`pipe-name-${i}`)
+      if (nameEl) nameEl.textContent = `${p.label}${p.enabled && p.mode === 'percent' ? ` ${p.value || 0}%` : ''}`
+      const deltaEl = document.getElementById(`pipe-delta-${i}`)
+      if (deltaEl && step) deltaEl.textContent = `${step.delta < 0 ? '−' : '+'}${fmt(Math.abs(step.delta))}`
+    })
     const card = document.getElementById('sb-preview-card')
     if (!card) return
-    _sbPipeSaveAll()
-    const el = document.getElementById('rounding-custom')
-    if (el) {
-      const sign = _draft.rounding.amount > 0 ? 1 : -1
-      _draft.rounding.amount = sign * (Math.abs(Number(el.value)) / 100 || 0)
-    }
     card.innerHTML = _sbBuildPreviewRows()
   }
 
   App._sbToggleRounding = function () {
     _sbPipeSaveAll()
     _draft.rounding = _draft.rounding.mode !== 'off'
-      ? { mode: 'off', amount: 0 }
-      : { mode: 'satang25', amount: 0 }
+      ? { mode: 'off', amount: 0, sign: -1 }
+      : { mode: 'satang25', amount: 0, sign: -1 }
     _sbStep4(noAnim)
   }
 
   App._sbSetRoundingMode = function (mode) {
     _sbPipeSaveAll()
-    _draft.rounding = { mode, amount: _draft.rounding.amount || 0 }
+    const sign = _draft.rounding.sign ?? (_draft.rounding.amount > 0 ? 1 : -1)
+    _draft.rounding = { mode, amount: _draft.rounding.amount || 0, sign }
     _sbStep4(noAnim)
   }
 
   App._sbToggleRoundingSign = function () {
     const el = document.getElementById('rounding-custom')
     const absVal = el ? Math.abs(Number(el.value) || 0) / 100 : Math.abs(_draft.rounding.amount || 0)
-    _draft.rounding.amount = _draft.rounding.amount > 0 ? -absVal : absVal
+    const curSign = _draft.rounding.sign ?? (_draft.rounding.amount > 0 ? 1 : -1)
+    const nextSign = curSign > 0 ? -1 : 1
+    _draft.rounding.sign = nextSign
+    _draft.rounding.amount = nextSign * absVal
     _sbStep4(noAnim)
   }
 
   App._sbPipeToggle = function (i) {
     _sbPipeSaveAll()
     _draft.pipeline[i].enabled = !_draft.pipeline[i].enabled
+    _sbStep4(noAnim)
+  }
+
+  App._sbPipeModeChange = function () {
+    _sbPipeSaveAll()
     _sbStep4(noAnim)
   }
 
@@ -1418,6 +1432,12 @@
       if (modeEl) p.mode  = modeEl.value
       if (valEl)  p.value = numVal(valEl)
     })
+    const roundEl = document.getElementById('rounding-custom')
+    if (roundEl && _draft.rounding?.mode === 'custom') {
+      const sign = _draft.rounding.sign ?? (_draft.rounding.amount > 0 ? 1 : -1)
+      _draft.rounding.sign = sign
+      _draft.rounding.amount = sign * (Math.abs(Number(roundEl.value)) / 100 || 0)
+    }
   }
 
   App._sbNext4 = function () {
@@ -1669,13 +1689,13 @@
       const showBase = p.enabled && p.mode === 'percent' && p.type !== 'discount'
       return `<div class="sb-pipe-row${p.enabled ? '' : ' is-off'}">
         <div class="sb-pipe-head">
-          <span class="sb-pipe-name">${esc(p.label)}${p.enabled && p.mode === 'percent' ? ` ${esc(String(p.value || 0))}%` : ''}</span>
-          ${step ? `<b class="cm-num">${step.delta < 0 ? '−' : '+'}${fmt(Math.abs(step.delta))}</b>` : ''}
+          <span class="sb-pipe-name" id="pipe-name-${i}">${esc(p.label)}${p.enabled && p.mode === 'percent' ? ` ${esc(String(p.value || 0))}%` : ''}</span>
+          ${step ? `<b class="cm-num" id="pipe-delta-${i}">${step.delta < 0 ? '−' : '+'}${fmt(Math.abs(step.delta))}</b>` : ''}
           <button type="button" class="cm-toggle" role="switch" aria-checked="${!!p.enabled}" aria-label="${esc(p.label)}" onclick="App._sbPipeToggle(${i})"></button>
         </div>
         ${p.enabled ? `<div class="sb-pipe-body">
           <div class="sb-pair">
-            <select class="form-input" id="pipe-mode-${i}" aria-label="หน่วยของ ${esc(p.label)}" onchange="App._sbPipeSave();App._sbUpdatePreview()"><option value="percent"${p.mode === 'percent' ? ' selected' : ''}>เปอร์เซ็นต์ (%)</option><option value="fixed"${p.mode === 'fixed' ? ' selected' : ''}>จำนวนเงิน (บาท)</option></select>
+            <select class="form-input" id="pipe-mode-${i}" aria-label="หน่วยของ ${esc(p.label)}" onchange="App._sbPipeModeChange()"><option value="percent"${p.mode === 'percent' ? ' selected' : ''}>เปอร์เซ็นต์ (%)</option><option value="fixed"${p.mode === 'fixed' ? ' selected' : ''}>จำนวนเงิน (บาท)</option></select>
             <input class="form-input" type="text" inputmode="decimal" id="pipe-val-${i}" aria-label="ค่าของ ${esc(p.label)}" value="${p.value || ''}" oninput="App._fmtNum(this);App._sbPipeSave();App._sbUpdatePreview()">
           </div>
           <div class="sb-pipe-tools">
@@ -1692,7 +1712,7 @@
             <div class="sb-pipe-head"><span class="sb-pipe-name">ปัดเศษยอดรวม</span><button type="button" class="cm-toggle" role="switch" aria-checked="${rm.mode !== 'off'}" aria-label="ปัดเศษยอดรวม" onclick="App._sbToggleRounding()"></button></div>
             ${rm.mode !== 'off' ? `<div class="sb-pipe-body">
               <div class="cm-chips" role="group" aria-label="วิธีปัดเศษ"><button type="button" class="cm-chip" aria-pressed="${rm.mode === 'satang25'}" onclick="App._sbSetRoundingMode('satang25')">ทุก 25 สตางค์</button><button type="button" class="cm-chip" aria-pressed="${rm.mode === 'custom'}" onclick="App._sbSetRoundingMode('custom')">กำหนดเอง</button></div>
-              ${rm.mode === 'custom' ? `<div class="sb-round-custom"><button type="button" class="cm-btn ghost sm" aria-label="สลับบวกหรือลบ" onclick="App._sbToggleRoundingSign()">${rm.amount > 0 ? 'บวก' : 'ลบ'}</button><input class="form-input" type="number" inputmode="numeric" id="rounding-custom" value="${Math.round(Math.abs(rm.amount) * 100) || ''}" placeholder="0" min="0" max="99" step="1" aria-label="สตางค์" oninput="if(this.value !== '' && this.value > 99) this.value = 99; if(this.value !== '' && this.value < 0) this.value = 0; App._sbUpdatePreview()"><span class="cm-caption">สตางค์</span></div>` : ''}
+              ${rm.mode === 'custom' ? `<div class="sb-round-custom"><button type="button" class="cm-btn ghost sm" aria-label="สลับบวกหรือลบ" onclick="App._sbToggleRoundingSign()">${(rm.sign ?? (rm.amount > 0 ? 1 : -1)) > 0 ? 'บวก' : 'ลบ'}</button><input class="form-input" type="number" inputmode="numeric" id="rounding-custom" value="${Math.round(Math.abs(rm.amount) * 100) || ''}" placeholder="0" min="0" max="99" step="1" aria-label="สตางค์" oninput="if(this.value !== '' && this.value > 99) this.value = 99; if(this.value !== '' && this.value < 0) this.value = 0; App._sbUpdatePreview()"><span class="cm-caption">สตางค์</span></div>` : ''}
             </div>` : ''}
           </div>
         </div>
@@ -1760,6 +1780,8 @@
       App._sbItemCancel()
       return
     }
+    if (_step === 3) _sbPipeSaveAll()
+    else if (_step === 4) _sbSavePayments()
     if (_step <= 1) {
       if (!_clearDraft()) return notify('ยกเลิกไม่สำเร็จ กรุณาลองใหม่', 'error')
       return App.openSplitBillScreen()

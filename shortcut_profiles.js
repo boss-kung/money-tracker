@@ -229,15 +229,13 @@
   }
 
   function renderWizard() {
-    const validation = validateStep(state, state.step)
-    const canContinue = validation.valid
     const isSaving = state.saveStatus === 'saving'
     const actionHint = Object.values(state.errors || {})[0] || ''
     const body = state.step === 'samples' ? renderSamples() : state.step === 'confirm' ? renderConfirm() : renderTest()
     const primaryLabel = state.step === 'samples' ? 'ถัดไป' : state.step === 'confirm' ? 'ทดลองตัวอย่าง' : 'เปิดใช้งานโปรไฟล์'
     const primaryAction = state.step === 'test' ? 'save' : 'next'
     const busyAttr = isSaving ? ' disabled aria-disabled="true"' : ''
-    return `<section class="shortcut-profile-shell shortcut-profile-editor" data-profile-mode="${escape(state.mode)}" aria-busy="${isSaving}"><div class="sub-header shortcut-profile-header${calmHead()}"><button type="button" class="btn-icon" data-profile-action="back" aria-label="ย้อนกลับ"${busyAttr}>${backIcon()}</button><div><h2 tabindex="-1" data-profile-heading>${state.mode === 'relearn' ? 'เรียนรู้รูปแบบใหม่' : 'เพิ่มแอปธนาคาร'}</h2><p>${stepHeading(state.step)}</p></div><div></div></div>${renderStepper(state.step)}<div class="sub-scroll shortcut-profile-scroll">${body}</div><p class="shortcut-profile-action-hint" id="profile-action-hint" role="status"${actionHint ? '' : ' hidden'}>${escape(actionHint)}</p><div class="shortcut-profile-footer"><button type="button" class="cm-btn ghost" data-profile-action="cancel"${busyAttr}>ยกเลิก</button><button type="button" class="cm-btn" data-profile-action="${primaryAction}"${canContinue && !isSaving ? '' : ' disabled'} aria-describedby="profile-action-hint">${isSaving ? 'กำลังบันทึก…' : primaryLabel}</button></div></section>`
+    return `<section class="shortcut-profile-shell shortcut-profile-editor" data-profile-mode="${escape(state.mode)}" aria-busy="${isSaving}"><div class="sub-header shortcut-profile-header${calmHead()}"><button type="button" class="btn-icon" data-profile-action="back" aria-label="ย้อนกลับ"${busyAttr}>${backIcon()}</button><div><h2 tabindex="-1" data-profile-heading>${state.mode === 'relearn' ? 'เรียนรู้รูปแบบใหม่' : 'เพิ่มแอปธนาคาร'}</h2><p>${stepHeading(state.step)}</p></div><div></div></div>${renderStepper(state.step)}<div class="sub-scroll shortcut-profile-scroll">${body}</div><p class="shortcut-profile-action-hint" id="profile-action-hint" role="status"${actionHint ? '' : ' hidden'}>${escape(actionHint)}</p><div class="shortcut-profile-footer"><button type="button" class="cm-btn ghost" data-profile-action="cancel"${busyAttr}>ยกเลิก</button><button type="button" class="cm-btn" data-profile-action="${primaryAction}"${busyAttr} aria-describedby="profile-action-hint">${isSaving ? 'กำลังบันทึก…' : primaryLabel}</button></div></section>`
   }
 
   function renderList(result = {}, error = '') {
@@ -267,7 +265,10 @@
 
   function renderCompletion(profile) {
     const direction = profile.direction || profile.compiled_rule?.variants?.[0]?.direction
-    return `<section class="shortcut-profile-shell shortcut-profile-complete"><div class="sub-header shortcut-profile-header${calmHead()}"><div></div><h2>โปรไฟล์พร้อมใช้งาน</h2><div></div></div><div class="sub-scroll shortcut-profile-scroll"><div class="shortcut-profile-success-icon" aria-hidden="true">${root.MTIcons.tile('success', { size: 'xl' })}</div><div class="shortcut-profile-copy is-centered"><h3>${escape(profile.name || 'โปรไฟล์ใหม่')}</h3><p>${escape(profile.app_label || '')} · ${escape(directionLabel(direction) || 'รูปแบบที่ยืนยันแล้ว')} · ${profile.enabled === false ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}</p></div><div class="shortcut-profile-marker"><span>ใส่รหัสนี้ใน Text action ของ Automation</span><code>MT-PROFILE:${escape(profile.short_code || '')}</code><button type="button" class="cm-btn ghost" data-profile-action="copy-marker">คัดลอก</button></div><div class="shortcut-profile-instructions"><strong>ตั้ง Automation บน iPhone</strong><ol><li>เปิด Shortcuts → Automation → Notification</li><li>เพิ่ม Text action เป็น <code>MT-PROFILE:${escape(profile.short_code || '')}</code></li><li>ต่อด้วย Title, Subtitle และ Message/Body แล้ว Run Shortcut</li></ol><a class="cm-btn ghost shortcut-profile-guide" href="${escape(guideHref())}" target="_blank" rel="noopener">เปิดคู่มือการตั้ง Automation</a></div></div><div class="shortcut-profile-footer"><button type="button" class="cm-btn" data-profile-action="done">เสร็จแล้ว</button></div></section>`
+    const guideBtn = typeof root.App?.openShortcutGuide === 'function'
+      ? `<button type="button" class="cm-btn ghost shortcut-profile-guide" onclick="App.openShortcutGuide('notify', 'profiles')">เปิดคู่มือการตั้ง Automation</button>`
+      : `<a class="cm-btn ghost shortcut-profile-guide" href="${escape(guideHref())}" target="_blank" rel="noopener">เปิดคู่มือการตั้ง Automation</a>`
+    return `<section class="shortcut-profile-shell shortcut-profile-complete"><div class="sub-header shortcut-profile-header${calmHead()}"><div></div><h2>โปรไฟล์พร้อมใช้งาน</h2><div></div></div><div class="sub-scroll shortcut-profile-scroll"><div class="shortcut-profile-success-icon" aria-hidden="true">${root.MTIcons.tile('success', { size: 'xl' })}</div><div class="shortcut-profile-copy is-centered"><h3>${escape(profile.name || 'โปรไฟล์ใหม่')}</h3><p>${escape(profile.app_label || '')} · ${escape(directionLabel(direction) || 'รูปแบบที่ยืนยันแล้ว')} · ${profile.enabled === false ? 'ปิดใช้งาน' : 'เปิดใช้งาน'}</p></div><div class="shortcut-profile-marker"><span>ใส่รหัสนี้ใน Text action ของ Automation</span><code>MT-PROFILE:${escape(profile.short_code || '')}</code><button type="button" class="cm-btn ghost" data-profile-action="copy-marker">คัดลอก</button></div><div class="shortcut-profile-instructions"><strong>ตั้ง Automation บน iPhone</strong><ol><li>เปิด Shortcuts → Automation → Notification</li><li>เพิ่ม Text action เป็น <code>MT-PROFILE:${escape(profile.short_code || '')}</code></li><li>ต่อด้วย Title, Subtitle และ Message/Body แล้ว Run Shortcut</li></ol>${guideBtn}</div></div><div class="shortcut-profile-footer"><button type="button" class="cm-btn" data-profile-action="done">เสร็จแล้ว</button></div></section>`
   }
 
   function renderConflict() {
@@ -284,7 +285,7 @@
 
   function errorMessage(error) {
     const code = String(error?.code || error?.message || error || '')
-    return ({ profile_conflict: 'มีคนแก้ไขโปรไฟล์นี้ก่อนหน้า กรุณาตรวจสอบเวอร์ชันล่าสุด', profile_unavailable: 'โปรไฟล์ไม่พร้อมใช้งานในขณะนี้', UNAUTHORIZED: 'กรุณาเข้าสู่ระบบใหม่', invalid_profile: 'ข้อมูลโปรไฟล์ไม่ถูกต้อง' })[code] || 'ลองใหม่อีกครั้ง'
+    return ({ profile_conflict: 'มีคนแก้ไขโปรไฟล์นี้ก่อนหน้า กรุณาตรวจสอบเวอร์ชันล่าสุด', profile_unavailable: 'โปรไฟล์ไม่พร้อมใช้งานในขณะนี้', UNAUTHORIZED: 'กรุณาเข้าสู่ระบบใหม่', AUTH_REQUIRED: 'กรุณาเข้าสู่ระบบก่อน', OFFLINE: 'ไม่มีการเชื่อมต่ออินเทอร์เน็ต', TIMEOUT: 'การเชื่อมต่อหมดเวลา ลองใหม่อีกครั้ง', invalid_profile: 'ข้อมูลโปรไฟล์ไม่ถูกต้อง' })[code] || 'ลองใหม่อีกครั้ง'
   }
 
   function mount(html, bind) {
@@ -315,21 +316,22 @@
     const action = screen?.querySelector?.('[data-profile-action="next"], [data-profile-action="save"]')
     if (!action) return
     const validation = validateStep(state, state.step)
-    state.errors = validation.errors
-    action.disabled = !validation.valid
-    action.setAttribute('aria-disabled', String(!validation.valid))
-    const message = Object.values(validation.errors || {})[0] || ''
-    const hint = screen.querySelector('[data-profile-action-hint], #profile-action-hint')
-    if (hint) { hint.textContent = message; hint.hidden = !message }
-    action.setAttribute('aria-describedby', message ? 'profile-action-hint' : '')
-    const fieldSelectors = {
-      appLabel: '[data-profile-field="app_label"]',
-      mustContain: '[data-profile-field="must_contain"]',
-      mustNotContain: '[data-profile-field="must_not_contain"]',
-      sample_0: '[data-profile-sample="0"]',
-      sample_1: '[data-profile-sample="1"]',
+    const hasPriorErrors = Object.keys(state.errors || {}).length > 0
+    if (hasPriorErrors) {
+      state.errors = validation.errors
+      const message = Object.values(validation.errors || {})[0] || ''
+      const hint = screen.querySelector('[data-profile-action-hint], #profile-action-hint')
+      if (hint) { hint.textContent = message; hint.hidden = !message }
+      action.setAttribute('aria-describedby', message ? 'profile-action-hint' : '')
+      const fieldSelectors = {
+        appLabel: '[data-profile-field="app_label"]',
+        mustContain: '[data-profile-field="must_contain"]',
+        mustNotContain: '[data-profile-field="must_not_contain"]',
+        sample_0: '[data-profile-sample="0"]',
+        sample_1: '[data-profile-sample="1"]',
+      }
+      Object.entries(fieldSelectors).forEach(([key, selector]) => screen.querySelector(selector)?.setAttribute('aria-invalid', String(Boolean(validation.errors?.[key]))))
     }
-    Object.entries(fieldSelectors).forEach(([key, selector]) => screen.querySelector(selector)?.setAttribute('aria-invalid', String(Boolean(validation.errors?.[key]))))
   }
 
   function bindWizard() {
