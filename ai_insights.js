@@ -418,7 +418,7 @@ const InsightEngine = (() => {
 
     // ── INS-09: Repeat Budget Overrun ─────────────────────────
     try {
-      const prevItems = (payload.budgetHistory || []).slice(0, -1)
+      const prevItems = (payload.budgetHistory || []).filter(h => h && h.month !== payload.month)
       const overCounts = {}
       prevItems.forEach(({ items }) => {
         ;(items || []).forEach(b => {
@@ -502,7 +502,8 @@ const InsightEngine = (() => {
         const totalSpent = budget.reduce((s,b) => s + (b.spent||0), 0)
         if (totalLimit > 0) {
           const remaining = totalLimit - totalSpent
-          const dailyBudget = daysLeft > 0 ? remaining / daysLeft : 0
+          const remainingDays = Math.max(1, daysLeft)
+          const dailyBudget = remaining / remainingDays
           // Compare like with like: the limits cover only budgeted categories,
           // so project the spending of those categories, not every expense.
           const monthFraction = Math.max(0.05, dayOfMonth / Math.max(1, dayOfMonth + daysLeft))
@@ -511,7 +512,9 @@ const InsightEngine = (() => {
           add('12', 'budget-forecast', {
             title: onTrack ? 'อยู่ในงบ' : 'แนวโน้มเกินงบ',
             body: onTrack
-              ? `เหลืองบ ฿${Math.max(0,Math.round(remaining)).toLocaleString('en-US')} ใน ${daysLeft} วัน — ใช้ได้วันละประมาณ ฿${Math.max(0,Math.round(dailyBudget)).toLocaleString('en-US')}`
+              ? (daysLeft === 0
+                  ? `เหลืองบ ฿${Math.max(0,Math.round(remaining)).toLocaleString('en-US')} สำหรับวันสุดท้ายของเดือน`
+                  : `เหลืองบ ฿${Math.max(0,Math.round(remaining)).toLocaleString('en-US')} ใน ${daysLeft} วัน — ใช้ได้วันละประมาณ ฿${Math.max(0,Math.round(dailyBudget)).toLocaleString('en-US')}`)
               : `คาดว่าเดือนนี้หมวดที่ตั้งงบจะใช้ ฿${Math.round(projectedBudgeted).toLocaleString('en-US')} เกินงบรวม ฿${Math.round(totalLimit).toLocaleString('en-US')}`,
             severity: onTrack ? 'positive' : 'warning', urgency: onTrack ? 2 : 5, impact: 4,
             action: { label: 'ดูงบประมาณ', fn: "App.openBudgetScreen()" },
@@ -544,7 +547,9 @@ const InsightEngine = (() => {
         ? (payload.monthly.income - payload.prevMonthly.income) / payload.prevMonthly.income * 100
         : null
       const expBig  = expDiff !== null && expDiff > 15
-      const incDown = incDiff !== null && incDiff < -10
+      // Only compare MTD income against prior full-month income late in the month
+      // so salaried users aren't falsely flagged "income dropped 100%" before payday.
+      const incDown = payload.dayOfMonth >= 25 && incDiff !== null && incDiff < -10
       if (expBig || incDown) {
         const parts = []
         if (expBig)  parts.push(`รายจ่ายเพิ่ม ${expDiff.toFixed(0)}% จากเดือนก่อน`)
@@ -562,7 +567,7 @@ const InsightEngine = (() => {
     // ── INS-14: Emergency Fund ────────────────────────────────
     try {
       const liquid = Number(payload.usable.liquid || 0)
-      const monthsWithExp = payload.history.filter(h => h.expense > 0)
+      const monthsWithExp = payload.history.filter(h => h.month !== payload.month && h.expense > 0)
       if (monthsWithExp.length >= 2) {
         const avgExp = monthsWithExp.reduce((s, h) => s + h.expense, 0) / monthsWithExp.length
         const months = liquid / avgExp
@@ -749,7 +754,6 @@ const InsightEngine = (() => {
     const store = loadStore()
     store.lastRefreshed = null
     store.payloadHash   = ''
-    store.insights      = []
     saveStore(store)
   }
 

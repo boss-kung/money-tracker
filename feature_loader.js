@@ -15,6 +15,7 @@
   }
   const states = new Map()
   const pending = new Map()
+  const loadedAssets = new Set()
   const timeoutMs = 12000
 
   function groupAssets(group) {
@@ -24,6 +25,7 @@
   }
 
   function loadScript(asset) {
+    if (loadedAssets.has(asset)) return Promise.resolve(asset)
     return new Promise((resolve, reject) => {
       const script = document.createElement('script')
       const url = new URL(asset.replace(/^\.\//, ''), baseHref)
@@ -34,7 +36,7 @@
         script.remove()
         reject(new Error(`Timed out loading ${asset}`))
       }, timeoutMs)
-      script.onload = () => { clearTimeout(timer); resolve(asset) }
+      script.onload = () => { clearTimeout(timer); loadedAssets.add(asset); resolve(asset) }
       script.onerror = () => { clearTimeout(timer); script.remove(); reject(new Error(`Failed loading ${asset}`)) }
       ;(document.head || document.documentElement).appendChild(script)
     })
@@ -43,7 +45,14 @@
   function load(group, options = {}) {
     const shouldRender = options.render !== false
     if (states.get(group) === 'ready') return Promise.resolve(true)
-    if (pending.get(group)) return pending.get(group)
+    if (pending.get(group)) {
+      const inflight = pending.get(group)
+      if (!shouldRender) return inflight
+      return inflight.then(res => {
+        try { root.App?.requestRender?.(`feature-ready:${group}`) } catch (_) {}
+        return res
+      })
+    }
     states.set(group, 'loading')
     const promise = groupAssets(group)
       .reduce((chain, asset) => chain.then(() => loadScript(asset)), Promise.resolve())

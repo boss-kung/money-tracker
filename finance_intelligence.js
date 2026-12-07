@@ -252,7 +252,14 @@ const FinanceIntelligence = (() => {
   function healthScore(ctx) {
     const liquidMonths = ctx.avgExpense > 0 ? ctx.usable.liquid / ctx.avgExpense : null
     const savingsRate = Number(ctx.monthly.savingsRate ?? 0)
-    const debtRatio = ctx.monthly.income > 0 ? ctx.credit.totals.totalLiability / ctx.monthly.income : null
+    const normalizedIncome = Number(ctx.monthly.income || 0) > 0
+      ? Number(ctx.monthly.income)
+      : Number(ctx.avgIncome || ctx.prevMonthly?.income || 0)
+    const bnplDebt = (ctx.wallets || [])
+      .filter(w => w && w.type === 'bnpl' && !w.excludeFromNetWorth && Number(w.balance || 0) < 0)
+      .reduce((s, w) => s + Math.abs(Number(w.balance || 0)), 0)
+    const totalDebt = Number(ctx.credit?.totals?.totalLiability || 0) + bnplDebt
+    const debtRatio = normalizedIncome > 0 ? totalDebt / normalizedIncome : null
     const budgetOverruns = ctx.budgets.filter(b => b.monthlyLimit > 0 && b.spent > b.monthlyLimit).length
     const goalsOnTrack = ctx.goals.filter(({goal, progress}) => {
       if (!progress) return false
@@ -260,13 +267,16 @@ const FinanceIntelligence = (() => {
       if (progress.suggestedMonthly && goal.monthlyContribution > 0 && progress.suggestedMonthly > goal.monthlyContribution * 1.2) return false
       return true
     }).length
+    const commitmentCovered = ctx.upcomingCommitted <= 0
+      ? ctx.usable.liquid > 0
+      : ctx.usable.liquid >= ctx.upcomingCommitted
     const components = {
       liquidity: liquidMonths === null ? 50 : clamp(liquidMonths / 3 * 100, 0, 100),
       savings: clamp(savingsRate / 20 * 100, 0, 100),
-      debt: debtRatio === null ? 70 : clamp((1 - debtRatio) * 100, 0, 100),
+      debt: debtRatio === null ? (totalDebt <= 0 ? 100 : 70) : clamp((1 - debtRatio) * 100, 0, 100),
       discipline: clamp(100 - budgetOverruns * 25, 0, 100),
       goals: ctx.goals.length ? clamp(goalsOnTrack / ctx.goals.length * 100, 0, 100) : 60,
-      resilience: clamp(((liquidMonths || 0) / 3 * 60) + ((ctx.upcomingCommitted > 0 && ctx.usable.liquid >= ctx.upcomingCommitted) ? 40 : 0), 0, 100),
+      resilience: clamp(((liquidMonths || 0) / 3 * 60) + (commitmentCovered ? 40 : 0), 0, 100),
     }
     const total = avg(Object.values(components))
     const grade = total >= 85 ? 'A' : total >= 70 ? 'B' : total >= 55 ? 'C' : total >= 40 ? 'D' : 'F'
@@ -309,7 +319,7 @@ const FinanceIntelligence = (() => {
     const goalForecasts = ctx.goals.map(({goal, progress}) => {
       const remaining = Number(progress?.remaining || 0)
       const contribution = Number(goal.monthlyContribution || progress?.suggestedMonthly || 0)
-      const monthsToGoal = contribution > 0 ? Math.ceil(remaining / contribution) : null
+      const monthsToGoal = remaining <= 0 ? 0 : (contribution > 0 ? Math.ceil(remaining / contribution) : null)
       return { goal, progress, monthsToGoal }
     })
     return {
@@ -514,6 +524,10 @@ const FinanceIntelligence = (() => {
   function behaviorProfile(ctx) {
     const byWeekday = Array.from({ length:7 }, () => 0)
     const postedExpenses = Calc.getPostedTransactions?.(ctx.txs)?.filter(t => t.type === 'expense') || []
+    const monthPrefix = String(ctx.month || '')
+    const monthlyExpenses = monthPrefix
+      ? postedExpenses.filter(t => String(t.date || '').startsWith(monthPrefix))
+      : postedExpenses
     postedExpenses.forEach(t => {
       const d = new Date(t.date)
       byWeekday[d.getDay()] += Calc.getExpenseLedgerAmount(t)
@@ -527,7 +541,7 @@ const FinanceIntelligence = (() => {
       const key = String(t.merchant || '').trim() || 'ไม่ระบุร้านค้า'
       merchantCounts[key] = (merchantCounts[key] || 0) + 1
     })
-    const microSpend = postedExpenses.filter(t => Calc.getExpenseLedgerAmount(t) <= 200)
+    const microSpend = monthlyExpenses.filter(t => Calc.getExpenseLedgerAmount(t) <= 200)
     const microSpendTotal = microSpend.reduce((s,t)=>s+Calc.getExpenseLedgerAmount(t),0)
     const currentTop = ctx.expenseCategories[0]
     const previousMap = new Map(ctx.previousExpenseCategories.map(c => [c.id, c]))
@@ -543,15 +557,15 @@ const FinanceIntelligence = (() => {
     }))
     const essential = classified.filter(c => c.class === 'essential').reduce((s,c)=>s+c.amount,0)
     const semiEssential = classified.filter(c => c.class === 'semi_essential').reduce((s,c)=>s+c.amount,0)
-    const discretionary = Math.max(0, ctx.monthly.expense - essential)
+    const discretionary = Math.max(0, ctx.monthly.expense - essential - semiEssential)
     const recurringMerchantNames = new Set((ctx.recurring || []).map(r => String(r.merchant || r.name || '').toLowerCase()))
     const merchantRecurrence = Object.entries(merchantCounts)
       .filter(([name, count]) => count >= 2 && !recurringMerchantNames.has(name.toLowerCase()))
       .map(([name, count]) => ({ name, count }))
       .sort((a,b)=>b.count-a.count)
     const txByDay = {}
-    postedExpenses.forEach(t => { const day = String(t.date || '').slice(-2); txByDay[day] = (txByDay[day] || 0) + Calc.getExpenseLedgerAmount(t) })
-    const merchantRules = postedExpenses.reduce((acc, t) => {
+    monthlyExpenses.forEach(t => { const day = String(t.date || '').slice(-2); txByDay[day] = (txByDay[day] || 0) + Calc.getExpenseLedgerAmount(t) })
+    const merchantRules = monthlyExpenses.reduce((acc, t) => {
       const merchant = String(t.merchant || '').toLowerCase()
       if (/netflix|spotify|youtube|apple/.test(merchant)) acc.subscriptionLike += Calc.getExpenseLedgerAmount(t)
       if (/grab|bolt|taxi/.test(merchant)) acc.transportConvenience += Calc.getExpenseLedgerAmount(t)
@@ -583,8 +597,11 @@ const FinanceIntelligence = (() => {
   function inferredArchetype(ctx) {
     const h = healthScore(ctx)
     const b = behaviorProfile(ctx)
+    const normalizedIncome = Number(ctx.monthly.income || 0) > 0
+      ? Number(ctx.monthly.income)
+      : Number(ctx.avgIncome || ctx.prevMonthly?.income || 0)
     if (h.components.liquidity < 45) return { id:'stabilizer', label:'สายตั้งหลัก', focus:'resilience' }
-    if (ctx.credit?.totals?.totalLiability > Math.max(1, ctx.monthly.income) * 0.5) return { id:'debt_clearer', label:'สายเคลียร์หนี้', focus:'debt' }
+    if (normalizedIncome > 0 && (ctx.credit?.totals?.totalLiability || 0) > normalizedIncome * 0.5) return { id:'debt_clearer', label:'สายเคลียร์หนี้', focus:'debt' }
     if ((ctx.goals || []).length >= 2) return { id:'goal_builder', label:'สายพิชิตเป้าหมาย', focus:'goals' }
     if ((ctx.assets?.netWorth || 0) > (ctx.avgExpense || 0) * 6) return { id:'wealth_builder', label:'สายต่อยอดสินทรัพย์', focus:'growth' }
     if ((b.discretionaryRatio || 0) > 0.45) return { id:'optimizer', label:'สายปรับพฤติกรรม', focus:'discipline' }
@@ -631,7 +648,9 @@ const FinanceIntelligence = (() => {
 
   function sharedFinance(state = {}) {
     const bills = state.splitBills || []
-    const people = new Map((state.splitPeople || []).map(p => [p.id, p]))
+    const peopleList = state.splitPeople || []
+    const people = new Map(peopleList.map(p => [p.id, p]))
+    const defaultSelfId = String(peopleList.find(p => p && (p.isSelf || p.isOwner))?.id || '')
     let receivable = 0
     let payable = 0
     let sharedExpense = 0
@@ -641,14 +660,25 @@ const FinanceIntelligence = (() => {
         const result = typeof SplitBillCalc !== 'undefined' ? SplitBillCalc.calcResult(bill) : null
         if (!result) return
         sharedExpense += Number(result.finalTotal || 0)
-        ;(result.personResults || []).forEach(p => {
-          balances[p.id] = (balances[p.id] || 0) + Number(p.net || 0)
+        if (bill.settled) return
+        const ownerId = String(bill.ownerPersonId || defaultSelfId || '')
+        if (!ownerId) return
+        ;(result.transfers || []).forEach(t => {
+          const amt = Number(t.amount || 0)
+          if (!(amt > 0.005)) return
+          if (String(t.to) === ownerId) {
+            const otherId = String(t.from)
+            balances[otherId] = (balances[otherId] || 0) + amt
+          } else if (String(t.from) === ownerId) {
+            const otherId = String(t.to)
+            balances[otherId] = (balances[otherId] || 0) - amt
+          }
         })
       } catch(_) {}
     })
     Object.values(balances).forEach(v => {
-      if (v > 0) receivable += v
-      if (v < 0) payable += Math.abs(v)
+      if (v > 0.005) receivable += v
+      if (v < -0.005) payable += Math.abs(v)
     })
     const rows = Object.entries(balances).map(([id, net]) => ({
       id, name:people.get(id)?.name || 'ไม่ทราบชื่อ', net:round2(net),
@@ -1059,7 +1089,8 @@ const FinanceIntelligence = (() => {
   }
 
   function recommendationFeedback(id, rating, meta = {}) {
-    const normalizedRating = FEEDBACK_RATINGS.has(rating) ? rating : 'helpful'
+    const mapped = rating === 'not_helpful' ? 'not_relevant' : rating
+    const normalizedRating = FEEDBACK_RATINGS.has(mapped) ? mapped : 'not_relevant'
     const list = loadJson(FEEDBACK_KEY, [])
     const next = list.filter(x => !(x.id === id && x.rating === normalizedRating))
     next.push({
@@ -1084,6 +1115,7 @@ const FinanceIntelligence = (() => {
       if (r.rating === 'already_knew') cur.already_knew++
       if (r.rating === 'acted') cur.acted++
       if (r.rating === 'snoozed') cur.snoozed++
+      if (r.rating === 'hide_type') cur.hide_type++
       map.set(r.id, cur)
     })
     return map

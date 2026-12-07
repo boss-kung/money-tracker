@@ -132,7 +132,8 @@ const Storage = {
     try {
       const existingRaw = localStorage.getItem(LOCAL_STATE_LOCK_KEY)
       if (existingRaw) {
-        const existing = JSON.parse(existingRaw)
+        let existing = null
+        try { existing = JSON.parse(existingRaw) } catch (_) { existing = null }
         if (existing?.owner && existing.owner !== owner && Number(existing.expiresAt) > now) return null
       }
       localStorage.setItem(LOCAL_STATE_LOCK_KEY, JSON.stringify(lock))
@@ -244,12 +245,25 @@ const Storage = {
     return clean
   },
 
+  _isAllowedImportedField(collection, key, val) {
+    const path = String(collection || '')
+    if (key === 'code' && (path === 'privileges' || path.startsWith('privileges.'))) {
+      return typeof val === 'string' && !/^\s*javascript:/i.test(val)
+    }
+    if (key === 'oneOffExpense' && (path === 'financialLifePlans' || path.startsWith('financialLifePlans.'))) {
+      return typeof val === 'number' && Number.isFinite(val)
+    }
+    return false
+  },
+
   _normalizeImportedValue(value, collection) {
     if (Array.isArray(value)) return Storage._normalizeImportedArray(value, collection)
     if (!value || typeof value !== 'object') return value
     const clean = {}
     for (const key of Object.keys(value)) {
-      if (/^(?:on[a-z]+|action|open|skip|handler|fn|code)$/i.test(key)) continue
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue
+      if (typeof value[key] === 'function') continue
+      if (/^(?:on[a-z]+|action|open|skip|handler|fn|code)$/i.test(key) && !Storage._isAllowedImportedField(collection, key, value[key])) continue
       clean[key] = Storage._normalizeImportedValue(value[key], `${collection}.${key}`)
     }
     return clean
@@ -392,6 +406,14 @@ const Storage = {
     if (Storage.hydrationStatus?.recoveryMode && !Storage._recoveryWriteAuthorized) {
       Storage.lastSaveError = { key, message: 'recovery mode blocks implicit writes', at: new Date().toISOString() }
       return false
+    }
+    const isManagedKey = Object.values(COLLECTIONS).some(descriptor => descriptor.key === key)
+    if (isManagedKey && !Storage._recoveryWriteAuthorized) {
+      const currentMeta = Storage._readStateMeta()
+      const baselineRevision = Number(Storage.stateRevision || 0)
+      if (Storage.isStale || currentMeta.revision !== baselineRevision) {
+        return Storage._rejectStaleSave(baselineRevision, currentMeta.revision)
+      }
     }
     if (!Storage.isLocalStorageWritable()) {
       Storage.lastSaveError = { key, message: 'localStorage unavailable', at: new Date().toISOString() }
@@ -589,10 +611,15 @@ const Storage = {
       })
     }
     let committed = false
+    let staleRejected = false
+    let didWrite = false
     let saveError = null
     try {
       const lockedMeta = Storage._readStateMeta()
-      if (lockedMeta.revision !== baselineRevision) return Storage._rejectStaleSave(baselineRevision, lockedMeta.revision)
+      if (lockedMeta.revision !== baselineRevision) {
+        staleRejected = true
+        return Storage._rejectStaleSave(baselineRevision, lockedMeta.revision)
+      }
       previous.set(LOCAL_STATE_META_KEY, localStorage.getItem(LOCAL_STATE_META_KEY))
       entries.forEach(([name, descriptor]) => {
         const value = state[name] !== undefined
@@ -604,7 +631,10 @@ const Storage = {
       for (const [key, payload] of serialized) {
         // The full snapshot remains available for verification and rollback.
         // Avoid synchronous storage writes for collections that did not change.
-        if (previous.get(key) !== payload) localStorage.setItem(key, payload)
+        if (previous.get(key) !== payload) {
+          didWrite = true
+          localStorage.setItem(key, payload)
+        }
         if (localStorage.getItem(key) !== payload) throw new Error(`readback mismatch after save: ${key}`)
       }
       const requiredVerificationKeys = requestedNames
@@ -617,6 +647,7 @@ const Storage = {
         writerId: Storage._writerId,
         savedAt: new Date().toISOString(),
       }
+      didWrite = true
       localStorage.setItem(LOCAL_STATE_META_KEY, Storage._stringify(nextMeta))
       if (localStorage.getItem(LOCAL_STATE_META_KEY) !== Storage._stringify(nextMeta)) {
         throw new Error('state metadata readback mismatch after save')
@@ -625,7 +656,7 @@ const Storage = {
     } catch (e) {
       saveError = e
     } finally {
-      if (!committed) {
+      if (!committed && !staleRejected && (didWrite || _quotaRetried)) {
         // Best-effort rollback restores the last coherent snapshot. Existing values
         // are never replaced by a partially-written state when one key fails.
         restoreSnapshot(rollbackSnapshot)

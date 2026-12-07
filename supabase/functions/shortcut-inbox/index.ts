@@ -71,10 +71,11 @@ function cursor(value: string | null): { acceptedAt: string; id: string } | null
   if (!value) return null
   const separator = value.lastIndexOf(',')
   if (separator < 1) throw new InboxRequestError(400, 'invalid_cursor')
-  const acceptedAt = value.slice(0, separator)
+  const rawAcceptedAt = value.slice(0, separator)
   const id = uuid(value.slice(separator + 1))
-  if (Number.isNaN(Date.parse(acceptedAt))) throw new InboxRequestError(400, 'invalid_cursor')
-  return { acceptedAt, id }
+  const parsedMs = Date.parse(rawAcceptedAt)
+  if (Number.isNaN(parsedMs)) throw new InboxRequestError(400, 'invalid_cursor')
+  return { acceptedAt: new Date(parsedMs).toISOString(), id }
 }
 
 async function parseBody(req: Request): Promise<Record<string, unknown>> {

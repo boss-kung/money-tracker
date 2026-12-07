@@ -61,8 +61,9 @@ const Calc = {
 
   labelDate(dateStr) {
     if (!dateStr) return ''
-    const today = (typeof getTODAY === 'function') ? getTODAY() : TODAY
-    const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1)
+    const today = (typeof getTODAY === 'function') ? getTODAY() : Calc.todayLocalISO()
+    const [ty, tm, td] = String(today).split('-').map(Number)
+    const yesterday = new Date(ty, tm - 1, td - 1)
     const yStr = `${yesterday.getFullYear()}-${String(yesterday.getMonth()+1).padStart(2,'0')}-${String(yesterday.getDate()).padStart(2,'0')}`
     if (dateStr === today)  return 'วันนี้'
     if (dateStr === yStr)   return 'เมื่อวาน'
@@ -109,11 +110,16 @@ const Calc = {
   getDaysUntilDate(dateStr, refDate = null) {
     const [y, m, d] = String(dateStr || '').split('-').map(Number)
     if (!y || !m || !d) return { daysLeft: 0, dueStr: '' }
-    const due = new Date(y, m - 1, d)
-    const base = refDate ? new Date(refDate) : new Date()
+    let base
+    if (typeof refDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(refDate)) {
+      const [ry, rm, rd] = refDate.split('-').map(Number)
+      base = new Date(ry, rm - 1, rd)
+    } else {
+      base = refDate ? new Date(refDate) : new Date()
+    }
     const today = new Date(base.getFullYear(), base.getMonth(), base.getDate())
-    const dueDate = new Date(due.getFullYear(), due.getMonth(), due.getDate())
-    const daysLeft = Math.ceil((dueDate - today) / 86400000)
+    const dueDate = new Date(y, m - 1, d)
+    const daysLeft = Math.round((dueDate - today) / 86400000)
     const months = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.']
     return { daysLeft, dueStr: `${dueDate.getDate()} ${months[dueDate.getMonth()]}`, dateStr: `${dueDate.getFullYear()}-${String(dueDate.getMonth()+1).padStart(2,'0')}-${String(dueDate.getDate()).padStart(2,'0')}` }
   },
@@ -223,10 +229,11 @@ const Calc = {
   // existing data that has no scheduled field).
   // A scheduled transaction whose date has arrived is also treated as posted.
   isPostedTx(t) {
-    const todayStr = (typeof getTODAY === 'function' ? getTODAY() : new Date().toISOString().slice(0, 10))
+    const todayStr = (typeof getTODAY === 'function' ? getTODAY() : Calc.todayLocalISO())
     if (globalThis.MTLedger?.isPostedTx) return globalThis.MTLedger.isPostedTx(t, todayStr)
-    if (!t || t.scheduled !== true) return true
-    return String(t.date || '') <= todayStr
+    if (!t) return false
+    const d = String(t.date || '')
+    return !d || d <= todayStr
   },
 
   getExpenseLedgerAmount(t) {
@@ -293,9 +300,10 @@ const Calc = {
     })
   },
 
-  getMonthlyIncomeExpense(transactions, month, loans = [], wallets = []) {
+  getMonthlyIncomeExpense(transactions, month, loans = [], wallets = [], cryptoTransactions = []) {
     const txns = Calc.getMonthlyTransactions(transactions, month)
     const walletTypes = new Map((Array.isArray(wallets) ? wallets : []).map(wallet => [String(wallet?.id || ''), String(wallet?.type || '').toLowerCase()]))
+    const isDebtWallet = id => ['credit', 'bnpl'].includes(walletTypes.get(String(id || '')))
     let income = 0
     let expense = 0
     let cashInflow = 0
@@ -309,44 +317,70 @@ const Calc = {
         const amount = Number(t.amount || 0)
         if (Calc.isReimbursementTx(t)) reimbursementInflow += amount
         else income += amount
-        if (!['credit', 'bnpl'].includes(walletTypes.get(String(t.walletId || '')))) cashInflow += amount
+        if (!isDebtWallet(t.walletId)) cashInflow += amount
       }
       else if (t.type === 'expense') {
         const personalAmount = Calc.getExpenseLedgerAmount(t)
         expense += personalAmount
         // The wallet pays the stored cash amount; shared-expense allocation is
         // a personal reporting view and must not make the cash outflow smaller.
-        const walletType = walletTypes.get(String(t.walletId || ''))
-        if (!['credit', 'bnpl'].includes(walletType)) {
+        if (!isDebtWallet(t.walletId)) {
           cashOutflow += Number(t.cashAmount ?? t.amount ?? personalAmount) || 0
         }
       }
-      else if (t.type === 'transfer') transfer += Number(t.amount || 0)
+      else if (t.type === 'transfer') {
+        const amount = Number(t.amount || 0)
+        transfer += amount
+        if (walletTypes.size > 0) {
+          const fromDebt = isDebtWallet(t.walletId)
+          const toDebt = isDebtWallet(t.toWalletId)
+          if (fromDebt && !toDebt) cashInflow += amount
+          else if (!fromDebt && toDebt) cashOutflow += amount
+        }
+      }
       else if (t.type === 'cc_payment') {
         const amount = Calc.getCCPaymentCashAmount(t)
         ccPayment += amount
-        cashOutflow += amount
+        if (!isDebtWallet(t.walletId)) cashOutflow += amount
       }
       else if (t.type === 'bnpl_payment') {
         const amount = Number(t.amount || 0)
         bnplPayment += amount
-        cashOutflow += amount
+        if (!isDebtWallet(t.walletId)) cashOutflow += amount
       }
       else if (t.type === 'investment_buy') cashOutflow += Number(t.amount || 0)
       else if (t.type === 'investment_sell') cashInflow += Number(t.amount || 0)
     })
     // Loans are ledger movements rather than normal income/expense
     // transactions: principal leaves the lending wallet and repayments return
-    // to the selected wallet. Include only posted dated activity in the month.
+    // to the selected wallet, capped at principal like MTLedger.compute.
     ;(Array.isArray(loans) ? loans : []).forEach(loan => {
-      if (String(loan?.date || '').startsWith(month) && Calc.isPostedTx(loan)) {
-        cashOutflow += Math.max(0, Number(loan.amount || 0))
+      if (!loan || !Calc.isPostedTx(loan)) return
+      let remaining = Math.max(0, Calc.roundMoney(loan.amount || 0))
+      if (String(loan?.date || '').startsWith(month)) {
+        cashOutflow += remaining
       }
-      ;(Array.isArray(loan?.repayments) ? loan.repayments : []).forEach(repayment => {
-        if (String(repayment?.date || '').startsWith(month) && Calc.isPostedTx(repayment)) {
-          cashInflow += Math.max(0, Number(repayment.amount || 0))
-        }
-      })
+      ;[...(Array.isArray(loan?.repayments) ? loan.repayments : [])]
+        .filter(repayment => repayment && Calc.isPostedTx(repayment) && (!loan.date || !repayment.date || String(repayment.date) >= String(loan.date)))
+        .sort((a, b) => String(a?.date || '').localeCompare(String(b?.date || '')))
+        .forEach(repayment => {
+          const credited = Math.min(remaining, Math.max(0, Calc.roundMoney(repayment.amount || 0)))
+          if (!(credited > 0)) return
+          if (String(repayment?.date || '').startsWith(month)) {
+            cashInflow += credited
+          }
+          remaining = Calc.roundMoney(remaining - credited)
+        })
+    })
+    ;(Array.isArray(cryptoTransactions) ? cryptoTransactions : []).forEach(trade => {
+      if (!trade || !String(trade.date || '').startsWith(month) || !Calc.isPostedTx(trade)) return
+      const delta = globalThis.MTLedger?.getCryptoTradeCashDelta
+        ? globalThis.MTLedger.getCryptoTradeCashDelta(trade)
+        : (trade.cashLedger === true && trade.sourceWalletId && Number.isFinite(Number(trade.cashDeltaTHB))
+            ? Calc.roundMoney(Number(trade.cashDeltaTHB))
+            : 0)
+      if (delta > 0) cashInflow += delta
+      else if (delta < 0) cashOutflow += Math.abs(delta)
     })
     const netCashflow = income - expense
     const cashNetCashflow = cashInflow - cashOutflow
@@ -487,12 +521,19 @@ const Calc = {
       if (!w || w.excludeFromNetWorth) return
       const type = String(w.type || '').toLowerCase()
       const value = Number(w.balance || 0)
-      if (['cash', 'bank', 'ewallet', 'saving'].includes(type)) cash += Math.max(0, value)
-      else if (type === 'gold') gold += Math.max(0, value)
-      else if (type === 'fcd') fcd += Math.max(0, value)
-      else if (type === 'credit') liabilities += Math.abs(Math.min(0, value))
-      else if (type === 'bnpl') liabilities += Math.abs(Math.min(0, value))
-      else if (type !== 'crypto') investment += Math.max(0, value)
+      if (type === 'credit' || type === 'bnpl') {
+        liabilities += Math.abs(Math.min(0, value))
+        return
+      }
+      if (type === 'crypto') return
+      if (value < 0) {
+        liabilities += Math.abs(value)
+        return
+      }
+      if (['cash', 'bank', 'ewallet', 'saving'].includes(type)) cash += value
+      else if (type === 'gold') gold += value
+      else if (type === 'fcd') fcd += value
+      else investment += value
     })
     const crypto = Math.max(0, Number(cryptoTotal || 0))
     const assets = cash + investment + gold + fcd + crypto
@@ -647,7 +688,11 @@ const Calc = {
   },
 
   getTotalAvailableCash(state) {
-    return Math.round((Calc.getTotalActualSpendableCash(state) - Calc.getUpcomingReservedTotal(state)) * 100) / 100
+    const spendableIds = new Set(Calc.getSpendableCashWallets(state).map(w => String(w.id || '')))
+    const reserved = Math.round(Calc.getPendingUpcomingBills(state)
+      .filter(bill => !bill.walletId || spendableIds.has(String(bill.walletId)))
+      .reduce((sum, bill) => sum + Number(bill.amount || 0), 0) * 100) / 100
+    return Math.round((Calc.getTotalActualSpendableCash(state) - reserved) * 100) / 100
   },
 
   getWalletAvailableBalance(state, wallet) {

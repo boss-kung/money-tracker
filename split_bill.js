@@ -661,9 +661,10 @@
 
   // Calm: the same message without emoji (the copy people paste in chat).
   function _lineText(bill, result) {
+    const totalPaid = r2((result.personResults || []).reduce((s, p) => s + Number(p.paid || 0), 0))
     const transferLines = result.transfers.length
       ? result.transfers.map(t => `• ${t.fromName} โอนให้ ${t.toName} ${fmtRaw(t.amount)}`).join('\n')
-      : 'ทุกคนจ่ายครบแล้ว ไม่ต้องโอนกัน'
+      : (result.finalTotal > 0.005 && totalPaid <= 0.005 ? 'ยังไม่ได้ระบุคนจ่าย' : 'ทุกคนจ่ายครบแล้ว ไม่ต้องโอนกัน')
     return [
       `${bill.title || 'หารบิล'} · ${thaiDate(bill.date)}`,
       '',
@@ -744,7 +745,9 @@
     const owe = ownerNet < -0.005 ? r2(Object.values(oweTo).reduce((sum, v) => sum + v, 0)) : 0
     const settlements = receivable?.transferSettlements || []
     const settledCount = settlements.filter(x => Number(x.remaining || 0) <= 0.005).length
-    const done = !result.transfers.length || ((!!receivable || ownerNet < -0.005) && waiting <= 0.005 && owe <= 0.005)
+    const totalPaid = r2((result.personResults || []).reduce((s, p) => s + Number(p.paid || 0), 0))
+    const hasPaid = result.finalTotal <= 0.005 || Math.abs(r2(totalPaid - result.finalTotal)) <= 0.5 || totalPaid > result.finalTotal
+    const done = hasPaid && (!result.transfers.length || ((!!receivable || ownerNet < -0.005) && waiting <= 0.005 && owe <= 0.005))
     return { result, total, ownerId, linkState, receivable, waiting, owe, oweTo, paidBack, settlements, settledCount, done }
   }
 
@@ -1555,7 +1558,9 @@
   App._sbPayAll = function (personId) {
     _sbSavePayments()
     const { finalTotal } = runPipeline(itemSubtotal(_draft), _draft.pipeline, _draft.rounding)
-    _draft.payments[personId] = finalTotal
+    ;(_draft.peopleIds || []).forEach(id => {
+      _draft.payments[id] = String(id) === String(personId) ? finalTotal : 0
+    })
     _sbStep5(noAnim)
   }
 
@@ -1858,9 +1863,10 @@
     const I = window.MTIcons
     const result = calcResult(_draft)
     const copyText = _lineText(_draft, result)
+    const totalPaid = r2((result.personResults || []).reduce((s, p) => s + Number(p.paid || 0), 0))
     const transfers = result.transfers.length
       ? result.transfers.map(t => `<div class="cm-row sb-transfer-row"><div class="cm-row-main"><span class="cm-row-title">${esc(t.fromName)} โอนให้ ${esc(t.toName)}</span></div><b class="cm-num">${fmt(t.amount)}</b></div>`).join('')
-      : '<p class="cm-caption sb-hint">ทุกคนจ่ายครบตามส่วนแล้ว ไม่ต้องโอนกัน</p>'
+      : `<p class="cm-caption sb-hint">${result.finalTotal > 0.005 && totalPaid <= 0.005 ? 'ยังไม่ได้ระบุคนจ่าย' : 'ทุกคนจ่ายครบตามส่วนแล้ว ไม่ต้องโอนกัน'}</p>`
     const shares = result.personResults.map(p => `<div class="sb-fact"><span>${esc(p.name)}</span><b class="cm-num">${fmt(p.finalShare)}</b></div>`).join('')
     const warns = result.warnings.map(w => `<div class="sb-warn" role="note">${I.glyph('warn', 18)}<span>${esc(w)}</span></div>`).join('')
     sbWizOpenCalm(`${sbWizHeadCalm('App._sbBack()')}

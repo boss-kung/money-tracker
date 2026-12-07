@@ -131,7 +131,7 @@ async function updateProfile(supabase: AdminClientLike, userId: string, profileI
   if (typeof enabled !== 'boolean') throw new ProfileRequestError(400, 'invalid_profile')
   const format = Number(row.format_version)
   const rule = archive ? await decryptRule(row, userId, deps) : compiledRule(body)
-  const encrypted = archive ? { ciphertext: bytesFromDatabase(row.rule_ciphertext), iv: bytesFromDatabase(row.rule_iv), keyVersion: Number(row.rule_encryption_key_version) } : await encryptRule(rule, profileId, userId, format, expected + 1, deps)
+  const encrypted = await encryptRule(rule, profileId, userId, format, expected + 1, deps)
   const result = await supabase.rpc('mt_shortcut_update_profile', { p_user_id: userId, p_profile_id: profileId, p_expected_version: expected, p_name: name, p_app_label: appLabel, p_enabled: enabled, p_format_version: format, p_rule_ciphertext: byteaHex(encrypted.ciphertext), p_rule_iv: byteaHex(encrypted.iv), p_rule_encryption_key_version: encrypted.keyVersion, p_now: deps.now().toISOString() })
   if (result.error) throw result.error
   return { ...metadata({ ...row, name, app_label: appLabel, enabled, disabled_at: enabled ? null : row.disabled_at || deps.now().toISOString(), profile_version: Number(result.data || expected + 1), updated_at: deps.now().toISOString() }) }

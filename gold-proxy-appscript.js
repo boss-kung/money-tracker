@@ -157,10 +157,13 @@ function toNumber_(value) {
 
 function output_(payload, callback) {
   const json = JSON.stringify(payload);
+  const safeCallback = typeof callback === 'string' && /^[A-Za-z_$][A-Za-z0-9_$.]{0,63}$/.test(callback.trim())
+    ? callback.trim()
+    : '';
 
-  if (callback) {
+  if (safeCallback) {
     return ContentService
-      .createTextOutput(callback + '(' + json + ');')
+      .createTextOutput('/**/' + safeCallback + '(' + json + ');')
       .setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
 

@@ -47,13 +47,25 @@ export async function requireAuthenticatedUserId(req: Request): Promise<string> 
   return userId
 }
 
+function constantTimeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder()
+  const left = enc.encode(a)
+  const right = enc.encode(b)
+  let diff = left.length ^ right.length
+  const len = Math.max(left.length, right.length)
+  for (let i = 0; i < len; i++) {
+    diff |= (left[i] ?? 0) ^ (right[i] ?? 0)
+  }
+  return diff === 0
+}
+
 export function requireCronSecret(req: Request): void {
   const expected = Deno.env.get('MT_NOTIFICATION_CRON_SECRET')
   const supplied = req.headers.get('x-mt-cron-secret')
   if (!expected || expected.length < 16) {
     throw new Error('MT_NOTIFICATION_CRON_SECRET is not configured')
   }
-  if (!supplied || supplied !== expected) throw new RequestAuthError('Unauthorized', 401)
+  if (!supplied || !constantTimeEqual(supplied, expected)) throw new RequestAuthError('Unauthorized', 401)
 }
 
 export async function requireInstallOwnership(

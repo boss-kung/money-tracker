@@ -75,14 +75,15 @@ function isImmutableAsset(request) {
   return self.MT_RELEASE.immutableFiles.includes(path)
 }
 
-async function cacheFirstImmutable(request) {
+async function cacheFirstImmutable(request, event) {
   const cache = await caches.open(CACHE_NAME)
   const cached = await matchCached(request)
-  // Serve immutable code/fonts immediately; keep a background revalidation so
-  // the next navigation receives the newest release without blocking this one.
+  // Serve immutable fonts immediately; keep a background revalidation so
+  // the next navigation receives updates without blocking this one.
   const revalidate = fetch(request).then(response => putIfUsable(cache, request, response)).catch(() => null)
   if (cached) {
-    revalidate.catch(() => null)
+    if (event?.waitUntil) event.waitUntil(revalidate)
+    else revalidate.catch(() => null)
     return cached
   }
   return (await revalidate) || Response.error()
@@ -99,23 +100,32 @@ function isAppShellNavigation(request) {
   return path === scope || path === `${scope}index.html`
 }
 
-async function cacheFirstNavigation(request) {
+async function cacheFirstNavigation(request, event) {
   const cache = await caches.open(CACHE_NAME)
   const cached = await matchCached(request, isAppShellNavigation(request) ? './index.html' : '')
   const fresh = fetch(request, { cache: 'reload' })
     .then(response => putIfUsable(cache, request, response))
     .catch(() => null)
-  if (cached) return cached
+  if (cached) {
+    if (event?.waitUntil) event.waitUntil(fresh)
+    else fresh.catch(() => null)
+    return cached
+  }
   return (await fresh) || (await caches.match('./index.html', { ignoreSearch: true })) || Response.error()
 }
 
-async function staleWhileRevalidate(request) {
+async function staleWhileRevalidate(request, event) {
   const cache = await caches.open(CACHE_NAME)
   const cached = await matchCached(request)
   const fresh = fetch(request)
     .then(response => putIfUsable(cache, request, response))
     .catch(() => null)
-  return cached || fresh || caches.match('./index.html', { ignoreSearch: true })
+  if (cached) {
+    if (event?.waitUntil) event.waitUntil(fresh)
+    else fresh.catch(() => null)
+    return cached
+  }
+  return (await fresh) || Response.error()
 }
 
 self.addEventListener('install', event => {
@@ -176,10 +186,12 @@ self.addEventListener('notificationclick', event => {
   const targetUrl = notificationTargetUrl(data, action)
   event.waitUntil((async () => {
     const windowClients = await clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const scopePath = new URL('./', self.location.href).pathname
+    const target = new URL(targetUrl)
     for (const client of windowClients) {
       const url = new URL(client.url)
-      const target = new URL(targetUrl)
-      if (url.origin === target.origin && url.pathname === target.pathname) {
+      const sameAppShell = url.pathname === target.pathname || url.pathname === scopePath || url.pathname === `${scopePath}index.html`
+      if (url.origin === target.origin && sameAppShell) {
         await client.focus()
         // postMessage is reliable on iOS PWA; client.navigate() often fails silently
         try { client.postMessage({ type: 'NOTIFICATION_NAVIGATE', route }) } catch (_) {}
@@ -200,12 +212,12 @@ self.addEventListener('fetch', event => {
   const isCoreCode = self.MT_RELEASE.networkFirstFiles.includes(path)
 
   if (acceptsHtml) {
-    event.respondWith(cacheFirstNavigation(request))
+    event.respondWith(cacheFirstNavigation(request, event))
     return
   }
 
   if (isImmutableAsset(request)) {
-    event.respondWith(cacheFirstImmutable(request))
+    event.respondWith(cacheFirstImmutable(request, event))
     return
   }
 
@@ -214,5 +226,5 @@ self.addEventListener('fetch', event => {
     return
   }
 
-  event.respondWith(staleWhileRevalidate(request))
+  event.respondWith(staleWhileRevalidate(request, event))
 })

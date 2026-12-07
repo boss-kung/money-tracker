@@ -249,11 +249,18 @@
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null
     bootMark(`${name}.start`, { timeoutMs })
     try {
+      let token = scope.accessToken
+      if (typeof window !== 'undefined' && typeof window.MTAuthSync?.ensureFreshSession === 'function') {
+        try {
+          const fresh = await window.MTAuthSync.ensureFreshSession()
+          if (fresh?.access_token && isCurrentNotificationScope(scope)) token = fresh.access_token
+        } catch (_) {}
+      }
       const response = await fetch(`${cfg.functionsUrl}/${name}`, {
         method: 'POST',
         headers: {
           apikey: cfg.supabaseAnonKey,
-          Authorization: `Bearer ${scope.accessToken}`,
+          Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({

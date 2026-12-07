@@ -1,5 +1,5 @@
 import { deliverClaimedNotification } from '../_shared/notification_delivery.ts'
-import { evaluateNotificationRule } from '../_shared/notification_rules.ts'
+import { calendarDaysBetween, effectiveDaysLeft, evaluateNotificationRule } from '../_shared/notification_rules.ts'
 import { adminClient, requestErrorStatus, requireCronSecret } from '../_shared/supabase.ts'
 import { sendWebPush } from '../_shared/webpush.ts'
 import type { WebPushSubscription } from '../_shared/webpush.ts'
@@ -62,21 +62,27 @@ function isInCurrentWindow(ruleMinutes: number | null, nowMinutes: number) {
 
 function daysSince(dateIso: string | null, today: string) {
   if (!dateIso) return Number.POSITIVE_INFINITY
-  const date = new Date(dateIso)
-  const ref = new Date(`${today}T00:00:00+07:00`)
+  const raw = String(dateIso).trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const diff = calendarDaysBetween(raw, today)
+    return diff === null ? Number.POSITIVE_INFINITY : diff
+  }
+  const date = new Date(raw)
   if (Number.isNaN(date.getTime())) return Number.POSITIVE_INFINITY
-  return Math.floor((ref.getTime() - date.getTime()) / 86400000)
+  const bkkDate = new Date(date.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  const diff = calendarDaysBetween(bkkDate, today)
+  return diff === null ? Number.POSITIVE_INFINITY : diff
 }
 
 function shouldSend(rule: RuleRow, snapshot: SnapshotRow | undefined, now = bangkokParts()) {
   const config = rule.trigger_config || {}
   const time = minutesOf(config.time || '09:00')
   const todayDedupe = `custom-rule:${rule.rule_id}:${now.date}`
-  const snapshotTriggers = new Set(['no_transaction_today', 'upcoming_bill_due', 'credit_card_due', 'backup_stale', 'no_tx_streak', 'budget_over', 'recurring_due_today', 'privilege_expiry'])
+  // Only budget_over and recurring_due_today strictly require a same-day snapshot;
+  // other snapshot triggers age dates or infer zero activity when the user didn't open the app today.
+  const sameDaySnapshotTriggers = new Set(['budget_over', 'recurring_due_today'])
   if (['credit_card_due','upcoming_bill_due'].includes(rule.trigger_type)) return evaluateNotificationRule({rule,snapshot,nowBangkok:now}).dedupeKey
-  // A stale snapshot describes a previous local day. Never send a data-driven
-  // notification from it; the next client sync will make the decision again.
-  if (snapshotTriggers.has(rule.trigger_type) && snapshot?.snapshot_date !== now.date) return ''
+  if (sameDaySnapshotTriggers.has(rule.trigger_type) && snapshot?.snapshot_date !== now.date) return ''
 
   if (rule.trigger_type === 'daily_time') {
     return isInCurrentWindow(time, now.minutes) ? todayDedupe : ''
@@ -92,7 +98,11 @@ function shouldSend(rule: RuleRow, snapshot: SnapshotRow | undefined, now = bang
   }
   if (rule.trigger_type === 'no_transaction_today') {
     if (!isInCurrentWindow(time, now.minutes)) return ''
-    return Number(snapshot?.today_tx_count || 0) === 0 ? todayDedupe : ''
+    if (!snapshot?.snapshot_date || snapshot.snapshot_date > now.date) return ''
+    if (snapshot.snapshot_date < now.date) {
+      return snapshot.last_tx_date === now.date ? '' : todayDedupe
+    }
+    return Number(snapshot.today_tx_count || 0) === 0 ? todayDedupe : ''
   }
   if (rule.trigger_type === 'upcoming_bill_due') {
     if (!isInCurrentWindow(time, now.minutes)) return ''
@@ -108,8 +118,9 @@ function shouldSend(rule: RuleRow, snapshot: SnapshotRow | undefined, now = bang
   }
   if (rule.trigger_type === 'backup_stale') {
     if (!isInCurrentWindow(time, now.minutes)) return ''
+    if (!snapshot?.snapshot_date || snapshot.snapshot_date > now.date) return ''
     const staleDays = Math.max(1, Number(config.staleDays || 30))
-    return daysSince(snapshot?.last_exported_at || null, now.date) >= staleDays
+    return daysSince(snapshot.last_exported_at || null, now.date) >= staleDays
       ? `custom-rule:${rule.rule_id}:backup:${now.date}:${staleDays}`
       : ''
   }
@@ -124,8 +135,9 @@ function shouldSend(rule: RuleRow, snapshot: SnapshotRow | undefined, now = bang
     return weekdays.includes(now.weekday) && isInCurrentWindow(time, now.minutes) ? todayDedupe : ''
   }
   if (rule.trigger_type === 'no_tx_streak') {
+    if (!snapshot?.snapshot_date || snapshot.snapshot_date > now.date) return ''
     const streakDays = Math.max(1, Number(config.streakDays || 3))
-    return daysSince(snapshot?.last_tx_date || null, now.date) >= streakDays && isInCurrentWindow(time, now.minutes)
+    return daysSince(snapshot.last_tx_date || null, now.date) >= streakDays && isInCurrentWindow(time, now.minutes)
       ? `custom-rule:${rule.rule_id}:streak:${now.date}:${streakDays}`
       : ''
   }
@@ -145,8 +157,12 @@ function shouldSend(rule: RuleRow, snapshot: SnapshotRow | undefined, now = bang
   }
   if (rule.trigger_type === 'privilege_expiry') {
     if (!isInCurrentWindow(time, now.minutes)) return ''
+    if (!snapshot?.snapshot_date || snapshot.snapshot_date > now.date) return ''
     const daysBefore = Number(config.daysBefore ?? 3)
-    const hasMatch = (snapshot?.privileges_expiring || []).some(p => Number(p.daysLeft) === daysBefore)
+    const hasMatch = (snapshot.privileges_expiring || []).some(p => {
+      const days = effectiveDaysLeft({ daysLeft: Number(p.daysLeft), snapshotDate: snapshot.snapshot_date, today: now.date })
+      return days !== null && days === daysBefore
+    })
     return hasMatch ? `custom-rule:${rule.rule_id}:priv:${now.date}:${daysBefore}` : ''
   }
   return ''

@@ -80,13 +80,15 @@
 
     create(data) {
       const date = data.date || today()
+      const amount = Number(data.amount)
+      if (!Number.isFinite(amount) || !(amount > 0)) return { error:'INVALID_AMOUNT' }
       if (date > today()) return { error:'FUTURE_DATE' }
       if (data.dueDate && data.dueDate < date) return { error:'DUE_BEFORE_LOAN' }
       const loan = {
         id: genId(),
         borrowerName: String(data.borrowerName || '').trim(),
         borrowerContact: String(data.borrowerContact || '').trim(),
-        amount: Number(data.amount) || 0,
+        amount,
         walletId: data.walletId || '',
         date,
         dueDate: data.dueDate || '',
@@ -108,12 +110,26 @@
       if (idx < 0) return { error:'NOT_FOUND' }
       const old = S.loans[idx]
       const nextDate = data.date || old.date || today()
+      const nextDueDate = data.dueDate !== undefined ? data.dueDate : (old.dueDate || '')
+      const nextAmount = data.amount !== undefined ? Number(data.amount) : Number(old.amount)
+      if (!Number.isFinite(nextAmount) || !(nextAmount > 0)) return { error:'INVALID_AMOUNT' }
       if (nextDate > today()) return { error:'FUTURE_DATE' }
-      if (data.dueDate && data.dueDate < nextDate) return { error:'DUE_BEFORE_LOAN' }
+      if (nextDueDate && nextDueDate < nextDate) return { error:'DUE_BEFORE_LOAN' }
       if ((old.repayments || []).some(repayment => String(repayment.date || '') < nextDate)) return { error:'LOAN_DATE_AFTER_REPAYMENT' }
       const paid = (old.repayments || []).reduce((sum, repayment) => sum + Math.max(0, Number(repayment.amount || 0)), 0)
-      if (data.amount !== undefined && Number(data.amount) + 0.005 < paid) return { error:'AMOUNT_BELOW_REPAID', paid }
-      const next = { ...old, ...data, date:nextDate, id, repayments:old.repayments }
+      if (nextAmount + 0.005 < paid) return { error:'AMOUNT_BELOW_REPAID', paid }
+      const next = {
+        ...old,
+        ...data,
+        amount: nextAmount,
+        borrowerName: data.borrowerName !== undefined ? String(data.borrowerName || '').trim() : old.borrowerName,
+        borrowerContact: data.borrowerContact !== undefined ? String(data.borrowerContact || '').trim() : old.borrowerContact,
+        note: data.note !== undefined ? String(data.note || '').trim() : old.note,
+        date: nextDate,
+        dueDate: nextDueDate,
+        id,
+        repayments: old.repayments,
+      }
       next.status = LoanStore.isSettled(next) ? 'settled' : 'outstanding'
       S.loans[idx] = next
       LoanStore._commit()

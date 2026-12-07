@@ -23,7 +23,8 @@
             allocations.push({statementId:st.id,amount:amount/100})
           }
         }
-        const cashRequired=cents(tx.cashAmount ?? tx.amount)/100
+        const cashAmt=Number(tx.cashAmount)
+        const cashRequired=cents(Number.isFinite(cashAmt) && cashAmt>0 ? cashAmt : tx.amount)/100
         rows.push({id:`tx-${tx.id}`,date:tx.date,icon:'calendar',title:tx.note || 'แผนชำระบัตร',type:'scheduled',cashflowKind:'settlement',amount:cashRequired,cashRequired,walletId:tx.walletId,toWalletId:cardId,statementId:tx.statementId,linkedAllocations:allocations,status:'upcoming'})
       }
       for(const st of obligations.filter(s=>s.dueDate<=endDate)) {

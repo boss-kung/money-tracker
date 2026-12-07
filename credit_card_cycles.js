@@ -148,15 +148,37 @@
     return cursor
   }
 
+  function shiftForwardsToBusinessDay(dateText, opts = {}) {
+    const {
+      customHolidays = [],
+      includeDefaultHolidays = true,
+      maxIterations = 20,
+    } = opts
+    let cursor = String(dateText || '')
+    if (!parseDate(cursor)) return ''
+    for (let i = 0; i < maxIterations; i++) {
+      if (!isWeekendDateStr(cursor) && !isHolidayDateStr(cursor, customHolidays, includeDefaultHolidays)) return cursor
+      const next = addDays(cursor, 1)
+      if (!next || next === cursor) break
+      cursor = next
+    }
+    return cursor
+  }
+
   function buildFixedDueDateForCycleEnd(statementEnd, cycleDay, fixedDueDay) {
     const end = parseDate(statementEnd)
     if (!end) return ''
     const cycle = clampCycleDay(cycleDay)
     const fixedDay = clampFixedDueDay(fixedDueDay)
-    const monthOffset = fixedDay <= cycle ? 1 : 0
-    const dueBase = new Date(end.getFullYear(), end.getMonth() + monthOffset, 1)
-    const dueDay = clampDay(dueBase.getFullYear(), dueBase.getMonth(), fixedDay)
-    return dateStr(new Date(dueBase.getFullYear(), dueBase.getMonth(), dueDay))
+    let monthOffset = fixedDay <= cycle ? 1 : 0
+    const build = offset => {
+      const dueBase = new Date(end.getFullYear(), end.getMonth() + offset, 1)
+      const dueDay = clampDay(dueBase.getFullYear(), dueBase.getMonth(), fixedDay)
+      return dateStr(new Date(dueBase.getFullYear(), dueBase.getMonth(), dueDay))
+    }
+    let candidate = build(monthOffset)
+    if (candidate && candidate <= statementEnd) candidate = build(monthOffset + 1)
+    return candidate
   }
 
   function resolveDueDate(card, statementEnd) {
@@ -166,10 +188,15 @@
       const raw = buildFixedDueDateForCycleEnd(statementEnd, card?.cycleDay || 25, fixedDay)
       if (!raw) return ''
       if (card?.holidayShiftEnabled === false) return raw
-      return shiftBackwardsToBusinessDay(raw, {
+      const shiftOpts = {
         customHolidays: card?.customHolidays || [],
         includeDefaultHolidays: card?.includeDefaultHolidays !== false,
-      })
+      }
+      const shifted = shiftBackwardsToBusinessDay(raw, shiftOpts)
+      if (shifted && shifted <= statementEnd) {
+        return shiftForwardsToBusinessDay(raw, shiftOpts)
+      }
+      return shifted
     }
     return addDays(statementEnd, clampDueAfter(card?.dueAfterCycleDays || 10))
   }
@@ -291,16 +318,47 @@
     const rowForDate = date => ensure([...rows.values()].filter(p=>date>=p.start && date<=p.end).sort((a,b)=>a.end.localeCompare(b.end))[0] || getStatementPeriod(card,date,{includeOpen:true}))
     const events=transactions.filter(t=>t && (t.walletId===card.id || t.toWalletId===card.id) && isPostedAt(t,refDate,isPostedTx) && (!t.date || String(t.date)<=refDate))
     for (const adjustment of ledger()?.getPostedCreditBalanceAdjustments?.(card, refDate) || []) events.push({...adjustment,type:'balance_adjustment'})
+    for (const co of normalized.ccBilling.carryovers || []) {
+      if (co?.date && String(co.date)>refDate) continue
+      const from=parseStatementId(card,co?.fromStatementId), to=parseStatementId(card,co?.toStatementId)
+      if (!from || !to || to.end<=from.end || !(cents(co.amount)>0)) {diagnostics.push({carryoverId:co?.id,code:'INVALID_CARRYOVER'});continue}
+      events.push({...co,type:'carryover',_from:from,_to:to,date:co.date || from.end || refDate})
+    }
     events.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')) || Number(a.createdSequence||0)-Number(b.createdSequence||0) || String(a.createdAt||'').localeCompare(String(b.createdAt||'')) || String(a.id||'').localeCompare(String(b.id||'')))
     let signed=-baseline
     for (const tx of events) {
+      if (tx.type==='carryover') {
+        const fromRow=ensure(tx._from), moved=Math.min(cents(tx.amount),fromRow._balance)
+        if (!(moved>0)) continue
+        const toRow=ensure(tx._to)
+        fromRow._balance-=moved
+        fromRow.carriedOut+=baht(moved)
+        toRow._balance+=moved
+        toRow.carriedIn+=baht(moved)
+        spendCredit(toRow)
+        continue
+      }
       const adjustment=tx.type==='balance_adjustment'
-      const amount=adjustment ? Math.abs(cents(tx.amount)) : cents(tx.type!=='expense' ? tx.amount : typeof amountForTx==='function' ? amountForTx(tx) : tx.ledgerAmount ?? tx.amount)
+      const isCardCCPaymentOutflow=tx.type==='cc_payment' && tx.walletId===card.id && tx.toWalletId!==card.id
+      const rawAmount=adjustment
+        ? Math.abs(cents(tx.amount))
+        : tx.type==='expense'
+          ? cents(typeof amountForTx==='function'
+              ? amountForTx(tx)
+              : (ledger()?.getLedgerAmountForTx
+                  ? ledger().getLedgerAmountForTx(tx, { wallets:[card], rewardForTx, preferStored:false })
+                  : tx.amount))
+          : isCardCCPaymentOutflow
+            ? cents(ledger()?.getCCPaymentCashAmount
+                ? ledger().getCCPaymentCashAmount(tx)
+                : (Number.isFinite(Number(tx.cashAmount)) && Number(tx.cashAmount)>0 ? Number(tx.cashAmount) : tx.amount))
+            : cents(tx.amount)
+      const amount=rawAmount
       if (!Number.isFinite(Number(tx.amount)) || amount<0) {diagnostics.push({transactionId:tx.id,code:'INVALID_AMOUNT'});continue}
-      if(tx.type==='transfer' && tx.walletId===card.id && tx.toWalletId===card.id) continue
+      if((tx.type==='transfer' || tx.type==='cc_payment') && tx.walletId===card.id && tx.toWalletId===card.id) continue
       let direction=0
       if (adjustment) direction=tx.amount<0 ? 1 : -1
-      if (tx.walletId===card.id && (tx.type==='expense' || tx.type==='transfer')) direction=1
+      if (tx.walletId===card.id && (tx.type==='expense' || tx.type==='transfer' || tx.type==='bnpl_payment' || tx.type==='cc_payment')) direction=1
       if ((tx.type==='income' && tx.walletId===card.id) || (['transfer','cc_payment'].includes(tx.type) && tx.toWalletId===card.id)) direction=-1
       if (!direction || !amount) continue
       signed+=direction*amount
@@ -331,22 +389,6 @@
         if (pool.remaining) pools.push(pool)
       }
     }
-    // Carry-forward moves an unpaid statement remainder into a later statement.
-    // It only relocates debt between rows, so postedDebt and the ledger are unchanged.
-    const carryovers=(normalized.ccBilling.carryovers || []).slice().sort((a,b)=>String(a.date||'').localeCompare(String(b.date||''))||String(a.id||'').localeCompare(String(b.id||'')))
-    for (const co of carryovers) {
-      if (co?.date && String(co.date)>refDate) continue
-      const from=parseStatementId(card,co?.fromStatementId), to=parseStatementId(card,co?.toStatementId)
-      if (!from || !to || to.end<=from.end || !(cents(co.amount)>0)) {diagnostics.push({carryoverId:co?.id,code:'INVALID_CARRYOVER'});continue}
-      const fromRow=ensure(from), moved=Math.min(cents(co.amount),fromRow._balance)
-      if (!(moved>0)) continue
-      const toRow=ensure(to)
-      fromRow._balance-=moved
-      fromRow.carriedOut+=baht(moved)
-      toRow._balance+=moved
-      toRow.carriedIn+=baht(moved)
-      spendCredit(toRow)
-    }
     const statements=[...rows.values()].map(row=> {
       row.balanceDue=baht(row._balance)
       delete row._balance
@@ -354,7 +396,7 @@
       row.carriedIn=baht(cents(row.carriedIn));row.carriedOut=baht(cents(row.carriedOut))
       row.daysLeft=daysBetween(row.dueDate,refDate)
       const isOpen=row.end>=refDate
-      row.paid=row.balanceDue<=0 && (row.purchaseTotal+row.openingDebt+Math.max(0,row.balanceAdjustment || 0))>0
+      row.paid=row.balanceDue<=0 && row.carriedOut<=0 && (row.purchaseTotal+row.openingDebt+row.carriedIn+Math.max(0,row.balanceAdjustment || 0))>0
       row.status=isOpen?'open':row.balanceDue<=0?(row.carriedOut>0?'carried':'paid'):row.daysLeft<0?'overdue':(row.paidTotal+row.creditTotal)>0?'partial':'unpaid'
       row.reward=row.purchases.reduce((sum,tx)=> {
         const reward=typeof rewardForTx==='function'?rewardForTx(tx):{}
