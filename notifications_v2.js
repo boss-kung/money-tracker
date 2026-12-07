@@ -915,8 +915,9 @@
       show.date ? field('nr-date', 'วันที่', `<input class="form-input" type="date" id="nr-date" value="${esc(cfg.date || '')}">`) : '',
       show.dayOfMonth ? field('nr-day-of-month', 'วันที่ของเดือน (1–28)', num('nr-day-of-month', 1, 28, cfg.dayOfMonth ?? 1), 'บางเดือนไม่มีวันที่ 29–31 จึงให้เลือก 1–28') : '',
       show.weekdays ? `<div class="form-group"><span class="form-label" id="nr-weekdays-label">วันในสัปดาห์</span><div class="cm-chips nr-days" role="group" aria-labelledby="nr-weekdays-label">${days.map(([v, l]) => `<label class="cm-chip"><input type="checkbox" name="nr-weekday" value="${v}"${(cfg.weekdays || []).includes(v) ? ' checked' : ''}>${l}</label>`).join('')}</div></div>` : '',
-      show.dueMode ? field('nr-due-mode', 'ช่วงที่ต้องการเตือน', `<select class="form-input" id="nr-due-mode"><option value="due"${cfg.mode !== 'overdue' ? ' selected' : ''}>ก่อนหรือในวันครบกำหนด</option><option value="overdue"${cfg.mode === 'overdue' ? ' selected' : ''}>เมื่อเลยกำหนด</option></select>`) : '',
-      show.daysBefore ? field('nr-days-before', 'เตือนก่อนครบกำหนด (วัน)', num('nr-days-before', 0, 30, cfg.daysBefore ?? 1), '0 = วันครบกำหนด · 1 = วันก่อนหน้า') : '',
+      show.dueMode ? field('nr-due-mode', 'ช่วงที่ต้องการเตือน', `<select class="form-input" id="nr-due-mode" onchange="const g=document.getElementById('nr-days-before')?.closest('.form-group');if(g)g.hidden=this.value==='overdue'"><option value="due"${cfg.mode !== 'overdue' ? ' selected' : ''}>ก่อนหรือในวันครบกำหนด</option><option value="overdue"${cfg.mode === 'overdue' ? ' selected' : ''}>เมื่อเลยกำหนด</option></select>`) : '',
+      // "เมื่อเลยกำหนด" has no days-before (P2-19).
+      show.daysBefore ? field('nr-days-before', 'เตือนก่อนครบกำหนด (วัน)', num('nr-days-before', 0, 30, cfg.daysBefore ?? 1), '0 = วันครบกำหนด · 1 = วันก่อนหน้า').replace('<div class="form-group">', `<div class="form-group"${show.dueMode && cfg.mode === 'overdue' ? ' hidden' : ''}>`) : '',
       show.staleDays ? field('nr-stale-days', 'ไม่ได้สำรองข้อมูลกี่วันแล้วให้เตือน', num('nr-stale-days', 1, 365, cfg.staleDays ?? 30)) : '',
       show.streakDays ? field('nr-streak-days', 'ไม่มีรายการติดกันกี่วัน', num('nr-streak-days', 1, 90, cfg.streakDays ?? 3), 'แนะนำ 3–7 วัน นับจากรายการล่าสุดในแอป') : '',
       show.threshold ? field('nr-threshold', 'เมื่อใช้งบรวมถึง', `<select class="form-input" id="nr-threshold">${[[50, '50% ขึ้นไป'], [75, '75% ขึ้นไป'], [90, '90% ขึ้นไป'], [100, '100% (เกินงบ)']].map(([v, l]) => `<option value="${v}"${Number(cfg.threshold || 90) === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`, 'ส่งได้เดือนละครั้งต่อระดับ เมื่อยอดรวมทุกหมวดถึงระดับนี้') : '',
@@ -1052,6 +1053,18 @@
     if (suggestedTrigger && timeOnlyTriggers.includes(triggerType) && ['dashboard', 'more'].includes(route)) {
       return notify(`กฎนี้ดูเหมือน “${triggerDisplayName(suggestedTrigger)}” แต่ Trigger ยังเป็น “${triggerDisplayName(triggerType)}” กรุณาเปลี่ยน Trigger หรือเลือกหน้าเปิดเองก่อนบันทึก`, 'warn')
     }
+    // P2-19: a weekly rule needs a day, and every shown number must be in range.
+    if (triggerType === 'weekly_time' && root?.querySelector?.('input[name="nr-weekday"]') && !weekdays.length) {
+      return notify('เลือกวันในสัปดาห์อย่างน้อย 1 วัน', 'error')
+    }
+    const ranges = [['nr-days-before', 0, 30, 'จำนวนวันที่เตือนก่อนครบกำหนด'], ['nr-day-of-month', 1, 28, 'วันที่ของเดือน'], ['nr-stale-days', 1, 365, 'จำนวนวันที่ไม่ได้สำรองข้อมูล'], ['nr-streak-days', 1, 90, 'จำนวนวันที่ไม่มีรายการ']]
+    for (const [id, min, max, label] of ranges) {
+      const field = root?.querySelector?.(`#${id}`)
+      if (!field || field.closest('.form-group')?.hidden) continue
+      const raw = String(field.value || '').trim()
+      const n = Number(raw)
+      if (!raw || !Number.isInteger(n) || n < min || n > max) return notify(`${label}ต้องเป็นเลข ${min}–${max}`, 'error')
+    }
     const rule = normalizeCustomRule({
       ...(existing || {}),
       id: ruleId,
@@ -1084,7 +1097,7 @@
     S.notificationRuleDraft = null
     syncCustomRules({ force: true }).catch(() => {})
     notify('บันทึกกฎแจ้งเตือนแล้ว', 'success')
-    App.openCustomNotificationRulesScreen()
+    App.openCustomNotificationRulesScreen(false)
   }
 
   App.toggleNotificationRule = function(ruleId) {

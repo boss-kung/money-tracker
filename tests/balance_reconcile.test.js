@@ -125,7 +125,7 @@ test('the screen is wired in, saves through commitMutation and offers undo', () 
   assert.match(block, /currentPlan\(\{ fresh: true \}\)/, 'save reads fresh Ledger flows')
   assert.doesNotMatch(block, /\balert\(|\bconfirm\(|\bprompt\(/)
   assert.doesNotMatch(block, /#[0-9a-fA-F]{3,8}\b/, 'no hardcoded colours')
-  assert.match(app, /aria-label="ปรับยอดตามยอดจริง" onclick="App\.openBalanceReconcileScreen\(\)"/, 'wallets header entry')
+  assert.match(app, /\{ label: 'ปรับยอดตามยอดจริง', icon: 'edit', run: \(\) => App\.openBalanceReconcileScreen\?\.\(\) \}/, 'wallets header ⋯ menu entry')
   assert.match(app, /label: 'ปรับยอดตามยอดจริง'.*onclick: 'App\.openBalanceReconcileScreen\(\)'/, 'More entry')
 })
 

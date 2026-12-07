@@ -31,7 +31,7 @@ const EMOJI = /\p{Extended_Pictographic}/u
 
 test('recurring: the screen, menu and form open the Calm versions directly', () => {
   assert.ok(!/isCalmRec/.test(app), 'no Calm/legacy fork')
-  assert.ok(list.includes('  App.openRecurringScreen = function() {'), 'the screen is the Calm list itself')
+  assert.ok(list.includes('  App.openRecurringScreen = function(animate = true) {'), 'the screen is the Calm list itself')
   assert.doesNotMatch(app, /openRecurringScreenCalm/)
   assert.match(legacyActions, /if \(!r\) return\n\s*return openRecurringActionsCalm\(r\)/)
   assert.match(legacyForm, /return openRecurringFormCalm\(id, r\)/)

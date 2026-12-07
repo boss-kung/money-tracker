@@ -100,8 +100,8 @@ test('reschedule: Calm dialog with quick chips from the later of due date and to
   assert.match(app, /function openUpcomingDialog\(title, body, actionsHtml, opts = \{\}\)/)
 })
 
-test('bill calendar: Monday-first month grid, dots by kind, overdue kept above the day', () => {
-  assert.match(cal, /const lead = \(new Date\(y, m - 1, 1\)\.getDay\(\) \+ 6\) % 7/)
+test('bill calendar: Sunday-first month grid, dots by kind, overdue kept above the day', () => {
+  assert.match(cal, /const lead = new Date\(y, m - 1, 1\)\.getDay\(\) \/\/ Sunday first/)
   assert.match(cal, /\['overdue', 'soon', 'planned', 'income'\]/)
   assert.match(cal, /return diff <= 3 \? 'soon' : 'planned'/)
   assert.match(cal, /const horizon = Math\.max\(90, dateDiffDays\(monthEnd, t\)\)/)

@@ -393,7 +393,7 @@ const InsightEngine = (() => {
         if (pct > 35 && topAmount > 500 && !payload.recurringMerchants?.has(topKey)) {
           add('07', top.merchant || top.name, {
             title: 'รายจ่ายกระจุกตัวสูง',
-            body: `"${top.merchant || top.name}" คิดเป็น ${pct.toFixed(0)}% ของรายจ่ายเดือนนี้ (฿${Math.round(topAmount).toLocaleString('en-US')}) — ควร negotiate ราคาหรือกระจายร้านค้า`,
+            body: `"${top.merchant || top.name}" คิดเป็น ${pct.toFixed(0)}% ของรายจ่ายเดือนนี้ (฿${Math.round(topAmount).toLocaleString('en-US')}) — ควร ต่อรองราคาหรือกระจายร้านค้า`,
             severity: 'info', urgency: 3, impact: 5,
             action: { label: 'ดูรายงาน', fn: "App.showPage('reports')" },
             evidence: { merchant: top.merchant || top.name, pct, total: topAmount },
@@ -408,7 +408,7 @@ const InsightEngine = (() => {
         const top = payload.unregisteredRecurring.sort((a,b) => b.total - a.total)[0]
         add('08', top.name, {
           title: `"${top.name}" อาจเป็นรายการประจำ`,
-          body: `ปรากฏทุกเดือนย้อนหลัง 3 เดือน เฉลี่ย ฿${Math.round(top.total/3).toLocaleString('en-US')}/เดือน — เพิ่มเป็น Recurring เพื่อวางแผนได้ดีกว่า`,
+          body: `ปรากฏทุกเดือนย้อนหลัง 3 เดือน เฉลี่ย ฿${Math.round(top.total/3).toLocaleString('en-US')}/เดือน — เพิ่มเป็น รายการประจำเพื่อวางแผนได้ดีกว่า`,
           severity: 'info', urgency: 2, impact: 3,
           action: { label: 'เพิ่มรายการประจำ', fn: "App.openRecurringScreen()" },
           evidence: { merchant: top.name, months: top.count, avgMonthly: top.total/3 },
@@ -594,7 +594,7 @@ const InsightEngine = (() => {
         if (ratio > 0.55) {
           add('15', 'fixed-cost-ratio', {
             title: 'ค่าใช้จ่ายคงที่สูง',
-            body: `รายจ่ายประจำ ฿${Math.round(monthlyRecurringTotal).toLocaleString('en-US')}/เดือน คิดเป็น ${(ratio*100).toFixed(0)}% ของรายรับ — เหลือ flexibility น้อย ควร review subscription หรือรายจ่ายที่ตัดออกได้`,
+            body: `รายจ่ายประจำ ฿${Math.round(monthlyRecurringTotal).toLocaleString('en-US')}/เดือน คิดเป็น ${(ratio*100).toFixed(0)}% ของรายรับ — เหลือ ความยืดหยุ่นน้อย ลองทบทวนค่าสมาชิกรายเดือนหรือรายจ่ายที่ตัดออกได้`,
             severity: ratio > 0.7 ? 'warning' : 'info', urgency: 3, impact: 7,
             action: { label: 'ดูรายการประจำ', fn: "App.openRecurringScreen()" },
             evidence: { ratio, monthlyFixed: monthlyRecurringTotal, income: monthly.income },

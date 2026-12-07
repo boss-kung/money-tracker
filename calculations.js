@@ -47,8 +47,8 @@ const Calc = {
 
   fmtSigned(n, type) {
     if (type === 'income')     return '+' + Calc.fmt(n)
-    if (type === 'expense')    return '-' + Calc.fmt(n)
-    if (type === 'cc_payment') return '-' + Calc.fmt(n)
+    if (type === 'expense')    return '\u2212' + Calc.fmt(n)
+    if (type === 'cc_payment') return '\u2212' + Calc.fmt(n)
     return Calc.fmt(n)
   },
 

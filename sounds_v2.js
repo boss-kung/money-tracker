@@ -36,7 +36,6 @@
       if (!A) return null
       try { ctx = new A() } catch (_) { return null }
     }
-    if (ctx.state === 'suspended') ctx.resume?.().catch?.(() => {})
     return ctx
   }
 
@@ -58,6 +57,21 @@
     const c = audio()
     if (!c) return false
     const k = LEVELS[opts.level] ?? LEVELS[p.level]
+    // iOS starts the context suspended: schedule the notes once it has
+    // resumed, or the first sound is cut off (P3-5).
+    if (c.state === 'suspended' && typeof c.resume === 'function') {
+      try {
+        const resumed = c.resume()
+        if (resumed && typeof resumed.then === 'function') {
+          resumed.then(() => schedule(c, notes, k), () => {})
+          return true
+        }
+      } catch (_) { return false }
+    }
+    return schedule(c, notes, k)
+  }
+
+  function schedule (c, notes, k) {
     try {
       for (const [f, at, dur, type, g] of notes) {
         const o = c.createOscillator()

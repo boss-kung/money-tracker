@@ -1106,15 +1106,13 @@
 
   async function deleteAccount(otp) {
     const cfg = getConfig()
-    const resp = await fetch(`${cfg.supabaseUrl}/functions/v1/delete-account`, {
+    // requestJson gives up after the auth timeout instead of hanging (P2-20).
+    const { response: resp, data } = await requestJson(`${cfg.supabaseUrl}/functions/v1/delete-account`, {
       method: 'POST',
       headers: { ...authHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ otp: String(otp || '').replace(/\D/g, '') }),
-    })
-    if (!resp.ok) {
-      const data = await resp.json().catch(() => ({}))
-      throw new Error(data?.error || data?.message || 'ลบบัญชีไม่สำเร็จ')
-    }
+    }, {})
+    if (!resp.ok) throw new Error(data?.error || data?.message || 'ลบบัญชีไม่สำเร็จ')
     clearDeviceRecoveryKey()
     try { appStorage()?.reset?.() } catch (_) {}
     try { localStorage.clear() } catch (_) {}
@@ -1126,11 +1124,10 @@
   async function sendDeleteOtp() {
     if (!state.session?.access_token) throw new Error('ต้องเข้าสู่ระบบก่อน')
     const cfg = getConfig()
-    const response = await fetch(`${cfg.supabaseUrl}/functions/v1/send-delete-otp`, {
+    const { response, data } = await requestJson(`${cfg.supabaseUrl}/functions/v1/send-delete-otp`, {
       method: 'POST',
       headers: authHeaders(),
-    })
-    const data = await response.json().catch(() => ({}))
+    }, {})
     if (!response.ok) throw new Error(data?.error || 'ส่ง OTP ไม่สำเร็จ')
   }
 
@@ -1152,8 +1149,13 @@
     const el = document.createElement('div')
     el.id = 'mt-delete-account-sheet'
     el.className = 'cm-rk-layer is-sheet cm-del'
-    el.innerHTML = `<div class="cm-rk-backdrop" aria-hidden="true"></div><div class="cm-rk-sheet" role="alertdialog" aria-modal="true" aria-labelledby="${label}"><div class="cm-rk-grab" aria-hidden="true"></div>${inner}</div>`
+    el.innerHTML = `<div class="cm-rk-backdrop" aria-hidden="true"></div><div class="cm-rk-sheet" role="alertdialog" aria-modal="true" aria-labelledby="${label}" tabindex="-1"><div class="cm-rk-grab" aria-hidden="true"></div>${inner}</div>`
     document.body.appendChild(el)
+    // Tapping outside or Escape cancels, like the ✕ button (P2-20).
+    const cancel = () => { stopDeleteCountdown(); el.remove() }
+    el.querySelector?.('.cm-rk-backdrop')?.addEventListener?.('click', cancel)
+    el.addEventListener?.('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); cancel() } })
+    if (!el.contains?.(document.activeElement)) el.querySelector?.('.cm-rk-sheet')?.focus?.({ preventScroll: true })
     return el
   }
 
@@ -1234,6 +1236,9 @@
   }
 
   async function deleteStep2Calm() {
+    // Back to step 1 and on again keeps the 60-second wait: the code already
+    // sent stays valid (P2-20).
+    if (Date.now() < deleteResendAt) return showDeleteOtpCalm()
     const done = busy(document.querySelector?.('#mt-delete-account-sheet [data-mt-auth-action="delete-account-step2"]'), 'กำลังส่งรหัส…')
     try {
       await sendDeleteOtp()
@@ -1617,7 +1622,7 @@
       if (hasNetworkError) {
         const emailHtml = saved.email ? `<div style="font-size:13px;opacity:.6;margin-bottom:10px">${esc(saved.email)}</div>` : ''
         subtitleEl.textContent = 'เชื่อมต่อไม่ได้'
-        actionsEl.innerHTML = `${emailHtml}<p style="font-size:14px;color:#64748B;margin:0 0 16px;line-height:1.55">ไม่สามารถเชื่อมต่อได้ในขณะนี้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วลองใหม่</p><button class="cm-btn" type="button" data-mt-auth-action="retry-restore">ลองใหม่</button><button class="cm-btn ghost" type="button" data-mt-auth-action="login" style="margin-top:8px">เข้าสู่ระบบด้วย Google</button>`
+        actionsEl.innerHTML = `${emailHtml}<p style="font-size:14px;color:var(--muted);margin:0 0 16px;line-height:1.55">ไม่สามารถเชื่อมต่อได้ในขณะนี้ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วลองใหม่</p><button class="cm-btn" type="button" data-mt-auth-action="retry-restore">ลองใหม่</button><button class="cm-btn ghost" type="button" data-mt-auth-action="login" style="margin-top:8px">เข้าสู่ระบบด้วย Google</button>`
       } else {
         subtitleEl.innerHTML = 'ข้อมูลการเงินของคุณจะถูกซ่อนไว้<br>จนกว่าจะเข้าสู่ระบบด้วยบัญชี Google'
         actionsEl.innerHTML = `<button class="cm-btn" type="button" data-mt-auth-action="login">Sign in with Google</button>`
@@ -2184,6 +2189,7 @@
     renderGate: renderAuthGate,
     signInWithGoogle,
     signOut,
+    showAccountScreen,
     showDemoVaultWarning,
     showRecoveryKeySheet,
     showSavedRecoveryKeySheet,

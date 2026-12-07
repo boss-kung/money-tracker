@@ -837,7 +837,7 @@
       row.className = 'cm-row home-need-row shortcut-home-row'
       row.setAttribute('role', 'button')
       row.tabIndex = 0
-      row.innerHTML = `${I.tile('shortcut', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">รายการจาก Shortcut</div><div class="cm-row-sub">รอตรวจ ${pendingCount > 99 ? '99+' : pendingCount}${review ? ` · <span class="cm-badge amber">ต้องตรวจเอง ${review}</span>` : ''}</div></div><button type="button" class="cm-btn sm home-need-pay">ตรวจ</button>`
+      row.innerHTML = `${I.tile('shortcut', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">รายการจาก Shortcut</div><div class="cm-row-sub">${review ? `<span class="cm-badge amber">ต้องตรวจเอง ${review}</span> ` : ''}รอตรวจ ${pendingCount > 99 ? '99+' : pendingCount}</div></div><button type="button" class="cm-btn sm home-need-pay">ตรวจ</button>`
       const open = event => { event.preventDefault(); event.stopPropagation(); openInbox() }
       row.addEventListener('click', open)
       row.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') open(event) })
