@@ -15,7 +15,7 @@ test('reward refresh exposes an affected card/cycle scope instead of requiring e
 test('transaction save forwards dirty collections after the durable commit seam', () => {
   assert.match(app, /persist\('transaction',\s*\{[\s\S]{0,500}dirtyKeys:/)
   assert.match(app, /dirtyKeys:[^\]]*transactions/)
-  assert.match(app, /toast\(isEdit \? 'แก้ไขรายการแล้ว' : 'บันทึกรายการแล้ว', 'success'\)/)
+  assert.match(app, /toast\(isEdit \? 'แก้ไขรายการแล้ว' : 'บันทึกรายการแล้ว', 'success', \{/)
 })
 
 test('market sync coalesces idle work and skips unchanged or failed writes', () => {

@@ -64,7 +64,7 @@ test('toast and undo bar render the Calm Minimal toast directly', () => {
 test('toast and dialog styles are tokens only and respect reduced motion', () => {
   const css = read('ui_v2.css')
   const block = css.slice(css.indexOf('Calm Minimal — Toast, undo toast and dialog'))
-  assert.match(block, /\.ui-v2 #toast-container \{ top: auto !important; bottom: calc\(var\(--nav-h\)/, 'toast sits above the nav')
+  assert.match(block, /\.ui-v2 #toast-container \{ top: auto !important; bottom: calc\(var\(--cm-nav-b, 12px\) \+ var\(--app-bottom-gap\) \+ max\(var\(--cm-fab, 64px\), var\(--nav-h\)\) \+ 12px\)/, 'toast sits above the nav and the + button (P1-11)')
   assert.match(block, /\.ui-v2 \.cm-dialog \.v23-confirm-title::before \{ content: none/)
   assert.match(block, /border-radius: 26px/)
   assert.match(block, /prefers-reduced-motion: reduce/)

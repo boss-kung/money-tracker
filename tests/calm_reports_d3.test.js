@@ -56,12 +56,12 @@ test('calendar: neutral heatmap whose days open the day sheet', () => {
 })
 
 test('one Calm insight card serves home and the coach sheet', () => {
-  for (const call of ['App.insightDismiss(', 'App.insightAct(', 'App.insightSnooze(']) assert.ok(card.includes(call), call)
+  for (const call of ['App.insightDismiss(', 'App.insightAct(', 'App.openInsightSnooze(']) assert.ok(card.includes(call), call)
   assert.match(card, /class="cm-card ins-card ins-card-calm severity-/)
   assert.match(card, /I\.tile\(SEV_TILE\[ins\.severity\] \|\| 'sparkle'/)
   noEmoji(card, 'Calm insight card')
   assert.doesNotMatch(app, /function insightCardHtml\(/, 'the wrapper is gone')
-  assert.match(app, /insights\.slice\(0, 2\)\.map\(insightCardCalmHtml\)/, 'home uses the shared card')
+  assert.match(app, /วันนี้ต้องรู้<\/h3><\/div>` \+ insights\.map\(insightCardCalmHtml\)/, 'home uses the shared card')
 })
 
 test('AI Coach sheet: Calm header, primary card, other insights; actions kept', () => {

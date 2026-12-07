@@ -49,10 +49,12 @@ test('list: search swaps only the list, other refreshes re-render so totals stay
   for (const text of ['ยังไม่มีสิทธิพิเศษ', 'ไม่พบสิทธิ์ที่ตรงกัน', 'ไม่มีสิทธิ์ในกลุ่มนี้']) assert.ok(list.includes(text), text)
 })
 
-test('rows: one action ("ใช้แล้ว" only while usable), the row opens the detail', () => {
+test('rows: one action while usable (copy the code, else "ใช้สิทธิ์"), the row opens the detail', () => {
   const row = slice(calm, 'function privRowCalm(privilege) {', 'function privListCalm')
-  assert.equal((row.match(/<button/g) || []).length, 1)
-  assert.match(row, /\$\{active \? `<button type="button" class="cm-btn ghost sm" onclick="event\.stopPropagation\(\);App\.openPrivilegeUsedDialog\(/)
+  assert.equal((row.match(/<button/g) || []).length, 2, 'one of two buttons, never both')
+  assert.match(row, /\$\{!active \? '' : privilegeSupportsCopy\(privilege\)/)
+  assert.match(row, /App\.copyPrivilegeCode\(\$\{jsArgP\(privilege\.id\)\}, 0, this\)">\$\{I\.glyph\('copy', 16\)\}คัดลอก<\/button>/)
+  assert.match(row, /onclick="event\.stopPropagation\(\);App\.openPrivilegeUsedDialog\(\$\{jsArgP\(privilege\.id\)\}\)">ใช้สิทธิ์<\/button>/, 'a verb, not a status (P1-24)')
   assert.match(row, /onclick="App\.openPrivilegeDetail\(\$\{jsArgP\(privilege\.id\)\}\)"/)
   const badge = slice(calm, 'function privBadgeCalm(privilege) {', 'function privRowCalm')
   for (const text of ['ใช้แล้ว', 'หมดอายุแล้ว', 'หมดอายุวันนี้', 'หมดพรุ่งนี้', 'อีก ${days} วัน']) assert.ok(badge.includes(text), text)

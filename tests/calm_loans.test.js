@@ -31,9 +31,11 @@ test('loans open the Calm screens directly, with no legacy fork', () => {
   assert.match(src, /return openRepaymentFormCalm\(loan\)/)
 })
 
-test('list: hero total, rows with no buttons that open the detail, settled group, empty state', () => {
+test('list: hero total, rows open the detail with one "รับคืน" action while owed, settled group, empty state', () => {
   const row = slice(calm, 'function loanRowCalm(l) {', 'function renderLoanListCalm')
-  assert.equal((row.match(/<button/g) || []).length, 0)
+  assert.equal((row.match(/<button/g) || []).length, 1, 'one action per row (P1-18)')
+  assert.match(row, /settled\n        \? window\.MTIcons\.glyph\('chevR', 18\)/, 'a settled row has no action')
+  assert.match(row, /onclick="event\.stopPropagation\(\);App\.openRepaymentForm\(\$\{jsArg\(l\.id\)\}, \{ from: 'list' \}\)">รับคืน<\/button>/)
   assert.match(row, /onclick="App\.openLoanDetail\(\$\{jsArg\(l\.id\)\}\)"/)
   assert.match(row, /<span class="cm-caption">ค้าง<\/span>/)
   const badge = slice(calm, 'function loanBadgeCalm(loan) {', 'function loanRowCalm')
@@ -68,7 +70,7 @@ test('forms are sheets on the same ids; saves close them only on success', () =>
   assert.match(rep, /App\.openDynamicSheet\('loan-repay-sheet', `รับคืนจาก\$\{loan\.borrowerName\}`, body\)/)
   assert.equal((save.match(/App\.closeDynamicSheet\?\.\('loan-form-sheet'\)/g) || []).length, 2)
   assert.ok(save.indexOf("toast('กรุณากรอกชื่อคนยืม'") < save.indexOf('closeDynamicSheet'), 'validation runs before closing')
-  assert.match(repay, /toast\('บันทึกการรับคืนแล้ว', 'success'\)\n\s*App\.closeDynamicSheet\?\.\('loan-repay-sheet'\)/)
+  assert.match(repay, /App\.closeDynamicSheet\?\.\('loan-repay-sheet'\)\n\s*if \(typeof toast === 'function'\) toast\('บันทึกการรับคืนแล้ว', 'success'\)/, 'the sheet closes first so the toast stays at the bottom')
 })
 
 test('Calm loans slice: no emoji; CSS tokens only under .ui-v2', () => {

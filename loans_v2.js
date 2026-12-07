@@ -224,7 +224,10 @@
         ${settled ? `<span class="cm-row-badges">${badge}</span>` : ''}
       </div>
       ${settled ? '' : `<div class="cm-row-value loan-value"><b class="cm-num">${fmt(rem)}</b><span class="cm-caption">ค้าง</span></div>`}
-      ${window.MTIcons.glyph('chevR', 18)}
+      ${settled
+        ? window.MTIcons.glyph('chevR', 18)
+        // P1-18: one action on the row, like the home rows; the row itself opens the detail.
+        : `<button type="button" class="cm-btn sm loan-row-repay" aria-label="รับคืนจาก${esc(l.borrowerName)}" onclick="event.stopPropagation();App.openRepaymentForm(${jsArg(l.id)}, { from: 'list' })">รับคืน</button>`}
     </div>`
   }
 
@@ -441,12 +444,13 @@
   }
 
   // ── Repayment Form ────────────────────────────────────────────
-  App.openRepaymentForm = function (loanId) {
+  App.openRepaymentForm = function (loanId, opts = {}) {
     const loan = LoanStore.getById(loanId)
     if (!loan) return
     const rem = LoanStore.remaining(loan)
     _repDraft = {
       loanId,
+      from: opts?.from === 'list' ? 'list' : 'detail',
       amount: String(rem > 0 ? rem : loan.amount),
       walletId: loan.walletId || '',
       date: today(),
@@ -469,13 +473,19 @@
     if (result?.error === 'FUTURE_DATE') { if (typeof toast === 'function') toast('วันที่รับคืนต้องไม่เป็นวันในอนาคต', 'error'); return }
     if (result?.error === 'BEFORE_LOAN_DATE') { if (typeof toast === 'function') toast('วันที่รับคืนต้องไม่ก่อนวันที่ให้ยืม', 'error'); return }
     if (result?.error) { if (typeof toast === 'function') toast('บันทึกรายการรับคืนไม่ได้', 'error'); return }
-    if (typeof toast === 'function') toast('บันทึกการรับคืนแล้ว', 'success')
+    // Close first, so the toast sits at the bottom instead of above a closing sheet.
     App.closeDynamicSheet?.('loan-repay-sheet')
-    App.openLoanDetail(_repDraft.loanId)
+    if (typeof toast === 'function') toast('บันทึกการรับคืนแล้ว', 'success')
+    // Started from the list row: stay on the list, where the row updates.
+    if (_repDraft.from === 'list') App.openLoansScreen()
+    else App.openLoanDetail(_repDraft.loanId)
     // Loan closed by this repayment: a milestone (spec §6.1 Confetti).
     const closed = LoanStore.getById?.(_repDraft.loanId)
     if (window.MTMotion && closed && LoanStore.isSettled(closed)) {
-      requestAnimationFrame(() => window.MTMotion.confettiAt(document.querySelector('#sub-screen .loan-hero .cm-hero')))
+      requestAnimationFrame(() => {
+        const anchor = document.querySelector('#sub-screen .loan-hero .cm-hero') || document.querySelector(`#sub-screen .loan-row[data-loan-id="${CSS.escape(String(closed.id))}"]`)
+        if (anchor) window.MTMotion.confettiAt(anchor)
+      })
     }
     _repDraft = null
     if (typeof S !== 'undefined' && S.page === 'more') App.renderMore?.()

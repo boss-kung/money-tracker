@@ -31,7 +31,7 @@ test('P0-1 the toast container is a child of <body>, not of #app (sheets live on
     assert.ok(toastAt < appAt, `${file}: the toast container sits before #app, outside it`)
     assert.equal(html.split('id="toast-container"').length - 1, 1, `${file}: one toast container`)
   }
-  const toastFn = slice(app, 'function toast(msg, type = \'info\') {', '\n}\n')
+  const toastFn = slice(app, 'function toast(msg, type = \'info\', opts = {}) {', '\n}\n')
   assert.match(toastFn, /c\.parentElement !== document\.body\) document\.body\.appendChild\(c\)/, 'an older cached page is fixed at runtime')
   assert.match(toastFn, /cm-toast-top/, 'with a sheet open the toast moves to the top')
   assert.match(css, /\.ui-v2 #toast-container \{ position: fixed !important; z-index: 9500 !important; \}/, 'above sheets and dialogs (9000), below the app lock')
