@@ -72,12 +72,13 @@
     return null
   }
 
-  async function readStatement(lib, file) {
+  async function readStatement(lib, file, onPage) {
     const doc = await openPdf(lib, await file.arrayBuffer(), file.name)
     if (!doc) return { name: file.name, status: 'locked' }
     try {
       const items = []
       for (let p = 1; p <= doc.numPages; p++) {
+        await onPage?.(p, doc.numPages)
         const page = await doc.getPage(p)
         const content = await page.getTextContent()
         for (const it of content.items) {
@@ -198,21 +199,80 @@
 
   const SUPPORTED = 'SCB · กสิกรไทย (K PLUS) · Dime! และเกียรตินาคิน · TrueMoney · KTC · UOB และ TMRW · AEON · CardX · กรุงศรี First Choice และ NOW'
 
+  // ── Step player (spec §4.4) ────────────────────────────────
+  // While files are read the pick card becomes four steps on one track:
+  // อ่านไฟล์ → จับคู่กระเป๋า → ตรวจซ้ำ → พร้อมตรวจ. The current step's bar
+  // fills with real progress (file and page), the line under it says what
+  // is being done, and reading can be paused between pages or cancelled.
+  const STEPS = ['อ่านไฟล์', 'จับคู่กระเป๋า', 'ตรวจซ้ำ', 'พร้อมตรวจ']
+  function playerState() {
+    const pl = imp.player
+    const n = STEPS.length - 1
+    const done = pl.step >= n
+    const overall = done ? 1 : (pl.step + Math.min(1, pl.p)) / n
+    const title = done ? `อ่านครบ ${pl.okFiles} ไฟล์แล้ว` : `${pl.paused ? 'หยุดชั่วคราว · ' : ''}${STEPS[pl.step]} (${pl.step + 1}/${n})`
+    return { pl, n, done, overall, title }
+  }
+  function playerHtml() {
+    const { pl, n, done, overall, title } = playerState()
+    const steps = STEPS.map((label, i) => {
+      const state = done || i < pl.step ? 'done' : i === pl.step ? 'now' : ''
+      const bar = i < n ? `<span class="stmt-step-bar"><i style="--p:${state === 'done' ? 1 : state === 'now' ? Math.min(1, pl.p).toFixed(3) : 0}"></i></span>` : ''
+      return `<span class="stmt-step-dot"${state ? ` data-state="${state}"` : ''}>${MTIcons.glyph('check', 14)}</span>${bar}`
+    }).join('')
+    const labels = STEPS.map((label, i) => `<span${done || i <= pl.step ? ' class="is-on"' : ''}>${esc(label)}</span>`).join('')
+    const actions = done
+      ? `<button type="button" class="cm-btn" onclick="App._stmtContinue()">${pl.found ? `ตรวจ ${pl.found} รายการ` : 'ไปต่อ'}</button>`
+      : `<div class="stmt-player-actions"><button type="button" class="cm-btn ghost" onclick="App._stmtPause()" aria-pressed="${!!pl.paused}">${pl.paused ? 'ทำต่อ' : 'หยุดชั่วคราว'}</button><button type="button" class="cm-btn ghost" onclick="App._stmtCancel()">ยกเลิก</button></div>`
+    return `<div class="stmt-player">
+      <div class="stmt-player-head"><b class="stmt-player-title">${esc(title)}</b><span class="stmt-player-pct cm-num">${Math.round(overall * 100)}%</span></div>
+      <div class="stmt-steps" role="progressbar" aria-label="ขั้นตอนการนำเข้า" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(overall * 100)}" aria-valuetext="${esc(title)}">${steps}</div>
+      <div class="stmt-step-labels" aria-hidden="true">${labels}</div>
+      <p class="stmt-player-detail" role="status" aria-live="polite">${esc(pl.detail || '')}</p>
+      ${actions}
+    </div>`
+  }
+  // Repaints the player in place, so the bar can move on every page.
+  function paintPlayer() {
+    const card = document.querySelector('#sub-screen .stmt-pick')
+    if (!card || imp?.shown !== 'pick') { if (imp) renderPick(); return }
+    const { pl, done, overall, title } = playerState()
+    if (done || !card.querySelector('.stmt-player') || card.querySelector('.stmt-player-actions [aria-pressed]')?.getAttribute('aria-pressed') !== String(!!pl.paused)) {
+      card.innerHTML = playerHtml()
+      return
+    }
+    card.querySelector('.stmt-player-title').textContent = title
+    card.querySelector('.stmt-player-pct').textContent = `${Math.round(overall * 100)}%`
+    const track = card.querySelector('.stmt-steps')
+    track.setAttribute('aria-valuenow', String(Math.round(overall * 100)))
+    track.setAttribute('aria-valuetext', title)
+    track.querySelectorAll('.stmt-step-dot').forEach((dot, i) => {
+      const state = i < pl.step ? 'done' : i === pl.step ? 'now' : ''
+      if (state) dot.dataset.state = state
+      else delete dot.dataset.state
+    })
+    track.querySelectorAll('.stmt-step-bar > i').forEach((bar, i) => bar.style.setProperty('--p', i < pl.step ? '1' : i === pl.step ? Math.min(1, pl.p).toFixed(3) : '0'))
+    card.querySelectorAll('.stmt-step-labels > span').forEach((el, i) => el.classList.toggle('is-on', i <= pl.step))
+    const detail = card.querySelector('.stmt-player-detail')
+    if (detail.textContent !== (pl.detail || '')) detail.textContent = pl.detail || ''
+  }
+
   function renderPick() {
     const I = window.MTIcons
     const busy = imp.reading
-    const progress = busy ? `<p class="cm-caption stmt-progress" role="status" aria-live="polite">กำลังอ่าน ${busy.done + 1}/${busy.total} · ${esc(busy.name)}</p>` : ''
+    const inner = imp.player
+      ? playerHtml()
+      : `${I.tile('clipboard', { size: 'lg' })}
+          <b>เลือกไฟล์ e-statement (PDF)</b>
+          <p class="cm-caption">เลือกได้หลายไฟล์พร้อมกัน ทั้งบัญชีธนาคาร e-wallet และบัตรเครดิต ไฟล์เดือนเดียวกันช่วยให้จับคู่การโอนและการจ่ายบัตรได้</p>
+          <button type="button" class="cm-btn" onclick="document.getElementById('stmt-file').click()"${busy ? ' disabled' : ''}>${I.glyph('upload', 18)}เลือกไฟล์</button>`
     openStep('pick', `${head('นำเข้า statement')}
       <div class="sub-scroll stmt-calm">
         <div class="cm-banner info">${I.glyph('lock', 18)}<span>แอปอ่านไฟล์ PDF ในเครื่องนี้ ไม่ส่งไฟล์หรือรหัสไปที่ไหน ทุกรายการจะให้ตรวจก่อนบันทึก</span></div>
-        <div class="cm-card stmt-pick">
-          ${I.tile('clipboard', { size: 'lg' })}
-          <b>เลือกไฟล์ e-statement (PDF)</b>
-          <p class="cm-caption">เลือกได้หลายไฟล์พร้อมกัน ทั้งบัญชีธนาคาร e-wallet และบัตรเครดิต ไฟล์เดือนเดียวกันช่วยให้จับคู่การโอนและการจ่ายบัตรได้</p>
-          <button type="button" class="cm-btn" onclick="document.getElementById('stmt-file').click()"${busy ? ' disabled' : ''}>${I.glyph('upload', 18)}เลือกไฟล์</button>
-          <input type="file" id="stmt-file" accept="application/pdf,.pdf" multiple hidden onchange="App._stmtFiles(this)">
-          ${progress}
+        <div class="cm-card stmt-pick${imp.player ? ' is-playing' : ''}">
+          ${inner}
         </div>
+        <input type="file" id="stmt-file" accept="application/pdf,.pdf" multiple hidden onchange="App._stmtFiles(this)">
         <div class="cm-label"><span>อ่านรายการได้แล้ว</span></div>
         <p class="cm-caption stmt-supported">${esc(SUPPORTED)}</p>
         <p class="cm-caption stmt-supported">ไฟล์ที่เป็นภาพสแกนอ่านไม่ได้ ใช้ไฟล์ที่ดาวน์โหลดจากแอปหรืออีเมลของธนาคาร</p>
@@ -502,6 +562,12 @@
     document.getElementById('stmt-file')?.click()
   }
 
+  const sleep = ms => new Promise(r => setTimeout(r, ms))
+  const CANCELLED = { cancelled: true }
+  // The matching and duplicate steps take a moment of real work; each stays
+  // on screen long enough to be read (less under reduced motion).
+  const dwell = () => sleep(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 120 : 420)
+
   App._stmtFiles = async function (input) {
     const picked = [...(input?.files || [])].filter(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf')
     if (input) input.value = ''
@@ -515,47 +581,128 @@
     }
     const C = core()
     const known = new Set(imp.files.map(f => `${f.name}|${f.size}`))
-    for (let i = 0; i < picked.length; i++) {
-      const file = picked[i]
-      if (known.has(`${file.name}|${file.size}`)) continue
-      imp.reading = { done: i, total: picked.length, name: file.name }
-      if (imp.step === 'pick') renderPick()
-      let result
-      try { result = await readStatement(lib, file) } catch (error) {
-        console.warn('[Money Tracker] statement read failed', error)
-        result = { name: file.name, status: 'error' }
+    const fresh = picked.filter(f => !known.has(`${f.name}|${f.size}`))
+    if (!fresh.length) { toast('เลือกไฟล์นี้ไปแล้ว', 'info'); return }
+    const before = { files: imp.files.slice(), mapping: { ...imp.mapping }, step: imp.step }
+    const run = imp
+    imp.reading = { total: fresh.length }
+    imp.player = { step: 0, p: 0, paused: false, cancel: false, detail: '', okFiles: 0, found: 0, dups: 0 }
+    imp.step = 'pick'
+    renderPick()
+    const pl = imp.player
+    // Waits while paused; stops the run when cancelled.
+    const gate = async () => {
+      while (pl.paused && !pl.cancel) await sleep(120)
+      if (pl.cancel || imp !== run) throw CANCELLED
+    }
+    try {
+      for (let i = 0; i < fresh.length; i++) {
+        const file = fresh[i]
+        let result
+        try {
+          result = await readStatement(lib, file, async (page, pages) => {
+            await gate()
+            pl.p = (i + (page - 1) / pages) / fresh.length
+            pl.detail = `กำลังอ่าน ${file.name} · หน้า ${page}/${pages}${fresh.length > 1 ? ` · ไฟล์ ${i + 1}/${fresh.length}` : ''}`
+            paintPlayer()
+          })
+        } catch (error) {
+          if (error === CANCELLED) throw error
+          console.warn('[Money Tracker] statement read failed', error)
+          result = { name: file.name, status: 'error' }
+        }
+        await gate()
+        result.size = file.size
+        // The same statement saved twice under another name is read once.
+        if (result.status === 'ok') {
+          result.signature = statementSignature(result.statement)
+          if (imp.files.some(f => f.signature === result.signature)) result.status = 'same'
+        }
+        imp.files.push(result)
+        pl.p = (i + 1) / fresh.length
+        paintPlayer()
       }
-      if (!imp) return
-      result.size = file.size
-      // The same statement saved twice under another name is read once.
-      if (result.status === 'ok') {
-        result.signature = statementSignature(result.statement)
-        if (imp.files.some(f => f.signature === result.signature)) result.status = 'same'
+      pl.okFiles = imp.files.filter(f => f.status === 'ok').length
+      if (!pl.okFiles) {
+        const locked = imp.files.every(f => f.status === 'locked')
+        imp.files = []
+        imp.reading = null
+        imp.player = null
+        renderPick()
+        toast(locked ? 'ยังไม่ได้เปิดไฟล์ที่ล็อกรหัส' : 'ยังอ่านรายการจากไฟล์นี้ไม่ได้', 'info')
+        return
       }
-      imp.files.push(result)
-      if (result.status === 'ok') {
-        const saved = savedMap()
-        for (const acc of result.statement.accounts) {
-          if (imp.mapping[acc.key] !== undefined) continue
-          const kind = acc.kind === 'card' ? 'card' : 'deposit'
-          const remembered = saved[acc.key] && walletsFor(kind).some(w => w.id === saved[acc.key]) ? { [acc.key]: saved[acc.key] } : {}
-          imp.mapping[acc.key] = C.suggestWallet(acc, walletsFor(kind), remembered) || ''
+
+      // 2. จับคู่กระเป๋า: each new account gets its remembered or best wallet.
+      Object.assign(pl, { step: 1, p: 0, detail: 'จับคู่บัญชีในไฟล์กับกระเป๋าของคุณ' })
+      paintPlayer()
+      const saved = savedMap()
+      const pairs = []
+      for (const f of imp.files) {
+        if (f.status !== 'ok') continue
+        for (const acc of f.statement.accounts) {
+          if (imp.mapping[acc.key] === undefined) {
+            const kind = acc.kind === 'card' ? 'card' : 'deposit'
+            const remembered = saved[acc.key] && walletsFor(kind).some(w => w.id === saved[acc.key]) ? { [acc.key]: saved[acc.key] } : {}
+            imp.mapping[acc.key] = C.suggestWallet(acc, walletsFor(kind), remembered) || ''
+          }
+          const w = walletById(imp.mapping[acc.key])
+          pairs.push(`${accountTitle(f.statement, acc)} → ${w ? w.name : 'ยังไม่ได้เลือก'}`)
         }
       }
-    }
-    imp.reading = null
-    // Category guesses come from the capture group (MTQuickCapture).
-    await window.MTFeatureLoader?.load?.('capture', { render: false }).catch(() => false)
-    if (!imp) return
-    if (!imp.files.some(f => f.status === 'ok')) {
-      renderPick()
-      const locked = imp.files.every(f => f.status === 'locked')
-      toast(locked ? 'ยังไม่ได้เปิดไฟล์ที่ล็อกรหัส' : 'ยังอ่านรายการจากไฟล์นี้ไม่ได้', 'info')
-      imp.files = []
+      pl.p = 1
+      pl.detail = pairs.slice(0, 3).join(' · ') + (pairs.length > 3 ? ` · อีก ${pairs.length - 3} บัญชี` : '')
+      paintPlayer()
+      await dwell()
+      await gate()
+
+      // 3. ตรวจซ้ำ: category guesses come from the capture group (MTQuickCapture).
+      Object.assign(pl, { step: 2, p: 0, detail: 'เทียบกับรายการที่มีอยู่' })
+      paintPlayer()
+      await window.MTFeatureLoader?.load?.('capture', { render: false }).catch(() => false)
+      await gate()
+      rebuild()
+      pl.found = imp.items.length
+      pl.dups = imp.items.filter(it => it.flags.includes('duplicate')).length
+      pl.p = 1
+      pl.detail = `เทียบกับรายการที่มีอยู่ · พบที่อาจซ้ำ ${pl.dups} รายการ`
+      paintPlayer()
+      await dwell()
+      await gate()
+    } catch (error) {
+      if (error !== CANCELLED) throw error
+      if (imp !== run) return
+      // Cancel puts the import back as it was before these files.
+      Object.assign(imp, { files: before.files, mapping: before.mapping, reading: null, player: null })
+      if (imp.files.some(f => f.status === 'ok')) { rebuild(); imp.step = before.step === 'pick' ? 'review' : before.step; render() }
+      else { imp.step = 'pick'; renderPick() }
+      toast('ยกเลิกการอ่านไฟล์แล้ว', 'info')
       return
     }
-    rebuild()
+
+    // 4. พร้อมตรวจ: nothing is saved yet; the button opens the review.
+    imp.reading = null
     if (!imp.items.some(needsReview)) imp.filter = 'all'
+    Object.assign(pl, { step: 3, p: 1, detail: `พบ ${pl.found} รายการ${pl.dups ? ` · อาจซ้ำ ${pl.dups} รายการ` : ''} (ยังไม่ได้บันทึก จะให้ตรวจก่อน)` })
+    paintPlayer()
+    document.querySelector('#sub-screen .stmt-pick .cm-btn')?.focus?.({ preventScroll: true })
+  }
+
+  App._stmtPause = function () {
+    const pl = imp?.player
+    if (!pl || !imp.reading) return
+    pl.paused = !pl.paused
+    paintPlayer()
+  }
+  App._stmtCancel = function () {
+    const pl = imp?.player
+    if (!pl || !imp.reading) return
+    pl.cancel = true
+    pl.paused = false
+  }
+  App._stmtContinue = function () {
+    if (!imp || imp.reading) return
+    imp.player = null
     imp.step = accounts().some(({ acc }) => !imp.mapping[acc.key]) ? 'accounts' : 'review'
     render()
   }
@@ -714,7 +861,8 @@
   }
 
   App._stmtBack = async function () {
-    if (imp?.reading) return
+    if (imp?.reading) { App._stmtCancel(); return }
+    if (imp?.player) { App._stmtContinue(); return }
     if (imp?.step === 'accounts' && (imp.items || []).length) { imp.step = 'review'; render(); return }
     if (imp?.step === 'review' && (imp.items || []).length) {
       const leave = await App.askConfirm({ title: 'ยกเลิกการนำเข้า?', body: 'รายการที่อ่านจากไฟล์จะยังไม่ถูกบันทึก', confirmLabel: 'ยกเลิกการนำเข้า', cancelLabel: 'ตรวจต่อ', danger: true })
@@ -786,6 +934,10 @@
     const hints = { ...imp.hints }
     let keepChanges = []
     let closing = []
+    // Rows left out because they look like ones already saved; after the
+    // save a toast offers to check them one by one (App.openStmtDuplicates).
+    const dupLeft = (imp.items || []).filter(it => it.flags.includes('duplicate') && !it.selected && C.isSelectable(it))
+      .map(it => JSON.parse(JSON.stringify(it)))
     const recalc = () => App.recalculateWalletBalances?.({ save: false, recordSnapshot: false })
     const committed = commitMutation({
       mutate: () => {
@@ -829,9 +981,140 @@
           C.revertKeep(S.wallets, keepChanges)
           recalc()
           App.render()
+          // Undoing the import also drops the duplicate check that came with it.
+          if (dupReview?.ids === ids) { dupReview.toast?.dismiss?.(); dupReview = null; if (document.querySelector('#sub-screen .stmt-dups')) App.closeSubScreen() }
         }, () => {})
+        if (dupLeft.length) offerDuplicates(dupLeft, keep, ids)
       },
     })
     if (!committed) toast('บันทึกไม่สำเร็จ ข้อมูลยังเหมือนเดิม', 'error')
+  }
+
+  // ── อาจซ้ำ: rows held back as duplicates (spec §4.4) ──────────
+  // Each card puts the statement row over the one already in the app;
+  // "ซ้ำจริง · ข้าม" keeps the app's row, "ไม่ซ้ำ · นำเข้า" saves the
+  // statement row through the same commit as the import. Both can be undone.
+  let dupReview = null
+
+  function offerDuplicates(items, keep, ids) {
+    dupReview = { items, keep, ids, res: {}, toast: null }
+    const sub = items.slice(0, 2).map(it => `${itemTitle(it)} ${money(it.amount)}`).join(' · ') + (items.length > 2 ? ` · อีก ${items.length - 2}` : '')
+    dupReview.toast = window.MTToast?.show(`ข้าม ${items.length} รายการที่อาจซ้ำ`, {
+      type: 'warn', sub, force: true,
+      action: { label: 'ตรวจ', run: () => App.openStmtDuplicates() },
+    }) || null
+  }
+
+  function existingTx(it) {
+    return (S.transactions || []).find(t => t.id === it.duplicateOf) || null
+  }
+  function txHow(tx) {
+    if (tx.importKey || (Array.isArray(tx.importKeys) && tx.importKeys.length)) return 'นำเข้าจาก statement'
+    if (tx.recurringId) return 'รายการประจำ'
+    return 'บันทึกเอง'
+  }
+  function txTitle(tx) {
+    if (tx.type === 'transfer') return `โอนไป ${walletName(tx.toWalletId)}`
+    if (tx.type === 'cc_payment') return `จ่ายบัตร ${walletName(tx.toWalletId)}`
+    return tx.merchant || tx.note || catName(tx.categoryId, tx.type) || 'รายการ'
+  }
+
+  function dupCard(it, i) {
+    const r = dupReview.res[i]
+    const a = itemAmount(it)
+    const old = existingTx(it)
+    const oldAmt = old ? itemAmount(old, Number(old.amount) || 0) : null
+    const foot = r
+      ? `<div class="stmt-dup-done"><span>${r.kind === 'add' ? 'นำเข้าแล้ว · มี 2 รายการ' : 'ข้ามแล้ว · เก็บรายการเดิมไว้'}</span><button type="button" class="cm-btn ghost sm" onclick="App._stmtDupUndo(${i})">เลิกทำ</button></div>`
+      : `<div class="stmt-dup-actions"><button type="button" class="cm-btn ghost" onclick="App._stmtDupSkip(${i})">ซ้ำจริง · ข้าม</button><button type="button" class="cm-btn" onclick="App._stmtDupAdd(${i})">ไม่ซ้ำ · นำเข้า</button></div>`
+    return `<section class="cm-card stmt-dup${r ? ' is-done' : ''}" aria-label="${esc(`${itemTitle(it)} ${shortDate(it.date)}`)}">
+      <div class="stmt-dup-row"><span class="cm-row-main"><span class="stmt-dup-from">จาก statement</span><span class="cm-row-title">${esc(itemTitle(it))} · ${esc(shortDate(it.date))}</span><span class="cm-row-sub">${esc(itemSub(it))}</span></span><b class="cm-num ${a.tone}">${esc(a.text)}</b></div>
+      <div class="stmt-dup-row"><span class="cm-row-main"><span class="stmt-dup-from">มีอยู่แล้วในแอป</span>${old
+        ? `<span class="cm-row-title">${esc(txTitle(old))} · ${esc(shortDate(String(old.date).slice(0, 10)))}</span><span class="cm-row-sub">${esc(txHow(old))} · ${esc(walletName(old.walletId))}</span>`
+        : '<span class="cm-row-title">รายการเดิมถูกลบไปแล้ว</span>'}</span>${oldAmt ? `<b class="cm-num ${oldAmt.tone}">${esc(oldAmt.text)}</b>` : ''}</div>
+      ${foot}
+    </section>`
+  }
+
+  function renderDuplicates(animate) {
+    if (!dupReview) return
+    const left = dupReview.items.filter((_, i) => !dupReview.res[i]).length
+    App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${MTIcons.glyph('chevL', 22)}</button><h2>อาจซ้ำ</h2></div>
+      <div class="sub-scroll stmt-calm stmt-dups">
+        <p class="cm-caption stmt-help" role="status" aria-live="polite">${left ? `ยังไม่ได้นำเข้า ${left} รายการ เพราะคล้ายกับที่บันทึกไว้แล้ว เลือกทีละรายการ` : 'ตรวจครบแล้ว'}</p>
+        ${dupReview.items.map(dupCard).join('')}
+        ${left ? '' : '<div class="stmt-foot"><button type="button" class="cm-btn" onclick="App.closeSubScreen()">เสร็จ</button></div>'}
+      </div>`, { animate })
+  }
+
+  App.openStmtDuplicates = function () {
+    if (!dupReview) { toast('ไม่มีรายการที่ต้องตรวจแล้ว', 'info'); return }
+    dupReview.toast?.dismiss?.()
+    renderDuplicates(true)
+  }
+
+  App._stmtDupSkip = function (i) {
+    if (!dupReview?.items[i] || dupReview.res[i]) return
+    dupReview.res[i] = { kind: 'skip' }
+    renderDuplicates(false)
+  }
+
+  App._stmtDupAdd = function (i) {
+    const it = dupReview?.items[i]
+    if (!it || dupReview.res[i]) return
+    const C = core()
+    const [tx] = buildTransactions([it])
+    const keep = dupReview.keep
+    let keepChanges = []
+    const recalc = () => App.recalculateWalletBalances?.({ save: false, recordSnapshot: false })
+    const committed = commitMutation({
+      mutate: () => {
+        S.transactions = S.transactions || []
+        S.transactions.unshift(tx)
+        if (keep) {
+          keepChanges = C.keepAdjustments({ wallets: S.wallets, deltas: C.walletDeltas([tx]) })
+          C.applyKeep(S.wallets, keepChanges)
+        }
+        recalc()
+      },
+      rollback: () => {
+        S.transactions = (S.transactions || []).filter(t => t.id !== tx.id)
+        C.revertKeep(S.wallets, keepChanges)
+        recalc()
+      },
+      onSuccess: () => {
+        dupReview.res[i] = { kind: 'add', id: tx.id, keepChanges }
+        App.render()
+        renderDuplicates(false)
+      },
+    })
+    if (!committed) toast('บันทึกไม่สำเร็จ ข้อมูลยังเหมือนเดิม', 'error')
+  }
+
+  App._stmtDupUndo = function (i) {
+    const r = dupReview?.res[i]
+    if (!r) return
+    if (r.kind !== 'add') { dupReview.res[i] = null; renderDuplicates(false); return }
+    const C = core()
+    const removed = (S.transactions || []).find(t => t.id === r.id)
+    const recalc = () => App.recalculateWalletBalances?.({ save: false, recordSnapshot: false })
+    const committed = commitMutation({
+      mutate: () => {
+        S.transactions = (S.transactions || []).filter(t => t.id !== r.id)
+        C.revertKeep(S.wallets, r.keepChanges || [])
+        recalc()
+      },
+      rollback: () => {
+        if (removed) S.transactions.unshift(removed)
+        C.applyKeep(S.wallets, r.keepChanges || [])
+        recalc()
+      },
+      onSuccess: () => {
+        dupReview.res[i] = null
+        App.render()
+        renderDuplicates(false)
+      },
+    })
+    if (!committed) toast('เลิกทำไม่สำเร็จ ข้อมูลยังเหมือนเดิม', 'error')
   }
 })()

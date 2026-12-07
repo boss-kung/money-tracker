@@ -927,6 +927,7 @@ html.ui-v2.dark {
 .ui-v2 .cycle-ruler-num.is-bump { animation: cycle-ruler-bump 260ms var(--ease-spring); }
 @keyframes rpt-grow { from { transform: scaleY(0); } }
 @keyframes rpt-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes stmt-step-ring { 0% { box-shadow: 0 0 0 0 var(--border-strong); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
 @keyframes cycle-ruler-bump { from { transform: scale(.82); opacity: .55; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .ui-v2 .fab-menu, .ui-v2 body.fab-menu-on .fab-menu,
@@ -959,6 +960,8 @@ html.ui-v2.dark {
   .ui-v2 .rpt-bars.is-grow .rpt-bar-stack > i, .ui-v2 .rpt-cum.is-grow .rpt-line-main { animation: none; }
   .ui-v2 .rpt-meter-seg, .ui-v2 .rpt-meter-row, .ui-v2 .rpt-scrub .rpt-bar-stack > i { transition: none; }
   .ui-v2 .rpt-meter-card:not([data-on=""]) .rpt-meter-seg.is-on { transform: none; }
+  .ui-v2 .stmt-step-dot[data-state="now"] { animation: none; }
+  .ui-v2 .stmt-step-dot, .ui-v2 .stmt-step-dot > svg, .ui-v2 .stmt-step-bar > i { transition: none; }
 }
 @keyframes cm-fade-only { from { opacity: 0; } }
 
@@ -1430,7 +1433,40 @@ html.ui-v2.dark {
 .ui-v2 .stmt-pick { display: grid; justify-items: center; gap: 10px; margin-top: 12px; padding: 24px 20px; text-align: center; }
 .ui-v2 .stmt-pick > p { margin: 0; }
 .ui-v2 .stmt-pick > .cm-btn { min-width: 180px; }
-.ui-v2 .stmt-progress { margin: 0; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+/* Step player (spec §4.4, r253): four dots on one track; the current step's bar fills with real progress. */
+.ui-v2 .stmt-pick.is-playing { display: block; padding: 20px; text-align: left; }
+.ui-v2 .stmt-player { display: grid; gap: 0; }
+.ui-v2 .stmt-player-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ui-v2 .stmt-player-title { min-width: 0; font-size: 16px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.ui-v2 .stmt-player-pct { flex: none; font-size: 12.5px; color: var(--muted-2); }
+.ui-v2 .stmt-steps { display: flex; align-items: center; margin: 20px 6px 8px; }
+.ui-v2 .stmt-step-dot { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; border: 2px solid var(--border-strong); background: var(--surface); color: var(--on-ink); transition: background var(--dur-med) var(--ease), border-color var(--dur-med) var(--ease); }
+.ui-v2 .stmt-step-dot > svg { opacity: 0; transform: scale(.5); transition: opacity var(--dur-fast) var(--ease), transform var(--dur-med) var(--ease-spring); }
+.ui-v2 .stmt-step-dot[data-state="now"] { border-color: var(--ink); animation: stmt-step-ring 1.2s var(--ease) infinite; }
+.ui-v2 .stmt-step-dot[data-state="done"] { border-color: var(--ink); background: var(--ink); }
+.ui-v2 .stmt-step-dot[data-state="done"] > svg { opacity: 1; transform: none; }
+.ui-v2 .stmt-step-bar { flex: 1; height: 4px; margin: 0 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.ui-v2 .stmt-step-bar > i { --p: 0; display: block; height: 100%; border-radius: 2px; background: var(--ink); transform: scaleX(var(--p)); transform-origin: left; transition: transform var(--dur-med) var(--ease); }
+.ui-v2 .stmt-step-labels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 -10px; font-size: 12px; text-align: center; color: var(--muted-2); }
+.ui-v2 .stmt-step-labels > span.is-on { color: var(--text); font-weight: 700; }
+.ui-v2 .stmt-player-detail { min-height: 20px; margin: 16px 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--elevated); font-size: 13.5px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere; }
+.ui-v2 .stmt-player > .cm-btn { width: 100%; }
+.ui-v2 .stmt-player-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* อาจซ้ำ (spec §4.4, r253): the statement row over the app's row, then ข้าม / นำเข้า or a done line with เลิกทำ. */
+.ui-v2 .stmt-dups { display: grid; gap: 14px; align-content: start; }
+.ui-v2 .stmt-dup { padding: 0; overflow: hidden; }
+.ui-v2 .stmt-dup-row { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 14px; }
+.ui-v2 .stmt-dup-row + .stmt-dup-row { border-top: 1px solid var(--border); }
+.ui-v2 .stmt-dup-row > .cm-num { flex: none; font-size: 15px; font-weight: 700; }
+.ui-v2 .stmt-dup-row > .cm-num.expense { color: var(--expense); }
+.ui-v2 .stmt-dup-row > .cm-num.income { color: var(--income); }
+.ui-v2 .stmt-dup-from { display: block; font-size: 12.5px; color: var(--muted-2); }
+.ui-v2 .stmt-dup-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 14px 14px; border-top: 1px solid var(--border); }
+.ui-v2 .stmt-dup-actions > .cm-btn { min-height: 44px; padding: 0 8px; font-size: 14px; }
+.ui-v2 .stmt-dup-done { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 6px 0 14px; border-top: 1px solid var(--border); font-size: 14px; color: var(--muted); }
+.ui-v2 .stmt-dup-done > span { flex: 1; min-width: 0; }
+.ui-v2 .stmt-dup-done > .cm-btn { min-height: 44px; color: var(--primary); }
+.ui-v2 .stmt-dup.is-done .stmt-dup-row { opacity: .6; }
 .ui-v2 .stmt-supported { margin: 0 4px 8px; }
 .ui-v2 .stmt-help { margin: -2px 4px 8px; }
 .ui-v2 .stmt-why { color: var(--amber); }
