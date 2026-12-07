@@ -930,6 +930,8 @@ html.ui-v2.dark {
 @keyframes stmt-step-ring { 0% { box-shadow: 0 0 0 0 var(--border-strong); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
 @keyframes sb-av-join { from { transform: scale(.4); opacity: 0; } }
 @keyframes sb-pick-drop { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes ask-dot { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
+@keyframes ask-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }
 @keyframes cycle-ruler-bump { from { transform: scale(.82); opacity: .55; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .ui-v2 .fab-menu, .ui-v2 body.fab-menu-on .fab-menu,
@@ -967,6 +969,8 @@ html.ui-v2.dark {
   .ui-v2 .sb-av-stack > .sb-av.is-new, .ui-v2 .sb-picker.is-open .sb-pick-panel { animation: none; }
   .ui-v2 .sb-picker-pill > svg { transition: none; }
   .ui-v2 .goal-wake-bars > i, .ui-v2 .goal-finish-ring > .goal-finish-arc { transition: none; }
+  .ui-v2 .ask-calm .ask-msg.is-new, .ui-v2 .ask-calm .ask-dots > i { animation: none; }
+  .ui-v2 .ask-calm .ask-a-wrap { transition: none; }
 }
 @keyframes cm-fade-only { from { opacity: 0; } }
 
@@ -3015,6 +3019,30 @@ html.ui-v2.dark {
 .ui-v2 .ask-calm .ask-a-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .ui-v2 .ask-calm .ask-a-head > b { font-size: 14px; }
 .ui-v2 .ask-calm .ask-a-body { display: grid; gap: 4px; }
+.ui-v2 .ask-calm .ask-msg.is-new { animation: ask-in var(--dur-slow) var(--ease-spring) both; transform-origin: bottom right; }
+.ui-v2 .ask-calm .ask-msg.is-a.is-new { transform-origin: bottom left; }
+.ui-v2 .ask-calm .ask-dots { display: flex; align-items: center; gap: 5px; height: 22px; }
+.ui-v2 .ask-calm .ask-dots > i { --i: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: ask-dot 1s var(--ease) infinite; animation-delay: calc(var(--i) * 140ms); }
+.ui-v2 .ask-calm .ask-dots > i:nth-child(2) { --i: 1; }
+.ui-v2 .ask-calm .ask-dots > i:nth-child(3) { --i: 2; }
+.ui-v2 .ask-calm .ask-a-wrap { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 400ms var(--ease-spring); }
+.ui-v2 .ask-calm .ask-a-wrap > div { min-width: 0; min-height: 0; }
+.ui-v2 .ask-calm .ask-msg.is-new .ask-a-wrap > div { overflow: hidden; }
+.ui-v2 .ask-calm .ask-msg.is-new:not(.is-open) .ask-a-wrap { grid-template-rows: 0fr; }
+.ui-v2 .ask-calm .ask-msg.is-thinking .ask-a-wrap { display: none; }
+.ui-v2 .ask-calm .ask-msg.is-a.has-cards:not(.is-thinking) { max-width: 100%; justify-self: stretch; }
+.ui-v2 .ask-calm .ask-approve { display: grid; gap: 10px; margin-top: 8px; padding: 12px; border-radius: 14px; background: var(--elevated); }
+.ui-v2 .ask-calm .ask-approve-head { display: flex; align-items: flex-start; gap: 10px; }
+.ui-v2 .ask-calm .ask-approve-text { display: grid; gap: 2px; min-width: 0; }
+.ui-v2 .ask-calm .ask-approve-text > b { font-size: 14.5px; line-height: 1.4; }
+.ui-v2 .ask-calm .ask-approve-text > small { font-size: 13px; line-height: 1.45; color: var(--muted); }
+.ui-v2 .ask-calm .ask-approve-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ui-v2 .ask-calm .ask-approve-actions > .cm-btn { min-height: 44px; padding: 0 10px; font-size: 14px; }
+.ui-v2 .ask-calm .ask-approve .cm-btn.ghost { background: var(--surface); }
+.ui-v2 .ask-calm .ask-approve-why { justify-self: start; min-height: 44px; margin: -6px 0 -10px -4px; padding: 0 4px; }
+.ui-v2 .ask-calm .ask-approve-done { display: flex; align-items: center; gap: 6px; min-height: 28px; font-size: 13.5px; color: var(--muted); outline: none; }
+.ui-v2 .ask-calm .ask-approve-done.cm-in { color: var(--income); font-weight: 600; }
+.ui-v2 .ask-calm .ask-approve-done > svg { flex: none; }
 .ui-v2 .ask-calm .ask-a-body .cm-chip { min-height: 32px; margin: 4px 4px 0 0; padding: 0 12px; font-size: 13px; }
 .ui-v2 .ask-calm .ask-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; vertical-align: middle; background: var(--muted); }
 .ui-v2 .ask-calm .ask-dot.over { background: var(--expense); }

@@ -324,8 +324,8 @@ Large title → ค้นหาฟีเจอร์ → segmented บัตร/
 | Animated list | `MTMotion.enter(row)` · `MTMotion.leave(row)` | Inbox ของ Shortcut (แถวใหม่เข้า/แถวที่บันทึกหรือลบออก) · แถว "ต้องจัดการ" หลังจ่าย · ลบรายการ |
 | Animated beam | `MTMotion.flowHtml(from, to, amount)` + `playFlow(el)` → `cm-flow` | ชำระบัตร · รายละเอียดการโอน |
 | Highlighter | `MTMotion.highlightHtml(text)` → `cm-hl` | ตัวเลขเดียวในการ์ด insight (หน้าหลัก, AI Coach, รายงาน) ขีดครั้งแรกครั้งเดียว · คำตอบ Ask My Money |
-| Shiny text | `cm-shiny` | สถานะรอ: Ask My Money กำลังคิด · กำลังซิงก์ · กำลังอัปเดตราคา |
-| Typing | `MTMotion.typeText(el, text)` → `cm-typing` | คำตอบ Ask My Money (ย่อหน้าแรก) |
+| Shiny text | `cm-shiny` | สถานะรอ: กำลังซิงก์ · กำลังอัปเดตราคา (Ask My Money ใช้จุดสามจุดแทน ดู Ask reply) |
+| Typing | `MTMotion.typeText(el, text)` → `cm-typing` | สำรองไว้ ไม่มีหน้าจอใช้ (คำตอบ Ask My Money เปลี่ยนเป็นกางลงตั้งแต่ r256) |
 | Ripple | `cm-ripple` (`--rip`) | รอ Face ID · Inbox ว่าง "รอรายการจาก Shortcut" |
 | Progressive blur | `MTMotion.pblurHtml('bottom' \| 'top')` → `cm-pblur` | เหนือแถบเมนูล่าง · ใต้ Header B ตอนยุบ · บนสุดของรายการธุรกรรมเมื่อเลื่อนลง |
 | Border beam | `cm-beam-border` | แถวเลยกำหนดแถวแรกใน "ต้องจัดการ" หน้าหลักเท่านั้น |
@@ -334,6 +334,7 @@ Large title → ค้นหาฟีเจอร์ → segmented บัตร/
 | Avatar circles | `cm-avatars` | หารบิล (แถวรายการ + ปุ่มคนในหน้ารายละเอียด) |
 | Avatar picker | `sb-picker` (`App._sbTogglePicker`, r254) | หารบิลขั้น 1: ปุ่มเม็ดยาสูง 56px รวม avatar ที่เลือกซ้อนกัน (สูงสุด 5 + `+n`, คนที่เพิ่งเข้ากองเด้งเข้า) + สรุป `ชื่อ, ชื่อ และอีก n คน` → เปิดรายการ checkbox พร้อม `เลือกแล้ว n จาก m คน` · เลือกทั้งหมด · ล้าง · ช่องเพิ่มคนใหม่ (คนใหม่ถูกเลือกทันที); สีวงกลมมาจาก token 5 คู่ (`--*-soft` / สีเข้ม) ตามรหัสคน; บิลใหม่ที่ยังไม่มีคนเปิดรายการไว้ให้ก่อน; หลังแตะ focus กลับไปที่ checkbox เดิม |
 | Wake slider | `goal-wake` + `goal-finish` (r255) | ชีตเป้าหมาย: `ปรับยอดออมต่อเดือน` แท่ง 48 แท่ง (ถึงค่า = `--ink`, ที่เหลือ `--border-strong`) แท่งที่ลากผ่านยืดขึ้นแล้วยุบใน 600ms; ทุกเฟรมอ่านเวลาเองและวนจนทุกแท่งยุบ (ไม่ค้างเพราะเวลาเก่า) · สเกลขยับเฉพาะเมื่อเป้าเปลี่ยนหรือพิมพ์เกิน ไม่ขยับใต้นิ้ว · การ์ด `ครบเป้าประมาณ เดือน ปี` + `อีก n เดือน · ทัน/ช้ากว่ากำหนด` + วงความคืบหน้า · ปุ่มเส้นประ `ใช้แบบแนะนำ` เลื่อนไปยอดที่ทันกำหนด · `role="slider"` ←/→ PageUp/Down Home/End · ช่อง `goal-monthly` ยังเป็นค่าที่บันทึก · reduced motion: ไม่ยืดและไม่เลื่อน |
+| Ask reply | `ask-dots` + `ask-a-wrap` + `ask-approve` (r256) | ถามได้เลย: คำถามเด้งเข้า (`--ease-spring`) · ฟองคำตอบเป็นจุดสามจุด 450ms (`role="status"` `กำลังคิด`) แล้วกางลง `grid-template-rows` 0fr→1fr 400ms ตัวเลขหลักขีดไฮไลต์ · คำตอบ `ช่วยทำอะไรได้บ้าง` เป็นการ์ดอนุมัติทีละรายการ: ไทล์ + ชื่อ + ตัวอย่าง, `ไม่ใช่ตอนนี้` / `สร้างเป้าหมาย` หรือ `ตั้งเป็นประจำ` (สูง 44px) + `ดูเหตุผล` (ชีตตัวอย่างเดิม) · อนุมัติแล้วทำทันทีโดยไม่ออกจากแชต (`App.applyFinanceAction(id, { stay: true })`) และการ์ดเหลือบรรทัดผล `--income` (ข้าม = `--muted`) ย้อนกลับได้ที่ ผู้ช่วยส่วนตัว · รายการประจำที่จับคู่กระเป๋า/หมวดไม่ได้ยังเปิดฟอร์มเหมือนเดิม · reduced motion: แสดงคำตอบทันที |
 | iPhone mock | `cm-phone` | คู่มือตั้งค่า Shortcut |
 
 ---

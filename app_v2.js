@@ -21951,10 +21951,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     if (intent === 'actions') {
       const actions = ctx.intelligence ? FinanceIntelligence.actionProposals(ctx.intelligence) : []
-      return ans('sparkle', 'สิ่งที่ระบบช่วยทำได้',
+      // The Calm thread shows each proposal as an approval card (askApproveCalm).
+      return { ...ans('sparkle', 'สิ่งที่ระบบช่วยทำได้',
         actions.length
           ? actions.map((a,i)=>`${i+1}. ${esc(a.title)} — ${esc(a.preview)}<br><button class="chip" onclick="App.openFinanceActionPreview(${MTSafeRender.jsArg(a.id)})">ดูตัวอย่าง</button>`).join('<br>')
-          : 'ตอนนี้ยังไม่มีสิ่งที่เหมาะจะให้ระบบช่วยทำ')
+          : 'ตอนนี้ยังไม่มีสิ่งที่เหมาะจะให้ระบบช่วยทำ'),
+        actions: actions.map(a => ({ id: a.id, type: a.type, title: a.title, preview: a.preview })) }
     }
 
     if (intent === 'health_score') {
@@ -22718,11 +22720,53 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       .replace(/(^|>)[ \t]+/g, '$1')
   }
 
-  function askThreadCalm() {
+  // Approval card (spec §4.8): a proposal the user says yes or no to in the
+  // chat; yes runs it here (App.applyFinanceAction with stay), and the card
+  // keeps the outcome.
+  const ASK_DONE_CALM = { goal: 'สร้างเป้าหมายแล้ว · ดูได้ที่ เป้าหมาย', recurring: 'เพิ่มรายการประจำแล้ว · ดูได้ที่ รายการประจำ' }
+  function askApproveCalm(m, i, a) {
     const I = window.MTIcons
-    return ASK_THREAD_CALM.map(m => m.role === 'q'
-      ? `<div class="ask-msg is-q"><p>${esc(m.text)}</p></div>`
-      : `<div class="ask-msg is-a"><div class="ask-a-head">${I.tile(I.has(m.icon) ? m.icon : 'chat', { size: 'sm' })}<b>${esc(plainC(m.title))}</b></div><div class="ask-a-body">${askBodyCalm(m.body).split(/<br\s*\/?>/i).filter(part => part.trim()).map(part => `<p>${part}</p>`).join('')}</div></div>`).join('')
+    const goal = a.type === 'create_goal'
+    const done = m.decisions?.[a.id]
+    const foot = done
+      ? `<p class="ask-approve-done${done === 'skip' ? '' : ' cm-in'}" role="status">${done === 'skip' ? 'ข้ามไปแล้ว' : `${I.glyph('check', 16)}${esc(ASK_DONE_CALM[done] || 'ทำแล้ว')}`}</p>`
+      : `<div class="ask-approve-actions"><button type="button" class="cm-btn ghost" onclick="App._askDecide(${i}, ${jsArgF(a.id)}, false)">ไม่ใช่ตอนนี้</button><button type="button" class="cm-btn" onclick="App._askDecide(${i}, ${jsArgF(a.id)}, true)">${goal ? 'สร้างเป้าหมาย' : 'ตั้งเป็นประจำ'}</button></div><button type="button" class="cm-btn text sm ask-approve-why" onclick="App.openFinanceActionPreview(${jsArgF(a.id)})">ดูเหตุผล</button>`
+    return `<div class="ask-approve" data-action="${esc(a.id)}"><div class="ask-approve-head">${I.tile(goal ? 'target' : 'recurring', { size: 'sm' })}<span class="ask-approve-text"><b>${esc(plainC(a.title))}</b><small>${esc(plainC(a.preview))}</small></span></div>${foot}</div>`
+  }
+
+  function askAnswerCalm(m, i) {
+    const I = window.MTIcons
+    const cards = (m.actions || []).length
+      ? `<p>อนุมัติทีละอย่าง ทุกอย่างย้อนกลับได้ที่ ผู้ช่วยส่วนตัว</p>${m.actions.map(a => askApproveCalm(m, i, a)).join('')}`
+      : ''
+    const body = cards || askBodyCalm(m.body).split(/<br\s*\/?>/i).filter(part => part.trim()).map(part => `<p>${part}</p>`).join('')
+    return `<div class="ask-msg is-a${cards ? ' has-cards' : ''}${m.fresh ? ' is-new' : ''}" data-i="${i}"><div class="ask-a-wrap"><div><div class="ask-a-head">${I.tile(I.has(m.icon) ? m.icon : 'chat', { size: 'sm' })}<b>${esc(plainC(m.title))}</b></div><div class="ask-a-body">${body}</div></div></div></div>`
+  }
+
+  function askThreadCalm() {
+    return ASK_THREAD_CALM.map((m, i) => m.role === 'q'
+      ? `<div class="ask-msg is-q${m.fresh ? ' is-new' : ''}"><p>${esc(m.text)}</p></div>`
+      : askAnswerCalm(m, i)).join('')
+  }
+
+  App._askDecide = function(i, id, yes) {
+    const m = ASK_THREAD_CALM[i]
+    if (!m || m.decisions?.[id]) return
+    let outcome = 'skip'
+    if (yes) {
+      outcome = App.applyFinanceAction(id, { stay: true })
+      if (outcome === 'form') return
+      if (!outcome) { toast('ทำรายการนี้ไม่ได้แล้ว ข้อมูลอาจเปลี่ยนไป', 'info'); return }
+      window.MTSound?.play('paid')
+    }
+    m.decisions = { ...(m.decisions || {}), [id]: outcome }
+    const card = document.querySelector(`#ask-answer-box .ask-msg[data-i="${i}"] .ask-approve[data-action="${CSS.escape(id)}"]`)
+    const a = (m.actions || []).find(x => x.id === id)
+    if (card && a) {
+      card.outerHTML = askApproveCalm(m, i, a)
+      document.querySelector(`#ask-answer-box .ask-msg[data-i="${i}"] .ask-approve[data-action="${CSS.escape(id)}"] .ask-approve-done`)?.setAttribute('tabindex', '-1')
+      document.querySelector(`#ask-answer-box .ask-msg[data-i="${i}"] .ask-approve[data-action="${CSS.escape(id)}"] .ask-approve-done`)?.focus({ preventScroll: true })
+    }
   }
 
   App.openAskMyMoney = function() {
@@ -22763,36 +22807,30 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     askRotateStop = () => { stop(); overlay.hidden = true; overlay.remove(); input.placeholder = placeholder; askRotateStop = null }
   }
 
-  // A new answer: a shimmer while it "thinks", then its first plain line types
-  // in, its key figure is highlighted, and the rest of the answer fades in.
+  // A new answer (spec §4.8): three dots while it "thinks", then the answer
+  // opens downward (grid rows 0fr → 1fr) and its key figure is highlighted.
+  // Screen readers hear the finished answer once.
   function playAskAnswerCalm(msgEl) {
     const M = window.MTMotion
-    if (!M || !msgEl || M.reduced()) return
-    const paras = Array.from(msgEl.querySelectorAll('.ask-a-body > p'))
-    const first = paras.find(p => !p.children.length && p.textContent.trim())
-    const rest = paras.filter(p => p !== first)
-    const head = msgEl.querySelector('.ask-a-head')
-    const body = msgEl.querySelector('.ask-a-body')
-    if (!first || !body) return
-    const text = first.textContent
+    if (!msgEl) return
+    const first = Array.from(msgEl.querySelectorAll('.ask-a-body > p')).find(p => !p.children.length && p.textContent.trim())
     const idx = ASK_THREAD_CALM.length
-    // Screen readers hear the finished answer once, not each typed frame.
+    const highlight = () => { if (first && App._highlightFigureHtml) first.innerHTML = App._highlightFigureHtml(first.textContent, `ask:${idx}`) }
+    if (!M || M.reduced()) { msgEl.classList.remove('is-new'); msgEl.classList.add('is-open'); highlight(); return }
     const live = msgEl.closest('[aria-live]')
     live?.setAttribute('aria-busy', 'true')
-    head?.setAttribute('hidden', '')
-    rest.forEach(p => { p.setAttribute('hidden', ''); p.classList.add('ask-later') })
-    first.innerHTML = '<span class="cm-shiny">กำลังคิด…</span>'
+    msgEl.classList.add('is-thinking')
+    msgEl.insertAdjacentHTML('afterbegin', '<span class="ask-dots" role="status" aria-label="กำลังคิด"><i></i><i></i><i></i></span>')
     setTimeout(() => {
-      if (!first.isConnected) return
-      head?.removeAttribute('hidden')
-      M.typeText(first, text).then(() => {
-        if (!first.isConnected) return
-        first.innerHTML = App._highlightFigureHtml ? App._highlightFigureHtml(text, `ask:${idx}`) : esc(text)
-        rest.forEach(p => p.removeAttribute('hidden'))
-        if (rest.length) M.blurFade(body, { selector: ':scope > .ask-later', max: 4 })
-        live?.removeAttribute('aria-busy')
-      })
-    }, 420)
+      if (!msgEl.isConnected) return
+      msgEl.querySelector('.ask-dots')?.remove()
+      msgEl.classList.remove('is-thinking')
+      void msgEl.offsetHeight // start the open from 0fr at full width
+      msgEl.classList.add('is-open')
+      highlight()
+      live?.removeAttribute('aria-busy')
+      setTimeout(() => msgEl.classList.remove('is-new'), 450)
+    }, 450)
   }
 
   function submitAskCalm(q) {
@@ -22801,12 +22839,14 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (!q) return
     let r
     try { r = buildAskAnswer(q) } catch (_) { r = { icon: '', title: 'ยังตอบไม่ได้', body: 'ประมวลผลคำถามนี้ไม่สำเร็จ ลองถามใหม่อีกครั้ง' } }
-    ASK_THREAD_CALM.push({ role: 'q', text: q }, { role: 'a', icon: r.icon, title: r.title, body: r.body })
+    ASK_THREAD_CALM.forEach(m => { m.fresh = false })
+    ASK_THREAD_CALM.push({ role: 'q', text: q, fresh: true }, { role: 'a', icon: r.icon, title: r.title, body: r.body, actions: r.actions || null, fresh: true })
     while (ASK_THREAD_CALM.length > 20) ASK_THREAD_CALM.shift()
     if (input) input.value = ''
     askRotateStop?.()
     const box = document.getElementById('ask-answer-box')
     if (box) box.innerHTML = askThreadCalm()
+    ASK_THREAD_CALM.forEach(m => { m.fresh = false })
     document.querySelector('.ask-calm .ask-intro')?.setAttribute('hidden', '')
     document.querySelector('.ask-calm .ask-quick')?.removeAttribute('hidden')
     const scroll = document.getElementById('ask-scroll')
@@ -22861,7 +22901,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         </div>
         <div class="fin-preview-actions">
           <button type="button" class="cm-btn ghost" onclick="App.closeDynamicSheet('fin-action-sheet')">ยกเลิก</button>
-          <button type="button" class="cm-btn" onclick="App.applyFinanceAction(${jsArgF(action.id)})">${goal ? 'สร้างเป้าหมาย' : 'เพิ่มรายการประจำ'}</button>
+          <button type="button" class="cm-btn" onclick="App.applyFinanceAction(${jsArgF(action.id)})">${goal ? 'สร้างเป้าหมาย' : 'ตั้งเป็นประจำ'}</button>
         </div>
       </div>`)
   }
@@ -23277,10 +23317,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     }
   }
 
-  App.applyFinanceAction = function(actionId) {
+  // opts.stay (the Ask approval card): do it without leaving the chat and
+  // report what happened: 'goal' | 'recurring' | 'form' (the form opened) | false.
+  App.applyFinanceAction = function(actionId, opts = {}) {
     const ctx = FinanceIntelligence.buildContext(S)
     const action = FinanceIntelligence.actionProposals(ctx).find(a => a.id === actionId)
-    if (!action) return
+    if (!action) return false
     App.closeDynamicSheet?.('fin-action-sheet')
     if (action.type === 'create_goal') {
       S.goals ||= []
@@ -23295,9 +23337,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       persist('finance-action')
       FinanceIntelligence.recordRecommendationOutcome(action.id, 'goal_created', { goalId:S.goals[0].id })
       FinanceIntelligence.recordActionLog({ type:'create_goal', title:action.title, payload:{ goalId:S.goals[0].id } })
+      if (opts.stay) return 'goal'
       toast('สร้างเป้าหมายเงินสำรองแล้ว', 'success')
       App.openGoalsScreen?.()
-      return
+      return 'goal'
     }
     if (action.type === 'create_recurring') {
       const rec = financeRecurringFromMerchant(action.payload)
@@ -23309,16 +23352,19 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         if (nameEl) nameEl.value = action.payload.merchant || ''
         if (amountEl) amountEl.value = Math.round(Number(action.payload.amount || 0)) || ''
         toast('เลือกกระเป๋าและหมวดหมู่ แล้วกดบันทึก')
-        return
+        return 'form'
       }
       S.recurring ||= []
       S.recurring.unshift(rec)
       persist('finance-action')
       FinanceIntelligence.recordRecommendationOutcome(action.id, 'recurring_created', { recurringId:rec.id })
       FinanceIntelligence.recordActionLog({ type:'create_recurring', title:action.title, payload:{ recurringId:rec.id } })
+      if (opts.stay) return 'recurring'
       toast('เพิ่มรายการประจำแล้ว', 'success')
       App.openRecurringScreen?.()
+      return 'recurring'
     }
+    return false
   }
 
   App.saveFinanceCoachProfile = function() {
