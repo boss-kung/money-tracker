@@ -20394,32 +20394,37 @@ App._pickMerchant = function(name, opts = {}) {
     if (value && typeof value === 'object') return Object.keys(value).length
     return 0
   }
-  function mergeById(current = [], incoming = []) {
-    const byId = new Map((Array.isArray(current) ? current : []).map(row => [String(row.id || ''), row]))
-    let added = 0, skipped = 0
-    ;(Array.isArray(incoming) ? incoming : []).forEach(row => {
-      const id = String(row?.id || '')
-      if (!id) { skipped++; return }
-      if (byId.has(id)) { skipped++; return }
-      byId.set(id, row); added++
-    })
-    return { rows:[...byId.values()], added, skipped }
-  }
-  function mergeObjectByKey(current = {}, incoming = {}) {
-    return { ...(incoming || {}), ...(current || {}) }
-  }
-  // Rows keyed by something other than id alone (feedback has one row per
-  // recommendation id and rating). This device wins on the same key.
+  // Rows already on this device are always kept, even without a key or with a
+  // repeated one: merging must never drop local data. Incoming rows are added
+  // only when their key is new; this device wins on the same key.
   function mergeByKey(current = [], incoming = [], keyOf) {
-    const byKey = new Map((Array.isArray(current) ? current : []).map(row => [keyOf(row), row]))
+    const rows = (Array.isArray(current) ? current : []).slice()
+    const seen = new Set()
+    rows.forEach(row => {
+      const key = row && typeof row === 'object' ? keyOf(row) : ''
+      if (key) seen.add(key)
+    })
     let added = 0, skipped = 0
     ;(Array.isArray(incoming) ? incoming : []).forEach(row => {
       if (!row || typeof row !== 'object') { skipped++; return }
       const key = keyOf(row)
-      if (!key || byKey.has(key)) { skipped++; return }
-      byKey.set(key, row); added++
+      if (!key || seen.has(key)) { skipped++; return }
+      seen.add(key); rows.push(row); added++
     })
-    return { rows:[...byKey.values()], added, skipped }
+    return { rows, added, skipped }
+  }
+  function mergeById(current = [], incoming = []) {
+    return mergeByKey(current, incoming, row => String(row?.id || ''))
+  }
+  // Collections whose rows carry no id: one budget per category, one net-worth
+  // snapshot per day. Keyed by id they collapsed to a single row (P0, r264).
+  const MERGE_ROW_KEYS = {
+    budgets: row => String(row?.categoryId || ''),
+    incomeBudgets: row => String(row?.categoryId || ''),
+    netWorthSnapshots: row => String(row?.date || ''),
+  }
+  function mergeObjectByKey(current = {}, incoming = {}) {
+    return { ...(incoming || {}), ...(current || {}) }
   }
   // Finance-assistant collections that live outside State (state:false). The
   // derived ones (insights, monthly features, feature meta) are rebuilt locally.
@@ -20442,10 +20447,13 @@ App._pickMerchant = function(name, opts = {}) {
     S.splitPeople = Storage.load?.(KEYS.splitPeople) || S.splitPeople || []
     S.splitBillDraft = Storage.load?.(KEYS.splitBillDraft) || S.splitBillDraft || null
     ;['transactions','wallets','budgets','incomeBudgets','recurring','upcomingBills','merchants','ccBenefitRules','creditLimitGroups','rewardAccounts','rewardLedger','netWorthSnapshots','investmentSnapshots','cryptoAssets','cryptoHoldings','cryptoTransactions','goals','privileges','splitBills','splitPeople','loans','bnplPlans','creditCardPromoSearches','creditCardPromotions'].forEach(key => {
-      const result = mergeById(S[key] || [], payload[key] || [])
+      const result = MERGE_ROW_KEYS[key]
+        ? mergeByKey(S[key] || [], payload[key] || [], MERGE_ROW_KEYS[key])
+        : mergeById(S[key] || [], payload[key] || [])
       S[key] = result.rows
       stats[key] = result
     })
+    S.netWorthSnapshots = (S.netWorthSnapshots || []).slice().sort((a, b) => String(a?.date || '').localeCompare(String(b?.date || '')))
     S.categories = {
       expense: mergeById(S.categories?.expense || [], payload.categories?.expense || []).rows,
       income: mergeById(S.categories?.income || [], payload.categories?.income || []).rows,
