@@ -205,30 +205,24 @@
     } catch (_) {}
   }
 
+  // The demo hides the AI finance summary (and the Reports coach card). Rows
+  // are picked by what they open, not by their wording: matching words used
+  // to strip the headings off sections that stayed, such as วางแผนอนาคต and
+  // เข้าใจพฤติกรรม. A heading only goes with its card, once the card has no
+  // rows left (UX audit r257 P3-9).
+  const AI_ROW_ACTIONS = ['openFinanceSummary']
   function removeAiSurfaces() {
     document.querySelectorAll('.ai-advisor-card').forEach(el => el.remove())
-    const blocked = [
-      'AI Financial Coach',
-      'ภาพรวมการเงิน',
-      'ถามการเงินของคุณ',
-      'ลองและเปรียบเทียบแผน',
-      'ระบบช่วยคุณ',
-      'แผนชีวิตระยะยาว',
-      'เข้าใจพฤติกรรม',
-      'สรุปของฉัน',
-      'วางแผนอนาคต',
-    ]
-    document.querySelectorAll('.more-row, .more-sec-label, .more-card').forEach(el => {
-      const text = el.textContent || ''
-      if (blocked.some(word => text.includes(word))) el.remove()
+    document.querySelectorAll('#more-content .more-row, #more-content .more-sec-label').forEach(el => {
+      if (!el.matches('.more-row')) return
+      const action = el.getAttribute('onclick') || ''
+      if (AI_ROW_ACTIONS.some(name => action.includes(`App.${name}(`))) el.remove()
     })
-    document.querySelectorAll('#more-content .more-tab-pane').forEach(pane => {
-      for (let pass = 0; pass < 3; pass += 1) {
-        pane.querySelectorAll('.more-sec-label').forEach(title => {
-          const next = title.nextElementSibling
-          if (!next || next.matches('.more-sec-label')) title.remove()
-        })
-      }
+    document.querySelectorAll('#more-content .more-card').forEach(card => {
+      if (card.querySelector('.more-row')) return
+      const label = card.previousElementSibling
+      if (label?.matches('.more-sec-label')) label.remove()
+      card.remove()
     })
   }
 

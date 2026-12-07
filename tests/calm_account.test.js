@@ -18,6 +18,7 @@ const VAULT = { salt: 's', kdf_params: { iterations: 1 }, wrapped_key: 'w', wrap
 function harness({ answer = null, remoteVersion = 2, decryptFails = false, pushFails = false, calm = true } = {}) {
   const storage = new Map([['mt_auth_sync_state', JSON.stringify({ userId: 'owner', email: 'owner@example.test', refreshToken: 'r' })]])
   const downloads = []
+  const localBackups = []
   const patches = []
   const asked = []
   const screens = []
@@ -57,7 +58,8 @@ function harness({ answer = null, remoteVersion = 2, decryptFails = false, pushF
       openSubScreen: html => screens.push(html), closeSubScreen: () => { closed++ },
       askChoice: respond, askAction: respond,
     },
-    MTStorage: { buildExportPayload() {}, normalizeBackupPayload() {}, reset() {}, triggerDownload: (blob, name) => downloads.push(name) },
+    MTStorage: { buildExportPayload() {}, normalizeBackupPayload() {}, reset() {}, triggerDownload: (blob, name) => downloads.push(name), createLocalBackup: (state, reason) => localBackups.push({ state, reason }) },
+    S: { wallets: [], transactions: [] },
     MTCryptoVault: {
       DEFAULT_KDF_PARAMS: {}, randomBytes: () => new Uint8Array(16), bytesToBase64: () => 's',
       deriveKey: async () => ({}), wrapDataKey: async () => ({ wrappedKey: 'w', iv: 'wi' }), unwrapDataKey: async () => ({}),
@@ -75,7 +77,7 @@ function harness({ answer = null, remoteVersion = 2, decryptFails = false, pushF
     dataKey: {}, locked: false, dirty: true, dirtyRevision: 1,
     vaultMeta: { ...VAULT, data_version: 1 },
   })
-  return { api, context, downloads, patches, asked, screens, applied: () => applied, closed: () => closed, saved: () => JSON.parse(storage.get('mt_auth_sync_state')) }
+  return { api, context, downloads, localBackups, patches, asked, screens, applied: () => applied, closed: () => closed, saved: () => JSON.parse(storage.get('mt_auth_sync_state')) }
 }
 
 test('the avatar opens the account screen with the same actions as the old menu', () => {
@@ -107,7 +109,7 @@ test('conflict: keeping this device backs up the cloud copy, then writes over th
   assert.equal(h.api.state.dirty, false)
 })
 
-test('conflict: merging backs up both copies, merges the cloud copy in, then writes over that revision', async () => {
+test('conflict: merging backs up both copies (one file, so iOS shows one share sheet), merges the cloud copy in, then writes over that revision', async () => {
   const h = harness({ answer: 'merge' })
   let merged = null
   h.api.state.dirty = true
@@ -116,7 +118,8 @@ test('conflict: merging backs up both copies, merges the cloud copy in, then wri
   await h.api.syncNow({ direction: 'push' })
   assert.ok(merged, 'the decrypted cloud copy is merged into this device')
   assert.match(h.downloads[0], /^cloud-before-merge-/)
-  assert.match(h.downloads[1], /^local-before-merge-/)
+  assert.equal(h.downloads.length, 1, 'only the cloud copy is downloaded')
+  assert.deepEqual(h.localBackups.map(b => b.reason), ['local-before-merge'], 'the local copy is kept as an on-device backup')
   assert.equal(h.applied(), 0, 'merging never replaces this device wholesale')
   assert.equal(h.patches.length, 1)
   assert.match(h.patches[0].url, /data_version=eq\.2$/)

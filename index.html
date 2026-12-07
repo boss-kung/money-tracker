@@ -149,17 +149,17 @@
   <link rel="preload" href="./assets/fonts/LINESeedSansTH_Rg.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="./assets/fonts/LINESeedSansTH_Bd.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="./assets/icon-180.png" as="image">
-  <link rel="preload" href="style_v2.css?v=2026.12.07-calm-r259" as="style">
+  <link rel="preload" href="style_v2.css?v=2026.12.07-calm-r260" as="style">
   <link
     id="mt-main-css"
     rel="stylesheet"
-    href="style_v2.css?v=2026.12.07-calm-r259"
+    href="style_v2.css?v=2026.12.07-calm-r260"
     media="print"
     onload="this.media='all';window.MTBootCssReady=true;window.MTBoot?.mark?.('css.main.loaded')"
     onerror="window.MTBootCssReady=true;window.MTBoot?.mark?.('css.main.error')"
   >
-  <noscript><link rel="stylesheet" href="style_v2.css?v=2026.12.07-calm-r259"></noscript>
-  <link rel="stylesheet" href="ui_v2.css?v=2026.12.07-calm-r259">
+  <noscript><link rel="stylesheet" href="style_v2.css?v=2026.12.07-calm-r260"></noscript>
+  <link rel="stylesheet" href="ui_v2.css?v=2026.12.07-calm-r260">
   <style>
     /* Transactions header: breathing room */
     #page-transactions .page-header {
@@ -171,7 +171,8 @@
 <!-- Toast lives outside #app: #app is position:fixed (its own stacking
      context), and sheets are appended to <body>, so a toast inside #app was
      hidden behind every open sheet. -->
-<div id="toast-container" role="status" aria-live="polite" aria-atomic="false"></div>
+<!-- Each toast carries its own role (status / alert); the container has none, so nothing is announced twice. -->
+<div id="toast-container"></div>
 <div id="app">
   <script>window.MTBoot?.mark?.('boot.dom.inserted')</script>
 
@@ -264,7 +265,7 @@
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-header">
         <h2>รายละเอียด</h2>
-        <button class="btn-icon" onclick="App.closeOverlay('overlay-tx-detail')" aria-label="ปิด">✕</button>
+        <button class="btn-icon" onclick="App.closeOverlay('overlay-tx-detail')" aria-label="ปิด" data-cm-chrome="1"><svg class="cm-gl" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
       <div class="sheet-body" id="tx-detail-content"></div>
     </div>
@@ -279,7 +280,7 @@
         <h2 id="wallet-form-title">เพิ่มกระเป๋าเงิน</h2>
         <div style="display:flex;align-items:center;gap:6px">
           <button type="button" class="cm-btn sm" id="wallet-form-save-btn" onclick="App.saveWallet()">บันทึก</button>
-          <button class="btn-icon" onclick="App.closeOverlay('overlay-wallet-form')" aria-label="ปิด">✕</button>
+          <button class="btn-icon" onclick="App.closeOverlay('overlay-wallet-form')" aria-label="ปิด" data-cm-chrome="1"><svg class="cm-gl" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
       </div>
       <div class="sheet-body" id="wallet-form-content"></div>
@@ -293,7 +294,7 @@
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-header">
         <h2>ชำระบัตรเครดิต</h2>
-        <button class="btn-icon" onclick="App.closeOverlay('overlay-cc-pay')" aria-label="ปิด">✕</button>
+        <button class="btn-icon" onclick="App.closeOverlay('overlay-cc-pay')" aria-label="ปิด" data-cm-chrome="1"><svg class="cm-gl" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
       <div class="sheet-body" id="cc-pay-content"></div>
     </div>
@@ -306,7 +307,7 @@
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-header">
         <h2 id="benefit-cap-breakdown-title">สิทธิ์คงเหลือ</h2>
-        <button class="btn-icon" onclick="App.closeOverlay('overlay-benefit-cap-breakdown')" aria-label="ปิด">✕</button>
+        <button class="btn-icon" onclick="App.closeOverlay('overlay-benefit-cap-breakdown')" aria-label="ปิด" data-cm-chrome="1"><svg class="cm-gl" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
       <div class="sheet-body" id="benefit-cap-breakdown-content"></div>
     </div>
@@ -319,7 +320,7 @@
       <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-header">
         <h2 id="rule-transactions-title">รายการที่ track ไว้</h2>
-        <button class="btn-icon" onclick="App.closeOverlay('overlay-rule-transactions')" aria-label="ปิด">✕</button>
+        <button class="btn-icon" onclick="App.closeOverlay('overlay-rule-transactions')" aria-label="ปิด" data-cm-chrome="1"><svg class="cm-gl" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
       <div class="sheet-body" id="rule-transactions-content"></div>
     </div>
@@ -330,25 +331,25 @@
 
 </div><!-- #app -->
 
-<script defer src="release_manifest.js?v=2026.12.07-calm-r259"></script>
-<script defer src="sample-data_v2.js?v=2026.12.07-calm-r259"></script>
-<script defer src="thai_bank_holidays.js?v=2026.12.07-calm-r259"></script>
-<script defer src="storage_v2.js?v=2026.12.07-calm-r259"></script>
-<script defer src="safe_render.js?v=2026.12.07-calm-r259"></script>
-<script defer src="state_commit.js?v=2026.12.07-calm-r259"></script>
-<script defer src="ledger.js?v=2026.12.07-calm-r259"></script>
-<script defer src="balance_reconcile_core.js?v=2026.12.07-calm-r259"></script>
-<script defer src="screen_hooks.js?v=2026.12.07-calm-r259"></script>
-<script defer src="derived_runtime.js?v=2026.12.07-calm-r259"></script>
-<script defer src="calculations.js?v=2026.12.07-calm-r259"></script>
-<script defer src="icons_v2.js?v=2026.12.07-calm-r259"></script>
-<script defer src="motion_v2.js?v=2026.12.07-calm-r259"></script>
-<script defer src="toast_v2.js?v=2026.12.07-calm-r259"></script>
-<script defer src="sounds_v2.js?v=2026.12.07-calm-r259"></script>
-<script defer src="ai_insights.js?v=2026.12.07-calm-r259"></script>
-<script defer src="finance_intelligence.js?v=2026.12.07-calm-r259"></script>
-<script defer src="ask_my_money_core.js?v=2026.12.07-calm-r259"></script>
-<script defer src="notification_config.js?v=2026.12.07-calm-r259"></script>
+<script defer src="release_manifest.js?v=2026.12.07-calm-r260"></script>
+<script defer src="sample-data_v2.js?v=2026.12.07-calm-r260"></script>
+<script defer src="thai_bank_holidays.js?v=2026.12.07-calm-r260"></script>
+<script defer src="storage_v2.js?v=2026.12.07-calm-r260"></script>
+<script defer src="safe_render.js?v=2026.12.07-calm-r260"></script>
+<script defer src="state_commit.js?v=2026.12.07-calm-r260"></script>
+<script defer src="ledger.js?v=2026.12.07-calm-r260"></script>
+<script defer src="balance_reconcile_core.js?v=2026.12.07-calm-r260"></script>
+<script defer src="screen_hooks.js?v=2026.12.07-calm-r260"></script>
+<script defer src="derived_runtime.js?v=2026.12.07-calm-r260"></script>
+<script defer src="calculations.js?v=2026.12.07-calm-r260"></script>
+<script defer src="icons_v2.js?v=2026.12.07-calm-r260"></script>
+<script defer src="motion_v2.js?v=2026.12.07-calm-r260"></script>
+<script defer src="toast_v2.js?v=2026.12.07-calm-r260"></script>
+<script defer src="sounds_v2.js?v=2026.12.07-calm-r260"></script>
+<script defer src="ai_insights.js?v=2026.12.07-calm-r260"></script>
+<script defer src="finance_intelligence.js?v=2026.12.07-calm-r260"></script>
+<script defer src="ask_my_money_core.js?v=2026.12.07-calm-r260"></script>
+<script defer src="notification_config.js?v=2026.12.07-calm-r260"></script>
 <script>
   // Optional but recommended for reliable Thai gold-price sync.
   // Paste your Google Apps Script Web App URL here after deploying the Gold Traders proxy.
@@ -373,14 +374,14 @@
     document.head.appendChild(manifestLink)
   }
 </script>
-<script defer src="app_lock.js?v=2026.12.07-calm-r259"></script>
-<script defer src="feature_loader.js?v=2026.12.07-calm-r259"></script>
-<script defer src="credit_card_cycles.js?v=2026.12.07-calm-r259"></script>
-<script defer src="bnpl.js?v=2026.12.07-calm-r259"></script>
-<script defer src="crypto_vault.js?v=2026.12.07-calm-r259"></script>
-<script defer src="auth_sync.js?v=2026.12.07-calm-r259"></script>
-<script defer src="gold_market.js?v=2026.12.07-calm-r259"></script>
-<script defer src="upcoming_obligations.js?v=2026.12.07-calm-r259"></script>
-<script defer src="app_v2.js?v=2026.12.07-calm-r259"></script>
+<script defer src="app_lock.js?v=2026.12.07-calm-r260"></script>
+<script defer src="feature_loader.js?v=2026.12.07-calm-r260"></script>
+<script defer src="credit_card_cycles.js?v=2026.12.07-calm-r260"></script>
+<script defer src="bnpl.js?v=2026.12.07-calm-r260"></script>
+<script defer src="crypto_vault.js?v=2026.12.07-calm-r260"></script>
+<script defer src="auth_sync.js?v=2026.12.07-calm-r260"></script>
+<script defer src="gold_market.js?v=2026.12.07-calm-r260"></script>
+<script defer src="upcoming_obligations.js?v=2026.12.07-calm-r260"></script>
+<script defer src="app_v2.js?v=2026.12.07-calm-r260"></script>
 </body>
 </html>

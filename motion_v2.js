@@ -59,7 +59,9 @@
   // spins up when the value rises and down when it falls (wrapping 9→0 the
   // same way); a new leading digit grows in. Without `from` nothing moves.
   const ROLL_COL = '01234567890123456789'.split('').map(n => '<span>' + n + '</span>').join('')
-  const digitsOf = (t) => Number(String(t).replace(/[^0-9.-]/g, '')) || 0
+  // The app writes negatives with U+2212 (−): read it as a minus sign so a
+  // falling negative balance spins the right way.
+  const digitsOf = (t) => Number(String(t).replace(/\u2212/g, '-').replace(/[^0-9.-]/g, '')) || 0
   function rollHtml (text, opts) {
     const o = opts || {}
     const to = Array.from(String(text == null ? '' : text))

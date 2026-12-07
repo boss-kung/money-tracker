@@ -26,7 +26,7 @@ function harness(fetch, { saved = savedSession, hash = '', payload = { wallets: 
   let reloads = 0
   let applied = 0
   const classes = new Set(['ui-v2'])
-  const elements = new Map(['mt-boot-subtitle', 'mt-boot-bar', 'mt-boot-actions'].map(id => [id, { style: {}, innerHTML: '', textContent: '', querySelector: () => null }]))
+  const elements = new Map()
   const document = {
     title: 'Money Tracker', visibilityState: 'visible',
     documentElement: { classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) } },
@@ -118,7 +118,7 @@ for (const honorsAbort of [true, false]) {
     assert.equal(h.api.state.restoring, false)
     assert.equal(h.api.state.session, null)
     assert.equal(h.saved().refreshToken, 'saved-refresh')
-    assert.match(h.elements.get('mt-boot-actions').innerHTML, /retry-restore/)
+    assert.match(h.elements.get('mt-auth-gate')?.innerHTML, /retry-restore/)
     assert.equal(h.classes.has('mt-auth-gated'), true)
   })
 }
@@ -130,7 +130,7 @@ test('refresh JSON body has the same deadline as fetch', async () => {
   await h.advance(12_000)
   assert.equal(h.api.state.restoring, false)
   assert.equal(h.saved().refreshToken, 'saved-refresh')
-  assert.match(h.elements.get('mt-boot-actions').innerHTML, /retry-restore/)
+  assert.match(h.elements.get('mt-auth-gate')?.innerHTML, /retry-restore/)
 })
 
 // Broad token-message matching must never erase credentials on a gateway/network error.
@@ -157,7 +157,7 @@ test('hanging user lookup leaves account gated and exposes retry', async () => {
   assert.equal(h.api.state.restoring, false)
   assert.equal(h.api.state.session, null)
   assert.equal(h.saved().refreshToken, 'new-refresh')
-  assert.match(h.elements.get('mt-boot-actions').innerHTML, /retry-restore/)
+  assert.match(h.elements.get('mt-auth-gate')?.innerHTML, /retry-restore/)
 })
 
 // A stalled vault must not keep boot pending or confirm an empty vault for creation.
@@ -172,7 +172,7 @@ test('hanging vault body exposes retry without confirming an empty vault', async
   assert.equal(h.api.state.restoring, false)
   assert.equal(h.api.state.vaultConfirmedEmpty, false)
   assert.equal(h.saved().refreshToken, 'new-refresh')
-  assert.match(h.elements.get('mt-boot-actions').innerHTML, /retry-restore/)
+  assert.match(h.elements.get('mt-auth-gate')?.innerHTML, /retry-restore/)
   h.click('retry-restore')
   await h.flush()
   assert.equal(h.api.state.restoring, true)
@@ -258,7 +258,7 @@ test('OAuth callback user timeout keeps credentials available for retry', async 
   assert.equal(h.api.state.restoring, false)
   assert.equal(h.api.state.session, null)
   assert.equal(h.saved().refreshToken, 'callback-refresh')
-  assert.match(h.elements.get('mt-boot-actions').innerHTML, /retry-restore/)
+  assert.match(h.elements.get('mt-auth-gate')?.innerHTML, /retry-restore/)
 })
 
 // Awaiting the first backup POST must never strand boot after authentication succeeds.

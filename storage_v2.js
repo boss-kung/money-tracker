@@ -876,6 +876,8 @@ const Storage = {
     try { localStorage.removeItem(LOCAL_BACKUP_KEY) } catch (_) {}
     try { localStorage.removeItem('mt_pre_import_backup') } catch (_) {}
     try { localStorage.removeItem('mt_pre_migration_backup') } catch (_) {}
+    // A fresh start is a new user again: show the first-run checklist.
+    try { localStorage.removeItem('mt_onboarding') } catch (_) {}
     Storage.stateRevision = 0
     Storage.isStale = false
     Storage.lastConflict = null

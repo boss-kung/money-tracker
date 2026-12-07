@@ -51,7 +51,9 @@ test('Wave 2: Add Transaction numpad and calculator support keyboard/screen-read
 test('Wave 2: postRecurringNow persists undo rollback and refreshes active sub-screen; App.insightAct closes Reports AI Coach sheet', () => {
   const post = app.slice(app.indexOf('  App.postRecurringNow = function'), app.indexOf('  App.skipRecurringNow = function'))
   assert.match(post, /persist\('recurring-post-undo'\)/)
-  assert.match(post, /ss\.querySelector\('\.upcoming-calm'\)/)
+  assert.match(post, /App\._refreshRecurringSurface\(\)/)
+  const surface = app.slice(app.indexOf('  App._refreshRecurringSurface = function'), app.indexOf('  App.postRecurringNow = function'))
+  assert.match(surface, /ss\.querySelector\('\.upcoming-calm'\)/)
   const act = app.slice(app.indexOf('  App.insightAct = function'), app.indexOf('  App.openReportsCoach = function'))
   assert.match(act, /App\.closeReportsCoach\?\.\(\)/)
 })

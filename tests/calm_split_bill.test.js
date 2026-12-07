@@ -49,7 +49,9 @@ test('list: totals use the pipeline total; active rows have no buttons; archived
 
 test('detail: person rows carry at most one action, linked payment row, menu', () => {
   const person = slice(calm, 'function sbPersonRowCalm(p, st, bill) {', 'function sbLinkedCalm')
-  assert.equal((person.match(/<button/g) || []).length, 1)
+  // One action at a time: ได้รับ when they owe you, else จ่ายคืน when you owe them.
+  assert.equal((person.match(/<button/g) || []).length, 2)
+  assert.match(person, /const action = canReceive\n      \? `[^`]*ได้รับ<\/button>`\n      : oweLeft > 0\.005\n        \? `[^`]*App\._sbOpenPayback\([^`]*จ่ายคืน<\/button>`\n        : ''/)
   assert.match(person, /const canReceive = st\.linkState\.linkedTxId && settle && Number\(settle\.remaining \|\| 0\) > 0\.005/)
   assert.match(person, /App\.openSharedExpenseReimbursement\(\$\{jsArg\(st\.linkState\.linkedTxId\)\},\{amount:\$\{r2\(settle\.remaining\)\}/)
   for (const text of ['คุณ', 'คืนแล้ว', 'คืนบางส่วน', 'ค้าง', 'โอนให้', 'ไม่ติดค้าง']) assert.ok(person.includes(text), text)

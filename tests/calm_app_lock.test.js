@@ -61,7 +61,7 @@ test('settings is a sub-screen with rows, toggles and the lock-now / change acti
   assert.match(body, /class="cm-toggle" role="switch" aria-checked=/)
   for (const call of ['MTAppLock.disable()', 'MTAppLock.toggleBiometric()', 'MTAppLock.toggleBackgroundLock()', 'MTAppLock.lockNow()', 'MTAppLock.changePin()', 'MTAppLock.showSetup()']) assert.ok(body.includes(call), call)
   assert.match(fn('renderSettings'), /window\.App\.openSubScreen\(`<div class="sub-header cm-subhead">[\s\S]*<h2>ล็อกแอป<\/h2>/)
-  assert.match(api, /lockNow\(\) \{\s*lockForPrivacy\(\)\s*if \(readConfig\(\)\?\.enabled\) unlocked = false/)
+  assert.match(api, /lockNow\(\) \{[\s\S]*?unlocked = false[\s\S]*?renderUnlock\('', \{ auto: false \}\)/, 'lock now does not open Face ID by itself')
   assert.match(lock, /cm-lock-cover[^`]*ข้อมูลถูกปิดไว้/, 'privacy cover')
 })
 

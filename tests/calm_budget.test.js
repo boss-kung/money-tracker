@@ -35,10 +35,9 @@ test('budget rows: same field ids, tile, used or over-budget line', () => {
   assert.match(calm, /type="number" inputmode="decimal"/)
   assert.match(calm, /aria-labelledby="budget-label-\$\{esc\(r\.cat\.id\)\}"/)
   assert.match(calm, /I\.tile\(I\.iconFor\(r\.cat, 'other'\)\)/)
-  assert.match(calm, /const over = !income && limit > 0 && r\.spent > limit/)
-  assert.match(calm, /<span class="cm-out">เกินงบ \$\{fmt\(r\.spent - limit\)\}<\/span>/)
+  assert.match(calm, /if \(!income && limit > 0 && spent > limit\) return `<span class="cm-out">เกินงบ \$\{fmt\(spent - limit\)\}<\/span>`/)
   for (const label of ['งบรวม/เดือน', 'เป้ารายรับ/เดือน', 'ตั้งงบประมาณ', 'จัดการหมวดหมู่']) assert.ok(calm.includes(label), label)
-  assert.match(calm, /oninput="App\._budgetCalmTotal\(\)"/)
+  assert.match(calm, /oninput="App\._budgetCalmTotal\(this\)"/)
   assert.ok(icons.has('budget'))
 })
 
@@ -53,7 +52,7 @@ test('budget tabs keep typed values and Save writes both tabs', () => {
 
 test('applyBudgetValues matches saveBudgets: 0 or empty removes the limit', () => {
   const apply = slice(calm, 'function applyBudgetValues(kind, values) {', 'App._budgetCalmSwitch')
-  assert.match(apply, /const val = parseFloat\(stripNumberCommas\(raw\)\) \|\| 0/)
+  assert.match(apply, /const val = Math\.max\(0, parseFloat\(stripNumberCommas\(raw\)\) \|\| 0\)/)
   assert.match(apply, /if \(val > 0\) \{\n\s*if \(idx >= 0\) S\[key\]\[idx\]\.monthlyLimit = val\n\s*else S\[key\]\.push\(\{ categoryId, monthlyLimit: val \}\)\n\s*\} else if \(idx >= 0\) \{\n\s*S\[key\]\.splice\(idx, 1\)/)
   assert.match(save, /if \(val > 0\) \{/)
   assert.match(save, /S\[key\]\.splice\(idx, 1\)/)

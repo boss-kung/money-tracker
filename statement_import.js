@@ -260,19 +260,33 @@
 
   function renderPick() {
     const I = window.MTIcons
-    const busy = imp.reading
+    const busy = imp.reading || imp.loadingLib
+    // The PDF reader loads on first use, which can take a moment on a slow
+    // network: say so on the button (UX audit r257 P1-27).
+    const pickLabel = imp.loadingLib
+      ? 'กำลังเตรียมตัวอ่าน PDF…'
+      : `${I.glyph('upload', 18)}เลือกไฟล์`
+    // Files from the last pick that gave nothing, each with its reason.
+    const failed = (imp.failedFiles || []).length
+      ? `<div class="cm-label"><span>อ่านไม่ได้</span><span>${imp.failedFiles.length} ไฟล์</span></div>
+        <div class="cm-card stmt-failed">${imp.failedFiles.map(f => {
+          const [label] = FILE_STATUS[f.status] || FILE_STATUS.error
+          return `<div class="cm-row stmt-file"><span class="cm-row-main"><span class="cm-row-title stmt-file-name">${esc(f.name)}</span><span class="cm-row-sub stmt-why">${esc(label)}</span></span></div>`
+        }).join('')}</div>`
+      : ''
     const inner = imp.player
       ? playerHtml()
       : `${I.tile('clipboard', { size: 'lg' })}
           <b>เลือกไฟล์ e-statement (PDF)</b>
           <p class="cm-caption">เลือกได้หลายไฟล์พร้อมกัน ทั้งบัญชีธนาคาร e-wallet และบัตรเครดิต ไฟล์เดือนเดียวกันช่วยให้จับคู่การโอนและการจ่ายบัตรได้</p>
-          <button type="button" class="cm-btn" onclick="document.getElementById('stmt-file').click()"${busy ? ' disabled' : ''}>${I.glyph('upload', 18)}เลือกไฟล์</button>`
+          <button type="button" class="cm-btn" onclick="document.getElementById('stmt-file').click()"${busy ? ' disabled' : ''}${imp.loadingLib ? ' aria-busy="true"' : ''}>${pickLabel}</button>`
     openStep('pick', `${head('นำเข้า statement')}
       <div class="sub-scroll stmt-calm">
         <div class="cm-banner info">${I.glyph('lock', 18)}<span>แอปอ่านไฟล์ PDF ในเครื่องนี้ ไม่ส่งไฟล์หรือรหัสไปที่ไหน ทุกรายการจะให้ตรวจก่อนบันทึก</span></div>
         <div class="cm-card stmt-pick${imp.player ? ' is-playing' : ''}">
           ${inner}
         </div>
+        ${imp.player ? '' : failed}
         <input type="file" id="stmt-file" accept="application/pdf,.pdf" multiple hidden onchange="App._stmtFiles(this)">
         <div class="cm-label"><span>อ่านรายการได้แล้ว</span></div>
         <p class="cm-caption stmt-supported">${esc(SUPPORTED)}</p>
@@ -429,12 +443,20 @@
       const date = r.group ? r.items[0].date : r.date
       days.set(date, [...(days.get(date) || []), r])
     }
+    // Long statements show LIST_LIMIT rows at a time. Rows not shown yet are
+    // still imported, so the note says how many and "แสดงเพิ่ม" opens them
+    // (UX audit r257 P1-27).
+    const limit = imp.listLimit || LIST_LIMIT
     for (const [date, rows] of days) {
-      if (count >= LIST_LIMIT) break
+      if (count >= limit) break
       count += rows.length
       sections.push(`<div class="cm-label"><span>${esc(dayLabel(date))}</span></div><div class="cm-card stmt-list">${rows.map(rowHtml).join('')}</div>`)
     }
-    return sections.join('') + (count >= LIST_LIMIT ? `<p class="cm-caption">แสดงบางส่วน ดูต่อได้หลังนำเข้า</p>` : '')
+    const total = [...days.values()].reduce((sum, rows) => sum + rows.length, 0)
+    const hidden = total - count
+    return sections.join('') + (hidden > 0
+      ? `<div class="stmt-more"><p class="cm-caption">ยังไม่แสดงอีก ${hidden} รายการ รายการที่เลือกไว้จะนำเข้าด้วย</p><button type="button" class="cm-btn ghost" onclick="App._stmtShowMore()">แสดงเพิ่ม</button></div>`
+      : '')
   }
 
   function totals(items) {
@@ -497,6 +519,12 @@
     const accSub = [`บันทึกลงกระเป๋า ${mapped}/${accs.length}`, skipped ? `ข้าม ${skipped} ไฟล์` : ''].filter(Boolean).join(' · ')
     const seg = [['review', 'ต้องตรวจ', review.length], ['all', 'ทั้งหมด', items.length]]
       .map(([key, label, n]) => `<button type="button" aria-pressed="${imp.filter === key}" onclick="App._stmtFilter('${key}')">${label} ${n}</button>`).join('')
+    // Accounts whose rows do not add up to the statement's own totals: say so
+    // here too, not only on the accounts screen (UX audit r257 P1-27).
+    const offAccs = accs.filter(({ acc }) => imp.mapping[acc.key] && acc.check && !acc.check.ok)
+    const offNote = offAccs.length
+      ? `<div class="cm-banner stmt-off" role="note">${I.glyph('warn', 18)}<span>${esc(offAccs.length === 1 ? `ยอดรวมของ ${accountTitle(offAccs[0].st, offAccs[0].acc)} ไม่ตรงกับ statement อาจอ่านบางรายการไม่ครบ ตรวจก่อนนำเข้า` : `ยอดรวมของ ${offAccs.length} บัญชีไม่ตรงกับ statement อาจอ่านบางรายการไม่ครบ ตรวจก่อนนำเข้า`)}</span></div>`
+      : ''
     const shown = imp.filter === 'review' ? review : items
     const list = shown.length
       ? listHtml(shown)
@@ -515,6 +543,7 @@
             ${I.glyph('chevR', 18)}
           </button>
         </div>
+        ${offNote}
         <div class="cm-seg stmt-seg" role="group" aria-label="ตัวกรองรายการ">${seg}</div>
         ${list}
         <div class="stmt-foot">
@@ -572,14 +601,22 @@
   App._stmtFiles = async function (input) {
     const picked = [...(input?.files || [])].filter(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf')
     if (input) input.value = ''
-    if (!imp || imp.reading) return
+    if (!imp || imp.reading || imp.loadingLib) return
     if (!picked.length) { toast('เลือกไฟล์ PDF', 'info'); return }
+    imp.failedFiles = []
     let lib
+    const loadingRun = imp
+    imp.loadingLib = true
+    if (imp.step === 'pick') renderPick()
     try { lib = await loadPdfjs() } catch (error) {
       console.warn('[Money Tracker] pdf.js failed to load', error)
       toast('โหลดตัวอ่าน PDF ไม่ได้ ต่ออินเทอร์เน็ตแล้วลองใหม่', 'error')
       return
+    } finally {
+      loadingRun.loadingLib = false
+      if (imp === loadingRun && imp.step === 'pick' && !imp.reading) renderPick()
     }
+    if (imp !== loadingRun) return
     const C = core()
     const known = new Set(imp.files.map(f => `${f.name}|${f.size}`))
     const fresh = picked.filter(f => !known.has(`${f.name}|${f.size}`))
@@ -626,6 +663,8 @@
       pl.okFiles = imp.files.filter(f => f.status === 'ok').length
       if (!pl.okFiles) {
         const locked = imp.files.every(f => f.status === 'locked')
+        // Keep why each file failed on the pick screen (UX audit r257 P1-27).
+        imp.failedFiles = imp.files.map(f => ({ name: f.name, status: f.status }))
         imp.files = []
         imp.reading = null
         imp.player = null
@@ -726,6 +765,16 @@
         { label: 'ไม่นำเข้าบัญชีนี้', tone: current ? 'text danger' : 'ghost is-current', run: () => choose('') },
       ],
     })
+  }
+
+  App._stmtShowMore = function () {
+    if (!imp) return
+    const el = document.querySelector('#sub-screen .sub-scroll')
+    const scroll = el?.scrollTop || 0
+    imp.listLimit = (imp.listLimit || LIST_LIMIT) + LIST_LIMIT
+    renderReview()
+    const next = document.querySelector('#sub-screen .sub-scroll')
+    if (next) next.scrollTop = scroll
   }
 
   App._stmtFilter = function (key) {

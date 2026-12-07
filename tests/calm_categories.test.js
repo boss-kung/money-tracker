@@ -67,13 +67,15 @@ test('forms keep the legacy ids, so saveCategory and saveMerchant are unchanged'
   const cat = slice(calm, 'App.openCategoryForm = function(id) {', 'App._catCalmDelete = function')
   for (const id of ['cat-name', 'cat-icon-label']) assert.ok(cat.includes(`id="${id}"`), id)
   assert.match(cat, /iconPickerCalm\('cat-icon', icon, type === 'income' \? CAT_ICONS_INCOME : CAT_ICONS_EXPENSE, 'other'\)/)
-  assert.match(cat, /renderEditorColor\('cat', c\?\.color \|\| '#2563EB', 'cat-color'\)/)
+  // P2-15: no colour picker; the stored colour rides along in a hidden field.
+  assert.match(cat, /<input type="hidden" id="cat-color" value="\$\{esc\(c\?\.color \|\| '#2563EB'\)\}">/)
+  assert.doesNotMatch(cat, /สีในกราฟ/)
   assert.match(cat, /App\.openDynamicSheet\('category-form-overlay'/)
   assert.match(cat, /onclick="App\.saveCategory\(\$\{jsId\}\)">บันทึก<\/button>/)
   const mer = slice(calm, 'App.openMerchantForm = function(id) {', 'App._merchantCalmDelete = function')
   assert.ok(mer.includes('id="mer-name"'))
   assert.match(mer, /iconPickerCalm\('mer-emoji', m\?\.emoji \|\| '🏪', MERCHANT_ICONS, 'store'\)/)
-  assert.match(mer, /renderEditorColor\('mer', m\?\.color \|\| '#2563EB', 'mer-color'\)/)
+  assert.match(mer, /<input type="hidden" id="mer-color" value="\$\{esc\(m\?\.color \|\| '#2563EB'\)\}">/)
   assert.match(mer, /App\.openDynamicSheet\('merchant-form-overlay'/)
   assert.match(mer, /onclick="App\.saveMerchant\(\$\{jsId\}\)">บันทึก<\/button>/)
   // Save reads the same fields and closes either sheet through the overlay

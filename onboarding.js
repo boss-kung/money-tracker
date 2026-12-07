@@ -24,12 +24,31 @@
   // ── Bootstrap: auto-dismiss for existing users ───────────────
   // If user already has wallet + transaction data (not a new user),
   // silently dismiss the checklist so they never see it.
-  ;(function () {
-    if (_obDismissed()) return
+  // Only real data counts: while the Google sign-in gate is up, in the demo,
+  // or with the sample data a fresh install boots with, the user has done
+  // nothing yet, so the checklist must stay for when they really start.
+  function _obDataIsReal() {
+    if (document.documentElement.classList.contains('mt-auth-gated')) return false
+    if (window.MT_DEMO_MODE) return false
+    try { if (App._looksLikeDemoData?.()) return false } catch (_) {}
+    return true
+  }
+  App._onboardingDataIsReal = _obDataIsReal
+
+  // Runs once, on the first look at real data (at load, or after sign-in).
+  let _obBootstrapped = false
+  function _obBootstrapExistingUser() {
+    if (_obBootstrapped || _obDismissed() || !_obDataIsReal()) return
     const hasWallet = (S.wallets || []).filter(w => !w.hiddenFromWalletList).length > 0
     const hasTx     = (S.transactions || []).length > 0
+    // Empty data may just be a cloud restore that has not landed yet: decide
+    // on the first data seen. A restore brings both at once; a new user adds
+    // a wallet first and keeps the checklist.
+    if (!hasWallet && !hasTx) return
+    _obBootstrapped = true
     if (hasWallet && hasTx) _obPatch({ dismissed: true })
-  })()
+  }
+  _obBootstrapExistingUser()
 
   // ── Shared helpers ───────────────────────────────────────────
   const SafeRender = globalThis.MTSafeRender || (typeof require === 'function' ? require('./safe_render.js') : null)
@@ -42,18 +61,20 @@
   // ════════════════════════════════════════════════════════════
 
   MTScreenHooks.register('dashboard', 'onboarding.checklist', function () {
-    // Always remove Phase 2 banners — checklist replaces them
+    _obBootstrapExistingUser()
+    // Once dismissed, the Phase 2 "add a wallet" card is the only first-use
+    // guidance left, so keep it; the checklist replaces it only while shown.
+    if (_obDismissed()) return
+
     document.querySelector('.p2-setup-banner')?.remove()
     document.querySelector('.p2-first-tx-hint')?.remove()
-
-    if (_obDismissed()) return
 
     const hasWallet = (S.wallets || []).filter(w => !w.hiddenFromWalletList).length > 0
     const hasTx     = (S.transactions || []).length > 0
     const reportVisited = !!_obGet().reportVisited
 
     // All done → dismiss permanently and stop rendering
-    if (hasWallet && hasTx && reportVisited) {
+    if (hasWallet && hasTx && reportVisited && _obDataIsReal()) {
       _obPatch({ dismissed: true })
       return
     }

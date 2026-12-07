@@ -196,8 +196,12 @@
       .map(w => `<option value="${esc(w.id)}"${w.id === selectedId ? ' selected' : ''}>${esc(w.name)}</option>`)
       .join('')
   }
+  // Thai leading vowels (เ แ โ ใ ไ) are written before the consonant they
+  // follow: "แก้ว" starts with ก, not แ (P3-7).
   function initialCalm(name) {
-    return esc((Array.from(String(name || '').trim())[0] || '?').toUpperCase())
+    const chars = Array.from(String(name || '').trim())
+    const first = chars.find(ch => !/[\u0E40-\u0E44]/.test(ch)) || chars[0]
+    return esc((first || '?').toUpperCase())
   }
   function loanBadgeCalm(loan) {
     if (LoanStore.isSettled(loan)) return '<span class="cm-badge income">ครบ</span>'

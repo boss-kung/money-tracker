@@ -25,9 +25,10 @@ function slice (src, startMarker, endMarker) {
 test('P1-10 a missing category is marked on the category row, which fades at its edge', () => {
   const save = slice(app, '  App.saveTx = function(forceSkipDuplicateCheck) {', '  function isValidImportDate(value) {')
   assert.match(save, /if \(!draft\.categoryId && \/หมวดหมู่\/\.test\(err\) && document\.getElementById\('cat-grid'\)\) \{\n\s+App\._showFieldError\('cat-grid', 'เลือกหมวดหมู่ก่อนบันทึก'\)/)
-  assert.match(app, /<div id="cat-grid" class="cat-strip-calm" role="group" aria-label="หมวดหมู่" onscroll="this\.classList\.toggle\('at-end'/)
-  assert.match(css, /\.cat-strip-calm \{ -webkit-mask-image: linear-gradient\(to right, var\(--text\) calc\(100% - 36px\), transparent\)/)
-  assert.match(css, /\.cat-strip-calm\.at-end \{ -webkit-mask-image: none; mask-image: none; \}/, 'no fade once scrolled to the end')
+  assert.match(app, /<div id="cat-grid" class="cat-strip-calm" role="group" aria-label="หมวดหมู่">/)
+  // The shared scroll-fade helper (P2-2) fades only the side with more to scroll.
+  assert.match(app, /const STRIPS = '[^']*\.cat-strip-calm'/)
+  assert.match(css, /\.ui-v2 \[data-hfade="e"\] \{ -webkit-mask-image: linear-gradient\(to right, var\(--text\) calc\(100% - 32px\), transparent\)/)
   assert.match(css, /\.cat-strip-calm\.input-error \.cm-tile \{ box-shadow: 0 0 0 2px var\(--surface\), 0 0 0 3px var\(--expense\); \}/)
 })
 

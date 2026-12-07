@@ -56,7 +56,7 @@ test('More hooks understand both the legacy and the Calm Minimal markup', () => 
   assert.match(app, /row\.querySelector\('\.s-value, \.cm-row-value'\)/, 'finance brief updates either row')
   assert.match(read('notifications_v2.js'), /querySelectorAll\('\.sec-title, \.more-sec-label'\)/)
   assert.match(read('onboarding.js'), /querySelectorAll\('\.sec-title, \.more-sec-label'\)/)
-  assert.match(read('demo/demo_overrides.js'), /\.more-row, \.more-sec-label/)
+  assert.match(read('demo/demo_overrides.js'), /#more-content \.more-row, #more-content \.more-sec-label/)
 })
 
 test('applyTheme never paints an inline accent: Calm has one --primary token', () => {

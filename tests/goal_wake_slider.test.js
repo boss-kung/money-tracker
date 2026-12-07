@@ -27,7 +27,7 @@ test('the scale never moves under the finger; finish month and suggestion follow
   assert.match(block, /if \(!wake\.driving && \(key !== wake\.key \|\| typed > wake\.max\)\)/)
   assert.match(block, /Math\.ceil\(p\.remaining \/ typed\)/)
   assert.match(block, /onTime \? 'ทันกำหนด' : 'ช้ากว่ากำหนด'/)
-  assert.match(block, /`ใช้แบบแนะนำ: \$\{money\(v\)\} ต่อเดือน · ทันก่อน \$\{deadline\}`/)
+  assert.match(block, /`ใช้แบบแนะนำ: \$\{money\(v\)\} ต่อเดือน\$\{v > p\.suggestedMonthly \? ` \(ขั้นต่ำ \$\{money\(p\.suggestedMonthly\)\}\)` : ''\} · ทันก่อน \$\{deadline\}`/)
   for (const key of ['ArrowRight', 'ArrowLeft', 'PageUp', 'PageDown', 'Home', 'End']) assert.ok(block.includes(key), key)
 })
 

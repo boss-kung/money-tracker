@@ -290,12 +290,12 @@ const DEFAULT_PRIVILEGES = [
   },
   {
     id: 'priv_ccb_cashback5',
-    title: 'บัตรเครดิต ชำระโลกมติ ต้องจ่ายเงินคืน 5%',
+    title: 'บัตรเครดิต ชำระออนไลน์ รับเงินคืน 5%',
     source: 'credit_card',
     type: 'cashback',
     code: 'AUTOMATIC',
     description: 'เงินคืน 5% ตั้งแต่ 5,000 บาท ขึ้นไป',
-    expiryDate: `${THIS_MONTH}-30`,
+    expiryDate: _localDateStr(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0)), // last day of this month (Feb has no 30th)
     quantity: 1,
     usedQuantity: 0,
     estimatedValue: 250,

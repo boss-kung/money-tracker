@@ -152,6 +152,21 @@
     overlay.classList.add('cm-lock')
     return overlay
   }
+  // Everything behind an open lock is inert, so keyboard, Switch Control and
+  // screen readers cannot reach the app (or a sheet on <body>) through it.
+  const inertByLock = new Set()
+  function setBackgroundInert(open) {
+    if (open) {
+      Array.from(document.body?.children || []).forEach(el => {
+        if (el.id === 'mt-app-lock' || el.id === 'toast-container' || el.tagName === 'SCRIPT' || el.inert) return
+        el.inert = true
+        inertByLock.add(el)
+      })
+      return
+    }
+    inertByLock.forEach(el => { el.inert = false })
+    inertByLock.clear()
+  }
   function setOverlay(open, privacyOnly = false) {
     const overlay = ensureOverlay()
     clearTimeout(overlayCloseTimer)
@@ -163,11 +178,13 @@
       overlay.classList.toggle('privacy-only', !!privacyOnly)
       document.documentElement.classList.add('mt-app-lock-open')
       document.body.classList.add('mt-app-lock-open')
+      setBackgroundInert(true)
       setTimeout(() => overlay.classList.remove('locking'), 280)
       return
     }
     overlay.classList.remove('locking', 'privacy-only')
     overlay.classList.add('unlocking')
+    setBackgroundInert(false)
     overlayCloseTimer = setTimeout(() => {
       overlay.classList.remove('open', 'unlocking')
       document.documentElement.classList.remove('mt-app-lock-open')
@@ -399,9 +416,11 @@
     const sub = waiting
       ? `ลองใหม่ได้ใน ${clockText(waitSec)}`
       : (message || (canUseBiometric && opts.auto !== false ? 'กำลังยืนยันตัวตน' : ''))
+    // A cancelled Face ID sheet is a hint ("use the PIN"), not a wrong entry.
+    const isError = !!message && !waiting && opts.tone !== 'hint'
     const panel = calmOverlay().querySelector('.mt-lock-panel')
     panel.innerHTML = `<div class="cm-lock-screen is-unlock">
-      <div class="cm-lock-main">${calmHero(title, sub, { error: !!message && !waiting, countdown: waiting })}${waiting ? '' : calmDots(!!message)}</div>
+      <div class="cm-lock-main">${calmHero(title, sub, { error: isError, countdown: waiting })}${waiting ? '' : calmDots(isError)}</div>
       ${calmKeypad({ left: canUseBiometric ? 'face' : '', disabled: waiting })}
       ${len || waiting ? '' : `<button type="button" class="cm-btn cm-lock-submit" onclick="MTAppLock.verify()" disabled>ยืนยัน</button>`}
       ${resetOwner() ? '<button type="button" class="cm-btn text cm-lock-forgot" onclick="MTAppLock.forgotPin()">ลืมรหัส?</button>' : ''}
@@ -428,7 +447,10 @@
   function resetSheetHtml() {
     if (!resetState) return ''
     const I = window.MTIcons
-    const email = resetOwner()?.email || readResetPending()?.email || ''
+    // The lock screen is seen by whoever holds the phone: show the owner's
+    // address masked, like the other account in the mismatch banner.
+    const ownerEmail = resetOwner()?.email || readResetPending()?.email || ''
+    const email = ownerEmail ? maskEmail(ownerEmail) : ''
     const hero = (title, sub) => `<div class="cm-lock-hero">${I.tile('key', { size: 'lg' })}<h2 class="cm-lock-title" id="cm-lock-sheet-title">${esc(title)}</h2>${sub ? `<p class="cm-lock-sub">${esc(sub)}</p>` : ''}</div>`
     const actions = `<button type="button" class="cm-btn outline" onclick="MTAppLock.startReset()">ดำเนินการต่อด้วย Google</button><button type="button" class="cm-btn ghost" onclick="MTAppLock.closeForgot()">ยกเลิก</button>`
     let body
@@ -476,7 +498,9 @@
       <button type="button" class="cm-btn cm-lock-submit" onclick="MTAppLock.setupNext()" disabled>${action}</button>
     </div>`
     setOverlay(true, false)
-    refreshKeypad()
+    // refreshKeypad() clears the error look, so a mismatch keeps its red shake
+    // until the next key press (the submit button is already disabled above).
+    if (!error) refreshKeypad()
   }
   function renderCurrentPinCalm({ error = false } = {}) {
     mode = 'current'
@@ -537,17 +561,23 @@
     try {
       const salt = randomSalt()
       const hash = await deriveHash(pin, salt, ITERATIONS)
+      // Keep the user's other choices (Face ID / Touch ID, lock on background,
+      // timeout): changing or resetting the PIN only replaces the PIN itself.
+      const previous = readConfig() || {}
+      const stamp = new Date().toISOString()
       writeConfig({
+        ...previous,
         enabled: true,
         salt,
         hash,
         iterations: ITERATIONS,
-        lockOnBackground: true,
-        lockTimeoutMs: 0,
+        lockOnBackground: previous.lockOnBackground !== false,
+        lockTimeoutMs: Number(previous.lockTimeoutMs || 0),
         pinLength: pin.length,
         failureCount: 0,
         lockedUntil: 0,
-        createdAt: new Date().toISOString(),
+        createdAt: kind === 'new' || !previous.createdAt ? stamp : previous.createdAt,
+        pinChangedAt: stamp,
       })
       if (kind === 'reset') {
         resetVerifiedAt = 0
@@ -751,10 +781,9 @@
         }
         return unlockSuccess(nextConfig, 'biometric')
       } catch (err) {
-        const message = err?.name === 'NotAllowedError'
-          ? 'ใช้รหัสแทนได้'
-          : (err?.message || 'ใช้ biometric ไม่สำเร็จ')
-        renderUnlock(message, { auto: false })
+        const cancelled = err?.name === 'NotAllowedError' || err?.name === 'AbortError'
+        const message = cancelled ? 'ใช้รหัสแทนได้' : (err?.message || 'ใช้ biometric ไม่สำเร็จ')
+        renderUnlock(message, { auto: false, tone: cancelled ? 'hint' : 'error' })
         return false
       } finally {
         key?.classList.remove('cm-ripple')
@@ -802,9 +831,13 @@
       setOverlay(false)
     },
     lockNow() {
-      lockForPrivacy()
-      if (readConfig()?.enabled) unlocked = false
-      renderUnlock()
+      if (!readConfig()?.enabled) return renderSettings()
+      unlocked = false
+      enteredPin = ''
+      try { sessionStorage.removeItem(SESSION_KEY) } catch (_) {}
+      // The user just chose to lock: do not open Face ID by itself, or it
+      // would unlock again a moment later. The Face ID key stays on the keypad.
+      renderUnlock('', { auto: false })
     },
     changePin() {
       if (readConfig()?.enabled) return renderCurrentPinCalm()

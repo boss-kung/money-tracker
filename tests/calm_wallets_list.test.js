@@ -32,7 +32,11 @@ test('every wallet keeps its way in: detail, card detail, crypto, add, reorder, 
   assert.match(calm, /App\.openCryptoPortfolioDetail\(\)/)
   assert.match(calm, /App\.openWalletForm\(null\)/)
   assert.match(calm, /App\._toggleWalletReorder\(\)/)
-  assert.match(calm, /App\.refreshMarketPrices\(\)/)
+  // P2-8: prices, reconcile and reorder sit in the labelled ⋯ menu.
+  assert.match(calm, /aria-label="ตัวเลือกกระเป๋าเงิน" aria-haspopup="dialog" onclick="App\.openWalletsMenu\(\)"/)
+  const menu = app.slice(app.indexOf('App.openWalletsMenu = function'), app.indexOf('App._walletReorderApply = function'))
+  assert.match(menu, /run: \(\) => App\.refreshMarketPrices\?\.\(\)/)
+  assert.match(menu, /run: \(\) => App\._toggleWalletReorder\?\.\(\)/)
   assert.match(calm, /BNPL_FEATURE_ENABLED \|\| bnpls\.length/)
 })
 
