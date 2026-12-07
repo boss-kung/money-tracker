@@ -41,3 +41,18 @@ test('app calendar and cash-total adapter use all cycles and deduplicate plans',
  vm.runInNewContext(src.slice(src.indexOf('  App.getUpcomingItems = function'),src.indexOf('  function previewCount(',src.indexOf('  App.getUpcomingItems = function'))),ctx)
  assert.equal(ctx.App.getUpcomingCashRequirement(ctx.App.getUpcomingItems(14)),5000)
 })
+test('bill calendar can include the open cycle so its due date is not missing',()=> {
+ const P=require('../upcoming_obligations.js'),card={id:'c',type:'credit',name:'Card',cycleDay:25,dueAfterCycleDays:10}
+ const txs=[{id:'nov',type:'expense',walletId:'c',amount:1000,date:'2026-11-10'},{id:'dec',type:'expense',walletId:'c',amount:2500,date:'2026-12-01'}]
+ const state=CC.buildCardBillingState({card,transactions:txs,refDate:'2026-12-07'})
+ const args={billingStates:[{...state,card}],transactions:txs,refDate:'2026-12-07',endDate:'2027-03-07'}
+ assert.deepEqual(P.projectCreditObligations(args).map(r=>r.date),['2026-12-05'],'default stays closed statements only')
+ const rows=P.projectCreditObligations({...args,includeOpen:true})
+ const open=rows.find(r=>r.date==='2027-01-04')
+ assert.ok(open && open.openCycle===true && open.amount===2500 && open.status==='upcoming')
+ assert.equal(rows.find(r=>r.date==='2026-12-05').openCycle,false)
+})
+test('calendar screen asks for open cycles',()=> {
+ const src=fs.readFileSync(require.resolve('../app_v2.js'),'utf8')
+ assert.match(src,/App\.getUpcomingItems\(horizon, \{ includeOpen: true \}\)/)
+})

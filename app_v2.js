@@ -20076,7 +20076,7 @@ App._pickMerchant = function(name, opts = {}) {
     }))
   }
 
-  App.getUpcomingItems = function(days = 60) {
+  App.getUpcomingItems = function(days = 60, opts = {}) {
     const t = today()
     const endDate = new Date(`${t}T00:00:00`)
     endDate.setDate(endDate.getDate() + Math.max(0, Number(days || 0)))
@@ -20129,7 +20129,7 @@ App._pickMerchant = function(name, opts = {}) {
       rows.push({ id:`tx-${tx.id}`, date:tx.date, icon:tx.installmentGroupId ? 'installment' : 'calendar', title:tx.merchant || tx.note || App._txTypeLabel?.(tx.type) || 'รายการตามแผน', amount, type:tx.installmentGroupId ? 'installment' : 'scheduled', cashflowKind, walletId:tx.walletId || '', toWalletId:tx.toWalletId || '', status:'upcoming' })
     })
     const billingStates = (S.wallets || []).filter(w=>w.type==='credit').map(card=>({...App.getCreditCardBillingState(card),card}))
-    rows.push(...MTUpcomingObligations.projectCreditObligations({billingStates,transactions:S.transactions || [],refDate:t,endDate:end}).map(row=>({...row,open:`App.openCCBillingStatement(${jsArg(row.toWalletId)},${jsArg(row.statementId || '')})`})))
+    rows.push(...MTUpcomingObligations.projectCreditObligations({billingStates,transactions:S.transactions || [],refDate:t,endDate:end,includeOpen:opts.includeOpen === true}).map(row=>({...row,open:`App.openCCBillingStatement(${jsArg(row.toWalletId)},${jsArg(row.statementId || '')})`})))
     ;(S.goals || []).forEach(g => {
       if (!g.targetDate || g.status === 'archived') return
       const p = App.getGoalProgress(g)
@@ -20194,8 +20194,9 @@ App._pickMerchant = function(name, opts = {}) {
     const kind = upcomingDotKind(row)
     const badge = kind === 'overdue' ? '<span class="cm-badge expense">เลยกำหนด</span>' : ''
     const sub = [UPCOMING_KIND_LABEL[row.type] || '', wallet?.name || ''].filter(Boolean).join(' · ')
-    const credit = row.type === 'credit_due' && row.plannedAmount > 0
-      ? `<div class="cm-row-sub">ตั้งชำระแล้ว ${fmtHidden(row.plannedAmount)}${row.plannedAfterDue ? ' (หลังครบกำหนด)' : ''} · ยังไม่ได้ตั้ง ${fmtHidden(row.unplannedAmount)}</div>` : ''
+    const openCycle = row.type === 'credit_due' && row.openCycle ? '<div class="cm-row-sub">รอบนี้ยังไม่ปิด ยอดอาจเพิ่มขึ้น</div>' : ''
+    const credit = openCycle + (row.type === 'credit_due' && row.plannedAmount > 0
+      ? `<div class="cm-row-sub">ตั้งชำระแล้ว ${fmtHidden(row.plannedAmount)}${row.plannedAfterDue ? ' (หลังครบกำหนด)' : ''} · ยังไม่ได้ตั้ง ${fmtHidden(row.unplannedAmount)}</div>` : '')
     const value = `<div class="cm-row-value${row.cashflowKind === 'income' ? ' cm-in' : ''}">${row.cashflowKind === 'income' && !S.settings?.hideMoney ? '+' : ''}${fmtHidden(row.amount)}</div>`
     const action = row.action ? `<button type="button" class="cm-btn sm" onclick="event.stopPropagation();${row.action}">บันทึก</button>` : (open ? `<span class="cm-chev">${I.glyph('chevR', 18)}</span>` : '')
     return `<div class="cm-row upcoming-cal-row"${open ? ` role="button" tabindex="0" onclick="${open}"` : ''}>
@@ -20240,7 +20241,9 @@ App._pickMerchant = function(name, opts = {}) {
     const lastDay = new Date(y, m, 0).getDate()
     const monthEnd = `${month}-${String(lastDay).padStart(2, '0')}`
     const horizon = Math.max(90, dateDiffDays(monthEnd, t))
-    const rows = App.getUpcomingItems(horizon)
+    // The calendar also lists each card's open cycle, so the next due date
+    // shows before the statement closes.
+    const rows = App.getUpcomingItems(horizon, { includeOpen: true })
     const selected = String(S.upcomingCalDay || t).slice(0, 7) === month ? String(S.upcomingCalDay || t) : (t.slice(0, 7) === month ? t : `${month}-01`)
     const byDay = rows.reduce((map, row) => { (map[row.date] ||= []).push(row); return map }, {})
     const lead = new Date(y, m - 1, 1).getDay() // Sunday first, like the report calendar
