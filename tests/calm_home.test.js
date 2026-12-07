@@ -152,10 +152,9 @@ test('home: ต้องจัดการ rows tick off when paid or recorded, 
   assert.match(css, /\.ui-v2 \.home-need-row \{ flex-wrap: nowrap; height: 70px;/)
   assert.match(css, /\.ui-v2 \.home-need-row\.is-done \.cm-row-title \{ color: var\(--muted-2\); text-decoration: line-through;/)
   assert.match(app, /<div class="cm-row-sub">\$\{tone \? `<span class="cm-badge \$\{tone\}">/, 'the badge comes first so the ellipsis never hides it')
-  const motion = css.slice(css.indexOf('Calm Minimal — Motion components'))
-  const reduced = motion.slice(motion.indexOf('@media (prefers-reduced-motion: reduce)'))
-  assert.match(reduced.slice(0, 600), /\.home-need-check > span/)
-  assert.match(reduced.slice(0, 600), /\.home-ptr \{ transition: none; \}/)
+  const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'))
+  assert.match(reduced, /\.home-need-check > span/)
+  assert.match(reduced, /\.home-ptr \{ transition: none; \}/)
 })
 
 test('complete bills: one tap pays with a 5-second undo; recurring บันทึก gets the same undo', () => {

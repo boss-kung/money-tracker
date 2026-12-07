@@ -253,6 +253,7 @@
     const type = opts.type || 'info'
     if (!c) { console[type === 'error' ? 'error' : 'log'](raw); return null }
     bindHost(c)
+    c.classList?.toggle('cm-toast-top', !!document.querySelector?.('.overlay.open:not(.mt-closing), .v23-confirm-overlay, #mt-action-sheet, .cm-rk-layer.is-sheet'))
     const now = Date.now()
     const key = type + '|' + raw
     if (!opts.action && !opts.force) {

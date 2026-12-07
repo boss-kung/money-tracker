@@ -16,7 +16,11 @@
   const jsArg   = SafeRender.jsArg
   const nowISO  = () => new Date().toISOString()
   const genId   = () => Date.now().toString(36) + Math.random().toString(36).slice(2)
-  const fmt     = n => { const v = Number(n||0); return '฿' + (v === 0 ? '0' : v.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})) }
+  const fmtRaw  = n => { const v = Number(n||0); return '฿' + (v === 0 ? '0' : v.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})) }
+  const fmt     = n => {
+    if (typeof S !== 'undefined' && S.settings?.hideMoney && typeof moneyFmt === 'function') return moneyFmt(Number(n) || 0)
+    return fmtRaw(n)
+  }
   const notify  = (msg, type='info') => { try { toast(msg, type) } catch(_) {} }
   const r2      = n => Math.round((Number(n)||0) * 100) / 100
   const numVal  = el => parseFloat(String(el?.value||'').replace(/,/g,'')) || 0
@@ -657,7 +661,7 @@
   // Calm: the same message without emoji (the copy people paste in chat).
   function _lineText(bill, result) {
     const transferLines = result.transfers.length
-      ? result.transfers.map(t => `• ${t.fromName} โอนให้ ${t.toName} ${fmt(t.amount)}`).join('\n')
+      ? result.transfers.map(t => `• ${t.fromName} โอนให้ ${t.toName} ${fmtRaw(t.amount)}`).join('\n')
       : 'ทุกคนจ่ายครบแล้ว ไม่ต้องโอนกัน'
     return [
       `${bill.title || 'หารบิล'} · ${thaiDate(bill.date)}`,
@@ -666,9 +670,9 @@
       transferLines,
       '',
       'ยอดของแต่ละคน',
-      result.personResults.map(p => `• ${p.name}: ${fmt(p.finalShare)}`).join('\n'),
+      result.personResults.map(p => `• ${p.name}: ${fmtRaw(p.finalShare)}`).join('\n'),
       '',
-      `ยอดรวม ${fmt(result.finalTotal)}`,
+      `ยอดรวม ${fmtRaw(result.finalTotal)}`,
     ].join('\n')
   }
 

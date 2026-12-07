@@ -23,7 +23,7 @@ test('CC pay (Calm): pick rows keep the select ids, amount chips sit under the a
 })
 
 test('CC pay (Calm): summary renders as lines and the button names the amount', () => {
-  assert.match(app, /if \(submit && !submit\.dataset\.editing && !submit\.dataset\.slide\) submit\.textContent = cashAmount > 0 \? `ชำระ \$\{Calc\.fmt\(cashAmount\)\}` : 'ชำระบัตรเครดิต'/)
+  assert.match(app, /if \(submit && !submit\.dataset\.editing && !submit\.dataset\.slide\) submit\.textContent = cashAmount > 0 \? `ชำระ \$\{payMoney\(cashAmount\)\}` : 'ชำระบัตรเครดิต'/)
   assert.match(app, /App\._syncCCPaySlide\?\.\(cashAmount\)/, 'with the slide, the slide names the amount')
   assert.match(app, /if \(preview\) \{\n\s*const line = \(label, value, cls = ''\) => `<div class="cc-pay-line/)
   assert.match(app, /btn\.setAttribute\(btn\.classList\.contains\('cm-toggle'\) \? 'aria-checked' : 'aria-pressed'/)

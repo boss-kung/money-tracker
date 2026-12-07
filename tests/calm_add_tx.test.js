@@ -94,9 +94,9 @@ test('amount pad: typed digit springs in, ghost decimals, presets, shake on refu
   assert.match(app, /MTScreenHooks\.register\('transactionSave', 'addtx\.saved-check'[\s\S]{0,120}if \(context\.result !== true\) return/)
   const css = read('ui_v2.css')
   assert.match(css, /\.ui-v2 #add-tx-content \.tx-save-btn\.is-saved \{[^}]*background: var\(--income\) !important;/)
-  const motion = css.slice(css.indexOf('Calm Minimal — Motion components'))
-  assert.match(motion.slice(motion.indexOf('@media (prefers-reduced-motion: reduce)')).slice(0, 900), /\.amt-ch\.is-new \{ animation: none; \}/)
-  assert.match(css, /body:has\(\.overlay\.open\) #toast-container \{ bottom: auto !important;/)
+  const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'))
+  assert.match(reduced, /\.amt-ch\.is-new \{ animation: none; \}/)
+  assert.match(css, /body:has\(\.overlay\.open:not\(\.mt-closing\)\) #toast-container/)
 })
 
 test('transfer pair: from/to rows, a swap that turns, a picker under the card', () => {

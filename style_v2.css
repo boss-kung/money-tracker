@@ -897,7 +897,7 @@ textarea:disabled {
   left: max(12px, var(--safe-l));
   right: max(12px, var(--safe-r));
   bottom: calc(var(--nav-h) + var(--safe-b) + var(--app-bottom-gap) + 12px);
-  z-index: 10020;
+  z-index: 550;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1433,11 +1433,7 @@ body,
 .page,
 .card,
 .sheet,
-.sub-scroll,
-button,
-input,
-select,
-textarea {
+.sub-scroll {
   font-size: var(--body-fs) !important;
   letter-spacing: normal !important;
 }
@@ -5077,7 +5073,7 @@ details summary::marker {
 #mt-app-lock {
   position: fixed;
   inset: 0;
-  z-index: 99999;
+  z-index: 9200;
   display: none;
   place-items: center;
   padding: max(18px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom));
@@ -5281,7 +5277,7 @@ html.mt-auth-gated #app {
 #mt-auth-gate {
   position: fixed;
   inset: 0;
-  z-index: 2147483200;
+  z-index: 9300;
   display: grid;
   place-items: center;
   padding: max(22px, env(safe-area-inset-top)) 22px max(22px, env(safe-area-inset-bottom));

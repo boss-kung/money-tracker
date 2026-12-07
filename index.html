@@ -130,10 +130,10 @@
     @font-face {
       font-family: "LINE Seed Sans TH";
       src:
-        url("./assets/fonts/LINESeedSansTH_XBd.ttf") format("truetype"),
-        local("LINE Seed Sans TH ExtraBold"),
-        local("LINESeedSansTH-ExtraBold");
-      font-weight: 800;
+        url("./assets/fonts/LINESeedSansTH_Bd.ttf") format("truetype"),
+        local("LINE Seed Sans TH Bold"),
+        local("LINESeedSansTH-Bold");
+      font-weight: 700;
       font-style: normal;
       font-display: swap;
     }
@@ -149,35 +149,18 @@
   <link rel="preload" href="./assets/fonts/LINESeedSansTH_Rg.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="./assets/fonts/LINESeedSansTH_Bd.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="./assets/icon-180.png" as="image">
-  <link rel="preload" href="style_v2.css?v=2026.12.07-calm-r257" as="style">
+  <link rel="preload" href="style_v2.css?v=2026.12.07-calm-r258" as="style">
   <link
     id="mt-main-css"
     rel="stylesheet"
-    href="style_v2.css?v=2026.12.07-calm-r257"
+    href="style_v2.css?v=2026.12.07-calm-r258"
     media="print"
     onload="this.media='all';window.MTBootCssReady=true;window.MTBoot?.mark?.('css.main.loaded')"
     onerror="window.MTBootCssReady=true;window.MTBoot?.mark?.('css.main.error')"
   >
-  <noscript><link rel="stylesheet" href="style_v2.css?v=2026.12.07-calm-r257"></noscript>
-  <link rel="stylesheet" href="ui_v2.css?v=2026.12.07-calm-r257">
+  <noscript><link rel="stylesheet" href="style_v2.css?v=2026.12.07-calm-r258"></noscript>
+  <link rel="stylesheet" href="ui_v2.css?v=2026.12.07-calm-r258">
   <style>
-    /* Active tab dot indicator */
-    .nav-btn.active::after {
-      content: '';
-      display: block;
-      width: 4px;
-      height: 4px;
-      border-radius: 50%;
-      background: var(--primary);
-      margin-top: 1px;
-    }
-
-    /* 5-tab nav: equal sizing */
-    .nav-btn span {
-      font-size: 9px;
-      letter-spacing: 0;
-    }
-
     /* Transactions header: breathing room */
     #page-transactions .page-header {
       padding-bottom: 8px;
@@ -207,7 +190,7 @@
           <div class="chips" id="tx-type-chips" style="padding:0;flex:1"></div>
         </div>
         <div style="padding:10px 0 0">
-          <input class="form-input" id="tx-search" placeholder="ค้นหา..." style="padding:10px 14px;font-size:14px">
+          <input class="form-input" id="tx-search" placeholder="ค้นหา..." style="padding:10px 14px;font-size:16px">
         </div>
         <div id="tx-summary" style="display:flex;gap:16px;padding:10px 0 2px;font-size:13px"></div>
       </div>
@@ -238,7 +221,7 @@
 
   <!-- ── Bottom Nav (5 tabs) ──────────────── -->
   <nav id="bottom-nav" aria-label="เมนูหลัก">
-    <button class="nav-btn active" data-tab="dashboard">
+    <button class="nav-btn active" data-tab="dashboard" aria-current="page">
       <svg class="cm-gl" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><path opacity=".32" d="M4 10.4 12 4l8 6.4V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><rect x="9.6" y="13.2" width="4.8" height="7.3" rx="1.2"/></svg>
       <span>หน้าหลัก</span>
     </button>
@@ -347,25 +330,25 @@
 
 </div><!-- #app -->
 
-<script defer src="release_manifest.js?v=2026.12.07-calm-r257"></script>
-<script defer src="sample-data_v2.js?v=2026.12.07-calm-r257"></script>
-<script defer src="thai_bank_holidays.js?v=2026.12.07-calm-r257"></script>
-<script defer src="storage_v2.js?v=2026.12.07-calm-r257"></script>
-<script defer src="safe_render.js?v=2026.12.07-calm-r257"></script>
-<script defer src="state_commit.js?v=2026.12.07-calm-r257"></script>
-<script defer src="ledger.js?v=2026.12.07-calm-r257"></script>
-<script defer src="balance_reconcile_core.js?v=2026.12.07-calm-r257"></script>
-<script defer src="screen_hooks.js?v=2026.12.07-calm-r257"></script>
-<script defer src="derived_runtime.js?v=2026.12.07-calm-r257"></script>
-<script defer src="calculations.js?v=2026.12.07-calm-r257"></script>
-<script defer src="icons_v2.js?v=2026.12.07-calm-r257"></script>
-<script defer src="motion_v2.js?v=2026.12.07-calm-r257"></script>
-<script defer src="toast_v2.js?v=2026.12.07-calm-r257"></script>
-<script defer src="sounds_v2.js?v=2026.12.07-calm-r257"></script>
-<script defer src="ai_insights.js?v=2026.12.07-calm-r257"></script>
-<script defer src="finance_intelligence.js?v=2026.12.07-calm-r257"></script>
-<script defer src="ask_my_money_core.js?v=2026.12.07-calm-r257"></script>
-<script defer src="notification_config.js?v=2026.12.07-calm-r257"></script>
+<script defer src="release_manifest.js?v=2026.12.07-calm-r258"></script>
+<script defer src="sample-data_v2.js?v=2026.12.07-calm-r258"></script>
+<script defer src="thai_bank_holidays.js?v=2026.12.07-calm-r258"></script>
+<script defer src="storage_v2.js?v=2026.12.07-calm-r258"></script>
+<script defer src="safe_render.js?v=2026.12.07-calm-r258"></script>
+<script defer src="state_commit.js?v=2026.12.07-calm-r258"></script>
+<script defer src="ledger.js?v=2026.12.07-calm-r258"></script>
+<script defer src="balance_reconcile_core.js?v=2026.12.07-calm-r258"></script>
+<script defer src="screen_hooks.js?v=2026.12.07-calm-r258"></script>
+<script defer src="derived_runtime.js?v=2026.12.07-calm-r258"></script>
+<script defer src="calculations.js?v=2026.12.07-calm-r258"></script>
+<script defer src="icons_v2.js?v=2026.12.07-calm-r258"></script>
+<script defer src="motion_v2.js?v=2026.12.07-calm-r258"></script>
+<script defer src="toast_v2.js?v=2026.12.07-calm-r258"></script>
+<script defer src="sounds_v2.js?v=2026.12.07-calm-r258"></script>
+<script defer src="ai_insights.js?v=2026.12.07-calm-r258"></script>
+<script defer src="finance_intelligence.js?v=2026.12.07-calm-r258"></script>
+<script defer src="ask_my_money_core.js?v=2026.12.07-calm-r258"></script>
+<script defer src="notification_config.js?v=2026.12.07-calm-r258"></script>
 <script>
   // Optional but recommended for reliable Thai gold-price sync.
   // Paste your Google Apps Script Web App URL here after deploying the Gold Traders proxy.
@@ -390,14 +373,14 @@
     document.head.appendChild(manifestLink)
   }
 </script>
-<script defer src="app_lock.js?v=2026.12.07-calm-r257"></script>
-<script defer src="feature_loader.js?v=2026.12.07-calm-r257"></script>
-<script defer src="credit_card_cycles.js?v=2026.12.07-calm-r257"></script>
-<script defer src="bnpl.js?v=2026.12.07-calm-r257"></script>
-<script defer src="crypto_vault.js?v=2026.12.07-calm-r257"></script>
-<script defer src="auth_sync.js?v=2026.12.07-calm-r257"></script>
-<script defer src="gold_market.js?v=2026.12.07-calm-r257"></script>
-<script defer src="upcoming_obligations.js?v=2026.12.07-calm-r257"></script>
-<script defer src="app_v2.js?v=2026.12.07-calm-r257"></script>
+<script defer src="app_lock.js?v=2026.12.07-calm-r258"></script>
+<script defer src="feature_loader.js?v=2026.12.07-calm-r258"></script>
+<script defer src="credit_card_cycles.js?v=2026.12.07-calm-r258"></script>
+<script defer src="bnpl.js?v=2026.12.07-calm-r258"></script>
+<script defer src="crypto_vault.js?v=2026.12.07-calm-r258"></script>
+<script defer src="auth_sync.js?v=2026.12.07-calm-r258"></script>
+<script defer src="gold_market.js?v=2026.12.07-calm-r258"></script>
+<script defer src="upcoming_obligations.js?v=2026.12.07-calm-r258"></script>
+<script defer src="app_v2.js?v=2026.12.07-calm-r258"></script>
 </body>
 </html>

@@ -25,6 +25,6 @@ test('reports period switch uses MTMotion.blurFade, not inline opacity + setTime
 test('cm-bf keyframes blur and fade in; reduced motion turns them off', () => {
   assert.match(css, /\.ui-v2 \.cm-bf \{ animation: cm-bf [^}]*var\(--bf-d, 0ms\) both; \}/)
   assert.match(css, /@keyframes cm-bf \{ from \{ opacity: 0; filter: blur\(6px\);/)
-  const reduced = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)', css.indexOf('Calm Minimal — Motion components')))
-  assert.match(reduced.slice(0, 1200), /\.cm-bf/)
+  const reduced = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'))
+  assert.match(reduced, /\.cm-bf/)
 })

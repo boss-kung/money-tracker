@@ -9,6 +9,7 @@
   const esc = SafeRender.escapeHtml
   const jsArg = SafeRender.jsArg
   function money(n) {
+    if (typeof moneyFmt === 'function') return moneyFmt(Number(n) || 0)
     if (typeof Calc !== 'undefined' && Calc.fmt) return Calc.fmt(n)
     return '฿' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   }
@@ -393,30 +394,49 @@
     },
 
     _confirmPay(planId, no) {
+      const notify = (msg, type = 'info') => {
+        try {
+          if (typeof toast === 'function') toast(msg, type)
+          else if (typeof App !== 'undefined') App.showToast?.(msg, type)
+        } catch (_) {}
+      }
       const sourceWalletId = document.getElementById('bnpl-pay-wallet')?.value
       const date = document.getElementById('bnpl-pay-date')?.value
       if (!sourceWalletId) {
-        if (typeof App !== 'undefined') App.toast?.('กรุณาเลือกบัญชีที่จ่าย', 'error')
+        if (typeof App !== 'undefined' && App._showFieldError) App._showFieldError('bnpl-pay-wallet', 'กรุณาเลือกบัญชีที่จ่าย')
+        else notify('กรุณาเลือกบัญชีที่จ่าย', 'error')
         return
       }
       const payoff = payoffChecked()
       const tx = payoff
         ? BNPLStore.payoffAll(planId, { walletId: sourceWalletId, date })
         : BNPLStore.payInstallment(planId, no, { walletId: sourceWalletId, date })
-      if (tx) {
-        BNPLui.closePayModal()
-        BNPLui._refreshPlanScreen()
-        try { App?.render?.() } catch (_) {}
-        try { App?.toast?.(payoff ? 'ปิดยอดทั้งหมดแล้ว ✓' : 'บันทึกการชำระงวดแล้ว ✓', 'success') } catch (_) {}
-        // Last instalment paid: the plan is done, a milestone (spec §6.1 Confetti).
+      if (!tx) {
         const plan = BNPLStore.getById(planId)
-        if (window.MTMotion && plan && plan.schedule.every(s => s.paidTxId)) {
-          requestAnimationFrame(() => {
-            const at = document.querySelector('#sub-screen .bnpl-calm, #sub-screen .sub-scroll')
-            if (at) window.MTMotion.confettiAt(at.querySelector('.cm-hero') || at)
-            else window.MTMotion.confetti(window.innerWidth / 2, window.innerHeight / 3)
-          })
-        }
+        const today = todayStr()
+        const errMsg = !date
+          ? 'กรุณาเลือกวันที่ชำระ'
+          : date > today
+            ? 'วันที่ชำระต้องไม่เกินวันนี้'
+            : (plan?.purchaseDate && date < plan.purchaseDate)
+              ? 'วันที่ชำระต้องไม่ก่อนวันที่ซื้อ'
+              : 'ไม่สามารถบันทึกการชำระได้ กรุณาตรวจสอบข้อมูล'
+        if (typeof App !== 'undefined' && App._showFieldError) App._showFieldError('bnpl-pay-date', errMsg)
+        else notify(errMsg, 'error')
+        return
+      }
+      BNPLui.closePayModal()
+      BNPLui._refreshPlanScreen()
+      try { App?.render?.() } catch (_) {}
+      notify(payoff ? 'ปิดยอดทั้งหมดแล้ว' : 'บันทึกการชำระงวดแล้ว', 'success')
+      // Last instalment paid: the plan is done, a milestone (spec §6.1 Confetti).
+      const plan = BNPLStore.getById(planId)
+      if (window.MTMotion && plan && plan.schedule.every(s => s.paidTxId)) {
+        requestAnimationFrame(() => {
+          const at = document.querySelector('#sub-screen .bnpl-calm, #sub-screen .sub-scroll')
+          if (at) window.MTMotion.confettiAt(at.querySelector('.cm-hero') || at)
+          else window.MTMotion.confetti(window.innerWidth / 2, window.innerHeight / 3)
+        })
       }
     },
 
@@ -432,6 +452,12 @@
     },
 
     _confirmEdit(planId) {
+      const notify = (msg, type = 'info') => {
+        try {
+          if (typeof toast === 'function') toast(msg, type)
+          else if (typeof App !== 'undefined') App.showToast?.(msg, type)
+        } catch (_) {}
+      }
       const merchant = document.getElementById('bnpl-edit-merchant')?.value ?? ''
       const totalAmount = document.getElementById('bnpl-edit-total')?.value
       const installments = document.getElementById('bnpl-edit-installments')?.value
@@ -446,14 +472,18 @@
               : result.error === 'zero_remaining_with_unpaid'
                 ? 'หากยอดคงเหลือเป็นศูนย์ ต้องลดจำนวนงวดให้เท่ากับงวดที่จ่ายแล้ว'
                 : 'กรุณากรอกยอดรวมและจำนวนงวดให้ถูกต้อง'
-        try { App?.toast?.(msg, 'error') } catch (_) {}
+        const fieldId = (result.error === 'installments_below_paid' || result.error === 'zero_remaining_with_unpaid')
+          ? 'bnpl-edit-installments'
+          : 'bnpl-edit-total'
+        if (typeof App !== 'undefined' && App._showFieldError) App._showFieldError(fieldId, msg)
+        else notify(msg, 'error')
         return
       }
       if (result) {
         BNPLui.closeEditModal()
         BNPLui._refreshPlanScreen()
         try { App?.render?.() } catch (_) {}
-        try { App?.toast?.('แก้ไขแผนแล้ว ✓', 'success') } catch (_) {}
+        notify('แก้ไขแผนแล้ว', 'success')
       }
     },
 
