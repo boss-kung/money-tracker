@@ -112,6 +112,9 @@ test('category tiles: emoji first, then the category name when the emoji says no
   assert.equal(icons.iconFor({ icon: '', label: 'สาธารณูปโภค' }), 'receipt', 'utilities before household')
   assert.equal(icons.iconFor({ icon: '', label: 'ลูกค้าจ่าย' }), 'other', 'no baby tile for customers')
   assert.equal(icons.iconFor({ name: 'เกม', type: 'bank' }), 'bank', 'wallets ignore names')
+  for (const [label, key] of [['อิเล็กทรอนิกส์', 'electronics'], ['เครื่องใช้ไฟฟ้า', 'appliance'], ['ค่าไฟฟ้า', 'bolt'], ['กล้อง', 'camera'], ['ทำอาหาร', 'cooking'], ['เครื่องประดับ', 'jewelry'], ['นาฬิกา', 'watch'], ['งานอดิเรก', 'art'], ['จักรยาน', 'bicycle'], ['ค่าโฆษณา', 'ads']]) {
+    assert.equal(icons.iconFor({ icon: '📦', label }), key, label)
+  }
 })
 
 test('emojiFor gives one emoji that draws each picker tile', () => {

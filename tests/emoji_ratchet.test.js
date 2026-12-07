@@ -14,7 +14,7 @@ const CEILING = {
   'demo/demo_overrides.js': 29,
   'demo/sample-data_demo.js': 23,
   // The emoji → tile map grows with the icon set; it is data, never shown.
-  'icons_v2.js': 220,
+  'icons_v2.js': 245,
   'sample-data_v2.js': 23,
   'split_bill.js': 2,
   'ui_v2_preview.html': 4,
