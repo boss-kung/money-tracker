@@ -62,7 +62,7 @@ test('rows: one action ("ใช้แล้ว" only while usable), the row open
 test('detail and menu: codes with copy, note links as domain, actions close the detail first', () => {
   const detail = slice(calm, 'function openPrivilegeDetailCalm(privilege) {', 'function openPrivilegeActionsCalm')
   assert.match(detail, /App\.openDynamicSheet\('privilege-detail-overlay', 'รายละเอียดสิทธิ์'/)
-  assert.match(detail, /App\.copyPrivilegeCode\(\$\{id\}, \$\{index\}\)/)
+  assert.match(detail, /App\.copyPrivilegeCode\(\$\{id\}, \$\{index\}, this\)/, 'the copy button passes itself so it can confirm in place')
   assert.match(detail, /aria-label="ตัวเลือกเพิ่มเติม" onclick="App\.openPrivilegeActions\(\$\{id\}\)"/)
   assert.ok(detail.includes('ทำเครื่องหมายว่าใช้แล้ว'))
   const note = slice(calm, 'function privNoteCalm(note) {', 'const firstNoteUrl')

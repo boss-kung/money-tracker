@@ -396,9 +396,11 @@
     if (!_draft) return
     const name = (_draft.borrowerName || '').trim()
     const amount = parseFloat(_draft.amount)
-    if (!name) { if (typeof toast === 'function') toast('กรุณากรอกชื่อคนยืม', 'error'); return }
-    if (!amount || amount <= 0) { if (typeof toast === 'function') toast('กรุณากรอกจำนวนเงิน', 'error'); return }
-    if (!_draft.walletId) { if (typeof toast === 'function') toast('กรุณาเลือกกระเป๋า', 'error'); return }
+    // Errors sit under the field (App._showFieldError) so they show inside the sheet.
+    const fieldError = (id, msg) => App._showFieldError ? App._showFieldError(id, msg) : (typeof toast === 'function' && toast(msg, 'error'))
+    if (!name) { fieldError('loan-borrower-name', 'กรุณากรอกชื่อคนยืม'); return }
+    if (!amount || amount <= 0) { fieldError('loan-amount', 'กรุณากรอกจำนวนเงิน'); return }
+    if (!_draft.walletId) { fieldError('loan-wallet', 'กรุณาเลือกกระเป๋า'); return }
     if ((_draft.date || today()) > today()) { if (typeof toast === 'function') toast('วันที่ให้ยืมต้องไม่เป็นวันในอนาคต', 'error'); return }
     if (_draft.dueDate && _draft.dueDate < (_draft.date || today())) { if (typeof toast === 'function') toast('วันนัดคืนต้องไม่ก่อนวันที่ให้ยืม', 'error'); return }
     if (_editLoanId) {

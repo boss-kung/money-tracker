@@ -1323,6 +1323,14 @@ let lastToastMeta = { msg: '', type: '', at: 0 }
 function toast(msg, type = 'info') {
   const c = document.getElementById('toast-container')
   if (!c) { console[type === 'error' ? 'error' : 'log'](msg); return }
+  // The container must sit on <body>, above every sheet and dialog: inside
+  // #app (position:fixed, its own stacking context) a toast was hidden behind
+  // any sheet appended to <body>. An older cached index.html still has it in
+  // #app, so move it once here.
+  if (document.body && c.parentElement && c.parentElement !== document.body) document.body.appendChild(c)
+  // While a sheet or dialog is open its footer owns the bottom of the screen,
+  // so the toast shows at the top instead of covering the sheet's buttons.
+  c.classList?.toggle('cm-toast-top', !!document.querySelector?.('.overlay.open, .v23-confirm-overlay, #mt-action-sheet'))
   const text = String(msg || '')
   const now = Date.now()
   const duplicateVisible = [...c.querySelectorAll('.toast')].some(el => (el.dataset.msg ?? el.textContent) === text && el.classList.contains(type))
@@ -1397,6 +1405,8 @@ const App = {
     if (!el) return
     el.classList.remove('mt-closing')
     el.classList.add('open')
+    // A toast still showing moves to the top so the sheet's buttons stay clear.
+    document.getElementById('toast-container')?.classList.add('cm-toast-top')
     if (id === 'overlay-add-tx') {
       document.getElementById('fab')?.classList.add('fab-open')
     }
@@ -2467,6 +2477,49 @@ setTimeout(() => {
 ;(function(){
   App._undoState = null
 
+  // Copy with feedback where the finger is: the pressed button turns into
+  // "✓ คัดลอกแล้ว" for a moment (a toast alone was easy to miss, and was
+  // hidden behind sheets before r239). Without a button it falls back to a
+  // toast. Returns true when the text reached the clipboard.
+  App.copyText = async function(text, btn = null, { okLabel = 'คัดลอกแล้ว', toastMsg = 'คัดลอกแล้ว' } = {}) {
+    const value = String(text ?? '')
+    if (!value) return false
+    let copied = false
+    try {
+      if (navigator?.clipboard?.writeText) { await navigator.clipboard.writeText(value); copied = true }
+    } catch (_) {}
+    if (!copied) {
+      const ta = document.createElement('textarea')
+      ta.value = value
+      ta.setAttribute('readonly', 'readonly')
+      ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none'
+      document.body.appendChild(ta)
+      ta.select()
+      try { copied = document.execCommand('copy') } catch (_) {}
+      ta.remove()
+    }
+    if (!copied) { toast('คัดลอกไม่สำเร็จ ให้กดค้างที่ข้อความเพื่อคัดลอกเอง', 'warn'); return false }
+    try { navigator.vibrate?.(10) } catch (_) {}
+    if (btn && btn.isConnected) App.flashButtonDone(btn, okLabel)
+    else toast(toastMsg, 'success')
+    return true
+  }
+
+  App.flashButtonDone = function(btn, label) {
+    if (!btn) return
+    if (btn._mtFlashTimer) clearTimeout(btn._mtFlashTimer)
+    else btn._mtFlashHtml = btn.innerHTML
+    btn.classList.add('is-done')
+    btn.innerHTML = `${window.MTIcons ? MTIcons.glyph('check', 16) : ''}${MTSafeRender.escapeHtml(label)}`
+    btn.setAttribute('aria-live', 'polite')
+    btn._mtFlashTimer = setTimeout(() => {
+      btn._mtFlashTimer = null
+      if (!btn.isConnected) return
+      btn.classList.remove('is-done')
+      btn.innerHTML = btn._mtFlashHtml
+    }, 1600)
+  }
+
   App._withUndo = function(label, undoFn, commitFn) {
     if (App._undoState) {
       clearTimeout(App._undoState._timer)
@@ -2519,12 +2572,17 @@ setTimeout(() => {
     const field = document.getElementById(fieldId)
     if (!field) { toast(msg, 'error'); return }
     field.classList.add('input-error')
-    field.parentElement?.querySelector('.field-error-msg')?.remove()
+    // A field inside a suffix row ("… บาท") puts the message under the row,
+    // not beside the input.
+    const anchor = field.parentElement?.matches?.('.reward-suffix') ? field.parentElement : field
+    anchor.parentElement?.querySelector('.field-error-msg')?.remove()
     const errEl = document.createElement('div')
     errEl.className = 'field-error-msg'
+    errEl.setAttribute('role', 'alert')
     errEl.textContent = msg
-    field.after(errEl)
+    anchor.after(errEl)
     field.focus()
+    try { field.scrollIntoView({ block: 'center', behavior: 'smooth' }) } catch (_) {}
     field.addEventListener('input', () => { field.classList.remove('input-error'); errEl.remove() }, { once: true })
   }
 })()
@@ -4691,6 +4749,26 @@ Calc.getUsableMoney = function(wallets, state = null) {
   // `.home-calm-top` (hero + stats + ต้องจัดการ), digit-roll/diff use
   // `.mt-net-value` / [data-val-key], dedup reads `.mt-recurring-alert-name`
   // and `.dashboard-upcoming-alerts .mt-alert-row-name`.
+  // Row menu of a card with more than one unpaid statement on the home
+  // ต้องจัดการ list. Several overdue cycles usually mean payments made outside
+  // the app were never recorded, so the menu offers to set the real
+  // outstanding balance (the reconcile screen settles the old cycles).
+  App._homeCardDueActions = function(cardId) {
+    const card = (S.wallets || []).find(w => w.id === cardId)
+    if (!card) return
+    const rows = (App.getCreditCardAlertRows?.([card]) || [])
+    const total = rows.reduce((t, r) => t + Number(r.used || 0), 0)
+    App.openActionSheet({
+      title: card.name || 'บัตรเครดิต',
+      sub: `ค้าง ${rows.length} รอบ · รวม ${FMT(total)}`,
+      actions: [
+        { label: 'ชำระรอบที่เก่าที่สุด', icon: 'wallet', run: () => App.openCCPay(cardId) },
+        { label: 'จ่ายไปแล้วนอกแอป? กรอกยอดค้างจริง', sub: 'รอบเก่าที่จ่ายแล้วจะไม่ขึ้นค้างอีก', icon: 'edit', run: () => App.openBalanceReconcileScreen(cardId) },
+        { label: 'ดูรายละเอียดบัตร', icon: 'list', run: () => App.openCCDetail(cardId) },
+      ],
+    })
+  }
+
   function renderDashboardCalm(d) {
     const I = window.MTIcons
     const hide = !!S.settings?.hideMoney
@@ -4700,14 +4778,35 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const sec = (title, actionLabel, action) => `<div class="home-sec-head"><h3>${ESC(title)}</h3>${actionLabel ? `<button type="button" class="cm-btn text sm" onclick="${action}">${ESC(actionLabel)}</button>` : ''}</div>`
 
     // ต้องจัดการ: cards due + recurring due (upcoming bills are added by their hook)
-    const cardRows = d.alertCards.map(card => {
-      const left = Number(card.due?.daysLeft ?? 0)
+    // One row per card, not per statement: a card whose old statements were
+    // never marked paid in the app (tracking started mid-way, or an imported
+    // history) used to fill this section with a row per cycle and push real
+    // bills out of sight. The row sums what is due and says how many cycles.
+    const shortDue = iso => {
+      const [y, m, dd] = String(iso || '').slice(0, 10).split('-').map(Number)
+      if (!y || !m || !dd) return ''
+      const MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']
+      return `${dd} ${MONTHS[m - 1]}${String(y) === getTODAY().slice(0, 4) ? '' : ` ${String((y + 543) % 100).padStart(2, '0')}`}`
+    }
+    const cardGroups = []
+    for (const card of d.alertCards || []) {
+      let g = cardGroups.find(x => x.card.id === card.id)
+      if (!g) cardGroups.push(g = { card, count: 0, total: 0, oldest: card })
+      g.count += 1
+      g.total += Number(card.used || 0)
+      if (Number(card.due?.daysLeft ?? 0) < Number(g.oldest.due?.daysLeft ?? 0)) g.oldest = card
+    }
+    cardGroups.sort((a, b) => Number(a.oldest.due?.daysLeft ?? 0) - Number(b.oldest.due?.daysLeft ?? 0))
+    const cardRows = cardGroups.map(({ card, count, total, oldest }) => {
+      const left = Number(oldest.due?.daysLeft ?? 0)
       const tone = left < 0 ? 'expense' : left <= 3 ? 'amber' : ''
-      const when = left < 0 ? `เลยกำหนด ${-left} วัน` : left === 0 ? 'ครบกำหนดวันนี้' : `อีก ${left} วัน`
-      return `<div class="cm-row home-need-row" role="button" tabindex="0" onclick="App.openCCDetail(${MTSafeRender.jsArg(card.id)})">
+      const when = count > 1 ? `ค้าง ${count} รอบ` : left < 0 ? `เลยกำหนด ${-left} วัน` : left === 0 ? 'ครบกำหนดวันนี้' : `อีก ${left} วัน`
+      const dueText = count > 1 ? `ตั้งแต่ ${shortDue(oldest.due?.dateStr)}` : `ครบกำหนด ${shortDue(oldest.due?.dateStr)}`
+      const open = count > 1 ? `App._homeCardDueActions(${MTSafeRender.jsArg(card.id)})` : `App.openCCDetail(${MTSafeRender.jsArg(card.id)})`
+      return `<div class="cm-row home-need-row" role="button" tabindex="0" onclick="${open}">
         ${I.tile('card', { size: 'sm' })}
-        <div class="cm-row-main"><div class="cm-row-title">${ESC(card.name)}</div><div class="cm-row-sub">ครบกำหนด ${ESC(card.due?.dueStr || '')}${tone ? ` · <span class="cm-badge ${tone}">${ESC(when)}</span>` : ` · ${ESC(when)}`}</div></div>
-        <div class="cm-row-value">${FMT(card.used)}</div>
+        <div class="cm-row-main"><div class="cm-row-title">${ESC(card.name)}</div><div class="cm-row-sub">${tone ? `<span class="cm-badge ${tone}">${ESC(when)}</span>` : ESC(when)} · ${ESC(dueText)}</div></div>
+        <div class="cm-row-value">${FMT(total)}</div>
         <button type="button" class="cm-btn sm home-need-pay" onclick="event.stopPropagation();App.openCCPay(${MTSafeRender.jsArg(card.id)})">ชำระ</button>
       </div>`
     }).join('')
@@ -5577,7 +5676,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
     return App.ensureFeatureAndCall('statement', '_openStatementImport')
   }
 
-  App.openBalanceReconcileScreen = function() {
+  App.openBalanceReconcileScreen = function(focusWalletId = '') {
     const R = core()
     const I = window.MTIcons
     if (!R || !I) { toast('เปิดหน้าปรับยอดไม่ได้ ลองรีโหลดแอป', 'error'); return }
@@ -5618,6 +5717,16 @@ Calc.getUsableMoney = function(wallets, state = null) {
           <button type="button" class="cm-btn" id="recon-save" disabled onclick="App._reconSave()">บันทึกการปรับยอด</button>
         </div>
       </div>`)
+    // Opened for one wallet (e.g. from a card with several overdue cycles):
+    // bring its field into view and focus it once the screen has slid in.
+    if (focusWalletId) {
+      setTimeout(() => {
+        const input = [...document.querySelectorAll('#sub-screen .recon-input')].find(el => el.dataset.walletId === String(focusWalletId))
+        if (!input) return
+        try { input.scrollIntoView({ block: 'center', behavior: 'smooth' }) } catch (_) {}
+        input.focus({ preventScroll: true })
+      }, 380)
+    }
   }
 
 })();
@@ -12848,7 +12957,7 @@ App._pickMerchant = function(name, opts = {}) {
     const rawAvgPoints = String(document.getElementById('ra-point-value-points')?.value || '').trim()
     const rawAvgBaht = String(document.getElementById('ra-point-value-baht')?.value || '').trim()
     const hasPartialPointValue = !!((rawAvgPoints && !rawAvgBaht) || (!rawAvgPoints && rawAvgBaht))
-    if (!name) { notify('กรุณากรอกชื่อบัญชีคะแนน', 'error'); return }
+    if (!name) { App._showFieldError('ra-name', 'กรุณากรอกชื่อบัญชีคะแนน'); return }
     if (hasPartialPointValue) {
       notify('กรุณากรอกมูลค่าแต้มเฉลี่ยให้ครบทั้งแต้มและบาท หรือเว้นว่างทั้งคู่', 'error')
       return
@@ -12916,8 +13025,8 @@ App._pickMerchant = function(name, opts = {}) {
     const name   = document.getElementById('clg-name')?.value.trim()
     const issuer = document.getElementById('clg-issuer')?.value.trim() || ''
     const limit  = parseFloat(document.getElementById('clg-limit')?.value) || 0
-    if (!name)    { notify('กรุณาระบุชื่อกลุ่ม', 'error'); return }
-    if (limit<=0) { notify('กรุณาระบุวงเงินรวมมากกว่า 0', 'error'); return }
+    if (!name)    { App._showFieldError('clg-name', 'กรุณาระบุชื่อกลุ่ม'); return }
+    if (limit<=0) { App._showFieldError('clg-limit', 'กรุณาระบุวงเงินรวมมากกว่า 0'); return }
     const groupKey = id || genId()
     if (id) {
       const idx = (S.creditLimitGroups||[]).findIndex(g => g.id === id)
@@ -14725,7 +14834,7 @@ App._pickMerchant = function(name, opts = {}) {
     const location = String(document.getElementById('crypto-location')?.value || 'Wallet').trim() || 'Wallet'
     const note = String(document.getElementById('crypto-note')?.value || '').trim()
 
-    if (mode === 'preset' && !coinGeckoId) { notify('กรุณาเลือกเหรียญจากรายการก่อนบันทึก', 'error'); return }
+    if (mode === 'preset' && !coinGeckoId) { App._showFieldError('crypto-search-query', 'กรุณาเลือกเหรียญจากรายการก่อนบันทึก'); return }
     if (!symbol || !name) { notify('กรุณาระบุ Symbol และชื่อเหรียญ', 'error'); return }
     if (units < 0 || averageCostTHB < 0 || manualPriceTHB < 0) { notify('จำนวนเหรียญและราคาต้องไม่ติดลบ', 'error'); return }
     if (!inferredPreset && !selectedAsset?.coinGeckoId && !manualPriceTHB && !coinGeckoId) { notify('Custom coin ควรใส่ราคาสำรอง หรือเลือกเหรียญจากรายการยอดนิยม', 'warn'); return }
@@ -15181,7 +15290,9 @@ App._pickMerchant = function(name, opts = {}) {
     const color = App._walletDotColor(w)
     const id = jsArg ? jsArg(w.id) : JSON.stringify(String(w.id))
     let sub = App._walletTypeLabel ? App._walletTypeLabel(w.type) : w.type
-    let value = money(Number(w.balance || 0))
+    // money() drops the sign, so an overdrawn account showed as a positive
+    // amount told apart only by colour; write the minus out.
+    let value = `${Number(w.balance || 0) < 0 && !S.settings?.hideMoney ? '-' : ''}${money(Number(w.balance || 0))}`
     let valueCls = Number(w.balance || 0) < 0 ? ' cm-out' : ''
     let small = ''
     let open = `App.openWalletDetail(${id})`
@@ -18577,10 +18688,10 @@ App._pickMerchant = function(name, opts = {}) {
       monthlyContribution: Number(document.getElementById('goal-monthly')?.value || 0),
       status: document.getElementById('goal-status')?.value || 'active',
     }
-    if (!raw.name) return notify('กรุณากรอกชื่อเป้าหมาย', 'error')
+    if (!raw.name) return App._showFieldError('goal-name', 'กรุณากรอกชื่อเป้าหมาย')
     const _gErr = _fieldTooLong(raw.name, FIELD_MAX.title, 'ชื่อเป้าหมาย')
     if (_gErr) return notify(_gErr, 'error')
-    if (!(raw.targetAmount > 0)) return notify('กรุณาระบุยอดเป้าหมายมากกว่า 0', 'error')
+    if (!(raw.targetAmount > 0)) return App._showFieldError('goal-target', 'กรุณาระบุยอดเป้าหมายมากกว่า 0')
     if (mode === 'linked' && !raw.linkedWalletId) return notify('กรุณาเลือกกระเป๋าที่เชื่อม', 'error')
     const normalized = normalizeGoal(raw)
     const previousGoals = (S.goals || []).map(goal => ({ ...goal }))
@@ -19946,22 +20057,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     }
   }
 
-  function copyTextFallback(text) {
-    const input = document.createElement('textarea')
-    input.value = text
-    input.setAttribute('readonly', 'readonly')
-    input.style.position = 'fixed'
-    input.style.opacity = '0'
-    input.style.pointerEvents = 'none'
-    document.body.appendChild(input)
-    input.focus()
-    input.select()
-    let ok = false
-    try { ok = document.execCommand('copy') } catch (_) {}
-    input.remove()
-    return ok
-  }
-
   function openPrivilegeNoteUrl(event, url) {
     if (event && typeof event.preventDefault === 'function') event.preventDefault()
     if (event && typeof event.stopPropagation === 'function') event.stopPropagation()
@@ -20154,7 +20249,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       Number(privilege.actualSaving || 0) > 0 ? ['ประหยัดแล้ว', money(privilege.actualSaving)] : null,
     ].filter(Boolean)
     const codeHtml = privilegeSupportsCode(privilege.type) && codes.length
-      ? `<div class="priv-codes">${codes.map((code, index) => `<div class="priv-code"><b>${esc(code)}</b><button type="button" class="cm-btn ghost sm" onclick="App.copyPrivilegeCode(${id}, ${index})">${I.glyph('copy', 16)}คัดลอก</button></div>`).join('')}</div>`
+      ? `<div class="priv-codes">${codes.map((code, index) => `<div class="priv-code"><b>${esc(code)}</b><button type="button" class="cm-btn ghost sm" onclick="App.copyPrivilegeCode(${id}, ${index}, this)">${I.glyph('copy', 16)}คัดลอก</button></div>`).join('')}</div>`
       : ''
     App.openDynamicSheet('privilege-detail-overlay', 'รายละเอียดสิทธิ์', `<div class="priv-detail-calm">
         <div class="priv-detail-head">${I.tile(privTile(privilege), { size: 'lg' })}<b>${esc(privilege.title || typeLabel(privilege.type))}</b>${badge}</div>
@@ -20360,20 +20455,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     toast(remainingQty === 0 ? 'บันทึกการใช้สิทธิ์แล้ว' : `บันทึกแล้ว เหลือ ${remainingQty.toLocaleString('en-US')} สิทธิ์`, 'success')
   }
 
-  App.copyPrivilegeCode = async function(privilegeId, codeIndex = 0) {
+  App.copyPrivilegeCode = async function(privilegeId, codeIndex = 0, btn = null) {
     ensurePrivilegesState()
     const privilege = (S.privileges || []).find(row => row.id === privilegeId)
     const code = String(getPrivilegeCodes(privilege)[codeIndex] || '').trim()
     if (!code) return
-    let copied = false
-    try {
-      if (navigator?.clipboard?.writeText) {
-        await navigator.clipboard.writeText(code)
-        copied = true
-      }
-    } catch (_) {}
-    if (!copied) copied = copyTextFallback(code)
-    toast(copied ? 'คัดลอกโค้ดแล้ว' : 'คัดลอกโค้ดไม่สำเร็จ', copied ? 'success' : 'warn')
+    return App.copyText(code, btn, { toastMsg: `คัดลอกโค้ด ${code} แล้ว` })
   }
 
   App.archivePrivilege = function(privilegeId) {

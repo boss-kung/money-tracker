@@ -1073,6 +1073,15 @@ html.ui-v2.dark {
 .ui-v2 #toast-container { top: auto !important; bottom: calc(var(--nav-h) + var(--safe-b) + var(--app-bottom-gap) + 12px) !important; width: min(380px, calc(100% - 32px)) !important; max-width: calc(100% - 32px) !important; }
 .ui-v2 #toast-container .toast.cm-toast { min-height: 52px !important; padding: 12px 14px !important; gap: 12px; border: 0 !important; border-radius: 14px !important; background: var(--ink) !important; color: var(--on-ink) !important; font-size: 14px; font-weight: 400 !important; line-height: 1.4 !important; box-shadow: var(--shadow-float) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; animation: cm-toast-in 350ms var(--ease) both !important; }
 .ui-v2 #toast-container .toast.cm-toast.mt-hiding { animation: cm-toast-out var(--dur-fast) var(--ease) both !important; }
+/* The container is a child of <body> (outside #app) and stacks above sheets
+   (780–1150) and dialogs (9000) but below the app lock (10020). With a sheet
+   open it moves to the top so it never covers the sheet's own buttons. */
+.ui-v2 #toast-container { position: fixed !important; z-index: 9500 !important; }
+.ui-v2 #toast-container.cm-toast-top { top: calc(var(--safe-t) + 12px) !important; bottom: auto !important; }
+.ui-v2 #toast-container.cm-toast-top .toast.cm-toast { animation-name: cm-toast-in-top !important; }
+/* App.flashButtonDone: a copy button confirms in place ("✓ คัดลอกแล้ว"). */
+.ui-v2 .cm-btn.is-done { color: var(--income); }
+.ui-v2 .cm-btn.is-done svg { color: var(--income); }
 .ui-v2 #toast-container .cm-toast-body { overflow-wrap: break-word; }
 .ui-v2 #mt-undo-bar { left: 50%; right: auto; bottom: calc(var(--nav-h) + var(--safe-b) + var(--app-bottom-gap) + 12px); transform: translateX(-50%); width: min(380px, calc(100% - 32px)); min-height: 52px; padding: 12px 16px; border-radius: 14px; background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow-float); animation: cm-undo-in 350ms var(--ease) both; }
 .ui-v2 .mt-undo-bar::after { height: 3px; border-radius: 0; background: var(--link-on-ink); opacity: .55; }
@@ -1094,6 +1103,7 @@ html.ui-v2.dark {
 .ui-v2 .cm-dialog .v23-confirm-actions .cm-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @keyframes cm-toast-in { from { opacity: 0; transform: translateY(16px) scale(.97); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes cm-toast-out { to { opacity: 0; transform: translateY(8px) scale(.98); } }
+@keyframes cm-toast-in-top { from { opacity: 0; transform: translateY(-16px) scale(.97); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes cm-undo-in { from { opacity: 0; transform: translate(-50%, 16px) scale(.97); } to { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes cm-dialog-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
