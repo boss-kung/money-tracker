@@ -66,7 +66,7 @@ test('search and tab switches update the list in place so the field keeps focus'
 test('forms keep the legacy ids, so saveCategory and saveMerchant are unchanged', () => {
   const cat = slice(calm, 'App.openCategoryForm = function(id) {', 'App._catCalmDelete = function')
   for (const id of ['cat-name', 'cat-icon-label']) assert.ok(cat.includes(`id="${id}"`), id)
-  assert.match(cat, /iconPickerCalm\('cat-icon', icon, type === 'income' \? CAT_ICONS_INCOME : CAT_ICONS_EXPENSE, 'other'\)/)
+  assert.match(cat, /iconPickerCalm\('cat-icon', icon, type === 'income' \? CAT_ICONS_INCOME : CAT_ICONS_EXPENSE, 'other', c \? window\.MTIcons\.iconFor\(c, 'other'\) : ''\)/)
   // P2-15: no colour picker; the stored colour rides along in a hidden field.
   assert.match(cat, /<input type="hidden" id="cat-color" value="\$\{esc\(c\?\.color \|\| '#2563EB'\)\}">/)
   assert.doesNotMatch(cat, /สีในกราฟ/)
@@ -102,14 +102,19 @@ test('category delete is honest about hiding: used categories are hidden, not re
 test('icon picker: every choice has a 2.5D tile, stored emoji kept until a new pick', () => {
   for (const name of choiceLists) {
     const line = slice(calm, `const ${name} = `, '\n')
-    const emojis = [...line.matchAll(/\['([^']+)', '[^']+'\]/g)].map(m => m[1])
-    assert.ok(emojis.length >= 18, `${name} has choices`)
-    assert.equal(new Set(emojis.map(e => icons.keyForEmoji(e))).size, emojis.length, `${name}: one tile each`)
-    for (const emoji of emojis) assert.ok(icons.keyForEmoji(emoji), `${name}: tile for ${emoji}`)
+    const keys = [...line.matchAll(/\['([^']+)', '[^']+'\]/g)].map(m => m[1])
+    assert.ok(keys.length >= 18, `${name} has choices`)
+    assert.equal(new Set(keys).size, keys.length, `${name}: one tile each`)
+    assert.doesNotMatch(line, /\p{Extended_Pictographic}/u, `${name}: names tiles, not emoji`)
+    for (const key of keys) {
+      assert.ok(icons.has(key), `${name}: ${key} is a tile`)
+      assert.equal(icons.keyForEmoji(icons.emojiFor(key)), key, `${name}: ${key} stores an emoji that maps back`)
+    }
   }
-  const picker = slice(calm, 'function iconPickerCalm(inputId, current, choices, fallback) {', 'App._iconPickCalm = function')
-  assert.match(picker, /choices\.find\(\(\[e\]\) => sameEmoji\(e, current\)\) \|\| choices\.find\(\(\[e\]\) => tileOf\(e\) === currentTile\)/)
-  assert.match(picker, /const list = match \? choices : \[\[current, 'ไอคอนเดิม'\], \.\.\.choices\]/)
+  const picker = slice(calm, 'function iconPickerCalm(inputId, current, choices, fallback, currentKey) {', 'App._iconPickCalm = function')
+  assert.match(picker, /const options = choices\.map\(\(\[key, label\]\) => \[I\.emojiFor\(key\) \|\| key, label\]\)/)
+  assert.match(picker, /options\.find\(\(\[e\]\) => sameEmoji\(e, current\) && tileOf\(e\) === currentTile\) \|\| options\.find\(\(\[e\]\) => tileOf\(e\) === currentTile\)/)
+  assert.match(picker, /const list = match \? options : \[\[current, 'ไอคอนเดิม'\], \.\.\.options\]/)
   assert.match(picker, /<input type="hidden" id="\$\{inputId\}" value="\$\{esc\(current\)\}">/)
   assert.match(picker, /role="radio" aria-checked="\$\{emoji === selected\}"/)
   assert.match(calm, /App\._iconPickCalm = function\(btn, inputId, emoji\) \{\n\s*const input = document\.getElementById\(inputId\)\n\s*if \(input\) input\.value = emoji/)

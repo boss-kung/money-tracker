@@ -10,10 +10,11 @@
      tokens only.
    - Line glyphs (actions, status): duotone, currentColor + a 32% layer.
    - iconFor(entity) maps stored data to an icon key without rewriting it:
-     entity.iconKey first, then the legacy emoji in entity.icon, then the wallet
-     type, else 'other'.
+     entity.iconKey first, then the legacy emoji in entity.icon, then (when the
+     emoji is unknown or the generic box) the category name in entity.label,
+     then the wallet type, else 'other'.
 
-   window.MTIcons = { tile, svg, glyph, iconFor, keyForEmoji, has, ensureDefs, names }
+   window.MTIcons = { tile, svg, glyph, iconFor, keyForEmoji, keyForLabel, emojiFor, has, ensureDefs, names }
    ============================================================================ */
 ;(function (root) {
   'use strict'
@@ -54,6 +55,30 @@
     "invest":["green","<rect x=\"3.5\" y=\"13\" width=\"4.2\" height=\"7.5\" rx=\"1.2\"/><rect x=\"9.9\" y=\"10\" width=\"4.2\" height=\"10.5\" rx=\"1.2\"/><rect x=\"16.3\" y=\"6.5\" width=\"4.2\" height=\"14\" rx=\"1.2\"/>","<path d=\"M3.8 9.5 8.6 5.4l3 2.2 5.4-4.6\" stroke=\"D\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M14.4 3h2.8v2.8\" stroke=\"D\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>"],
     "interest":["purple","<path d=\"M12 2.6l2.3 1.7 2.9-.2.9 2.8 2.4 1.7-1 2.7 1 2.7-2.4 1.7-.9 2.8-2.9-.2L12 20.4l-2.3-1.7-2.9.2-.9-2.8-2.4-1.7 1-2.7-1-2.7 2.4-1.7.9-2.8 2.9.2z\"/>","<circle cx=\"9.4\" cy=\"9\" r=\"1.4\" fill=\"W\"/><circle cx=\"14.6\" cy=\"14.2\" r=\"1.4\" fill=\"W\"/><path d=\"m8.8 14.8 6.4-6.4\" stroke=\"W\" stroke-width=\"1.6\" stroke-linecap=\"round\"/>"],
     "transfer":["blue","<path d=\"M3.5 6h11.5V3.3L20.5 7.5 15 11.7V9H3.5z\"/><path d=\"M20.5 15H9v-2.7L3.5 16.5 9 20.7V18h11.5z\"/>",""],
+    "game":["purple","<path d=\"M7.2 7h9.6a5 5 0 0 1 4.8 6.3l-1.1 4.1a2.6 2.6 0 0 1-4.4 1.1L14 16.4h-4l-2.1 2.1a2.6 2.6 0 0 1-4.4-1.1l-1.1-4.1A5 5 0 0 1 7.2 7z\"/>","<path d=\"M7.6 9.9v4.2M5.5 12h4.2\" stroke=\"W\" stroke-width=\"1.7\" stroke-linecap=\"round\"/><circle cx=\"15.8\" cy=\"10.7\" r=\"1.15\" fill=\"amber.L\"/><circle cx=\"18\" cy=\"13\" r=\"1.15\" fill=\"L\"/>"],
+    "tax":["slate","<rect x=\"4.5\" y=\"2.5\" width=\"15\" height=\"19\" rx=\"2.6\"/>","<rect x=\"7.2\" y=\"5.2\" width=\"9.6\" height=\"1.6\" rx=\".8\" fill=\"L\"/><circle cx=\"9.6\" cy=\"10.4\" r=\"1.45\" fill=\"W\"/><circle cx=\"14.4\" cy=\"15.6\" r=\"1.45\" fill=\"W\"/><path d=\"m9 16.2 6-6.4\" stroke=\"W\" stroke-width=\"1.6\" stroke-linecap=\"round\"/><rect x=\"7.2\" y=\"18.4\" width=\"5\" height=\"1.3\" rx=\".65\" fill=\"D\"/>"],
+    "toy":["orange","<circle cx=\"6.4\" cy=\"6.4\" r=\"2.8\"/><circle cx=\"17.6\" cy=\"6.4\" r=\"2.8\"/><circle cx=\"12\" cy=\"12.6\" r=\"7.6\"/>","<circle cx=\"6.4\" cy=\"6.4\" r=\"1.2\" fill=\"L\"/><circle cx=\"17.6\" cy=\"6.4\" r=\"1.2\" fill=\"L\"/><ellipse cx=\"12\" cy=\"14.6\" rx=\"3\" ry=\"2.3\" fill=\"L\"/><circle cx=\"12\" cy=\"13.8\" r=\".95\" fill=\"D\"/><circle cx=\"9.3\" cy=\"10.8\" r=\".95\" fill=\"D\"/><circle cx=\"14.7\" cy=\"10.8\" r=\".95\" fill=\"D\"/>"],
+    "clothes":["blue","<path d=\"M8.6 3.4 4 5.7 2.4 10.4l3.4 1.5.9-1.5v9.4a1.2 1.2 0 0 0 1.2 1.2h8.2a1.2 1.2 0 0 0 1.2-1.2v-9.4l.9 1.5 3.4-1.5L20 5.7l-4.6-2.3a3.5 3.5 0 0 1-6.8 0z\"/>","<path d=\"M8.9 3.6a3.2 3.2 0 0 0 6.2 0\" stroke=\"D\" stroke-width=\"1.3\" fill=\"none\"/><rect x=\"8.4\" y=\"11.4\" width=\"1.6\" height=\"6.6\" rx=\".8\" fill=\"W\" opacity=\".5\"/>"],
+    "household":["teal","<rect x=\"6.2\" y=\"9.4\" width=\"11.6\" height=\"12.1\" rx=\"3\"/><rect x=\"10\" y=\"6\" width=\"4\" height=\"4\" rx=\".8\"/><path d=\"M8.6 2.8h6.6a1 1 0 0 1 1 1v2.3h-1.6V4.6H8.6z\"/>","<rect x=\"8.6\" y=\"12.6\" width=\"6.8\" height=\"5.6\" rx=\"1.3\" fill=\"L\"/><circle cx=\"12\" cy=\"15.4\" r=\"1.3\" fill=\"M\"/><rect x=\"7.6\" y=\"11\" width=\"1.5\" height=\"8\" rx=\".75\" fill=\"W\" opacity=\".45\"/>"],
+    "party":["purple","<path d=\"M3.4 20.6 8.3 7.7l8 8z\"/>","<path d=\"M5.9 14.1l3.9 4M4.7 17.3l2 2\" stroke=\"W\" stroke-width=\"1.4\" stroke-linecap=\"round\" opacity=\".6\"/><path d=\"M12.6 9.4c.9-2.4 3.4-2.2 4.4-4.6\" stroke=\"amber.M\" stroke-width=\"1.6\" stroke-linecap=\"round\" fill=\"none\"/><path d=\"M15.4 12.8c1.8-.9 3.6.2 5.2-.9\" stroke=\"teal.M\" stroke-width=\"1.6\" stroke-linecap=\"round\" fill=\"none\"/><circle cx=\"11.6\" cy=\"3.8\" r=\"1.15\" fill=\"coral.M\"/><circle cx=\"20\" cy=\"8\" r=\"1.15\" fill=\"blue.M\"/><circle cx=\"17.6\" cy=\"17.4\" r=\"1\" fill=\"pink.M\"/>"],
+    "spa":["green","<path d=\"M12 3.6c2.4 2.4 3.5 5.3 3.5 8.2S14 17.4 12 18.8c-2-1.4-3.5-4.1-3.5-7S9.6 6 12 3.6z\"/><path d=\"M2.8 9.4c3.4-.1 6.3 1.5 7.7 4.4.9 1.8 1.2 3.6 1.2 5-2.9.2-5.5-.8-7.1-3.1-1.3-1.8-1.8-4.1-1.8-6.3z\"/><path d=\"M21.2 9.4c-3.4-.1-6.3 1.5-7.7 4.4-.9 1.8-1.2 3.6-1.2 5 2.9.2 5.5-.8 7.1-3.1 1.3-1.8 1.8-4.1 1.8-6.3z\"/>","<path d=\"M12 7.4v8.6\" stroke=\"W\" stroke-width=\"1.3\" stroke-linecap=\"round\" opacity=\".55\"/><path d=\"M4.5 21h15\" stroke=\"teal.M\" stroke-width=\"1.6\" stroke-linecap=\"round\"/>"],
+    "moneybag":["amber","<path d=\"M8.8 3.2h6.4l-1.7 3.5c3.7 1.5 6.7 5.3 6.7 9.1 0 3-2.3 4.8-5.4 4.8H9.2c-3.1 0-5.4-1.8-5.4-4.8 0-3.8 3-7.6 6.7-9.1z\"/>","<path d=\"M9.4 6.8h5.2\" stroke=\"D\" stroke-width=\"1.7\" stroke-linecap=\"round\"/><g transform=\"translate(12 14.1) scale(.78) translate(-11.9 -11.6)\"><path d=\"M14.3 9c-.4-.8-1.3-1.3-2.4-1.3-1.4 0-2.4.8-2.4 1.8 0 2.5 5 1.4 5 4 0 1.1-1.1 1.9-2.6 1.9-1.2 0-2.1-.5-2.6-1.3M11.9 6.4v1.3M11.9 15.4v1.3\" fill=\"none\" stroke=\"W\" stroke-width=\"1.9\" stroke-linecap=\"round\"/></g>"],
+    "heart":["coral","<path d=\"M12 20.6S2.8 15.3 2.8 9.1A4.7 4.7 0 0 1 12 7.2a4.7 4.7 0 0 1 9.2 1.9c0 6.2-9.2 11.5-9.2 11.5z\"/>","<path d=\"M6.2 8.6a2.5 2.5 0 0 1 2.3-1.7\" stroke=\"W\" stroke-width=\"1.6\" stroke-linecap=\"round\" fill=\"none\" opacity=\".7\"/>"],
+    "beauty":["pink","<rect x=\"7.6\" y=\"12.2\" width=\"8.8\" height=\"9.3\" rx=\"1.6\"/><rect x=\"8.8\" y=\"8.6\" width=\"6.4\" height=\"4.2\" rx=\".7\"/>","<path d=\"M9.8 8.6V5.4l4.4-2.6v5.8z\" fill=\"coral.M\"/><path d=\"M9.8 8.6V5.4l1.6-.95v4.15z\" fill=\"coral.L\"/><rect x=\"7.6\" y=\"14.6\" width=\"8.8\" height=\"1.4\" fill=\"D\"/><rect x=\"9.2\" y=\"17.2\" width=\"1.5\" height=\"3\" rx=\".75\" fill=\"W\" opacity=\".5\"/>"],
+    "fitness":["teal","<rect x=\"2.2\" y=\"8.6\" width=\"3.2\" height=\"6.8\" rx=\"1.2\"/><rect x=\"5\" y=\"6.2\" width=\"3.4\" height=\"11.6\" rx=\"1.4\"/><rect x=\"15.6\" y=\"6.2\" width=\"3.4\" height=\"11.6\" rx=\"1.4\"/><rect x=\"18.6\" y=\"8.6\" width=\"3.2\" height=\"6.8\" rx=\"1.2\"/><rect x=\"8\" y=\"10.8\" width=\"8\" height=\"2.4\" rx=\"1\"/>","<rect x=\"5.9\" y=\"7.6\" width=\"1.2\" height=\"5\" rx=\".6\" fill=\"W\" opacity=\".55\"/><rect x=\"16.5\" y=\"7.6\" width=\"1.2\" height=\"5\" rx=\".6\" fill=\"W\" opacity=\".55\"/>"],
+    "baby":["blue","<path d=\"M10.4 2.6h3.2l.9 3.4H9.5z\"/><rect x=\"8.2\" y=\"5.8\" width=\"7.6\" height=\"2.8\" rx=\"1\"/><rect x=\"7.2\" y=\"8.8\" width=\"9.6\" height=\"12.6\" rx=\"3.2\"/>","<path d=\"M7.3 13.4h9.4v4.8a3.2 3.2 0 0 1-3.2 3.2h-3a3.2 3.2 0 0 1-3.2-3.2z\" fill=\"L\"/><path d=\"M13.2 11.2h2M13.2 14.2h2M13.2 17.2h2\" stroke=\"D\" stroke-width=\"1.2\" stroke-linecap=\"round\"/><rect x=\"8.2\" y=\"6.7\" width=\"7.6\" height=\"1\" fill=\"D\"/>"],
+    "fuel":["coral","<rect x=\"3.6\" y=\"3.2\" width=\"10.4\" height=\"17\" rx=\"2.2\"/><rect x=\"2.4\" y=\"18.8\" width=\"12.8\" height=\"2.4\" rx=\"1\"/>","<rect x=\"5.6\" y=\"5.4\" width=\"6.4\" height=\"4.6\" rx=\"1\" fill=\"L\"/><path d=\"M14 9h1.5a1.6 1.6 0 0 1 1.6 1.6v6a1.5 1.5 0 0 0 3 0V8.4L17.8 5.8\" stroke=\"D\" stroke-width=\"1.7\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"5.6\" y=\"12\" width=\"1.5\" height=\"5\" rx=\".75\" fill=\"W\" opacity=\".5\"/>"],
+    "motorbike":["orange","<circle cx=\"5.6\" cy=\"17.4\" r=\"3.2\"/><circle cx=\"18.4\" cy=\"17.4\" r=\"3.2\"/><path d=\"M14.4 4.4h3l2.7 12.2-2.5.6z\"/><rect x=\"13.4\" y=\"3.2\" width=\"5\" height=\"1.9\" rx=\".95\"/><rect x=\"7.6\" y=\"14.2\" width=\"10.6\" height=\"2.6\" rx=\"1.3\"/><path d=\"M2.6 14.8c0-2.8 2.2-4.9 5-4.9h3.6a2 2 0 0 1 2 2.3l-.5 3.1H2.6z\"/>","<rect x=\"4.2\" y=\"8.6\" width=\"6.6\" height=\"1.9\" rx=\".95\" fill=\"D\"/><circle cx=\"5.6\" cy=\"17.4\" r=\"1.3\" fill=\"L\"/><circle cx=\"18.4\" cy=\"17.4\" r=\"1.3\" fill=\"L\"/><circle cx=\"16.9\" cy=\"7.6\" r=\"1\" fill=\"amber.L\"/><rect x=\"4.4\" y=\"11.4\" width=\"4.4\" height=\"1.3\" rx=\".65\" fill=\"W\" opacity=\".5\"/>"],
+    "drink":["amber","<rect x=\"4.2\" y=\"6.6\" width=\"11.4\" height=\"14.4\" rx=\"2.2\"/>","<path d=\"M15.6 9.6h1.6a2.6 2.6 0 0 1 2.6 2.6v2.4a2.6 2.6 0 0 1-2.6 2.6h-1.6\" fill=\"none\" stroke=\"D\" stroke-width=\"1.9\"/><path d=\"M3.6 8.8c-.3-2.1 1.2-3.6 3.1-3.3.6-1.4 2.2-2 3.7-1.3 1.3-.9 3.1-.5 3.9.9 1.5 0 2.6 1.4 2 3.7z\" fill=\"W\"/><path d=\"M8 11.4v6.6M11.8 11.4v6.6\" stroke=\"L\" stroke-width=\"1.4\" stroke-linecap=\"round\"/>"],
+    "dessert":["pink","<path d=\"M4.4 11.6c0-2 1.4-3.5 3.3-3.6.4-2.2 2.2-3.8 4.3-3.8s3.9 1.6 4.3 3.8c1.9.1 3.3 1.6 3.3 3.6z\"/><path d=\"M5 12.6h14l-1.8 7.4a1.6 1.6 0 0 1-1.6 1.2H8.4a1.6 1.6 0 0 1-1.6-1.2z\"/>","<path d=\"M5 12.6h14l-1.8 7.4a1.6 1.6 0 0 1-1.6 1.2H8.4a1.6 1.6 0 0 1-1.6-1.2z\" fill=\"amber.M\"/><path d=\"M9.4 14.4l.5 5M12 14.4v5M14.6 14.4l-.5 5\" stroke=\"amber.D\" stroke-width=\"1.2\" stroke-linecap=\"round\"/><circle cx=\"12\" cy=\"3.6\" r=\"1.5\" fill=\"coral.M\"/><path d=\"M7.4 10.2c.6-.8 1.4-1.2 2.2-1.2\" stroke=\"W\" stroke-width=\"1.3\" stroke-linecap=\"round\" fill=\"none\" opacity=\".7\"/>"],
+    "furniture":["teal","<rect x=\"4.6\" y=\"5.6\" width=\"14.8\" height=\"8.4\" rx=\"2.6\"/><rect x=\"2.4\" y=\"10\" width=\"4.2\" height=\"8.4\" rx=\"1.8\"/><rect x=\"17.4\" y=\"10\" width=\"4.2\" height=\"8.4\" rx=\"1.8\"/><rect x=\"5.4\" y=\"13\" width=\"13.2\" height=\"5.4\" rx=\"1.2\"/><rect x=\"3.6\" y=\"17.6\" width=\"1.8\" height=\"2.8\" rx=\".7\"/><rect x=\"18.6\" y=\"17.6\" width=\"1.8\" height=\"2.8\" rx=\".7\"/>","<path d=\"M12 7v5.4\" stroke=\"D\" stroke-width=\"1.2\" stroke-linecap=\"round\"/><rect x=\"5.4\" y=\"13\" width=\"13.2\" height=\"1.2\" fill=\"D\"/><rect x=\"3.4\" y=\"11.4\" width=\"1.3\" height=\"4.6\" rx=\".65\" fill=\"W\" opacity=\".5\"/>"],
+    "piggy":["pink","<path d=\"M3.8 12.6c0-4 3.6-6.8 8.3-6.8 1.2 0 2.3.2 3.3.5l2.8-1.8v3.3a6 6 0 0 1 1.6 2.6h1.4v4.2h-1.5a6.6 6.6 0 0 1-2.4 2.8v2.8h-2.9v-1.7c-.7.1-1.5.2-2.3.2s-1.5-.1-2.2-.2v1.7H7v-2.9c-2-1.3-3.2-3.1-3.2-4.7z\"/>","<rect x=\"9.8\" y=\"7.6\" width=\"4.2\" height=\"1.3\" rx=\".65\" fill=\"D\"/><circle cx=\"16.6\" cy=\"11\" r=\".95\" fill=\"D\"/><circle cx=\"12\" cy=\"3.3\" r=\"1.9\" fill=\"amber.M\"/><circle cx=\"12\" cy=\"3.3\" r=\".8\" fill=\"amber.L\"/><path d=\"M6.4 12.4a3.4 3.4 0 0 1 1.6-2.6\" stroke=\"W\" stroke-width=\"1.4\" stroke-linecap=\"round\" fill=\"none\" opacity=\".6\"/>"],
+    "lottery":["green","<rect x=\"2.4\" y=\"5.4\" width=\"19.2\" height=\"13.2\" rx=\"2.4\"/>","<path d=\"M2.4 7.8a2.4 2.4 0 0 1 2.4-2.4h14.4a2.4 2.4 0 0 1 2.4 2.4v1.4H2.4z\" fill=\"D\"/><rect x=\"4.8\" y=\"11.4\" width=\"2.2\" height=\"4.4\" rx=\".7\" fill=\"W\"/><rect x=\"7.9\" y=\"11.4\" width=\"2.2\" height=\"4.4\" rx=\".7\" fill=\"W\"/><rect x=\"11\" y=\"11.4\" width=\"2.2\" height=\"4.4\" rx=\".7\" fill=\"W\"/><rect x=\"14.1\" y=\"11.4\" width=\"2.2\" height=\"4.4\" rx=\".7\" fill=\"W\"/><rect x=\"17.2\" y=\"11.4\" width=\"2.2\" height=\"4.4\" rx=\".7\" fill=\"amber.L\"/>"],
+    "music":["purple","<circle cx=\"6.8\" cy=\"17.6\" r=\"3.2\"/><circle cx=\"17\" cy=\"15.6\" r=\"3.2\"/><path d=\"M8.4 17.6V6.2L20.2 3.4v12.2h-1.6V7.4L10 9.4v8.2z\"/>","<path d=\"M10 6.9 18.6 4.8\" stroke=\"L\" stroke-width=\"1.2\" stroke-linecap=\"round\" opacity=\".8\"/><path d=\"M5.2 16.9a1.8 1.8 0 0 1 1.5-1.2\" stroke=\"W\" stroke-width=\"1.3\" stroke-linecap=\"round\" fill=\"none\" opacity=\".7\"/>"],
+    "plant":["green","<path d=\"M12 13.4c-.4-3.7-2.8-6.2-6.9-6.5.2 3.8 2.8 6.3 6.9 6.5z\"/><path d=\"M12 13.4c.3-4.7 2.8-8.2 7.2-9.2.4 4.9-2.6 8.6-7.2 9.2z\"/>","<path d=\"M6.4 13h11.2l-1.4 7.1a1.5 1.5 0 0 1-1.5 1.2H9.3a1.5 1.5 0 0 1-1.5-1.2z\" fill=\"orange.M\"/><rect x=\"5.8\" y=\"12.4\" width=\"12.4\" height=\"2.4\" rx=\"1\" fill=\"orange.D\"/><path d=\"M12 13.2c.6-3 2.2-5.4 4.8-6.8M12 13.2c-.6-2-1.9-3.6-4-4.6\" stroke=\"W\" stroke-width=\"1.1\" stroke-linecap=\"round\" fill=\"none\" opacity=\".6\"/>"],
+    "parcel":["orange","<path d=\"M3.4 7.8 12 3.8l8.6 4v9.8L12 21.6l-8.6-4z\"/>","<path d=\"M3.6 7.9 12 11.9l8.4-4M12 11.9v9.6\" stroke=\"D\" stroke-width=\"1.2\" fill=\"none\" stroke-linejoin=\"round\"/><path d=\"M7.6 5.8l8.6 4.1v3.2\" stroke=\"L\" stroke-width=\"1.9\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"],
+    "laundry":["slate","<rect x=\"4\" y=\"2.8\" width=\"16\" height=\"18.6\" rx=\"3\"/>","<rect x=\"4\" y=\"6.6\" width=\"16\" height=\"1.2\" fill=\"D\"/><circle cx=\"7\" cy=\"4.8\" r=\".85\" fill=\"W\"/><circle cx=\"9.6\" cy=\"4.8\" r=\".85\" fill=\"W\"/><circle cx=\"12\" cy=\"14.2\" r=\"4.8\" fill=\"L\"/><path d=\"M8.2 14.6c1.3-.9 2.5-.9 3.8 0s2.5.9 3.8 0a3.8 3.8 0 0 1-7.6 0z\" fill=\"blue.M\"/>"],
+    "receipt":["teal","<path d=\"M5 2.8h14v18.6l-2.3-1.5-2.4 1.5-2.3-1.5-2.3 1.5-2.4-1.5L5 21.4z\"/>","<path d=\"M8 7h8M8 10h8M8 13h4.6\" stroke=\"W\" stroke-width=\"1.5\" stroke-linecap=\"round\" opacity=\".75\"/><path d=\"M13.6 16.4H16\" stroke=\"D\" stroke-width=\"1.7\" stroke-linecap=\"round\"/>"],
     "other":["slate","<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"5.2\"/>","<circle cx=\"8\" cy=\"12\" r=\"1.5\" fill=\"W\"/><circle cx=\"12\" cy=\"12\" r=\"1.5\" fill=\"W\"/><circle cx=\"16\" cy=\"12\" r=\"1.5\" fill=\"W\"/>"],
     "target":["coral","<circle cx=\"12\" cy=\"12\" r=\"9\"/>","<circle cx=\"12\" cy=\"12\" r=\"6.2\" fill=\"L\"/><circle cx=\"12\" cy=\"12\" r=\"3.4\" fill=\"M\"/><circle cx=\"12\" cy=\"12\" r=\"1.2\" fill=\"W\"/>"],
     "budget":["teal","<circle cx=\"12\" cy=\"12\" r=\"8.8\"/>","<path d=\"M12 12V3.2A8.8 8.8 0 0 1 20.8 12z\" fill=\"L\"/><circle cx=\"12\" cy=\"12\" r=\"1.3\" fill=\"W\"/>"],
@@ -156,7 +181,7 @@
     "radioOff":"<circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" opacity=\".45\"/>",
     "boxOn":"<rect x=\"3.5\" y=\"3.5\" width=\"17\" height=\"17\" rx=\"5\"/><path d=\"M8 12.2l2.8 2.8L16.5 9\" fill=\"none\" stroke=\"var(--surface)\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
     "boxOff":"<rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"4.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" opacity=\".45\"/>"}
-  const EMOJI = {"🍔":"food","🍽":"food","🍱":"food","🍜":"food","🍕":"food","🥗":"food","🍚":"food","☕":"coffee","🧋":"coffee","🚗":"car","🚕":"car","⛽":"car","🏍":"car","🚆":"train","🚇":"train","🚌":"train","🚄":"train","🛍":"shopping","🛒":"basket","💊":"health","🩺":"health","🏥":"health","🎬":"ticket","🎟":"ticket","🎮":"ticket","🎵":"ticket","⚡":"bolt","💡":"bolt","💧":"water","🌐":"internet","📺":"tv","🏠":"home","🏡":"home","🎁":"gift","✈":"travel","🗺":"travel","🏖":"travel","🎓":"education","📚":"education","📖":"education","🐾":"pet","🐶":"pet","🐱":"pet","🛡":"shield","💼":"salary","💻":"laptop","📦":"other","🏦":"bank","💵":"cash","💸":"cash","📱":"ewallet","👛":"wallet","💰":"wallet","💳":"card","🥇":"gold","🪙":"coins","₿":"crypto","💱":"fcd","📈":"invest","🎯":"target","🔁":"recurring","📅":"calendar","🗓":"calendar","🧾":"clipboard","📋":"clipboard","⭐":"star","🏪":"store","🏷":"tag","💎":"privilege","👥":"people","🤝":"people","🧪":"flask","💬":"chat","🧭":"compass","🔒":"lock","🔑":"key"}
+  const EMOJI = {"🍔":"food","🍽":"food","🍱":"food","🍜":"food","🍕":"food","🥗":"food","🍚":"food","☕":"coffee","🧋":"coffee","🚗":"car","🚕":"car","⛽":"fuel","🏍":"motorbike","🚆":"train","🚇":"train","🚌":"train","🚄":"train","🛍":"shopping","🛒":"basket","💊":"health","🩺":"health","🏥":"health","🎬":"ticket","🎟":"ticket","🎮":"game","🎵":"music","⚡":"bolt","💡":"bolt","💧":"water","🌐":"internet","📺":"tv","🏠":"home","🏡":"home","🎁":"gift","✈":"travel","🗺":"travel","🏖":"travel","🎓":"education","📚":"education","📖":"education","🐾":"pet","🐶":"pet","🐱":"pet","🛡":"shield","💼":"salary","💻":"laptop","📦":"other","🏦":"bank","💵":"cash","💸":"cash","📱":"ewallet","👛":"wallet","💰":"moneybag","💳":"card","🥇":"gold","🪙":"coins","₿":"crypto","💱":"fcd","📈":"invest","🎯":"target","🔁":"recurring","📅":"calendar","🗓":"calendar","🧾":"receipt","📋":"clipboard","⭐":"star","🏪":"store","🏷":"tag","💎":"privilege","👥":"people","🤝":"people","🧪":"flask","💬":"chat","🧭":"compass","🔒":"lock","🔑":"key","🎲":"game","🕹":"game","👾":"game","🏛":"tax","🧮":"tax","🧸":"toy","🪀":"toy","🪁":"toy","👕":"clothes","👗":"clothes","👔":"clothes","👖":"clothes","👚":"clothes","🧥":"clothes","👟":"clothes","👠":"clothes","🩳":"clothes","🧴":"household","🧻":"household","🧼":"household","🧽":"household","🪥":"household","🎉":"party","🎊":"party","🥳":"party","🎂":"party","🧖":"spa","💆":"spa","🪷":"spa","🧘":"spa","🤑":"moneybag","❤":"heart","♥":"heart","💖":"heart","💗":"heart","💕":"heart","🙏":"heart","💄":"beauty","💅":"beauty","💇":"beauty","💈":"beauty","🏋":"fitness","💪":"fitness","🏃":"fitness","⚽":"fitness","🏸":"fitness","🏊":"fitness","🚴":"fitness","🎾":"fitness","🏀":"fitness","👶":"baby","🍼":"baby","🧒":"baby","👧":"baby","👦":"baby","🛵":"motorbike","🛺":"motorbike","🍺":"drink","🍻":"drink","🍷":"drink","🥂":"drink","🍸":"drink","🍹":"drink","🥃":"drink","🧁":"dessert","🍰":"dessert","🍦":"dessert","🍩":"dessert","🍪":"dessert","🍫":"dessert","🍨":"dessert","🍧":"dessert","🛋":"furniture","🪑":"furniture","🛏":"furniture","🐷":"piggy","🐖":"piggy","🎰":"lottery","🍀":"lottery","🎶":"music","🎧":"music","🎸":"music","🎤":"music","🎹":"music","🪴":"plant","🌱":"plant","🌿":"plant","🌳":"plant","🌷":"plant","💐":"plant","🚚":"parcel","📮":"parcel","🧺":"laundry","🫧":"laundry","🍳":"food","🥘":"food","🍛":"food","🍣":"food","🍲":"food","🥟":"food","🍞":"food","🥐":"food","🍗":"food","🥩":"food","🍵":"coffee","🥤":"coffee","💉":"health","🦷":"health","🩹":"health","🚢":"travel","⛴":"travel","🏨":"travel","🧳":"travel","🏝":"travel","🅿":"car","🚙":"car","🚍":"train","🚎":"train","📞":"phone","☎":"phone","🏧":"bank","💹":"invest","📊":"invest","🐕":"pet","🐈":"pet","🐟":"pet","🏫":"education","✏":"education","📝":"education","🚿":"water","👯":"people","👨":"people","👩":"people","👪":"people","👫":"people","👤":"user","🔧":"wrench","🛠":"wrench","🔨":"wrench","💌":"envelope","💲":"cashback","✉":"envelope","📧":"envelope"}
   const WALLET_TYPE = {"bank":"bank","savings":"bank","cash":"cash","ewallet":"ewallet","credit":"card","gold":"gold","crypto":"crypto","fcd":"fcd","investment":"invest","invest":"invest","bnpl":"installment","loan":"loan"}
   const GRAD = 'mtg-'
 
@@ -172,12 +197,89 @@
     return key || null
   }
 
+  // Category names, tried only when the stored emoji gives no specific tile
+  // (unknown emoji, none, or the generic box). First match wins, so the
+  // narrower words come before the wider ones ('สาธารณูปโภค' before 'อุปโภค').
+  const LABEL = [
+    ['tax', /ภาษี|\btax/i],
+    ['cashback', /cash ?back|เงินคืน|แคชแบ็?ก/i],
+    ['receipt', /สาธารณูปโภค|ค่าบริการ|บิล|\bbills?\b|utilit/i],
+    ['parcel', /ต้นทุน|สต็อก|สต๊อก|วัตถุดิบ|พัสดุ|ค่าส่ง|shipping|inventory/i],
+    ['store', /ขายของ|ขายสินค้า|ยอดขาย|ร้านค้า|\bsales?\b/i],
+    ['lottery', /หวย|ลอตเตอรี่|ล็อตเตอรี่|สลาก|lotter/i],
+    ['game', /เกม|\bgames?\b|gaming/i],
+    ['toy', /ของเล่น|อาร์ตทอย|art ?toy|\btoys?\b|กาชา|gacha/i],
+    ['clothes', /เสื้อผ้า|แฟชั่น|รองเท้า|เครื่องแต่งกาย|cloth|fashion|apparel/i],
+    ['beauty', /ความงาม|เสริมสวย|เครื่องสำอาง|สกินแคร์|ทำผม|ตัดผม|ทำเล็บ|beauty|cosmetic|skincare|salon/i],
+    ['spa', /ผ่อนคลาย|สปา|นวด|\bspa\b|massage|relax/i],
+    ['household', /อุปโภค|ของใช้|household|toiletr|grocer/i],
+    ['party', /ปาร์ตี้|สังสรรค์|งานเลี้ยง|party/i],
+    ['drink', /เหล้า|เบียร์|แอลกอฮอล์|alcohol|beer|\bbar\b/i],
+    ['dessert', /ขนม|ของหวาน|เบเกอรี่|dessert|bakery|snack/i],
+    ['coffee', /กาแฟ|ชานม|เครื่องดื่ม|coffee|cafe|drink/i],
+    ['food', /อาหาร|ข้าว|\bfood|meal/i],
+    ['fuel', /น้ำมัน|เติมแก๊ส|fuel|petrol|gasoline/i],
+    ['motorbike', /มอเตอร์ไซค์|มอไซค์|motorbike|motorcycle|scooter/i],
+    ['train', /รถไฟ|รถเมล์|รถทัวร์|บีทีเอส|ขนส่งสาธารณะ|\bbts\b|\bmrt\b|train|metro|\bbus\b/i],
+    ['car', /เดินทาง|รถ|ทางด่วน|ที่จอด|แท็กซี่|transport|taxi|parking|toll/i],
+    ['travel', /ท่องเที่ยว|เที่ยว|ทริป|travel|trip|holiday|vacation/i],
+    ['fitness', /ฟิตเนส|ออกกำลัง|กีฬา|ยิม|fitness|\bgym|sport|workout/i],
+    ['health', /สุขภาพ|โรงพยาบาล|หมอ|ทันตกรรม|ค่ายา|health|medic|hospital|clinic|dental/i],
+    ['shield', /ประกัน|insurance/i],
+    ['baby', /ทารก|เด็กเล็ก|ของลูก|ค่าลูก|baby|\bkids?\b|child/i],
+    ['pet', /สัตว์เลี้ยง|หมา|แมว|\bpets?\b|\bdogs?\b|\bcats?\b/i],
+    ['education', /การศึกษา|ค่าเทอม|เรียน|หนังสือ|คอร์ส|education|school|course|tuition|books?/i],
+    ['heart', /ทำบุญ|บริจาค|การกุศล|donat|charity|merit/i],
+    ['envelope', /ซองงาน|งานแต่ง|งานบวช|wedding/i],
+    ['gift', /ของขวัญ|ของฝาก|\bgifts?\b|present/i],
+    ['people', /เพื่อน|ครอบครัว|พ่อแม่|คนรัก|แฟน|friend|family|parent/i],
+    ['user', /ตัวเอง|ส่วนตัว|personal|myself/i],
+    ['furniture', /เฟอร์นิเจอร์|ตกแต่งบ้าน|furniture|decor/i],
+    ['laundry', /ซักรีด|ซักผ้า|laundry/i],
+    ['plant', /ต้นไม้|สวน|plants?\b|garden/i],
+    ['wrench', /ซ่อม|repair|maint/i],
+    ['home', /ที่อยู่|บ้าน|คอนโด|หอพัก|ค่าเช่า|ค่าส่วนกลาง|housing|\brent\b|condo/i],
+    ['bolt', /ค่าไฟ|ไฟฟ้า|electric/i],
+    ['water', /ค่าน้ำ|ประปา|\bwater\b/i],
+    ['internet', /อินเทอร์เน็ต|เน็ต|wifi|internet|broadband/i],
+    ['phone', /มือถือ|โทรศัพท์|ค่าโทร|mobile|phone/i],
+    ['tv', /สตรีมมิ่ง|สตรีมมิง|ดูหนัง|netflix|youtube|stream/i],
+    ['music', /เพลง|คอนเสิร์ต|ดนตรี|music|concert|spotify/i],
+    ['ticket', /บันเทิง|หนัง|entertain|movie|cinema/i],
+    ['recurring', /สมาชิก|subscri/i],
+    ['loan', /หนี้|ผ่อน|สินเชื่อ|\bloans?\b|\bdebt/i],
+    ['interest', /ดอกเบี้ย|ค่าธรรมเนียม|interest|\bfees?\b/i],
+    ['coins', /ปันผล|dividend/i],
+    ['piggy', /เงินออม|ออมเงิน|เก็บเงิน|savings?/i],
+    ['invest', /ลงทุน|หุ้น|กองทุน|invest|stock|fund/i],
+    ['salary', /เงินเดือน|ค่าจ้าง|ค่าแรง|salary|wage|payroll/i],
+    ['laptop', /ฟรีแลนซ์|freelance|อุปกรณ์ไอที|gadget/i],
+    ['star', /โบนัส|รางวัล|bonus|reward|prize/i],
+    ['shopping', /ช้อป|กระเป๋า|shopping/i]
+  ]
+
+  function keyForLabel (value) {
+    const text = String(value || '').trim()
+    if (!text) return null
+    const hit = LABEL.find(([, re]) => re.test(text))
+    return hit ? hit[0] : null
+  }
+
+  // One emoji that draws this tile, for pickers that still store emoji.
+  function emojiFor (name) {
+    for (const e in EMOJI) if (EMOJI[e] === name) return e
+    return null
+  }
+
   function iconFor (entity, fallback) {
     const e = entity || {}
     if (e.iconKey && has(e.iconKey)) return e.iconKey
-    const fromEmoji = keyForEmoji(e.icon)
+    const fromEmoji = keyForEmoji(e.icon) || (e.icon && has(e.icon) ? e.icon : null)
+    if (fromEmoji && fromEmoji !== 'other') return fromEmoji
+    // Only categories carry `label`; wallets and merchants keep their own rules.
+    const fromLabel = keyForLabel(e.label)
+    if (fromLabel) return fromLabel
     if (fromEmoji) return fromEmoji
-    if (e.icon && has(e.icon)) return e.icon
     if (e.type && WALLET_TYPE[e.type]) return WALLET_TYPE[e.type]
     return fallback && has(fallback) ? fallback : 'other'
   }
@@ -228,7 +330,7 @@
   }
 
   const api = Object.freeze({
-    tile, svg, glyph, iconFor, keyForEmoji, has, ensureDefs,
+    tile, svg, glyph, iconFor, keyForEmoji, keyForLabel, emojiFor, has, ensureDefs,
     names: Object.freeze({ icons: Object.freeze(Object.keys(ICO)), glyphs: Object.freeze(Object.keys(GL)) })
   })
 

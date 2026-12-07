@@ -93,3 +93,31 @@ test('cm- components are scoped to .ui-v2 and use tokens instead of hex colours'
     assert.doesNotMatch(m[2], /#[0-9a-f]{3,8}\b/i, `no hex in ${selector}`)
   }
 })
+
+test('category tiles: emoji first, then the category name when the emoji says nothing', () => {
+  // Categories seen in real backups (Dec 2026) that used to fall back to "other".
+  const cases = [
+    [{ icon: '🎲', label: 'เกม' }, 'game'], [{ icon: '🥲', label: 'ภาษี' }, 'tax'],
+    [{ icon: '🧸', label: 'อาร์ตทอย' }, 'toy'], [{ icon: '👕', label: 'เสื้อผ้า' }, 'clothes'],
+    [{ icon: '👜', label: 'ต้นทุนสินค้า' }, 'parcel'], [{ icon: '🧴', label: 'อุปโภคบริโภค' }, 'household'],
+    [{ icon: '🎉', label: 'ปาร์ตี้' }, 'party'], [{ icon: '🧖‍♂', label: 'ผ่อนคลาย' }, 'spa'],
+    [{ icon: '👯', label: 'เพื่อน' }, 'people'], [{ icon: '♥️', label: 'โบนัสจากกิจกรรม' }, 'heart'],
+    [{ icon: '✨', label: 'Cashback' }, 'cashback'], [{ icon: '📦', label: 'ขายของ' }, 'store'],
+    [{ icon: '🧾', label: 'สาธารณูปโภค' }, 'receipt'], [{ icon: '💰', label: 'อื่นๆ' }, 'moneybag']
+  ]
+  for (const [cat, key] of cases) assert.equal(icons.iconFor(cat), key, cat.label)
+  assert.equal(icons.iconFor({ icon: '📦', label: 'อื่นๆ' }), 'other', 'the generic box stays other')
+  assert.equal(icons.iconFor({ icon: '✈️', label: 'ค่าเดินทาง' }), 'travel', 'a known emoji beats the name')
+  assert.equal(icons.iconFor({ icon: '', label: 'ค่ารถไฟฟ้า BTS' }), 'train', 'train before car')
+  assert.equal(icons.iconFor({ icon: '', label: 'สาธารณูปโภค' }), 'receipt', 'utilities before household')
+  assert.equal(icons.iconFor({ icon: '', label: 'ลูกค้าจ่าย' }), 'other', 'no baby tile for customers')
+  assert.equal(icons.iconFor({ name: 'เกม', type: 'bank' }), 'bank', 'wallets ignore names')
+})
+
+test('emojiFor gives one emoji that draws each picker tile', () => {
+  for (const key of ['food', 'game', 'tax', 'parcel', 'cashback', 'moneybag', 'receipt', 'other']) {
+    assert.equal(icons.keyForEmoji(icons.emojiFor(key)), key, key)
+  }
+  assert.equal(icons.emojiFor('food'), '🍔', 'the first mapped emoji stays canonical')
+  assert.equal(icons.emojiFor('nope'), null)
+})

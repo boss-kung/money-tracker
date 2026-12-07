@@ -4172,10 +4172,11 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
   // One row shape: tile · name · chevron; the whole row is the one action.
   // Forms keep the legacy field ids (cat-name/cat-icon/cat-color,
   // mer-name/mer-emoji/mer-color) so saveCategory/saveMerchant are unchanged.
-  // The 2.5D picker stores the emoji the icon map already reads.
-  const CAT_ICONS_EXPENSE = [['🍜', 'อาหาร'], ['☕', 'กาแฟ'], ['🚗', 'รถ'], ['🚆', 'ขนส่งสาธารณะ'], ['🛍️', 'ช้อปปิ้ง'], ['🛒', 'ของใช้'], ['🏥', 'สุขภาพ'], ['🎬', 'บันเทิง'], ['⚡', 'ค่าไฟ'], ['💧', 'ค่าน้ำ'], ['🌐', 'อินเทอร์เน็ต'], ['📺', 'สตรีมมิง'], ['📱', 'มือถือ'], ['🏠', 'บ้าน'], ['✈️', 'ท่องเที่ยว'], ['🎁', 'ของขวัญ'], ['🎓', 'การศึกษา'], ['🐾', 'สัตว์เลี้ยง'], ['🛡️', 'ประกัน'], ['💻', 'อุปกรณ์'], ['🧾', 'บิล'], ['💳', 'บัตร'], ['👥', 'ครอบครัว'], ['📦', 'อื่น ๆ']]
-  const CAT_ICONS_INCOME = [['💼', 'เงินเดือน'], ['💵', 'เงินสด'], ['💰', 'เงินเก็บ'], ['📈', 'ลงทุน'], ['🏦', 'ดอกเบี้ย'], ['🪙', 'ปันผล'], ['⭐', 'โบนัส'], ['🎁', 'ของขวัญ'], ['🥇', 'ทอง'], ['₿', 'คริปโต'], ['💱', 'ค่าเงิน'], ['🏪', 'ขายของ'], ['💻', 'ฟรีแลนซ์'], ['🏠', 'ค่าเช่า'], ['👥', 'ครอบครัว'], ['🔁', 'รายรับประจำ'], ['🎯', 'เป้าหมาย'], ['📦', 'อื่น ๆ']]
-  const MERCHANT_ICONS = [['🏪', 'ร้านค้า'], ['🍜', 'ร้านอาหาร'], ['☕', 'คาเฟ่'], ['🛒', 'ซูเปอร์มาร์เก็ต'], ['🛍️', 'ช้อปปิ้ง'], ['🚗', 'เรียกรถ'], ['🚆', 'ขนส่ง'], ['✈️', 'สายการบิน'], ['🎬', 'โรงหนัง'], ['📺', 'สตรีมมิง'], ['🌐', 'อินเทอร์เน็ต'], ['📱', 'แอป / มือถือ'], ['🏥', 'โรงพยาบาล'], ['⚡', 'การไฟฟ้า'], ['💧', 'การประปา'], ['🏠', 'ที่พัก'], ['🎓', 'การศึกษา'], ['🐾', 'สัตว์เลี้ยง'], ['🛡️', 'ประกัน'], ['💳', 'บัตร'], ['🏦', 'ธนาคาร'], ['🎁', 'ของขวัญ'], ['💻', 'ไอที'], ['📦', 'อื่น ๆ']]
+  // The 2.5D picker stores the emoji the icon map already reads. The choice
+  // lists name tiles; MTIcons.emojiFor gives the emoji each choice stores.
+  const CAT_ICONS_EXPENSE = [['food', 'อาหาร'], ['coffee', 'กาแฟ'], ['drink', 'เครื่องดื่ม/เบียร์'], ['dessert', 'ขนม'], ['basket', 'ซูเปอร์มาร์เก็ต'], ['household', 'ของใช้'], ['shopping', 'ช้อปปิ้ง'], ['clothes', 'เสื้อผ้า'], ['beauty', 'ความงาม'], ['car', 'รถ'], ['fuel', 'น้ำมัน'], ['motorbike', 'มอเตอร์ไซค์'], ['train', 'ขนส่งสาธารณะ'], ['travel', 'ท่องเที่ยว'], ['home', 'บ้าน'], ['furniture', 'เฟอร์นิเจอร์'], ['wrench', 'ซ่อมแซม'], ['laundry', 'ซักรีด'], ['plant', 'ต้นไม้'], ['receipt', 'บิล'], ['bolt', 'ค่าไฟ'], ['water', 'ค่าน้ำ'], ['internet', 'อินเทอร์เน็ต'], ['phone', 'มือถือ'], ['tv', 'สตรีมมิง'], ['recurring', 'สมาชิกรายเดือน'], ['health', 'สุขภาพ'], ['fitness', 'ฟิตเนส'], ['spa', 'ผ่อนคลาย'], ['ticket', 'บันเทิง'], ['music', 'ดนตรี'], ['game', 'เกม'], ['toy', 'ของเล่น'], ['party', 'ปาร์ตี้'], ['education', 'การศึกษา'], ['baby', 'ลูก'], ['pet', 'สัตว์เลี้ยง'], ['people', 'ครอบครัว'], ['user', 'ตัวเอง'], ['gift', 'ของขวัญ'], ['envelope', 'ซองงาน'], ['heart', 'ทำบุญ'], ['shield', 'ประกัน'], ['tax', 'ภาษี'], ['card', 'บัตร'], ['lottery', 'หวย'], ['parcel', 'ต้นทุน/ค่าส่ง'], ['laptop', 'อุปกรณ์'], ['other', 'อื่น ๆ']]
+  const CAT_ICONS_INCOME = [['salary', 'เงินเดือน'], ['star', 'โบนัส'], ['laptop', 'ฟรีแลนซ์'], ['store', 'ขายของ'], ['cashback', 'เงินคืน'], ['invest', 'ลงทุน'], ['coins', 'ปันผล'], ['bank', 'ดอกเบี้ย'], ['home', 'ค่าเช่า'], ['cash', 'เงินสด'], ['moneybag', 'ถุงเงิน'], ['piggy', 'เงินออม'], ['gift', 'ของขวัญ'], ['envelope', 'ซองงาน'], ['lottery', 'ถูกหวย'], ['tax', 'คืนภาษี'], ['gold', 'ทอง'], ['crypto', 'คริปโต'], ['fcd', 'ค่าเงิน'], ['people', 'ครอบครัว'], ['recurring', 'รายรับประจำ'], ['target', 'เป้าหมาย'], ['other', 'อื่น ๆ']]
+  const MERCHANT_ICONS = [['store', 'ร้านค้า'], ['food', 'ร้านอาหาร'], ['coffee', 'คาเฟ่'], ['dessert', 'ร้านขนม'], ['drink', 'บาร์'], ['basket', 'ซูเปอร์มาร์เก็ต'], ['shopping', 'ช้อปปิ้ง'], ['clothes', 'ร้านเสื้อผ้า'], ['beauty', 'ความงาม'], ['car', 'เรียกรถ'], ['fuel', 'ปั๊มน้ำมัน'], ['motorbike', 'วินมอเตอร์ไซค์'], ['train', 'ขนส่ง'], ['travel', 'สายการบิน'], ['ticket', 'โรงหนัง'], ['tv', 'สตรีมมิง'], ['music', 'เพลง'], ['game', 'เกม'], ['internet', 'อินเทอร์เน็ต'], ['phone', 'แอป / มือถือ'], ['health', 'โรงพยาบาล'], ['fitness', 'ฟิตเนส'], ['spa', 'สปา'], ['bolt', 'การไฟฟ้า'], ['water', 'การประปา'], ['home', 'ที่พัก'], ['furniture', 'ของแต่งบ้าน'], ['education', 'การศึกษา'], ['pet', 'สัตว์เลี้ยง'], ['shield', 'ประกัน'], ['card', 'บัตร'], ['bank', 'ธนาคาร'], ['gift', 'ของขวัญ'], ['laptop', 'ไอที'], ['parcel', 'ขนส่งพัสดุ'], ['other', 'อื่น ๆ']]
   const CHANNEL_TILES = { online: 'internet', offline: 'store', truemoney: 'ewallet', line_pay: 'chat', shopeepay: 'shopping', rabbit_line_pay: 'card', qr_payment: 'qr' }
   // Shared with the card-benefit cap sheet, which lists channels too.
   App._channelTileCalm = value => CHANNEL_TILES[String(value || '').toLowerCase()] || 'tag'
@@ -4186,14 +4187,16 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
   // picked: a choice that draws the same tile (a burger and a noodle bowl
   // are both "food")
   // shows as selected, and a tile not in the list is added first.
-  function iconPickerCalm(inputId, current, choices, fallback) {
+  function iconPickerCalm(inputId, current, choices, fallback, currentKey) {
     const I = window.MTIcons
     const tileOf = emoji => I.iconFor({ icon: emoji }, fallback)
-    const currentTile = tileOf(current)
-    const match = choices.find(([e]) => sameEmoji(e, current)) || choices.find(([e]) => tileOf(e) === currentTile)
-    const list = match ? choices : [[current, 'ไอคอนเดิม'], ...choices]
+    const options = choices.map(([key, label]) => [I.emojiFor(key) || key, label])
+    // currentKey: the tile the row shows (a category may get it from its name).
+    const currentTile = currentKey && I.has(currentKey) ? currentKey : tileOf(current)
+    const match = options.find(([e]) => sameEmoji(e, current) && tileOf(e) === currentTile) || options.find(([e]) => tileOf(e) === currentTile)
+    const list = match ? options : [[current, 'ไอคอนเดิม'], ...options]
     const selected = match ? match[0] : current
-    const buttons = list.map(([emoji, label]) => `<button type="button" role="radio" aria-checked="${emoji === selected}" aria-label="${esc(label)}" onclick="App._iconPickCalm(this, '${inputId}', ${MTSafeRender.jsArg(emoji)})">${I.tile(tileOf(emoji))}</button>`).join('')
+    const buttons = list.map(([emoji, label]) => `<button type="button" role="radio" aria-checked="${emoji === selected}" aria-label="${esc(label)}" onclick="App._iconPickCalm(this, '${inputId}', ${MTSafeRender.jsArg(emoji)})">${I.tile(!match && emoji === current ? currentTile : tileOf(emoji))}</button>`).join('')
     return `<input type="hidden" id="${inputId}" value="${esc(current)}"><div class="cm-icon-pick" role="radiogroup" aria-labelledby="${inputId}-label">${buttons}</div>`
   }
   App._iconPickCalm = function(btn, inputId, emoji) {
@@ -4280,7 +4283,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     }
     App.openDynamicSheet('category-form-overlay', c ? 'แก้ไขหมวดหมู่' : 'เพิ่มหมวดหมู่', `<div class="cm-icon-form">
         <div class="form-group"><label class="form-label" for="cat-name">ชื่อหมวดหมู่</label><input class="form-input" id="cat-name" value="${esc(c?.label || '')}" placeholder="${type === 'income' ? 'เช่น เงินเดือน, ฟรีแลนซ์' : 'เช่น อาหาร, เดินทาง'}" autocomplete="off"></div>
-        <div class="form-group"><span class="form-label" id="cat-icon-label">ไอคอน</span>${iconPickerCalm('cat-icon', icon, type === 'income' ? CAT_ICONS_INCOME : CAT_ICONS_EXPENSE, 'other')}</div>
+        <div class="form-group"><span class="form-label" id="cat-icon-label">ไอคอน</span>${iconPickerCalm('cat-icon', icon, type === 'income' ? CAT_ICONS_INCOME : CAT_ICONS_EXPENSE, 'other', c ? window.MTIcons.iconFor(c, 'other') : '')}</div>
         <input type="hidden" id="cat-color" value="${esc(c?.color || '#2563EB')}"><!-- Calm shows no category colour: the picker is gone, the stored value stays (P2-15) -->
         ${footer}
       </div>`,
