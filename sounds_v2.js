@@ -49,6 +49,8 @@
     if (!notes) return false
     const p = prefs()
     if (!opts.preview && !p.on) return false
+    // No "saved" sound right after a failed save (app_v2.js persist).
+    if (!opts.preview && globalThis.__MT_PERSIST_FAILED_TICK === true) return false
     if (name === 'tick') {
       const now = Date.now()
       if (now - lastTick < 40) return false

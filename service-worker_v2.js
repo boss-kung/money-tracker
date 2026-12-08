@@ -36,17 +36,27 @@ async function putIfUsable(cache, request, response) {
   return response
 }
 
+async function fetchAsset(cache, asset) {
+  const request = new Request(asset, { cache: 'reload' })
+  const response = await fetch(request)
+  if (!(await putIfUsable(cache, request, response))) throw new Error(`${asset}: ${response?.status || 'unusable response'}`)
+}
+
+// Every coreAsset is needed to start offline. If one cannot be cached the
+// install fails: the browser keeps the current worker and its complete cache
+// (activate would otherwise delete it) and tries the update again later.
 async function precache() {
   const cache = await caches.open(CACHE_NAME)
+  const failed = []
   await Promise.all(STATIC_ASSETS.map(async asset => {
-    try {
-      const request = new Request(asset, { cache: 'reload' })
-      const response = await fetch(request)
-      await putIfUsable(cache, request, response)
-    } catch (_) {
-      // Keep install resilient: one failed optional asset must not break offline shell.
+    try { await fetchAsset(cache, asset) } catch (_) {
+      try { await fetchAsset(cache, asset) } catch (error) { failed.push(String(error?.message || asset)) }
     }
   }))
+  if (failed.length) {
+    await caches.delete(CACHE_NAME).catch(() => false)
+    throw new Error(`precache incomplete: ${failed.join(', ')}`)
+  }
 }
 
 async function matchCached(request, fallbackUrl = '') {

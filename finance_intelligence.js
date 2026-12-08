@@ -34,10 +34,13 @@ const FinanceIntelligence = (() => {
     try { window.MTBoot?.mark?.(`finance.${name}`, extra) } catch(_) {}
   }
 
+  // THIS_MONTH is fixed when the app loads; a PWA left open past the end of
+  // the month must move on, and the fallback uses the local month, not UTC.
   function currentMonth() {
-    return typeof THIS_MONTH !== 'undefined'
-      ? THIS_MONTH
-      : new Date().toISOString().slice(0, 7)
+    if (typeof getTHISMONTH === 'function') return getTHISMONTH()
+    if (typeof THIS_MONTH !== 'undefined') return THIS_MONTH
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
   }
 
   function prevMonth(month) {
@@ -555,8 +558,8 @@ const FinanceIntelligence = (() => {
       ...c,
       class: essentialIds.has(c.id) ? 'essential' : semiEssentialIds.has(c.id) ? 'semi_essential' : 'discretionary',
     }))
-    const essential = classified.filter(c => c.class === 'essential').reduce((s,c)=>s+c.amount,0)
-    const semiEssential = classified.filter(c => c.class === 'semi_essential').reduce((s,c)=>s+c.amount,0)
+    const essential = classified.filter(c => c.class === 'essential').reduce((s,c)=>s+Number(c.amount || 0),0)
+    const semiEssential = classified.filter(c => c.class === 'semi_essential').reduce((s,c)=>s+Number(c.amount || 0),0)
     const discretionary = Math.max(0, ctx.monthly.expense - essential - semiEssential)
     const recurringMerchantNames = new Set((ctx.recurring || []).map(r => String(r.merchant || r.name || '').toLowerCase()))
     const merchantRecurrence = Object.entries(merchantCounts)

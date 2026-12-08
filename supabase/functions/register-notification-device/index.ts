@@ -1,6 +1,7 @@
 import { adminClient, requestErrorBody, requestErrorStatus, requireAuthenticatedUserId, requireInstallOwnership } from '../_shared/supabase.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { ensureNotificationPreferenceDefaults } from '../_shared/notification_registration.ts'
+import { isAllowedPushEndpoint } from '../_shared/webpush.ts'
 
 type WebPushSubscription = {
   endpoint: string
@@ -20,6 +21,9 @@ Deno.serve(async req => {
     const pushSubscription = body.pushSubscription as WebPushSubscription | null
     if (body.enabled !== false && (!pushSubscription?.endpoint || !pushSubscription?.keys?.p256dh)) {
       return jsonResponse({ error: 'pushSubscription is required when enabling notifications' }, 400, req)
+    }
+    if (pushSubscription && !isAllowedPushEndpoint(pushSubscription.endpoint)) {
+      return jsonResponse({ error: 'pushSubscription.endpoint is not a known push service' }, 400, req)
     }
 
     const userId = await requireAuthenticatedUserId(req)

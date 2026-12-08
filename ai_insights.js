@@ -98,7 +98,7 @@ const InsightEngine = (() => {
     const recurring= S.recurring || []
     const privs    = S.privileges || []
 
-    const month = (typeof THIS_MONTH !== 'undefined' ? THIS_MONTH
+    const month = (typeof getTHISMONTH === 'function' ? getTHISMONTH()
       : (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}` })())
 
     const prevMonth = Calc.getPreviousMonth ? Calc.getPreviousMonth(month)

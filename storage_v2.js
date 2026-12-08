@@ -37,6 +37,8 @@ const COLLECTIONS = Object.freeze({
   splitBillDraft:      { key:'mt_split_bill_draft', state:true,  preferStoredForBackup:true, defaultValue:() => null },
   loans:               { key:'mt_loans', state:true,  preferStoredForBackup:true, defaultValue:() => [] },
   bnplPlans:           { key:'mt_bnpl_plans', state:true,  preferStoredForBackup:true, defaultValue:() => [] },
+  // Ids the user deleted, so a merge does not bring them back (tombstones.js).
+  deletedRows:         { key:'mt_deleted_rows', state:true,  defaultValue:() => ({}) },
   migrations:          { key:'mt_migrations', state:true,  defaultValue:() => cloneStorageDefault(typeof DEFAULT_MIGRATIONS !== 'undefined' ? DEFAULT_MIGRATIONS : { cryptoCentralizedV1:false }) },
   aiInsightStore:      { key:'mt_ai_insight_store', state:false, defaultValue:() => ({ version:2, lastRefreshed:null, payloadHash:'', insights:[], hiddenTypes:[], feedback:[] }) },
   financialProfile:    { key:'mt_financial_profile', state:false, defaultValue:() => ({}) },
@@ -50,6 +52,17 @@ const COLLECTIONS = Object.freeze({
 
 const KEYS = Object.freeze(Object.fromEntries(Object.entries(COLLECTIONS).map(([name, descriptor]) => [name, descriptor.key])))
 const BACKUP_SCHEMA_VERSION = 4
+const NUMERIC_BACKUP_FIELDS = Object.freeze({
+  transactions: ['amount', 'ledgerAmount', 'fee', 'units', 'price', 'unitPrice', 'remainingReimbursableAmount', 'rewardEstimate', 'cashback', 'points'],
+  wallets: ['balance', 'openingBalance', 'creditLimit', 'units', 'statementBalance', 'minPayment'],
+  budgets: ['monthlyLimit'],
+  incomeBudgets: ['monthlyLimit'],
+  recurring: ['amount'],
+  upcomingBills: ['amount'],
+  goals: ['target', 'targetAmount', 'current', 'savedAmount'],
+  loans: ['amount', 'principal', 'balance'],
+  netWorthSnapshots: ['assets', 'debt', 'net'],
+})
 const LOCAL_BACKUP_KEY = 'mt_local_backup_snapshots'
 const LOCAL_BACKUP_LIMIT = 3
 const LOCAL_STATE_META_KEY = 'mt_state_meta'
@@ -789,7 +802,30 @@ const Storage = {
         normalized[key] = incoming
       }
     })
+    Storage._coerceNumericFields(normalized)
     return normalized
+  },
+
+  // A hand-edited or third-party backup can store numbers as strings
+  // ("amount": "100"); sums such as `s + t.amount` would then join text.
+  // Numeric strings become numbers; anything else is left for validation.
+  _coerceNumericFields(payload) {
+    const toNumber = value => {
+      if (typeof value !== 'string') return value
+      const text = value.replace(/,/g, '').trim()
+      if (!text || !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(text)) return value
+      const n = Number(text)
+      return Number.isFinite(n) ? n : value
+    }
+    Object.entries(NUMERIC_BACKUP_FIELDS).forEach(([key, fields]) => {
+      const rows = payload?.[key]
+      if (!Array.isArray(rows)) return
+      rows.forEach(row => {
+        if (!row || typeof row !== 'object') return
+        fields.forEach(field => { if (field in row) row[field] = toNumber(row[field]) })
+      })
+    })
+    return payload
   },
 
   exportJSON(state, filename = '', options = {}) {

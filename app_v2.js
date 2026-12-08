@@ -1229,6 +1229,19 @@ const MT_DERIVED_MEMO = window.MTDerivedRuntime?.createMemoStore?.({ readEpoch:(
   revision() { return 0 },
 }
 
+// Ids present at the last successful commit. A row missing from the next
+// commit was deleted by the user and gets a tombstone (tombstones.js), so a
+// cloud or import merge does not bring it back. Wholesale replacements
+// (restore, cloud copy, reset) call resetDeletionBaseline() first.
+let MT_DELETION_BASELINE = null
+function resetDeletionBaseline() {
+  MT_DELETION_BASELINE = window.MTTombstones?.idSets?.(S) || null
+}
+function recordDeletions() {
+  if (!window.MTTombstones || !MT_DELETION_BASELINE) return
+  S.deletedRows = window.MTTombstones.record(S.deletedRows, MT_DELETION_BASELINE, S)
+}
+
 function getStateCommit() {
   if (MT_STATE_COMMIT) return MT_STATE_COMMIT
   if (!window.MTStateCommit?.create) return null
@@ -1240,8 +1253,10 @@ function getStateCommit() {
       try { App._beforePersistV50?.() } catch (_) {}
       try { App._beforePersistV40?.() } catch (_) {}
       try { App.ensurePrivilegesState?.() } catch (_) {}
+      try { recordDeletions() } catch (_) {}
     }],
     afterCommit: [() => {
+      try { resetDeletionBaseline() } catch (_) {}
       try { window.MTAuthSync?.markDirty?.() } catch (_) {}
     }],
   })
@@ -1249,6 +1264,18 @@ function getStateCommit() {
 }
 
 // ── Persist ──────────────────────────────────────────────────
+// Many older handlers call persist() and then show a success toast or play a
+// sound without reading its result. For the rest of the current task after a
+// failed save, success feedback is held back (toast_v2.js and MTSound read
+// this flag), so the user sees only the error, never "saved".
+function markPersistFailedTick() {
+  const host = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {})
+  host.__MT_PERSIST_FAILED_TICK = true
+  const clear = () => { host.__MT_PERSIST_FAILED_TICK = false }
+  if (typeof setTimeout === 'function') setTimeout(clear, 0)
+  else clear()
+}
+
 function persist(reason = 'app', options = {}) {
   if (!MT_STORAGE_HYDRATED) {
     console.warn('[Money Tracker] persist skipped before storage hydration')
@@ -1284,6 +1311,7 @@ function persist(reason = 'app', options = {}) {
         ? 'ข้อมูลถูกแก้ไขจากแท็บอื่น กรุณารีโหลดก่อนบันทึกซ้ำ'
         : 'บันทึกไม่สำเร็จ — แนะนำสำรองข้อมูลก่อนลองใหม่', 'error')
     } catch (_) {}
+    markPersistFailedTick()
   }
   if (ok) {
     App._renderRevision++
@@ -1472,6 +1500,7 @@ let lastToastMeta = { msg: '', type: '', at: 0 }
 function toast(msg, type = 'info', opts = {}) {
   // The shared toast stack (toast_v2.js) owns every message once it is loaded.
   if (typeof window !== 'undefined' && window.MTToast?.show) return window.MTToast.show(msg, { ...opts, type })
+  if ((type === 'success' || type === 'ok') && typeof globalThis !== 'undefined' && globalThis.__MT_PERSIST_FAILED_TICK === true) return null
   const c = document.getElementById('toast-container')
   if (!c) { console[type === 'error' ? 'error' : 'log'](msg); return }
   // The container must sit on <body>, above every sheet and dialog: inside
@@ -2101,7 +2130,7 @@ Object.assign(Calc, {
   getIncomeBudgetProgress(transactions, budgets, categories, month) {
     const txns = transactions.filter(t => t.date.startsWith(month) && t.type === 'income' && !(Calc.isReimbursementTx?.(t) || App.isReimbursementTx?.(t)) && (typeof App._isPostedTx === 'function' ? App._isPostedTx(t) : t.scheduled !== true))
     return (budgets || []).map(b => {
-      const received = txns.filter(t => t.categoryId === b.categoryId).reduce((s,t) => s + t.amount, 0)
+      const received = txns.filter(t => t.categoryId === b.categoryId).reduce((s,t) => s + Number(t.amount || 0), 0)
       const cat = categories.income.find(c => c.id === b.categoryId)
       const pct = b.monthlyLimit > 0 ? Math.min((received / b.monthlyLimit) * 100, 100) : 0
       return { ...b, spent: received, pct, over: false, kind: 'income', icon: cat?.icon || '💰', label: cat?.label || b.categoryId, color: cat?.color || '#10B981' }
@@ -2411,7 +2440,9 @@ function init() {
   S.rewardLedger       = data.rewardLedger       || []
   S.netWorthSnapshots  = data.netWorthSnapshots  || []
   S.investmentSnapshots = data.investmentSnapshots || []
+  S.deletedRows = window.MTTombstones?.clean?.(data.deletedRows) || {}
   MT_STORAGE_HYDRATED = true
+  resetDeletionBaseline()
   // The extended App APIs are registered later in this script; persist prepares metadata directly.
   App.showStorageRecoveryNotice?.()
   if (!Storage.hydrationStatus?.recoveryMode) {
@@ -5048,6 +5079,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       creditCardPromoSearches: [],
       creditCardPromotions: [],
       migrations: { cryptoCentralizedV1: false },
+      deletedRows: {},
     }
   }
 
@@ -5135,6 +5167,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
           return
         }
         Object.assign(S, cleanResetState())
+        resetDeletionBaseline()
         if (!persist()) {
           App.showStorageRecoveryNotice?.()
           toast('รีเซ็ตข้อมูลแล้วในหน่วยความจำ แต่บันทึกลงอุปกรณ์ไม่สำเร็จ — กรุณาส่งออกข้อมูลทันที', 'error')
@@ -14763,7 +14796,18 @@ App._pickMerchant = function(name, opts = {}) {
     r.lastPostedAt = info.scheduledDate  // บันทึกวันที่ due จริง ไม่ใช่วันที่กดปุ่ม
     updateRecurringNext(r)
     App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
-    try { persist() } catch (_) {}
+    let saved = false
+    try { saved = persist() === true } catch (_) {}
+    if (!saved) {
+      // persist() already showed the error. Keep memory equal to storage, so
+      // the row does not look recorded and vanish on the next reload.
+      S.transactions = (S.transactions || []).filter(row => row.id !== tx.id)
+      Object.assign(r, previousRec)
+      updateRecurringNext(r)
+      App.recalculateWalletBalances?.({ save:false, recordSnapshot:false })
+      App._refreshRecurringSurface()
+      return
+    }
     App._markNeedDone?.(id)
     window.MTSound?.play(tx.type === 'income' ? 'till' : 'paid')
     const refresh = () => App._refreshRecurringSurface()
@@ -19449,6 +19493,10 @@ App._pickMerchant = function(name, opts = {}) {
         S[key] = normalized[key]
       }
     })
+    // A restore replaces the data: rows that are not in the backup were not
+    // deleted by the user, so they get no tombstone.
+    S.deletedRows = window.MTTombstones?.clean?.(normalized.deletedRows) || {}
+    resetDeletionBaseline()
     App.ensurePrivilegesState?.()
     S.cryptoSyncMeta ||= {}
     if (normalizeCreditCardWallets()) {}
@@ -20394,32 +20442,37 @@ App._pickMerchant = function(name, opts = {}) {
     if (value && typeof value === 'object') return Object.keys(value).length
     return 0
   }
-  function mergeById(current = [], incoming = []) {
-    const byId = new Map((Array.isArray(current) ? current : []).map(row => [String(row.id || ''), row]))
-    let added = 0, skipped = 0
-    ;(Array.isArray(incoming) ? incoming : []).forEach(row => {
-      const id = String(row?.id || '')
-      if (!id) { skipped++; return }
-      if (byId.has(id)) { skipped++; return }
-      byId.set(id, row); added++
-    })
-    return { rows:[...byId.values()], added, skipped }
-  }
-  function mergeObjectByKey(current = {}, incoming = {}) {
-    return { ...(incoming || {}), ...(current || {}) }
-  }
-  // Rows keyed by something other than id alone (feedback has one row per
-  // recommendation id and rating). This device wins on the same key.
+  // Rows already on this device are always kept, even without a key or with a
+  // repeated one: merging must never drop local data. Incoming rows are added
+  // only when their key is new; this device wins on the same key.
   function mergeByKey(current = [], incoming = [], keyOf) {
-    const byKey = new Map((Array.isArray(current) ? current : []).map(row => [keyOf(row), row]))
+    const rows = (Array.isArray(current) ? current : []).slice()
+    const seen = new Set()
+    rows.forEach(row => {
+      const key = row && typeof row === 'object' ? keyOf(row) : ''
+      if (key) seen.add(key)
+    })
     let added = 0, skipped = 0
     ;(Array.isArray(incoming) ? incoming : []).forEach(row => {
       if (!row || typeof row !== 'object') { skipped++; return }
       const key = keyOf(row)
-      if (!key || byKey.has(key)) { skipped++; return }
-      byKey.set(key, row); added++
+      if (!key || seen.has(key)) { skipped++; return }
+      seen.add(key); rows.push(row); added++
     })
-    return { rows:[...byKey.values()], added, skipped }
+    return { rows, added, skipped }
+  }
+  function mergeById(current = [], incoming = []) {
+    return mergeByKey(current, incoming, row => String(row?.id || ''))
+  }
+  // Collections whose rows carry no id: one budget per category, one net-worth
+  // snapshot per day. Keyed by id they collapsed to a single row (P0, r264).
+  const MERGE_ROW_KEYS = {
+    budgets: row => String(row?.categoryId || ''),
+    incomeBudgets: row => String(row?.categoryId || ''),
+    netWorthSnapshots: row => String(row?.date || ''),
+  }
+  function mergeObjectByKey(current = {}, incoming = {}) {
+    return { ...(incoming || {}), ...(current || {}) }
   }
   // Finance-assistant collections that live outside State (state:false). The
   // derived ones (insights, monthly features, feature meta) are rebuilt locally.
@@ -20438,14 +20491,32 @@ App._pickMerchant = function(name, opts = {}) {
     }
     const previousState = recoveryWrite ? JSON.parse(JSON.stringify(S)) : null
     const stats = {}
+    // Deletions from both sides win over rows the other side still has.
+    const tombstones = window.MTTombstones
+      ? window.MTTombstones.merge(S.deletedRows, payload.deletedRows)
+      : null
     S.splitBills = Storage.load?.(KEYS.splitBills) || S.splitBills || []
     S.splitPeople = Storage.load?.(KEYS.splitPeople) || S.splitPeople || []
     S.splitBillDraft = Storage.load?.(KEYS.splitBillDraft) || S.splitBillDraft || null
     ;['transactions','wallets','budgets','incomeBudgets','recurring','upcomingBills','merchants','ccBenefitRules','creditLimitGroups','rewardAccounts','rewardLedger','netWorthSnapshots','investmentSnapshots','cryptoAssets','cryptoHoldings','cryptoTransactions','goals','privileges','splitBills','splitPeople','loans','bnplPlans','creditCardPromoSearches','creditCardPromotions'].forEach(key => {
-      const result = mergeById(S[key] || [], payload[key] || [])
+      let current = S[key] || []
+      let incoming = payload[key] || []
+      let deleted = 0
+      if (tombstones) {
+        const mine = window.MTTombstones.filterRows(key, current, tombstones)
+        const theirs = window.MTTombstones.filterRows(key, incoming, tombstones)
+        current = mine.rows
+        incoming = theirs.rows
+        deleted = mine.dropped + theirs.dropped
+      }
+      const result = MERGE_ROW_KEYS[key]
+        ? mergeByKey(current, incoming, MERGE_ROW_KEYS[key])
+        : mergeById(current, incoming)
       S[key] = result.rows
-      stats[key] = result
+      stats[key] = { ...result, deleted }
     })
+    if (tombstones) S.deletedRows = tombstones
+    S.netWorthSnapshots = (S.netWorthSnapshots || []).slice().sort((a, b) => String(a?.date || '').localeCompare(String(b?.date || '')))
     S.categories = {
       expense: mergeById(S.categories?.expense || [], payload.categories?.expense || []).rows,
       income: mergeById(S.categories?.income || [], payload.categories?.income || []).rows,
