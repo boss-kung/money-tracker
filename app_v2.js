@@ -1249,6 +1249,18 @@ function getStateCommit() {
 }
 
 // ── Persist ──────────────────────────────────────────────────
+// Many older handlers call persist() and then show a success toast or play a
+// sound without reading its result. For the rest of the current task after a
+// failed save, success feedback is held back (toast_v2.js and MTSound read
+// this flag), so the user sees only the error, never "saved".
+function markPersistFailedTick() {
+  const host = typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : {})
+  host.__MT_PERSIST_FAILED_TICK = true
+  const clear = () => { host.__MT_PERSIST_FAILED_TICK = false }
+  if (typeof setTimeout === 'function') setTimeout(clear, 0)
+  else clear()
+}
+
 function persist(reason = 'app', options = {}) {
   if (!MT_STORAGE_HYDRATED) {
     console.warn('[Money Tracker] persist skipped before storage hydration')
@@ -1284,6 +1296,7 @@ function persist(reason = 'app', options = {}) {
         ? 'ข้อมูลถูกแก้ไขจากแท็บอื่น กรุณารีโหลดก่อนบันทึกซ้ำ'
         : 'บันทึกไม่สำเร็จ — แนะนำสำรองข้อมูลก่อนลองใหม่', 'error')
     } catch (_) {}
+    markPersistFailedTick()
   }
   if (ok) {
     App._renderRevision++
@@ -1472,6 +1485,7 @@ let lastToastMeta = { msg: '', type: '', at: 0 }
 function toast(msg, type = 'info', opts = {}) {
   // The shared toast stack (toast_v2.js) owns every message once it is loaded.
   if (typeof window !== 'undefined' && window.MTToast?.show) return window.MTToast.show(msg, { ...opts, type })
+  if ((type === 'success' || type === 'ok') && typeof globalThis !== 'undefined' && globalThis.__MT_PERSIST_FAILED_TICK === true) return null
   const c = document.getElementById('toast-container')
   if (!c) { console[type === 'error' ? 'error' : 'log'](msg); return }
   // The container must sit on <body>, above every sheet and dialog: inside
@@ -14763,7 +14777,18 @@ App._pickMerchant = function(name, opts = {}) {
     r.lastPostedAt = info.scheduledDate  // บันทึกวันที่ due จริง ไม่ใช่วันที่กดปุ่ม
     updateRecurringNext(r)
     App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
-    try { persist() } catch (_) {}
+    let saved = false
+    try { saved = persist() === true } catch (_) {}
+    if (!saved) {
+      // persist() already showed the error. Keep memory equal to storage, so
+      // the row does not look recorded and vanish on the next reload.
+      S.transactions = (S.transactions || []).filter(row => row.id !== tx.id)
+      Object.assign(r, previousRec)
+      updateRecurringNext(r)
+      App.recalculateWalletBalances?.({ save:false, recordSnapshot:false })
+      App._refreshRecurringSurface()
+      return
+    }
     App._markNeedDone?.(id)
     window.MTSound?.play(tx.type === 'income' ? 'till' : 'paid')
     const refresh = () => App._refreshRecurringSurface()

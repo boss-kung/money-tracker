@@ -251,6 +251,9 @@
     const c = host()
     const raw = String(msg ?? '')
     const type = opts.type || 'info'
+    // A save just failed in this task (app_v2.js persist): its error toast is
+    // the answer, so a success toast from the same handler is dropped.
+    if (toneOf(type) === 'ok' && globalThis.__MT_PERSIST_FAILED_TICK === true) return null
     if (!c) { console[type === 'error' ? 'error' : 'log'](raw); return null }
     bindHost(c)
     c.classList?.toggle('cm-toast-top', !!document.querySelector?.('.overlay.open:not(.mt-closing), .v23-confirm-overlay, #mt-action-sheet, .cm-rk-layer.is-sheet'))
