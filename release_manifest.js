@@ -16,6 +16,7 @@
     './app_v2.js',
     './safe_render.js',
     './state_commit.js',
+    './tombstones.js',
     './ledger.js',
     './balance_reconcile_core.js',
     './screen_hooks.js',

@@ -48,6 +48,6 @@ test('rows without a key on this device are never dropped', () => {
 
 test('the merge uses the per-collection keys and sorts snapshots by date', () => {
   const merge = app.slice(app.indexOf('  App._applyImportMergePayload = function(payload) {'), app.indexOf('  const IMPORT_ROWS_CALM'))
-  assert.match(merge, /MERGE_ROW_KEYS\[key\]\s*\?\s*mergeByKey\(S\[key\] \|\| \[\], payload\[key\] \|\| \[\], MERGE_ROW_KEYS\[key\]\)/)
+  assert.match(merge, /MERGE_ROW_KEYS\[key\]\s*\?\s*mergeByKey\(current, incoming, MERGE_ROW_KEYS\[key\]\)/)
   assert.match(merge, /S\.netWorthSnapshots = \(S\.netWorthSnapshots \|\| \[\]\)\.slice\(\)\.sort\(/)
 })

@@ -1229,6 +1229,19 @@ const MT_DERIVED_MEMO = window.MTDerivedRuntime?.createMemoStore?.({ readEpoch:(
   revision() { return 0 },
 }
 
+// Ids present at the last successful commit. A row missing from the next
+// commit was deleted by the user and gets a tombstone (tombstones.js), so a
+// cloud or import merge does not bring it back. Wholesale replacements
+// (restore, cloud copy, reset) call resetDeletionBaseline() first.
+let MT_DELETION_BASELINE = null
+function resetDeletionBaseline() {
+  MT_DELETION_BASELINE = window.MTTombstones?.idSets?.(S) || null
+}
+function recordDeletions() {
+  if (!window.MTTombstones || !MT_DELETION_BASELINE) return
+  S.deletedRows = window.MTTombstones.record(S.deletedRows, MT_DELETION_BASELINE, S)
+}
+
 function getStateCommit() {
   if (MT_STATE_COMMIT) return MT_STATE_COMMIT
   if (!window.MTStateCommit?.create) return null
@@ -1240,8 +1253,10 @@ function getStateCommit() {
       try { App._beforePersistV50?.() } catch (_) {}
       try { App._beforePersistV40?.() } catch (_) {}
       try { App.ensurePrivilegesState?.() } catch (_) {}
+      try { recordDeletions() } catch (_) {}
     }],
     afterCommit: [() => {
+      try { resetDeletionBaseline() } catch (_) {}
       try { window.MTAuthSync?.markDirty?.() } catch (_) {}
     }],
   })
@@ -2425,7 +2440,9 @@ function init() {
   S.rewardLedger       = data.rewardLedger       || []
   S.netWorthSnapshots  = data.netWorthSnapshots  || []
   S.investmentSnapshots = data.investmentSnapshots || []
+  S.deletedRows = window.MTTombstones?.clean?.(data.deletedRows) || {}
   MT_STORAGE_HYDRATED = true
+  resetDeletionBaseline()
   // The extended App APIs are registered later in this script; persist prepares metadata directly.
   App.showStorageRecoveryNotice?.()
   if (!Storage.hydrationStatus?.recoveryMode) {
@@ -5062,6 +5079,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       creditCardPromoSearches: [],
       creditCardPromotions: [],
       migrations: { cryptoCentralizedV1: false },
+      deletedRows: {},
     }
   }
 
@@ -5149,6 +5167,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
           return
         }
         Object.assign(S, cleanResetState())
+        resetDeletionBaseline()
         if (!persist()) {
           App.showStorageRecoveryNotice?.()
           toast('รีเซ็ตข้อมูลแล้วในหน่วยความจำ แต่บันทึกลงอุปกรณ์ไม่สำเร็จ — กรุณาส่งออกข้อมูลทันที', 'error')
@@ -19474,6 +19493,10 @@ App._pickMerchant = function(name, opts = {}) {
         S[key] = normalized[key]
       }
     })
+    // A restore replaces the data: rows that are not in the backup were not
+    // deleted by the user, so they get no tombstone.
+    S.deletedRows = window.MTTombstones?.clean?.(normalized.deletedRows) || {}
+    resetDeletionBaseline()
     App.ensurePrivilegesState?.()
     S.cryptoSyncMeta ||= {}
     if (normalizeCreditCardWallets()) {}
@@ -20468,16 +20491,31 @@ App._pickMerchant = function(name, opts = {}) {
     }
     const previousState = recoveryWrite ? JSON.parse(JSON.stringify(S)) : null
     const stats = {}
+    // Deletions from both sides win over rows the other side still has.
+    const tombstones = window.MTTombstones
+      ? window.MTTombstones.merge(S.deletedRows, payload.deletedRows)
+      : null
     S.splitBills = Storage.load?.(KEYS.splitBills) || S.splitBills || []
     S.splitPeople = Storage.load?.(KEYS.splitPeople) || S.splitPeople || []
     S.splitBillDraft = Storage.load?.(KEYS.splitBillDraft) || S.splitBillDraft || null
     ;['transactions','wallets','budgets','incomeBudgets','recurring','upcomingBills','merchants','ccBenefitRules','creditLimitGroups','rewardAccounts','rewardLedger','netWorthSnapshots','investmentSnapshots','cryptoAssets','cryptoHoldings','cryptoTransactions','goals','privileges','splitBills','splitPeople','loans','bnplPlans','creditCardPromoSearches','creditCardPromotions'].forEach(key => {
+      let current = S[key] || []
+      let incoming = payload[key] || []
+      let deleted = 0
+      if (tombstones) {
+        const mine = window.MTTombstones.filterRows(key, current, tombstones)
+        const theirs = window.MTTombstones.filterRows(key, incoming, tombstones)
+        current = mine.rows
+        incoming = theirs.rows
+        deleted = mine.dropped + theirs.dropped
+      }
       const result = MERGE_ROW_KEYS[key]
-        ? mergeByKey(S[key] || [], payload[key] || [], MERGE_ROW_KEYS[key])
-        : mergeById(S[key] || [], payload[key] || [])
+        ? mergeByKey(current, incoming, MERGE_ROW_KEYS[key])
+        : mergeById(current, incoming)
       S[key] = result.rows
-      stats[key] = result
+      stats[key] = { ...result, deleted }
     })
+    if (tombstones) S.deletedRows = tombstones
     S.netWorthSnapshots = (S.netWorthSnapshots || []).slice().sort((a, b) => String(a?.date || '').localeCompare(String(b?.date || '')))
     S.categories = {
       expense: mergeById(S.categories?.expense || [], payload.categories?.expense || []).rows,

@@ -37,6 +37,8 @@ const COLLECTIONS = Object.freeze({
   splitBillDraft:      { key:'mt_split_bill_draft', state:true,  preferStoredForBackup:true, defaultValue:() => null },
   loans:               { key:'mt_loans', state:true,  preferStoredForBackup:true, defaultValue:() => [] },
   bnplPlans:           { key:'mt_bnpl_plans', state:true,  preferStoredForBackup:true, defaultValue:() => [] },
+  // Ids the user deleted, so a merge does not bring them back (tombstones.js).
+  deletedRows:         { key:'mt_deleted_rows', state:true,  defaultValue:() => ({}) },
   migrations:          { key:'mt_migrations', state:true,  defaultValue:() => cloneStorageDefault(typeof DEFAULT_MIGRATIONS !== 'undefined' ? DEFAULT_MIGRATIONS : { cryptoCentralizedV1:false }) },
   aiInsightStore:      { key:'mt_ai_insight_store', state:false, defaultValue:() => ({ version:2, lastRefreshed:null, payloadHash:'', insights:[], hiddenTypes:[], feedback:[] }) },
   financialProfile:    { key:'mt_financial_profile', state:false, defaultValue:() => ({}) },
