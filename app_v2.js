@@ -2130,7 +2130,7 @@ Object.assign(Calc, {
   getIncomeBudgetProgress(transactions, budgets, categories, month) {
     const txns = transactions.filter(t => t.date.startsWith(month) && t.type === 'income' && !(Calc.isReimbursementTx?.(t) || App.isReimbursementTx?.(t)) && (typeof App._isPostedTx === 'function' ? App._isPostedTx(t) : t.scheduled !== true))
     return (budgets || []).map(b => {
-      const received = txns.filter(t => t.categoryId === b.categoryId).reduce((s,t) => s + t.amount, 0)
+      const received = txns.filter(t => t.categoryId === b.categoryId).reduce((s,t) => s + Number(t.amount || 0), 0)
       const cat = categories.income.find(c => c.id === b.categoryId)
       const pct = b.monthlyLimit > 0 ? Math.min((received / b.monthlyLimit) * 100, 100) : 0
       return { ...b, spent: received, pct, over: false, kind: 'income', icon: cat?.icon || '💰', label: cat?.label || b.categoryId, color: cat?.color || '#10B981' }

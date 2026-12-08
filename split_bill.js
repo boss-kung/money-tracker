@@ -825,7 +825,7 @@
     const sub = isOwner
       ? `ส่วนของคุณ · จ่ายไป ${fmt(p.paid)}`
       : out.length ? out.map(t => `โอนให้ ${t.toName} ${fmt(t.amount)}`).join(' · ')
-        : inn.length ? `ได้รับคืน ${fmt(inn.reduce((sum, t) => sum + t.amount, 0))}`
+        : inn.length ? `ได้รับคืน ${fmt(inn.reduce((sum, t) => sum + Number(t.amount || 0), 0))}`
           : 'ไม่ติดค้าง'
     const canReceive = st.linkState.linkedTxId && settle && Number(settle.remaining || 0) > 0.005
     const action = canReceive

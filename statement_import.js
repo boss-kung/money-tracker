@@ -464,8 +464,8 @@
     let inn = 0
     let moves = 0
     for (const it of items) {
-      if (it.type === 'expense') out += it.amount
-      else if (it.type === 'income') inn += it.amount
+      if (it.type === 'expense') out += Number(it.amount || 0)
+      else if (it.type === 'income') inn += Number(it.amount || 0)
       else moves++
     }
     return { out: round2(out), inn: round2(inn), moves }

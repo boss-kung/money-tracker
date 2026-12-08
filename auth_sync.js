@@ -1409,7 +1409,7 @@
       // Only show conflict dialog when both sides have unmerged changes.
       if (!state.dirty) {
         console.debug('[MTAuthSync] remote is newer, local is clean — applying remote silently', { remoteVersion: remote.data_version, localVersion: state.vaultMeta.data_version })
-        return restoreRemoteWithCurrentKey(remote)
+        return restoreRemoteWithCurrentKey(remote, { onlyIfClean: true })
       }
       return handleRemoteConflict(remote)
     }
@@ -1452,11 +1452,18 @@
     return state.vaultMeta
   }
 
-  async function restoreRemoteWithCurrentKey(remote) {
+  async function restoreRemoteWithCurrentKey(remote, { onlyIfClean = false } = {}) {
     if (!state.dataKey) throw new Error('ต้องกรอกรหัสกู้ข้อมูลก่อนดึงข้อมูล')
+    // The silent paths checked state.dirty before calling here. A save made
+    // while the vault decrypts must not be overwritten: read the revision
+    // now, before any await, and ask the user if it moved.
+    const startRevision = Number(state.dirtyRevision || 0)
     const cryptoVault = root.MTCryptoVault
     const payload = await cryptoVault.decryptVault(remote.ciphertext, state.dataKey, remote.iv, remote.checksum)
     await waitForStorageBridge()
+    if (onlyIfClean && (state.dirty || Number(state.dirtyRevision || 0) !== startRevision)) {
+      return handleRemoteConflict(remote)
+    }
     applyPayload(payload)
     storageSave({ lastAppliedVaultVersion: Number(remote.data_version || 0) })
     state.vaultMeta = remote
@@ -1556,7 +1563,7 @@
               await handleRemoteConflict(remote)
             } else {
               console.debug('[MTAuthSync] pull: applying newer remote version', { remoteVersion, lastApplied })
-              await restoreRemoteWithCurrentKey(remote)
+              await restoreRemoteWithCurrentKey(remote, { onlyIfClean: true })
             }
           } else {
             console.debug('[MTAuthSync] pull: already up to date', { remoteVersion, lastApplied })
