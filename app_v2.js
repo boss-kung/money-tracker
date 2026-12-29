@@ -408,7 +408,7 @@ window.__mountUpcomingBillsFeature = function() {
   }
 
   // Row tap menu: one bottom action sheet, closures instead of inline code.
-  App.openActionSheet = function ({ title = '', sub = '', actions = [] } = {}) {
+  App.openActionSheet = function ({ title = '', sub = '', bodyHtml = '', actions = [] } = {}) {
     document.getElementById('mt-action-sheet')?.remove()
     const I = window.MTIcons
     const el = document.createElement('div')
@@ -416,6 +416,7 @@ window.__mountUpcomingBillsFeature = function() {
     el.className = 'v23-confirm-overlay cm-dialog cm-action-sheet'
     el.innerHTML = `<div class="v23-confirm-sheet" role="dialog" aria-modal="true" aria-labelledby="mt-action-sheet-title" tabindex="-1">
       <div class="cm-action-head"><div class="v23-confirm-title" id="mt-action-sheet-title">${esc(title)}</div>${sub ? `<div class="cm-caption">${esc(sub)}</div>` : ''}</div>
+      ${bodyHtml}
       <div class="cm-action-list">${actions.map((a, i) => `<button type="button" class="cm-btn ${a.tone || 'ghost'}${a.sub ? ' has-sub' : ''}" data-action-index="${i}">${a.icon && I ? I.glyph(a.icon, 20) : ''}${a.sub ? `<span class="cm-action-text"><span>${esc(a.label)}</span><small>${esc(a.sub)}</small></span>` : esc(a.label)}</button>`).join('')}<button type="button" class="cm-btn text cm-action-close">ปิด</button></div>
     </div>`
     const close = () => el.remove()
@@ -5428,12 +5429,14 @@ Calc.getUsableMoney = function(wallets, state = null) {
     let html = `${S._ledgerIssues?.length ? `<button type="button" class="cm-card home-integrity" onclick="App._showLedgerIssues()">${I.tile('warn', { size: 'sm' })}<span>พบรายการ ${S._ledgerIssues.length} รายการอ้างถึงกระเป๋าที่ไม่มีอยู่แล้ว · แตะเพื่อดูรายละเอียด</span></button>` : ''}
     <section class="home-calm-top" aria-label="สรุปการเงิน">
       <header class="home-head">
-        <div class="home-greet"><div class="home-hi">${ESC(d.greet)}<span id="mt-offline-dot" class="mt-offline-dot home-offline"${S._isOffline ? '' : ' hidden'}>ออฟไลน์</span></div><div class="cm-caption">${ESC(dateText)}</div></div>
+        <div class="home-greet"><div class="home-hi">${ESC(d.greet)}${window.MTAuthSync ? '' : `<span id="mt-offline-dot" class="mt-offline-dot home-offline"${S._isOffline ? '' : ' hidden'}>ออฟไลน์</span>`}</div><div class="cm-caption">${ESC(dateText)}</div></div>
         <div class="home-head-actions">
           <button type="button" class="home-head-btn" onclick="App.openAskMyMoney&&App.openAskMyMoney()" aria-label="ถามเรื่องเงิน">${I.glyph('sparkle', 22)}</button>
           <button type="button" class="home-head-btn" onclick="App.openUpcomingScreen()" aria-label="รายการที่จะถึง">${I.glyph('bell', 22)}</button>
+          ${window.MTAuthSync ? `<span class="mt-account-slot">${window.MTAuthSync.accountMenuHtml()}</span>` : ''}
         </div>
       </header>
+      ${window.MTAuthSync ? `<div id="mt-sync-strip" role="status">${window.MTAuthSync.syncStripHtml()}</div>` : ''}
       <div class="home-net home-hero">
         <div class="home-net-label"><span>สินทรัพย์สุทธิ</span><button type="button" class="home-eye" onclick="App.toggleHideMoney()" aria-label="${hide ? 'แสดงยอดเงิน' : 'ซ่อนยอดเงิน'}" aria-pressed="${hide}">${I.glyph(hide ? 'eyeOff' : 'eye', 18)}</button></div>
         <div class="cm-hero home-net-value mt-net-value" data-val-key="dashboard-net-worth">${signed(d.netWorth)}</div>
@@ -25686,7 +25689,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       <div class="more-sticky-header more-calm-header">
         <div class="more-title-row">
           <h1 class="cm-title more-title">เพิ่มเติม</h1>
-          ${window.MTAuthSync?.accountMenuHtml?.() || ''}
+          <span class="mt-account-slot">${window.MTAuthSync?.accountMenuHtml?.() || ''}</span>
         </div>
         <div class="search-field-wrap cm-search">
           ${I.glyph('search', 18)}

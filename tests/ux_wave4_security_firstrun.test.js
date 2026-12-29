@@ -138,13 +138,13 @@ test('P0-21: reset cloud vault writes an empty start, marks the cloud empty and 
 })
 
 test('P1-30: account status never says "saved" offline, locked or with no vault; paste stays', () => {
-  const body = authSrc.slice(authSrc.indexOf('function accountScreenBody('), authSrc.indexOf('function showAccountScreen('))
-  const offline = body.indexOf('if (offline)')
+  const body = authSrc.slice(authSrc.indexOf('function syncStatus('), authSrc.indexOf('function accountScreenBody('))
+  const offline = body.indexOf('if (deviceOffline())')
   const locked = body.indexOf('state.vaultMeta && (state.locked || !state.dataKey)')
-  const empty = body.indexOf('!state.vaultMeta && !saving')
-  const saved = body.indexOf("'บันทึกขึ้น cloud แล้ว'")
+  const empty = body.indexOf('if (!state.vaultMeta) return')
+  const saved = body.indexOf("key: 'ok'")
   assert.ok(offline > 0 && offline < locked && locked < empty && empty < saved, 'checks come before the saved state')
-  assert.match(body, /data-mt-auth-action="unlock">ใส่รหัส</)
+  assert.match(body, /action: 'unlock', actionLabel: 'ใส่รหัส'/)
   const entry = authSrc.slice(authSrc.indexOf('function showRecoveryEntryCalm('), authSrc.indexOf('function showRecoveryProgressCalm('))
   assert.match(entry, /\$\{error \? '<p class="cm-rk-error"[^\n]*: ''\}\n\s*<button class="cm-btn ghost cm-rk-paste"/, 'paste is shown even after a wrong key')
 })
