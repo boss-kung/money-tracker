@@ -91,7 +91,7 @@ function cardEditor() {
   )
   Object.assign(r.card, Cycles.prepareBillingMigration({wallets:r.state.wallets, transactions:r.state.transactions, refDate:'2026-11-03'}).wallets[0])
   r.context.App.recalculateWalletBalances()
-  const fields = {'wf-name':'Test card', 'wf-type':'credit', 'wf-cycle-day':'25'}
+  const fields = {'wf-name':'Test card', 'wf-type':'credit', 'wf-cycle-day':'25', 'wf-limit':'50000'}
   Object.assign(r.context, {
     document:{getElementById:id => ({value:fields[id] || ''}), querySelector:() => null},
     cloneCommitValue:value => JSON.parse(JSON.stringify(value)),

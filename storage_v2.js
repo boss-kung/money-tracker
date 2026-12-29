@@ -342,27 +342,34 @@ const Storage = {
     return JSON.stringify(data)
   },
 
+  // Resolves to 'saved', 'cancelled' (the user closed the iOS share sheet) or
+  // 'failed'. The share sheet opens synchronously, so call this from a tap
+  // without awaiting anything first.
   triggerDownload(blob, filename = 'download.json') {
     const downloadName = String(filename || 'download.json')
     const downloadViaAnchor = () => {
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = downloadName
-      a.rel = 'noopener'
-      a.style.display = 'none'
-      document.body.appendChild(a)
-      a.click()
+      try {
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = downloadName
+        a.rel = 'noopener'
+        a.style.display = 'none'
+        document.body.appendChild(a)
+        a.click()
 
-      if (!('download' in HTMLAnchorElement.prototype)) {
-        try { window.open(url, '_blank', 'noopener') } catch (_) {}
+        if (!('download' in HTMLAnchorElement.prototype)) {
+          try { window.open(url, '_blank', 'noopener') } catch (_) {}
+        }
+
+        setTimeout(() => {
+          try { a.remove() } catch (_) {}
+          try { URL.revokeObjectURL(url) } catch (_) {}
+        }, 1500)
+        return 'saved'
+      } catch (_) {
+        return 'failed'
       }
-
-      setTimeout(() => {
-        try { a.remove() } catch (_) {}
-        try { URL.revokeObjectURL(url) } catch (_) {}
-      }, 1500)
-      return true
     }
 
     const canShareFile = typeof navigator !== 'undefined'
@@ -371,19 +378,11 @@ const Storage = {
     if (canShareFile) {
       try {
         const file = new File([blob], downloadName, { type: blob?.type || 'application/octet-stream' })
-        const shareResult = navigator.share({ files: [file], title: downloadName })
-        if (shareResult && typeof shareResult.then === 'function') {
-          shareResult.catch(() => {
-            try { downloadViaAnchor() } catch (_) {}
-          })
-        }
-        return true
-      } catch (_) {
-        try { return downloadViaAnchor() } catch (_) { return false }
-      }
+        return Promise.resolve(navigator.share({ files: [file], title: downloadName }))
+          .then(() => 'saved', error => error?.name === 'AbortError' ? 'cancelled' : downloadViaAnchor())
+      } catch (_) {}
     }
-
-    try { return downloadViaAnchor() } catch (_) { return false }
+    return Promise.resolve(downloadViaAnchor())
   },
 
   load(key) {

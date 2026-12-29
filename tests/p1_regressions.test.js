@@ -134,7 +134,7 @@ test('device recovery keys are scoped to the signed-in user', () => {
 
 test('export remains available when durable local save fails', () => {
   const source = read('app_v2.js')
-  assert.match(source, /const exportOk = Storage\.exportJSON\(S[\s\S]{0,120}preferState: true/)
+  assert.match(source, /const outcome = await Storage\.exportJSON\(S[\s\S]{0,120}preferState: true/)
   assert.doesNotMatch(source, /if \(!saved\) \{[\s\S]{0,180}return\s*\}/)
 })
 

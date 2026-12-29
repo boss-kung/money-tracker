@@ -13274,13 +13274,16 @@ App._pickMerchant = function(name, opts = {}) {
     const balance = isCC ? Math.round(rawBalance * 100) / 100 : (isBNPL ? -Math.abs(rawBalance) : rawBalance)
 
     const data = { name, type, color, icon: ICONS[type] || '💳', balance }
+    // Created with the wallet, after every check has passed.
+    let newGroup = null
+    let newAcct = null
 
     if (isCC) {
       const issuer         = document.getElementById('wf-issuer')?.value.trim() || ''
       const creditLimitMode = document.getElementById('wf-credit-limit-mode')?.value || 'individual'
       const cycleDay = parseInt(document.getElementById('wf-cycle-day')?.value) || 25
       const dueAfterCycleDays = parseInt(document.getElementById('wf-due-after-cycle-days')?.value) || 10
-      let   limit    = parseFloat(document.getElementById('wf-limit')?.value) || 50000
+      let   limit    = parseFloat(document.getElementById('wf-limit')?.value)
 
       let creditLimitGroupId = null
 
@@ -13288,10 +13291,10 @@ App._pickMerchant = function(name, opts = {}) {
         const groupSel = document.getElementById('wf-shared-group-select')?.value
         if (groupSel === 'new') {
           const gName  = document.getElementById('wf-new-group-name')?.value.trim()
-          const gLimit = parseFloat(document.getElementById('wf-new-group-limit')?.value) || limit
+          const gLimit = parseFloat(document.getElementById('wf-new-group-limit')?.value)
           if (!gName) { notify('กรุณาระบุชื่อกลุ่มวงเงินร่วม', 'error'); return }
-          const newGroup = { id:genId(), name:gName, issuer, limit:gLimit, createdAt:nowISO(), updatedAt:nowISO() }
-          S.creditLimitGroups.push(newGroup)
+          if (!(gLimit > 0)) { App._showFieldError('wf-new-group-limit', 'กรอกวงเงินของกลุ่ม'); return }
+          newGroup = { id:genId(), name:gName, issuer, limit:gLimit, createdAt:nowISO(), updatedAt:nowISO() }
           creditLimitGroupId = newGroup.id
           limit = gLimit
         } else if (groupSel) {
@@ -13301,6 +13304,8 @@ App._pickMerchant = function(name, opts = {}) {
         } else {
           notify('กรุณาเลือกกลุ่มวงเงินร่วม หรือสร้างกลุ่มใหม่', 'error'); return
         }
+      } else if (!(limit > 0)) {
+        App._showFieldError('wf-limit', 'กรอกวงเงินบัตร'); return
       }
 
       // Reward account
@@ -13314,13 +13319,12 @@ App._pickMerchant = function(name, opts = {}) {
         if ((rawAvgPoints && !rawAvgBaht) || (!rawAvgPoints && rawAvgBaht)) {
           notify('กรุณาระบุทั้งจำนวนแต้มและมูลค่าเงินบาท หรือเว้นว่างทั้งคู่', 'error'); return
         }
-        const newAcct = { id:genId(), name:aName, issuer, type:'points', openingBalance:aOpening, createdAt:nowISO(), updatedAt:nowISO() }
+        newAcct = { id:genId(), name:aName, issuer, type:'points', openingBalance:aOpening, createdAt:nowISO(), updatedAt:nowISO() }
         if (rawAvgPoints && rawAvgBaht) {
           const pointValue = App.normalizePointValueConfig?.({ avgPoints: rawAvgPoints, avgBaht: rawAvgBaht }) || null
           if (!pointValue) { notify('กรุณาระบุมูลค่าแต้มเฉลี่ยให้ถูกต้อง', 'error'); return }
           newAcct.pointsValue = pointValue
         }
-        S.rewardAccounts.push(newAcct)
         rewardAccountId = newAcct.id
       } else if (rewardAccountId === '') {
         rewardAccountId = null
@@ -13422,6 +13426,8 @@ App._pickMerchant = function(name, opts = {}) {
       }
     }
 
+    if (newGroup) S.creditLimitGroups = [...(S.creditLimitGroups || []), newGroup]
+    if (newAcct) S.rewardAccounts = [...(S.rewardAccounts || []), newAcct]
     if (S.editingWalletId) {
       const idx = (S.wallets||[]).findIndex(w => w.id === S.editingWalletId)
       if (idx >= 0) S.wallets[idx] = { ...S.wallets[idx], ...data }
@@ -16202,7 +16208,8 @@ App._pickMerchant = function(name, opts = {}) {
     if (!holding) { notify('ไม่พบ holding', 'error'); return }
     const asset = App.getCryptoAsset(holding.assetId)
     const inputUnits = Number(document.getElementById('crypto-tx-units')?.value || 0)
-    const priceTHB = round2(Number(document.getElementById('crypto-tx-price')?.value || 0))
+    // Unit prices keep 8 decimals (a coin can cost 0.0004 baht); only money is rounded to satang.
+    const priceTHB = round8(Number(document.getElementById('crypto-tx-price')?.value || 0))
     const feeTHB = round2(Number(document.getElementById('crypto-tx-fee')?.value || 0))
     const sourceWalletId = String(document.getElementById('crypto-tx-wallet')?.value || '')
     const date = String(document.getElementById('crypto-tx-date')?.value || today())
@@ -16223,7 +16230,7 @@ App._pickMerchant = function(name, opts = {}) {
       const cashWallet = walletById(sourceWalletId)
       if (cashWallet && Number(cashWallet.balance || 0) < totalCost) { notify('ยอดเงินต้นทางไม่พอสำหรับซื้อ', 'error'); return }
       const newUnits = round8(oldUnits + inputUnits)
-      const newAverageCostTHB = newUnits > 0 ? round2((((oldUnits * oldAvg) + (inputUnits * priceTHB) + feeTHB) / newUnits)) : 0
+      const newAverageCostTHB = newUnits > 0 ? round8((((oldUnits * oldAvg) + (inputUnits * priceTHB) + feeTHB) / newUnits)) : 0
       holding.units = newUnits
       holding.averageCostTHB = newAverageCostTHB
       holding.updatedAt = nowISO()
@@ -19621,27 +19628,36 @@ App._pickMerchant = function(name, opts = {}) {
     return App._applyImportMergePayload(normalized)
   }
 
-  App.exportData = function() {
+  App.exportData = async function() {
     normalizeCreditCardWallets()
     App.ensurePrivilegesState?.()
     const saved = persist()
-    const exportedAt = new Date().toISOString()
-    if (S.settings?.storageMeta) S.settings.storageMeta.lastExportedAt = exportedAt
-    // Export the current in-memory snapshot even when local persistence is
-    // unavailable. This is the emergency recovery path for quota/write errors.
-    const exportOk = Storage.exportJSON(S, `backup-${today()}.json`, { preferState: true })
-    if (!exportOk) {
-      notify('ส่งออกข้อมูลไม่สำเร็จบนอุปกรณ์นี้', 'error')
-      return
-    }
     const verification = saved
       ? (Storage.verifyState?.(S, ['transactions', 'wallets', 'settings', 'upcomingBills', 'goals', 'privileges']) || { ok: true, failures: [] })
       : { ok: false, failures: ['local storage'] }
+    // Export the current in-memory snapshot even when local persistence is
+    // unavailable. This is the emergency recovery path for quota/write errors.
+    // Nothing is awaited before this call: iOS opens the share sheet only
+    // straight from the tap.
+    const outcome = await Storage.exportJSON(S, `backup-${today()}.json`, { preferState: true })
+    if (outcome === 'cancelled') {
+      toast('ยังไม่ได้เก็บไฟล์สำรอง', 'warn', { action: { label: 'ลองใหม่', run: () => App.exportData() } })
+      return false
+    }
+    if (outcome !== 'saved') {
+      notify('ส่งออกข้อมูลไม่สำเร็จบนอุปกรณ์นี้', 'error')
+      return false
+    }
+    // Only a file that was really kept counts as the latest backup.
+    S.settings ||= {}
+    S.settings.storageMeta ||= {}
+    S.settings.storageMeta.lastExportedAt = new Date().toISOString()
     const exportMetaSaved = saved && verification.ok ? persist() : false
     App.renderMore?.()
     notify(exportMetaSaved
       ? 'ส่งออกข้อมูลสำเร็จ'
       : 'ส่งออกข้อมูลสำเร็จจากข้อมูลในหน่วยความจำ แต่ยังบันทึกลงเครื่องไม่สมบูรณ์', exportMetaSaved ? 'success' : 'warn')
+    return true
   }
 
   App.resetAppCache = function() {
@@ -20808,8 +20824,10 @@ App._pickMerchant = function(name, opts = {}) {
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     // Storage.triggerDownload shares the file on iOS and keeps the object URL
     // alive long enough; revoking it right after click() broke iOS Safari.
-    const ok = Storage.triggerDownload(blob, `money-tracker-transactions-${today()}.csv`)
-    notify(ok === false ? 'ส่งออก CSV ไม่สำเร็จบนอุปกรณ์นี้' : 'ส่งออก CSV สำเร็จ', ok === false ? 'error' : 'success')
+    return Storage.triggerDownload(blob, `money-tracker-transactions-${today()}.csv`).then(outcome => {
+      if (outcome === 'cancelled') return
+      notify(outcome === 'saved' ? 'ส่งออก CSV สำเร็จ' : 'ส่งออก CSV ไม่สำเร็จบนอุปกรณ์นี้', outcome === 'saved' ? 'success' : 'error')
+    })
   }
 
   App.restorePreImportBackup = function() {
