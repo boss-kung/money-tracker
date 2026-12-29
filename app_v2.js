@@ -2412,7 +2412,10 @@ function setupServiceWorkerUpdates() {
   const checkForRelease = async () => {
     lastReleaseCheck = Date.now()
     const latest = await App._fetchLatestReleaseId()
-    if (latest) await registerRelease(latest)
+    // A page that already is the current release came from a worker that holds it,
+    // maybe under the previous release's URL (the browser's own update check can
+    // install it there). Registering again would offer the same update twice.
+    if (latest && latest !== RELEASE_ID) await registerRelease(latest)
     return latest
   }
 

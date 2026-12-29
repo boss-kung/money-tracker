@@ -130,3 +130,8 @@ test('the published manifest gets a hash of the published files', () => {
     assert.equal(require('../release_manifest.js').build, '', 'the repository copy stays empty')
   } finally { fs.rmSync(out, { recursive: true, force: true }) }
 })
+
+test('a page that is already the current release does not register the worker again', () => {
+  const app = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'app_v2.js'), 'utf8')
+  assert.match(app, /if \(latest && latest !== RELEASE_ID\) await registerRelease\(latest\)/)
+})
