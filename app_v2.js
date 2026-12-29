@@ -1237,6 +1237,21 @@ let MT_DELETION_BASELINE = null
 function resetDeletionBaseline() {
   MT_DELETION_BASELINE = window.MTTombstones?.idSets?.(S) || null
 }
+// Deep copy of every saved collection in S, taken before a restore or import
+// rewrites them. The returned function puts memory back exactly as it was, so
+// a failed write never leaves the new data in S for the next save to store.
+function captureDataState() {
+  const keys = [...new Set([...BACKUP_SCHEMA_KEYS.filter(key => Storage.isStateCollection?.(key) !== false), 'deletedRows', 'cryptoSyncMeta', 'migrations'])]
+  const before = new Map(keys.map(key => [key, S[key] === undefined ? undefined : JSON.stringify(S[key])]))
+  const baseline = MT_DELETION_BASELINE
+  return function restoreDataState() {
+    before.forEach((json, key) => {
+      if (json === undefined) delete S[key]
+      else S[key] = JSON.parse(json)
+    })
+    MT_DELETION_BASELINE = baseline
+  }
+}
 function recordDeletions() {
   if (!window.MTTombstones || !MT_DELETION_BASELINE) return
   S.deletedRows = window.MTTombstones.record(S.deletedRows, MT_DELETION_BASELINE, S)
@@ -19475,42 +19490,40 @@ App._pickMerchant = function(name, opts = {}) {
       toast('โหมดกู้คืนยังไม่พร้อมรับข้อมูลสำรอง', 'error')
       return null
     }
-    const previousState = recoveryWrite ? JSON.parse(JSON.stringify(S)) : null
+    const restoreDataState = captureDataState()
+    // Collections outside S are written only after S is safely stored.
     const pendingCollectionWrites = []
-    BACKUP_SCHEMA_KEYS.forEach(key => {
-      if (key === 'settings') S.settings = { ...(S.settings || {}), ...(normalized.settings || {}) }
-      else if (!Storage.isStateCollection?.(key)) {
-        if (key === 'aiInsightStore') {
-          if (recoveryWrite) pendingCollectionWrites.push([key, normalized[key]])
-          else {
-            try { if (typeof InsightEngine !== 'undefined') InsightEngine.saveStore(normalized.aiInsightStore) } catch (_) {}
-          }
+    let saved = false
+    let failure = null
+    try {
+      BACKUP_SCHEMA_KEYS.forEach(key => {
+        if (key === 'settings') S.settings = { ...(S.settings || {}), ...(normalized.settings || {}) }
+        else if (!Storage.isStateCollection?.(key)) {
+          pendingCollectionWrites.push([key, normalized[key]])
         } else {
-          if (recoveryWrite) pendingCollectionWrites.push([key, normalized[key]])
-          else Storage.saveCollection?.(key, normalized[key])
+          S[key] = normalized[key]
         }
-      } else {
-        S[key] = normalized[key]
-      }
-    })
-    // A restore replaces the data: rows that are not in the backup were not
-    // deleted by the user, so they get no tombstone.
-    S.deletedRows = window.MTTombstones?.clean?.(normalized.deletedRows) || {}
-    resetDeletionBaseline()
-    App.ensurePrivilegesState?.()
-    S.cryptoSyncMeta ||= {}
-    if (normalizeCreditCardWallets()) {}
-    App.ensureCryptoState?.()
-    App.migrateLegacyCryptoWallets?.()
-    // A backup's openingBalance is its Ledger truth; only wallets saved before
-    // openingBalance existed get one derived from their balance. Forcing it
-    // would absorb transactions dated after the backup into the baseline.
-    App.ensureLedgerBaselines?.(false)
-    App.repairSharedExpenseData?.({ save:false })
-    App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
-    const saved = persist()
+      })
+      // A restore replaces the data: rows that are not in the backup were not
+      // deleted by the user, so they get no tombstone.
+      S.deletedRows = window.MTTombstones?.clean?.(normalized.deletedRows) || {}
+      resetDeletionBaseline()
+      App.ensurePrivilegesState?.()
+      S.cryptoSyncMeta ||= {}
+      if (normalizeCreditCardWallets()) {}
+      App.ensureCryptoState?.()
+      App.migrateLegacyCryptoWallets?.()
+      // A backup's openingBalance is its Ledger truth; only wallets saved before
+      // openingBalance existed get one derived from their balance. Forcing it
+      // would absorb transactions dated after the backup into the baseline.
+      App.ensureLedgerBaselines?.(false)
+      App.repairSharedExpenseData?.({ save:false })
+      App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
+      saved = persist()
+    } catch (error) { failure = error }
     if (!saved) {
-      if (recoveryWrite && previousState) Object.assign(S, previousState)
+      if (failure) console.error('[MoneyTracker] restore failed', failure)
+      restoreDataState()
       if (recoveryWrite) Storage.endRecoveryWrite(false)
       App.showStorageRecoveryNotice?.()
       toast('กู้คืนไม่สำเร็จ — ข้อมูลต้นฉบับยังถูกเก็บไว้', 'error')
@@ -20489,72 +20502,77 @@ App._pickMerchant = function(name, opts = {}) {
       toast('โหมดกู้คืนยังไม่พร้อมรับข้อมูลสำรอง', 'error')
       return null
     }
-    const previousState = recoveryWrite ? JSON.parse(JSON.stringify(S)) : null
+    const restoreDataState = captureDataState()
     const stats = {}
-    // Deletions from both sides win over rows the other side still has.
-    const tombstones = window.MTTombstones
-      ? window.MTTombstones.merge(S.deletedRows, payload.deletedRows)
-      : null
-    S.splitBills = Storage.load?.(KEYS.splitBills) || S.splitBills || []
-    S.splitPeople = Storage.load?.(KEYS.splitPeople) || S.splitPeople || []
-    S.splitBillDraft = Storage.load?.(KEYS.splitBillDraft) || S.splitBillDraft || null
-    ;['transactions','wallets','budgets','incomeBudgets','recurring','upcomingBills','merchants','ccBenefitRules','creditLimitGroups','rewardAccounts','rewardLedger','netWorthSnapshots','investmentSnapshots','cryptoAssets','cryptoHoldings','cryptoTransactions','goals','privileges','splitBills','splitPeople','loans','bnplPlans','creditCardPromoSearches','creditCardPromotions'].forEach(key => {
-      let current = S[key] || []
-      let incoming = payload[key] || []
-      let deleted = 0
-      if (tombstones) {
-        const mine = window.MTTombstones.filterRows(key, current, tombstones)
-        const theirs = window.MTTombstones.filterRows(key, incoming, tombstones)
-        current = mine.rows
-        incoming = theirs.rows
-        deleted = mine.dropped + theirs.dropped
-      }
-      const result = MERGE_ROW_KEYS[key]
-        ? mergeByKey(current, incoming, MERGE_ROW_KEYS[key])
-        : mergeById(current, incoming)
-      S[key] = result.rows
-      stats[key] = { ...result, deleted }
-    })
-    if (tombstones) S.deletedRows = tombstones
-    S.netWorthSnapshots = (S.netWorthSnapshots || []).slice().sort((a, b) => String(a?.date || '').localeCompare(String(b?.date || '')))
-    S.categories = {
-      expense: mergeById(S.categories?.expense || [], payload.categories?.expense || []).rows,
-      income: mergeById(S.categories?.income || [], payload.categories?.income || []).rows,
-    }
-    S.ccBenefits = mergeObjectByKey(S.ccBenefits || {}, payload.ccBenefits || {})
-    S.marketPrices = mergeObjectByKey(S.marketPrices || {}, payload.marketPrices || {})
-    S.cryptoSyncMeta = { ...(payload.cryptoSyncMeta || {}), ...(S.cryptoSyncMeta || {}) }
-    S.migrations = { ...(payload.migrations || {}), ...(S.migrations || {}) }
-    if (!S.splitBillDraft && payload.splitBillDraft) {
-      S.splitBillDraft = payload.splitBillDraft
-      stats.splitBillDraft = { added: 1, skipped: 0 }
-    } else {
-      stats.splitBillDraft = { added: 0, skipped: payload.splitBillDraft ? 1 : 0 }
-    }
     const pendingCollectionWrites = []
-    MERGE_STORED_COLLECTIONS.forEach(([key, merge, limit]) => {
-      const current = Storage.loadCollection?.(key, [])
-      const result = merge(Array.isArray(current) ? current : [], payload[key] || [])
-      if (key === 'financialLifePlans' || key === 'financialMemory') stats[key] = result
-      if (result.added) pendingCollectionWrites.push([key, result.rows.slice(0, limit)])
-    })
-    const currentProfile = Storage.loadCollection?.('financialProfile', {})
-    const incomingProfile = payload.financialProfile
-    if (incomingProfile && typeof incomingProfile === 'object' && !Array.isArray(incomingProfile) && Object.keys(incomingProfile).length) {
-      const mergedProfile = mergeObjectByKey(currentProfile && typeof currentProfile === 'object' ? currentProfile : {}, incomingProfile)
-      if (JSON.stringify(mergedProfile) !== JSON.stringify(currentProfile)) pendingCollectionWrites.push(['financialProfile', mergedProfile])
-    }
-    App.ensurePrivilegesState?.()
-    App.ensureCryptoState?.()
-    // Keep every existing wallet's openingBalance so the merged transactions
-    // move its balance; a forced rebase would absorb them and leave the
-    // balance where it was.
-    App.ensureLedgerBaselines?.(false)
-    App.repairSharedExpenseData?.({ save:false })
-    App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
-    const saved = persist()
+    let saved = false
+    let failure = null
+    try {
+      // Deletions from both sides win over rows the other side still has.
+      const tombstones = window.MTTombstones
+        ? window.MTTombstones.merge(S.deletedRows, payload.deletedRows)
+        : null
+      S.splitBills = Storage.load?.(KEYS.splitBills) || S.splitBills || []
+      S.splitPeople = Storage.load?.(KEYS.splitPeople) || S.splitPeople || []
+      S.splitBillDraft = Storage.load?.(KEYS.splitBillDraft) || S.splitBillDraft || null
+      ;['transactions','wallets','budgets','incomeBudgets','recurring','upcomingBills','merchants','ccBenefitRules','creditLimitGroups','rewardAccounts','rewardLedger','netWorthSnapshots','investmentSnapshots','cryptoAssets','cryptoHoldings','cryptoTransactions','goals','privileges','splitBills','splitPeople','loans','bnplPlans','creditCardPromoSearches','creditCardPromotions'].forEach(key => {
+        let current = S[key] || []
+        let incoming = payload[key] || []
+        let deleted = 0
+        if (tombstones) {
+          const mine = window.MTTombstones.filterRows(key, current, tombstones)
+          const theirs = window.MTTombstones.filterRows(key, incoming, tombstones)
+          current = mine.rows
+          incoming = theirs.rows
+          deleted = mine.dropped + theirs.dropped
+        }
+        const result = MERGE_ROW_KEYS[key]
+          ? mergeByKey(current, incoming, MERGE_ROW_KEYS[key])
+          : mergeById(current, incoming)
+        S[key] = result.rows
+        stats[key] = { ...result, deleted }
+      })
+      if (tombstones) S.deletedRows = tombstones
+      S.netWorthSnapshots = (S.netWorthSnapshots || []).slice().sort((a, b) => String(a?.date || '').localeCompare(String(b?.date || '')))
+      S.categories = {
+        expense: mergeById(S.categories?.expense || [], payload.categories?.expense || []).rows,
+        income: mergeById(S.categories?.income || [], payload.categories?.income || []).rows,
+      }
+      S.ccBenefits = mergeObjectByKey(S.ccBenefits || {}, payload.ccBenefits || {})
+      S.marketPrices = mergeObjectByKey(S.marketPrices || {}, payload.marketPrices || {})
+      S.cryptoSyncMeta = { ...(payload.cryptoSyncMeta || {}), ...(S.cryptoSyncMeta || {}) }
+      S.migrations = { ...(payload.migrations || {}), ...(S.migrations || {}) }
+      if (!S.splitBillDraft && payload.splitBillDraft) {
+        S.splitBillDraft = payload.splitBillDraft
+        stats.splitBillDraft = { added: 1, skipped: 0 }
+      } else {
+        stats.splitBillDraft = { added: 0, skipped: payload.splitBillDraft ? 1 : 0 }
+      }
+      MERGE_STORED_COLLECTIONS.forEach(([key, merge, limit]) => {
+        const current = Storage.loadCollection?.(key, [])
+        const result = merge(Array.isArray(current) ? current : [], payload[key] || [])
+        if (key === 'financialLifePlans' || key === 'financialMemory') stats[key] = result
+        if (result.added) pendingCollectionWrites.push([key, result.rows.slice(0, limit)])
+      })
+      const currentProfile = Storage.loadCollection?.('financialProfile', {})
+      const incomingProfile = payload.financialProfile
+      if (incomingProfile && typeof incomingProfile === 'object' && !Array.isArray(incomingProfile) && Object.keys(incomingProfile).length) {
+        const mergedProfile = mergeObjectByKey(currentProfile && typeof currentProfile === 'object' ? currentProfile : {}, incomingProfile)
+        if (JSON.stringify(mergedProfile) !== JSON.stringify(currentProfile)) pendingCollectionWrites.push(['financialProfile', mergedProfile])
+      }
+      App.ensurePrivilegesState?.()
+      App.ensureCryptoState?.()
+      // Keep every existing wallet's openingBalance so the merged transactions
+      // move its balance; a forced rebase would absorb them and leave the
+      // balance where it was.
+      App.ensureLedgerBaselines?.(false)
+      App.repairSharedExpenseData?.({ save:false })
+      App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
+      saved = persist()
+    } catch (error) { failure = error }
     if (!saved) {
-      if (recoveryWrite && previousState) Object.assign(S, previousState)
+      if (failure) console.error('[MoneyTracker] merge failed', failure)
+      restoreDataState()
       if (recoveryWrite) Storage.endRecoveryWrite(false)
       App.showStorageRecoveryNotice?.()
       toast('รวมข้อมูลไม่สำเร็จ — ข้อมูลเดิมยังอยู่ครบ', 'error')
