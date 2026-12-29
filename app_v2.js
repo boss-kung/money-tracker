@@ -1089,6 +1089,7 @@ window.__mountUpcomingBillsFeature = function() {
    ============================================================ */
 
 const APP_VERSION = window.MT_RELEASE?.version || 'development'
+const RELEASE_ID = window.MT_RELEASE?.id || APP_VERSION
 window.MT_APP_VERSION = APP_VERSION
 window.MTBoot?.mark?.('app_v2.version', { version: APP_VERSION })
 
@@ -2296,6 +2297,7 @@ Object.assign(App, {
 
 function setupServiceWorkerUpdates() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return
+  if (window.MT_DEMO_MODE) return   // the demo folder has no worker of its own
   if (window.MT_DEBUG_FLAGS?.noServiceWorker) {
     window.MTBoot?.mark?.('serviceWorker.disabledByFlag')
     navigator.serviceWorker.getRegistrations()
@@ -2367,10 +2369,11 @@ function setupServiceWorkerUpdates() {
     location.reload()
   })
 
-  window.MTBoot?.mark?.('serviceWorker.register.start')
-  navigator.serviceWorker.register(`./service-worker_v2.js?v=${encodeURIComponent(APP_VERSION)}`).then(registration => {
-    window.MTBoot?.mark?.('serviceWorker.register.done')
+  const watchedRegistrations = new WeakSet()
+  const watchRegistration = registration => {
     if (registration.waiting && navigator.serviceWorker.controller) showUpdateBanner(registration)
+    if (watchedRegistrations.has(registration)) return registration
+    watchedRegistrations.add(registration)
     registration.addEventListener('updatefound', () => {
       const worker = registration.installing
       if (!worker) return
@@ -2380,8 +2383,60 @@ function setupServiceWorkerUpdates() {
         }
       })
     })
-    setTimeout(() => registration.update().catch(() => {}), 1500)
-  }).catch(err => window.MTBoot?.mark?.('serviceWorker.register.error', { message: err?.message || String(err || '') }))
+    return registration
+  }
+
+  // The worker serves this release from its own cache only, so the app would
+  // never see a new one by itself: ask the server which release is current and
+  // register the worker under that release's URL. A new URL always installs,
+  // whatever the browser or HTTP cache thinks of the old script.
+  const workerUrl = id => new URL(`./service-worker_v2.js?v=${encodeURIComponent(id)}`, location.href).href
+  const registerRelease = async id => {
+    const current = await navigator.serviceWorker.getRegistration('./')
+    const newest = current && (current.installing || current.waiting || current.active)
+    if (current) watchRegistration(current)
+    if (newest?.scriptURL === workerUrl(id)) return current
+    return watchRegistration(await navigator.serviceWorker.register(workerUrl(id), { updateViaCache: 'none' }))
+  }
+  let lastReleaseCheck = 0
+  const checkForRelease = async () => {
+    lastReleaseCheck = Date.now()
+    const latest = await App._fetchLatestReleaseId()
+    if (latest) await registerRelease(latest)
+    return latest
+  }
+
+  window.MTBoot?.mark?.('serviceWorker.register.start')
+  navigator.serviceWorker.getRegistration('./')
+    // No worker yet: install the one of this page. Otherwise keep what is there
+    // until the server has answered.
+    .then(registration => registration ? watchRegistration(registration) : registerRelease(RELEASE_ID))
+    .then(() => window.MTBoot?.mark?.('serviceWorker.register.done'))
+    .catch(err => window.MTBoot?.mark?.('serviceWorker.register.error', { message: err?.message || String(err || '') }))
+  setTimeout(() => checkForRelease().catch(() => {}), 1500)
+  // An installed app can stay open for days.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && Date.now() - lastReleaseCheck > 30 * 60 * 1000) checkForRelease().catch(() => {})
+  })
+}
+
+// Release id on the server, or '' when it cannot be reached. The query makes
+// the Service Worker pass the request through.
+App._fetchLatestReleaseId = async function () {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 8000)
+  try {
+    const response = await fetch(new URL(`${window.MT_DEMO_MODE ? '../' : './'}release_manifest.js?mt_release_check=${Date.now()}`, location.href), { cache: 'no-store', signal: controller.signal })
+    if (!response.ok) return ''
+    const source = await response.text()
+    const version = source.match(/const version = '([^']+)'/)?.[1] || ''
+    const build = source.match(/const build = '([^']*)'/)?.[1] || ''
+    return version && build ? `${version}-${build}` : version
+  } catch (_) {
+    return ''
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 function setupConnectivityWatch() {
@@ -19600,6 +19655,13 @@ App._pickMerchant = function(name, opts = {}) {
 
   App.forceResetAppCache = async function({ quiet = false } = {}) {
     try {
+      // The cache is the only copy of the app on this device: never delete it
+      // before the server is known to answer.
+      if (!(await App._fetchLatestReleaseId())) {
+        if (!quiet) toast('ล้างแคชไม่ได้ตอนนี้ เพราะต่อเซิร์ฟเวอร์ไม่ได้ ลองใหม่เมื่อมีอินเทอร์เน็ต', 'warn')
+        else location.replace(new URL('rescue.html', location.href).href)
+        return
+      }
       const keys = 'caches' in window ? await caches.keys() : []
       await Promise.all(keys.filter(key => key.startsWith('money-tracker')).map(key => caches.delete(key)))
       if ('serviceWorker' in navigator) {

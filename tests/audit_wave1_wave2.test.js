@@ -230,12 +230,8 @@ test('Wave 2: Calc.getAssetBreakdown, getDaysUntilDate, isPostedTx, and getMonth
   }
 })
 
-test('Wave 2: release_manifest separates immutable fonts from network-first JS/CSS and SW handles offline SWR + root notificationclick', async () => {
+test('Wave 2: SW handles offline SWR + root notificationclick', async () => {
   const manifest = require('../release_manifest.js')
-  assert.equal(manifest.immutableFiles.includes('app_v2.js'), false)
-  assert.equal(manifest.immutableFiles.includes('style_v2.css'), false)
-  assert.ok(manifest.networkFirstFiles.includes('app_v2.js'))
-  assert.ok(manifest.immutableFiles.some(f => f.endsWith('.woff2') || f.endsWith('.ttf')))
 
   const listeners = new Map()
   const waitUntilCalls = []

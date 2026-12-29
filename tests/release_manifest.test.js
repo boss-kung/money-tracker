@@ -9,7 +9,7 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8')
 
 test('app and service worker consume the shared Release Interface', () => {
   assert.match(read('app_v2.js'), /window\.MT_RELEASE\?\.version/)
-  assert.match(read('service-worker_v2.js'), /importScripts\('\.\/release_manifest\.js'\)/)
+  assert.match(read('service-worker_v2.js'), /importScripts\(`\.\/release_manifest\.js\$\{self\.location\.search \|\| ''\}`\)/)
   assert.match(read('service-worker_v2.js'), /self\.MT_RELEASE\.coreAssets/)
 })
 

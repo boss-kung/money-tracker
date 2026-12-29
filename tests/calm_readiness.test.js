@@ -156,10 +156,10 @@ test('service worker answers only the app with the cached shell; rescue/privacy/
   class Resp { constructor (body, ok = true) { this.body = body; this.ok = ok; this.type = 'basic' } clone () { return this } }
   const cacheApi = {
     put: async (req, res) => { store.set(key(req.url || req), res.body) },
+    match: async req => { const body = store.get(key(typeof req === 'string' ? req : req.url)); return body ? new Resp(body) : undefined },
   }
   const caches = {
     open: async () => cacheApi,
-    match: async req => { const body = store.get(key(typeof req === 'string' ? req : req.url)); return body ? new Resp(body) : undefined },
     keys: async () => [],
   }
   const self = {
@@ -182,7 +182,7 @@ test('service worker answers only the app with the cached shell; rescue/privacy/
     },
     setTimeout,
     Promise,
-    importScripts: () => { self.MT_RELEASE = { version: 't', coreAssets: [], networkFirstFiles: [], immutableFiles: [] } },
+    importScripts: () => { self.MT_RELEASE = { version: 't', coreAssets: [] } },
   }
   vm.runInNewContext(src, ctx)
   store.set(key('index.html'), 'shell')

@@ -30,11 +30,10 @@ function loadWorker() {
       self.MT_RELEASE = {
         version: 'test-release',
         coreAssets: [],
-        immutableFiles: [],
       }
     },
     caches: {
-      open: async () => ({ put: async () => {} }),
+      open: async () => ({ put: async () => {}, match: async () => null }),
       keys: async () => [],
       match: async () => null,
       delete: async () => true,

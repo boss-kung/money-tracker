@@ -26,7 +26,7 @@ test('CSP allows Apps Script JSONP gold proxy hosts', () => {
 
 test('service worker treats gold_market.js as core cached code', () => {
   assert.ok(release.coreAssets.includes('./gold_market.js'), 'release manifest missing gold_market.js precache asset')
-  assert.ok(release.networkFirstFiles.includes('gold_market.js'), 'release manifest missing gold_market.js core code marker')
+  assert.ok(release.coreAssets.includes('./gold_market.js'), 'release manifest missing gold_market.js core code marker')
   assert.match(sw, /self\.MT_RELEASE\.version/, 'service worker does not use the shared release version')
 })
 
