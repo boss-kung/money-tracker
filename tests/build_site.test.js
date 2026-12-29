@@ -54,3 +54,12 @@ test('deploy runs the tests first, then publishes only the built site', () => {
   assert.match(workflow, /path: '_site'/)
   assert.doesNotMatch(workflow, /path: '\.'|continue-on-error|\|\| true/)
 })
+
+test('the manifest id equals the start_url of the live site, so installed apps stay the same app', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'))
+  const live = 'https://example.test/money-tracker/manifest.json'
+  const start = new URL(manifest.start_url, live)
+  // The id is resolved against the origin; without one the browser uses start_url.
+  assert.equal(new URL(manifest.id, start.origin).href, start.href)
+  assert.ok(start.href.startsWith(new URL(manifest.scope, live).href))
+})

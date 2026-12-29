@@ -1,4 +1,7 @@
 {
+  "id": "/money-tracker/index.html",
+  "scope": "./",
+  "lang": "th",
   "name": "Financial Tracker",
   "short_name": "Financial Tracker",
   "description": "ศูนย์รวมการเงินส่วนตัวและสิทธิประโยชน์ของคุณ",
