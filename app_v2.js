@@ -2125,14 +2125,24 @@ App.requestRender = reason => {
   App._forceRenderOnNext = true
   return MT_RENDER_COORDINATOR.request(reason)
 }
+// Opens a screen that lives in a module loaded after the first paint. A slow
+// load says so, and a failed one says so with a retry: the button never looks dead.
 App.ensureFeatureAndCall = function(group, method, args = []) {
   const invoke = () => {
     const fn = App[method]
-    return typeof fn === 'function' ? fn(...args) : undefined
+    if (typeof fn !== 'function') throw new Error(`${method} is missing`)
+    return fn(...args)
   }
-  if (!window.MTFeatureLoader?.load) return invoke()
-  return window.MTFeatureLoader.load(group).then(invoke).catch(error => {
+  const loader = window.MTFeatureLoader
+  let waiting = null
+  const slow = loader?.load && !loader.ready?.(group)
+    ? setTimeout(() => { waiting = toast('กำลังเปิด…', 'loading', { force: true }) }, 400)
+    : 0
+  const settle = () => { clearTimeout(slow); waiting?.dismiss?.() }
+  return Promise.resolve(loader?.load ? loader.load(group) : true).then(invoke).then(result => { settle(); return result }, error => {
+    settle()
     console.warn(`[Money Tracker] optional feature ${group} failed`, error)
+    toast('เปิดหน้านี้ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองใหม่', 'error', { force: true, action: { label: 'ลองใหม่', run: () => App.ensureFeatureAndCall(group, method, args) } })
     return undefined
   })
 }
@@ -24450,6 +24460,16 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     if (typeEl) typeEl.value = type
     if (dirEl) dirEl.value = direction
   }
+
+  // These screens need finance_intelligence.js and ask_my_money_core.js. When the
+  // first visit loses one of them on the way, say so and offer a reload.
+  ;['openFinanceSummary', 'openCoachingHub', 'openFinancialMemory', 'openAskMyMoney', 'openFeatureHistory', 'openLifePlanning', 'openPlanningLab', 'openFinanceActionPreview'].forEach(name => {
+    const open = App[name]
+    App[name] = function(...args) {
+      if (typeof FinanceIntelligence !== 'undefined' && typeof AskMyMoneyCore !== 'undefined') return open.apply(this, args)
+      toast('แอปโหลดมาไม่ครบ ต้องโหลดใหม่ก่อนเปิดหน้านี้', 'error', { action: { label: 'โหลดใหม่', run: () => location.reload() } })
+    }
+  })
 
   function financeMark(name, extra = {}) {
     try { window.MTBoot?.mark?.(`financeApp.${name}`, extra) } catch (_) {}
