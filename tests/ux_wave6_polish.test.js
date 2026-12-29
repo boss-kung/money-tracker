@@ -57,7 +57,7 @@ test('P2-5 home: the bills tile opens bills, "ดูทั้งหมด" keeps
   assert.match(read('shortcut_capture.js'), /<div class="cm-row-sub">\$\{review \? `<span class="cm-badge amber">ต้องตรวจเอง \$\{review\}<\/span> ` : ''\}รอตรวจ/)
 })
 
-test('P2-6 digit roll reads U+2212; FAB only where it belongs; cache reset asks first', () => {
+test('P2-6 digit roll reads U+2212; no page forces the FAB visible; cache reset asks first', () => {
   const motion = read('motion_v2.js')
   const line = motion.match(/const digitsOf = .*$/m)[0]
   const digitsOf = vm.runInNewContext(`${line}; digitsOf`)

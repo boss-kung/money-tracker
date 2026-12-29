@@ -1733,13 +1733,8 @@ const App = {
     const current = APP_ROUTE_PAGES.has(page) ? page : 'dashboard'
     const isDashboard = current === 'dashboard'
     const isTransactions = current === 'transactions'
-    const fab = document.getElementById('fab')
-    if (fab) {
-      const visible = isDashboard || isTransactions
-      fab.classList.toggle('hidden', !visible)
-      fab.setAttribute('aria-hidden', String(!visible))
-      fab.tabIndex = visible ? 0 : -1
-    }
+    // The + button is part of the tab bar: the same on all five tabs, so
+    // nothing here (or anywhere else) shows or hides it.
     document.body.classList.toggle('is-dashboard', isDashboard)
     document.body.classList.toggle('is-transactions', isTransactions)
   },
@@ -3911,7 +3906,6 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
 ;(function(){
   const syncChrome = () => {
     const isDashboard = S.page === 'dashboard'
-    // FAB shows on Home and Transactions only (P2-6): one rule, in _syncPageChrome.
     App._syncPageChrome?.(S.page)
     document.body.classList.toggle('is-dashboard', isDashboard)
     document.body.classList.toggle('is-transactions', S.page === 'transactions')
@@ -5064,37 +5058,6 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     if (cached) return { ...cached.data, fetchedVia:'cache-stale' };
     return null;
   };
-
-})();
-
-/* ============================================================
-   Safety + UX fixes
-   Small additive fixes without schema changes
-   ============================================================ */
-;(function() {
-
-  // ── P0: CC payment source-balance check ──
-
-  // ── P1: Search debounce ──
-
-  // ── P1: FAB visible on Transactions tab ──
-
-
-  function _syncFab(page) {
-    const fab = document.getElementById('fab')
-    if (!fab) return
-    const visible = page === 'dashboard' || page === 'transactions'
-    // Keep the page class in sync so FAB visibility follows the current tab
-    document.body.classList.toggle('is-transactions', page === 'transactions')
-    fab.classList.toggle('hidden', !visible)
-    fab.setAttribute('aria-hidden', String(!visible))
-    fab.tabIndex = visible ? 0 : -1
-  }
-
-  // ── P1: Merchant autocomplete in add-tx ──
-
-  // Apply FAB state immediately on script load
-  try { _syncFab(S.page) } catch (_) {}
 
 })();
 
@@ -20610,10 +20573,17 @@ App._pickMerchant = function(name, opts = {}) {
       })
       if (tombstones) S.deletedRows = tombstones
       S.netWorthSnapshots = (S.netWorthSnapshots || []).slice().sort((a, b) => String(a?.date || '').localeCompare(String(b?.date || '')))
-      S.categories = {
-        expense: mergeById(S.categories?.expense || [], payload.categories?.expense || []).rows,
-        income: mergeById(S.categories?.income || [], payload.categories?.income || []).rows,
+      // A category deleted here can still be in use on the other device. Keep it
+      // then: rows without a category name are worse than one that came back.
+      if (tombstones?.categories) {
+        ;['transactions', 'recurring', 'upcomingBills', 'budgets', 'incomeBudgets'].forEach(key => (S[key] || []).forEach(row => { delete tombstones.categories[row?.categoryId] }))
+        if (!Object.keys(tombstones.categories).length) delete tombstones.categories
       }
+      const mergeCategories = type => {
+        const live = rows => tombstones ? window.MTTombstones.filterRows('categories', rows, tombstones).rows : rows
+        return mergeById(live(S.categories?.[type] || []), live(payload.categories?.[type] || [])).rows
+      }
+      S.categories = { expense: mergeCategories('expense'), income: mergeCategories('income') }
       S.ccBenefits = mergeObjectByKey(S.ccBenefits || {}, payload.ccBenefits || {})
       S.marketPrices = mergeObjectByKey(S.marketPrices || {}, payload.marketPrices || {})
       S.cryptoSyncMeta = { ...(payload.cryptoSyncMeta || {}), ...(S.cryptoSyncMeta || {}) }
@@ -27038,7 +27008,7 @@ window.MTScreenHooks?.install?.(App, {
 
   App.openFabMenu = function(opts = {}) {
     const fab = fabEl()
-    if (!fab || fab.classList.contains('hidden') || isOpen()) return false
+    if (!fab || isOpen()) return false
     const menu = build()
     if (!menu) return false
     fab.classList.add('fab-menu-open')

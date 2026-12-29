@@ -15,12 +15,15 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   if (root) root.MTTombstones = api
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  // Collections whose rows carry a generated, unique `id`. Budgets and
-  // snapshots are keyed by category or date and are left out.
+  // Collections whose rows carry a unique `id`. Two are left out on purpose:
+  // - budgets: keyed by category, not by a row id, so "cleared here" cannot be
+  //   told from "set again on the other device". A limit that comes back is
+  //   visible and easy to clear; one dropped by mistake is not noticed.
+  // - snapshots: one row per date, rebuilt from the data.
   const TRACKED = Object.freeze([
     'transactions', 'wallets', 'recurring', 'upcomingBills', 'goals', 'loans', 'bnplPlans',
     'cryptoHoldings', 'cryptoTransactions', 'splitBills', 'splitPeople', 'creditLimitGroups',
-    'rewardAccounts', 'rewardLedger', 'merchants', 'privileges', 'ccBenefitRules',
+    'rewardAccounts', 'rewardLedger', 'merchants', 'privileges', 'ccBenefitRules', 'categories',
   ])
   const KEEP_DAYS = 400
   // A commit that drops most of a sizeable collection is a replacement (a
@@ -30,10 +33,15 @@
 
   const rowId = row => (row && typeof row === 'object' && row.id != null && row.id !== '') ? String(row.id) : ''
 
+  // Categories are stored as { expense: [...], income: [...] }.
+  const rowsOf = (state, key) => key === 'categories'
+    ? [...(state?.categories?.expense || []), ...(state?.categories?.income || [])]
+    : Array.isArray(state?.[key]) ? state[key] : []
+
   function idSets(state) {
     const sets = {}
     TRACKED.forEach(key => {
-      const rows = Array.isArray(state?.[key]) ? state[key] : []
+      const rows = rowsOf(state, key)
       const set = new Set()
       rows.forEach(row => { const id = rowId(row); if (id) set.add(id) })
       sets[key] = set
