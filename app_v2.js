@@ -294,8 +294,8 @@ window.__mountUpcomingBillsFeature = function() {
       overdueTotal: overdue.reduce((sum, b) => sum + Number(b.amount || 0), 0),
       dueSoonCount: dueSoon.length,
       dueSoonTotal: dueSoon.reduce((sum, b) => sum + Number(b.amount || 0), 0),
-      availableCash: typeof Calc.getTotalAvailableCash === 'function' ? Calc.getTotalAvailableCash(S) : 0,
-      actualSpendableCash: typeof Calc.getTotalActualSpendableCash === 'function' ? Calc.getTotalActualSpendableCash(S) : 0,
+      // Same figure as the home screen: cash minus card debt minus these bills.
+      usableNet: Number(Calc.getUsableMoney(S.wallets, S).net || 0),
     }
   }
 
@@ -400,7 +400,7 @@ window.__mountUpcomingBillsFeature = function() {
         <section class="bills-hero" aria-label="สรุปบิล">
           <span class="cm-caption">ต้องจ่ายอีก</span>
           <div class="cm-hero md">${money(summary.pendingTotal)}</div>
-          <span class="cm-caption">ใช้ได้จริงหลังจ่าย ${money(summary.availableCash)}${summary.overdueCount ? ` · <span class="cm-out">เลยกำหนด ${summary.overdueCount} รายการ</span>` : ''}</span>
+          <span class="cm-caption">เงินพร้อมใช้หลังกันบิล ${signedMoneyFmt(summary.usableNet)}${summary.overdueCount ? ` · <span class="cm-out">เลยกำหนด ${summary.overdueCount} รายการ</span>` : ''}</span>
         </section>
         <div class="cm-seg scroll bills-seg" role="group" aria-label="ตัวกรองบิล">${seg}</div>
         ${list}
@@ -961,7 +961,7 @@ window.__mountUpcomingBillsFeature = function() {
       const available = typeof Calc.getWalletAvailableBalance === 'function' ? Calc.getWalletAvailableBalance(S, wallet) : Number(wallet.balance || 0)
       const block = document.createElement('div')
       block.className = 'wallet-available-block'
-      block.innerHTML = `<div><span>กันไว้จ่าย</span><strong>${money(reserved)}</strong></div><div><span>ใช้ได้จริง</span><strong>${money(available)}</strong></div>`
+      block.innerHTML = `<div><span>กันไว้จ่าย</span><strong>${money(reserved)}</strong></div><div><span>ใช้ได้จริง</span><strong>${signedMoneyFmt(available)}</strong></div>`
       card.appendChild(block)
     })
   }
@@ -980,9 +980,7 @@ window.__mountUpcomingBillsFeature = function() {
     const reservedCell = reserved > 0
       ? `<button type="button" class="wallet-reserved-btn" onclick="App.openWalletReservedBills(${MTSafeRender.jsArg(wallet.id)})" aria-label="กันไว้จ่าย ${esc(money(reserved))} ดูรายการ"><span>กันไว้จ่าย ${window.MTIcons ? MTIcons.glyph('chevR', 14) : ''}</span><strong>${money(reserved)}</strong></button>`
       : `<div><span>กันไว้จ่าย</span><strong>${money(reserved)}</strong></div>`
-    // money() drops the sign: an overdrawn wallet must still read as minus.
-    const signedAvailable = `${available < 0 && !S.settings?.hideMoney ? '-' : ''}${money(available)}`
-    block.innerHTML = `${reservedCell}<div><span>ใช้ได้จริง</span><strong${available < 0 ? ' class="cm-out"' : ''}>${signedAvailable}</strong></div>`
+    block.innerHTML = `${reservedCell}<div><span>ใช้ได้จริง</span><strong${available < 0 ? ' class="cm-out"' : ''}>${signedMoneyFmt(available)}</strong></div>`
     hero.appendChild(block)
   }
 
@@ -1360,6 +1358,13 @@ function cloneCommitValue(value) {
 }
 
 function moneyFmt(n) { return S.settings?.hideMoney ? '฿*****' : Calc.fmt(n || 0) }
+// moneyFmt() drops the sign. A balance or a net figure can be below zero, so it
+// always goes through here: "−฿1,837", never "฿1,837". Hidden money shows no sign.
+function signedMoneyFmt(n, { plus = false } = {}) {
+  const value = Number(n) || 0
+  const sign = S.settings?.hideMoney ? '' : value < 0 ? '−' : plus && value > 0 ? '+' : ''
+  return sign + moneyFmt(value)
+}
 
 function stripNumberCommas(value) {
   return String(value ?? '').replace(/,/g, '')
@@ -4045,9 +4050,11 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
   // Live: total, and each row's meter and over-budget line while typing.
   App._budgetCalmTotal = function(input) {
     const active = S.budgetTab === 'income' ? 'income' : 'expense'
-    const total = Object.values(budgetFieldValues(active)).reduce((sum, v) => sum + budgetNum(v), 0)
-    const el = document.getElementById('budget-calm-total')
-    if (el) el.textContent = fmt(total)
+    const sums = budgetSums([...document.querySelectorAll('.budget-calm-row')].map(r => ({ spent: Number(r.dataset.spent || 0), limit: budgetNum(r.querySelector('input')?.value) })))
+    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text }
+    set('budget-calm-total', fmt(sums.total))
+    set('budget-calm-used', fmt(sums.used))
+    set('budget-calm-outside', budgetOutsideText(active === 'income', sums.outside))
     const row = input?.closest?.('.budget-calm-row')
     if (!row) return
     const spent = Number(row.dataset.spent || 0)
@@ -4063,6 +4070,17 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       meter.querySelector('i')?.style.setProperty('--v', `${m.pct}%`)
     }
   }
+  // The header compares like with like: only categories that have a budget count
+  // as used. Spending in the others is named on its own line.
+  function budgetSums(rows) {
+    const cents = n => Math.round(n * 100) / 100
+    return {
+      total: cents(rows.reduce((sum, r) => sum + r.limit, 0)),
+      used: cents(rows.reduce((sum, r) => sum + (r.limit > 0 ? r.spent : 0), 0)),
+      outside: cents(rows.reduce((sum, r) => sum + (r.limit > 0 ? 0 : r.spent), 0)),
+    }
+  }
+  const budgetOutsideText = (income, outside) => outside > 0 ? ` · หมวดที่ไม่มี${income ? 'เป้า' : 'งบ'} ${income ? 'รับ' : 'ใช้'} ${fmt(outside)}` : ''
   function budgetRowSub(income, spent, limit) {
     if (!income && limit > 0 && spent > limit) return `<span class="cm-out">เกินงบ ${fmt(spent - limit)}</span>`
     return `${income ? 'รับแล้ว' : 'ใช้แล้ว'} ${fmt(spent)}${limit > 0 ? ` จาก ${fmt(limit)}` : ''}`
@@ -4088,8 +4106,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const income = active === 'income'
     const month = BUDGET_TH_MONTH[Number(getTHISMONTH().slice(5, 7)) - 1] || ''
     const valueOf = r => draft && r.cat.id in draft ? draft[r.cat.id] : (r.limit || '')
-    const total = rows.reduce((sum, r) => sum + budgetNum(valueOf(r)), 0)
-    const used = rows.reduce((sum, r) => sum + r.spent, 0)
+    const { total, used, outside } = budgetSums(rows.map(r => ({ spent: Number(r.spent) || 0, limit: budgetNum(valueOf(r)) })))
     const row = r => {
       const limit = budgetNum(valueOf(r))
       const m = budgetMeter(income, r.spent, limit)
@@ -4103,9 +4120,9 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const body = rows.length
       ? `<section class="budget-calm-stats" aria-label="สรุปงบ">
           <div><span class="cm-caption">${income ? 'เป้ารายรับ/เดือน' : 'งบรวม/เดือน'}</span><b class="cm-num" id="budget-calm-total">${fmt(total)}</b></div>
-          <div><span class="cm-caption">${income ? 'รับแล้ว' : 'ใช้แล้ว'} ${esc(month)}</span><b class="cm-num">${fmt(used)}</b></div>
+          <div><span class="cm-caption">${income ? 'รับแล้ว' : 'ใช้แล้ว'} ${esc(month)}</span><b class="cm-num" id="budget-calm-used">${fmt(used)}</b></div>
         </section>
-        <p class="cm-caption budget-calm-hint">ใส่ 0 = ไม่กำหนด${income ? 'เป้า' : 'งบ'}</p>
+        <p class="cm-caption budget-calm-hint">ใส่ 0 = ไม่กำหนด${income ? 'เป้า' : 'งบ'}<span id="budget-calm-outside">${budgetOutsideText(income, outside)}</span></p>
         <div class="cm-card budget-calm-list">${rows.map(row).join('')}</div>`
       : `<div class="cm-empty">${I.tile('budget', { size: 'xl' })}<b>ยังไม่มีหมวด${income ? 'รายรับ' : 'รายจ่าย'}</b><p>เพิ่มหมวดก่อน แล้วกลับมาตั้ง${income ? 'เป้า' : 'งบ'}รายเดือน</p><button type="button" class="cm-btn sm" onclick="App.openCategoryScreen('${active}')">จัดการหมวดหมู่</button></div>`
     App.openSubScreen(`<div class="sub-header cm-subhead">
@@ -4688,7 +4705,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const byId = id => wallets.find(w => w.id === id)
     const pick = S.tx._transferPick || ''
     const turns = Number(S.tx._transferTurns || 0)
-    const fmtBal = n => (S.settings?.hideMoney ? '฿*****' : `฿${Calc.fmtNum(Math.round(Number(n || 0) * 100) / 100)}`)
+    const fmtBal = n => signedMoneyFmt(Math.round(Number(n || 0) * 100) / 100)
     const slot = (role, id) => {
       const w = byId(id)
       const delta = role === 'from' ? -amount : amount
@@ -5468,7 +5485,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const stat = (cls, label, value, extra = '') => `<div class="cm-card home-tile ${cls}"${extra}><span class="home-tile-label">${label}</span><b>${value}</b></div>`
     html += `<section class="home-overview">${sec('ภาพรวม')}
       <div class="home-tiles home-tiles-2">
-        ${stat('home-health', `${I.glyph('bolt', 16)}สุขภาพการเงิน`, d.healthyPct == null ? '—' : `${d.healthyPct}%`, d.healthyPct == null ? '' : ' role="button" tabindex="0" onclick="App._showHealthyBreakdown&&App._showHealthyBreakdown()"')}
+        ${stat('home-health', `${I.glyph('bolt', 16)}สุขภาพการเงิน`, d.health ? `${Math.round(d.health.total)}/100` : '—', !d.health ? '' : ' role="button" tabindex="0" onclick="App._showHealthBreakdown()"')}
         ${stat('home-bills', `${I.glyph('cal', 16)}บิลค้างจ่าย`, FMT(d.unpaidBillTotal), ' role="button" tabindex="0" onclick="App.openUpcomingBillsScreen(\'pending\')"')}
       </div>
       <div class="home-tiles">${d.buckets.map(b => `<button type="button" class="cm-card home-tile home-bucket" onclick="${b.onclick}">${I.tile(b.key, { size: 'sm' })}<b>${FMT(b.value)}</b><span class="home-tile-label">${b.name}</span></button>`).join('')}</div>
@@ -5564,37 +5581,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const v2hour = new Date().getHours()
     const v2greet = v2hour < 12 ? 'สวัสดีตอนเช้า' : v2hour < 17 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนค่ำ'
 
-    const healthyPct = (() => {
-      const income  = Number(stats.income  || 0)
-      const expense = Number(stats.expense || 0)
-      if (income <= 0 && expense <= 0) { S._lastHealthyBreakdown = null; return null }
-
-      // --- Component 1: Savings Rate (weight 50%) ---
-      // เกณฑ์: ออม 20%+ ของรายรับ = 100 คะแนน (50/30/20 rule)
-      const savingsRate   = income > 0 ? (income - expense) / income : -1
-      const savingsScore  = savingsRate <= 0 ? 0 : Math.min(1, savingsRate / 0.20) * 100
-
-      // --- Component 2: Debt Burden (weight 30%) ---
-      // เกณฑ์: ไม่มีหนี้ = 100, หนี้ = creditDebt / (creditDebt + liquid)
-      const creditDebt  = Number(usable.creditDebt || 0)
-      const liquid      = Number(usable.liquid     || 0)
-      const debtScore   = creditDebt <= 0
-        ? 100
-        : liquid <= 0
-          ? 0
-          : Math.max(0, 1 - creditDebt / Math.max(creditDebt + liquid, 1)) * 100
-
-      // --- Component 3: Emergency Buffer (weight 20%) ---
-      // เกณฑ์: มีเงินสำรอง 3 เดือนของรายจ่าย = 100 คะแนน
-      const monthlyExpense = expense > 0 ? expense : 0
-      const bufferScore    = monthlyExpense <= 0 || liquid <= 0
-        ? (liquid > 0 ? 100 : 0)
-        : Math.min(1, liquid / (3 * monthlyExpense)) * 100
-
-      const raw = savingsScore * 0.5 + debtScore * 0.3 + bufferScore * 0.2
-      S._lastHealthyBreakdown = { savingsScore, debtScore, bufferScore, savingsRate, raw }
-      return Math.max(0, Math.min(100, Math.round(raw)))
-    })()
+    const health = App._healthNow()
 
     const sparkValues = (() => {
       const values = (typeof Calc.getWeeklyNetSeries === 'function'
@@ -5627,7 +5614,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       dm, months, stats, greet: v2greet, netWorth: dashboardNetWorth, usableNet: Number(usable.net || 0),
       incomeSub: incomeCompareSub, expenseSub: expenseCompareSub,
       alertCards: nearDueCards, recurringDue: isCurrentMonth ? getOverdueRecurring() : [],
-      healthyPct, debtTotal, unpaidBillTotal,
+      health, debtTotal, unpaidBillTotal,
       netDelta: Calc.getNetWorthMonthDelta?.(S.netWorthSnapshots, dashboardNetWorth, getTODAY()) || null,
       buckets: [
         { key: 'cash', name: 'เงินสด', value: assetTotal(['bank', 'cash', 'ewallet']), onclick: "App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-assets')))" },
@@ -5652,24 +5639,35 @@ Calc.getUsableMoney = function(wallets, state = null) {
     if (el) el.hidden = !S._isOffline
   }
 
-  // Show Healthy% score breakdown popup
-  // Calm Minimal (spec §3.9 dialog): score + three metric rows, one button.
-  App._healthyBreakdownCalmHtml = function (b) {
+  // One health score for the whole app: FinanceIntelligence.healthScore, 0–100,
+  // about today (the month picker does not change it). null = nothing recorded.
+  App._healthNow = function () {
+    if (typeof FinanceIntelligence === 'undefined') return null
+    return MT_DERIVED_MEMO.memoize('health', 'now', () => {
+      try { return FinanceIntelligence.currentHealth(S) } catch (_) { return null }
+    })
+  }
+
+  // Calm Minimal (spec §3.9 dialog): score + one row per part, one button.
+  App._healthBreakdownCalmHtml = function (h) {
     const E = MTSafeRender.escapeHtml
     const clamp = n => Math.round(Math.max(0, Math.min(100, Number(n) || 0)))
-    const total = clamp(b.raw)
-    const level = total >= 70 ? ['ดี', 'income'] : total >= 40 ? ['ควรปรับ', 'amber'] : ['ต้องระวัง', 'expense']
-    const savingsText = b.savingsRate > 0 ? `ออม ${clamp(b.savingsRate * 100)}% ของรายรับ` : 'รายจ่ายมากกว่ารายรับ'
+    const total = clamp(h.total)
+    const c = h.components || {}
     const rows = [
-      ['target', 'อัตราออม', `${savingsText} · เกณฑ์ดี ≥ 20% · น้ำหนัก 50%`, b.savingsScore, b.savingsScore >= 50 ? 'income' : 'expense'],
-      ['card', 'ภาระหนี้', 'หนี้น้อยเทียบกับเงินสด = คะแนนสูง · น้ำหนัก 30%', b.debtScore, b.debtScore >= 70 ? 'income' : 'amber'],
-      ['shield', 'เงินสำรองฉุกเฉิน', 'เกณฑ์ดี = สำรอง 3 เดือนของรายจ่าย · น้ำหนัก 20%', b.bufferScore, b.bufferScore >= 70 ? 'income' : 'amber'],
+      ['cash', 'สภาพคล่อง', 'เงินสดและบัญชี เทียบรายจ่าย 3 เดือน', c.liquidity],
+      ['target', 'การออม', 'ออม 20% ของรายรับเดือนนี้ = เต็ม', c.savings],
+      ['card', 'ภาระหนี้', 'หนี้น้อยเทียบรายรับ = คะแนนสูง', c.debt],
+      ['budget', 'วินัยงบ', 'ลด 25 ต่อหมวดที่เกินงบ', c.discipline],
+      ['invest', 'เป้าหมาย', 'สัดส่วนเป้าหมายที่ยังทันกำหนด', c.goals],
+      ['shield', 'ความยืดหยุ่น', 'เงินสำรอง และพอจ่ายภาระที่จะถึง', c.resilience],
     ]
+    const tone = val => val >= 70 ? 'income' : val >= 40 ? 'amber' : 'expense'
     return `<div class="hb-calm">
-      <p class="hb-caption">คะแนนสุขภาพการเงิน · เกณฑ์ 50/30/20</p>
-      <div class="hb-score"><b class="cm-num">${total}</b><span>จาก 100</span><span class="cm-badge ${level[1]}">${level[0]}</span></div>
-      <div class="cm-meter hb-meter ${{ income: 'ok', amber: 'warn', expense: 'over' }[level[1]]}" role="img" aria-label="${total} จาก 100" style="--v:${total}%"><i></i></div>
-      <div class="hb-rows">${rows.map(([icon, title, sub, val, tone]) => `<div class="hb-row">${MTIcons.tile(icon, { size: 'sm' })}<span class="hb-main"><span class="hb-title">${E(title)}</span><span class="hb-sub">${E(sub)}</span></span><b class="hb-value is-${tone}">${clamp(val)}%</b></div>`).join('')}</div>
+      <p class="hb-caption">เฉลี่ยจาก 6 ด้าน น้ำหนักเท่ากัน</p>
+      <div class="hb-score"><b class="cm-num">${total}</b><span>จาก 100</span><span class="cm-badge ${h.level.tone}">${E(h.level.label)}</span></div>
+      <div class="cm-meter hb-meter ${{ income: 'ok', amber: 'warn', expense: 'over' }[h.level.tone]}" role="img" aria-label="${total} จาก 100" style="--v:${total}%"><i></i></div>
+      <div class="hb-rows">${rows.map(([icon, title, sub, val]) => `<div class="hb-row">${MTIcons.tile(icon, { size: 'sm' })}<span class="hb-main"><span class="hb-title">${E(title)}</span><span class="hb-sub">${E(sub)}</span></span><b class="hb-value is-${tone(clamp(val))}">${clamp(val)}</b></div>`).join('')}</div>
     </div>`
   }
 
@@ -5696,10 +5694,10 @@ Calc.getUsableMoney = function(wallets, state = null) {
     </div>`
   }
 
-  App._showHealthyBreakdown = function() {
-    const b = S._lastHealthyBreakdown
-    if (!b) return
-    App.showConfirm({ title: 'สุขภาพการเงิน', bodyHtml: true, body: App._healthyBreakdownCalmHtml(b), confirmLabel: 'เข้าใจแล้ว', hideCancel: true, onConfirm() {} })
+  App._showHealthBreakdown = function() {
+    const h = App._healthNow()
+    if (!h) return
+    App.showConfirm({ title: 'สุขภาพการเงิน', bodyHtml: true, body: App._healthBreakdownCalmHtml(h), confirmLabel: 'เข้าใจแล้ว', hideCancel: true, onConfirm() {} })
   }
 
   // แสดง popup รายละเอียด orphaned transactions
@@ -16494,7 +16492,7 @@ App._pickMerchant = function(name, opts = {}) {
       ${type !== 'adjust' ? `<div class="form-group"><label class="form-label" for="crypto-tx-price">ราคาต่อเหรียญ</label>${suffix('crypto-tx-price', price, 'บาท', ` placeholder="฿ ต่อ 1 ${esc(sym)}"`)}</div>
       <div class="crypto-pair">
         <div class="form-group"><label class="form-label" for="crypto-tx-fee">ค่าธรรมเนียม</label>${suffix('crypto-tx-fee', draft?.fee ?? '', 'บาท', ' placeholder="0"')}</div>
-        <div class="form-group"><label class="form-label" for="crypto-tx-wallet">${type === 'buy' ? 'จ่ายจาก' : 'รับเงินเข้า'}</label><select class="form-input" id="crypto-tx-wallet" onchange="${check}"><option value="">ไม่ระบุ</option>${sourceWallets.map(w => `<option value="${esc(w.id)}"${draft?.wallet === w.id ? ' selected' : ''}>${esc(w.name)} · ${money(w.balance)}</option>`).join('')}</select></div>
+        <div class="form-group"><label class="form-label" for="crypto-tx-wallet">${type === 'buy' ? 'จ่ายจาก' : 'รับเงินเข้า'}</label><select class="form-input" id="crypto-tx-wallet" onchange="${check}"><option value="">ไม่ระบุ</option>${sourceWallets.map(w => `<option value="${esc(w.id)}"${draft?.wallet === w.id ? ' selected' : ''}>${esc(w.name)} · ${signedMoneyFmt(w.balance)}</option>`).join('')}</select></div>
       </div>
       <div class="sb-fact crypto-total"><span>${type === 'buy' ? 'รวมจ่าย' : 'รับสุทธิ'}</span><b class="cm-num" id="crypto-tx-total">—</b></div>` : ''}
       <div class="form-group"><label class="form-label" for="crypto-tx-date">วันที่</label><input class="form-input" type="date" id="crypto-tx-date" value="${esc(draft?.date || today())}"></div>
@@ -22801,17 +22799,17 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   // PHASE 3 — Monthly Review
   // ─────────────────────────────────────────────────────────────
 
-  function calcGrade(sr, overruns) {
+  function savingLevel(sr, overruns) {
     const s = Number(sr) || 0
     const o = Number(overruns) || 0
-    if (s >= 25 && o === 0) return { grade:'A+', tone:'income',  label:'ยอดเยี่ยม' }
-    if (s >= 20 && o <= 1)  return { grade:'A',  tone:'income',  label:'ดีมาก' }
-    if (s >= 15 && o <= 2)  return { grade:'B+', tone:'income',  label:'ดี' }
-    if (s >= 10 && o <= 3)  return { grade:'B',  tone:'income',  label:'ดี' }
-    if (s >=  5 && o <= 4)  return { grade:'C+', tone:'amber',   label:'พอใช้' }
-    if (s >=  0)            return { grade:'C',  tone:'amber',   label:'ควรปรับปรุง' }
-    if (s >= -10)           return { grade:'D',  tone:'expense', label:'ระวัง' }
-    return                         { grade:'F',  tone:'expense', label:'วิกฤต' }
+    if (s >= 25 && o === 0) return { tone:'income',  label:'ยอดเยี่ยม' }
+    if (s >= 20 && o <= 1)  return { tone:'income',  label:'ดีมาก' }
+    if (s >= 15 && o <= 2)  return { tone:'income',  label:'ดี' }
+    if (s >= 10 && o <= 3)  return { tone:'income',  label:'ดี' }
+    if (s >=  5 && o <= 4)  return { tone:'amber',   label:'พอใช้' }
+    if (s >=  0)            return { tone:'amber',   label:'ควรปรับปรุง' }
+    if (s >= -10)           return { tone:'expense', label:'ระวัง' }
+    return                 { tone:'expense', label:'วิกฤต' }
   }
 
   App.openMonthlyReview = function(month, animate = true) {
@@ -22840,7 +22838,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const net      = income - expense
     const sr       = income > 0 ? net/income*100 : null
     const overruns = budProg.filter(b => (b.monthlyLimit||0) > 0 && (b.spent||0) > (b.monthlyLimit||0))
-    const grade    = (income > 0 || expense > 0) ? calcGrade(sr, overruns.length) : null
+    const level    = (income > 0 || expense > 0) ? savingLevel(sr, overruns.length) : null
 
     const expDelta = (prevMon.expense||0) > 0 ? (expense - prevMon.expense) / prevMon.expense * 100 : null
     const incDelta = (prevMon.income||0)  > 0 ? (income  - prevMon.income)  / prevMon.income  * 100 : null
@@ -22848,7 +22846,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const totSpent = budProg.reduce((s,b) => s+(b.spent||0), 0)
 
     return openMonthlyReviewCalm({
-      month, prev, next, isCurrent, isNextFuture, income, expense, net, sr, grade, overruns,
+      month, prev, next, isCurrent, isNextFuture, income, expense, net, sr, level, overruns,
       expDelta, incDelta, prevMon, expCats, gls, totBdg, totSpent,
       budRows: budProg.filter(b => (b.monthlyLimit || 0) > 0),
     }, animate)
@@ -22965,11 +22963,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const firstNet = netSnapshots[0]?.netWorth ?? netSnapshots[0]?.net ?? null
     const lastNet  = netSnapshots.at(-1)?.netWorth ?? netSnapshots.at(-1)?.net ?? null
     const avgExpense = avg(recentHistory.map(h => h.expense))
-    const liquid = Number(payload?.usable?.liquid ?? Calc.getUsableMoney?.(wals, S)?.liquid ?? 0)
+    const usable = Calc.getUsableMoney(wals, S)
+    const liquid = usable.liquid
     return {
       q, txs, wals, cats, gls, category, merchant, range, payload,
       monthly, previous, current, expCats, history, recentHistory, budget, topInsights,
-      avgExpense, liquid, netSnapshots, firstNet, lastNet, intelligence,
+      avgExpense, liquid, usable, netSnapshots, firstNet, lastNet, intelligence,
     }
   }
 
@@ -23019,15 +23018,15 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       return ans('split', 'การเงินร่วม',
         `มีบิลหารกัน ${sh.billCount} บิล<br>`
         + `ค้างรับ ${fmt(sh.receivable)} · ค้างจ่าย ${fmt(sh.payable)}<br>`
-        + `สุทธิ ${sh.netSettlement>=0?'+':'-'}${fmt(sh.netSettlement)}`
-        + (sh.balances[0] ? `<br>ยอดเด่นสุด: ${esc(sh.balances[0].name)} ${sh.balances[0].net>=0?'+':'-'}${fmt(sh.balances[0].net)}` : ''))
+        + `สุทธิ ${signedMoneyFmt(Math.round(sh.netSettlement), { plus: true })}`
+        + (sh.balances[0] ? `<br>ยอดเด่นสุด: ${esc(sh.balances[0].name)} ${signedMoneyFmt(Math.round(sh.balances[0].net), { plus: true })}` : ''))
     }
 
     if (intent === 'scenario') {
       const sim = ctx.intelligence ? FinanceIntelligence.runScenario(ctx.intelligence, { incomeDelta:-0.2 * Number(ctx.intelligence.projectedIncome || 0) }) : null
       return ans('flask', 'สถานการณ์จำลอง',
         sim
-          ? `ตัวอย่าง: ถ้ารายได้ลด 20%<br>รายรับคาดการณ์ ${fmt(sim.projectedIncome)} · รายจ่ายคาดการณ์ ${fmt(sim.projectedExpense)}<br>เงินสิ้นเดือน ${sim.monthEndCash>=0?fmt(sim.monthEndCash):'-'+fmt(sim.monthEndCash)} · ความเสี่ยง ${esc(sim.risk)}`
+          ? `ตัวอย่าง: ถ้ารายได้ลด 20%<br>รายรับคาดการณ์ ${fmt(sim.projectedIncome)} · รายจ่ายคาดการณ์ ${fmt(sim.projectedExpense)}<br>เงินสิ้นเดือน ${signedMoneyFmt(Math.round(sim.monthEndCash))} · ความเสี่ยง ${esc(sim.risk)}`
           : 'ยังไม่สามารถจำลองสถานการณ์ได้')
     }
 
@@ -23042,10 +23041,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     }
 
     if (intent === 'health_score') {
-      const h = ctx.intelligence ? FinanceIntelligence.healthScore(ctx.intelligence) : null
-      if (!h) return ans('health', 'สุขภาพการเงิน', 'ยังไม่สามารถประเมินสุขภาพการเงินได้')
+      const h = App._healthNow()
+      if (!h) return ans('health', 'สุขภาพการเงิน', 'ยังไม่มีรายการพอสำหรับประเมินสุขภาพการเงิน')
       return ans('health', 'สุขภาพการเงิน',
-        `คะแนนรวม <strong>${h.total.toFixed(0)}/100 · เกรด ${esc(h.grade)}</strong><br>`
+        `คะแนนรวม <strong>${Math.round(h.total)}/100 · ${esc(h.level.label)}</strong><br>`
         + `สภาพคล่อง ${h.components.liquidity.toFixed(0)} · การออม ${h.components.savings.toFixed(0)} · หนี้ ${h.components.debt.toFixed(0)}<br>`
         + `วินัยงบ ${h.components.discipline.toFixed(0)} · เป้าหมาย ${h.components.goals.toFixed(0)} · ความยืดหยุ่น ${h.components.resilience.toFixed(0)}`)
     }
@@ -23070,7 +23069,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         `ต้นเดือนควรกันบิล ${fmt(a.openingPlan.reserveForBills)}<br>`
         + `แนะนำออมอย่างน้อย ${fmt(a.openingPlan.suggestedSavings)}<br>`
         + `โฟกัสหลัก: ${esc(a.openingPlan.topFocus?.title || 'ยังไม่มีประเด็นเร่งด่วน')}<br>`
-        + `สิ้นเดือนคาดว่าเงินสดจะเหลือ ${a.closingReview.projectedMonthEndCash>=0?fmt(a.closingReview.projectedMonthEndCash):'-'+fmt(a.closingReview.projectedMonthEndCash)}`)
+        + `สิ้นเดือนคาดว่าเงินสดจะเหลือ ${signedMoneyFmt(Math.round(a.closingReview.projectedMonthEndCash))}`)
     }
 
     if (intent === 'savings_scenario') {
@@ -23092,17 +23091,17 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     if (intent === 'cashflow_forecast') {
       const f = ctx.intelligence ? FinanceIntelligence.forecasts(ctx.intelligence) : null
-      const obligations = Number(payload?.upcomingCommitted || ctx.intelligence?.upcomingCommitted || 0)
+      const obligations = Number(payload?.upcomingCommitted ?? ctx.intelligence?.upcomingCommitted ?? 0)
       const projectedExpense = Number(f?.spendForecast ?? payload?.projectedExpense ?? expense)
       const projectedGap = income - projectedExpense
       const afterObligations = ctx.liquid - obligations
       const risk = afterObligations < 0 ? 'สูง' : afterObligations < ctx.liquid * 0.2 ? 'กลาง' : 'ต่ำ'
       return ans('calendar', 'คาดการณ์ถึงสิ้นเดือน',
-        `เงินพร้อมใช้ตอนนี้ <strong>${fmt(ctx.liquid)}</strong><br>`
-        + `ภาระใน 14 วันข้างหน้า ${fmt(obligations)} · หลังหักภาระเหลือ ${afterObligations>=0?fmt(afterObligations):'-'+fmt(afterObligations)}<br>`
+        `เงินสดและบัญชีตอนนี้ <strong>${fmt(ctx.liquid)}</strong><br>`
+        + `ภาระใน 14 วันข้างหน้า ${fmt(obligations)} · หลังหักภาระเหลือ ${signedMoneyFmt(Math.round(afterObligations))}<br>`
         + `คาดว่ารายจ่ายสิ้นเดือนจะอยู่ที่ ${fmt(projectedExpense)}`
-        + (f ? ` (ช่วง ${fmt(f.lowerBound)}–${fmt(f.upperBound)} · ความมั่นใจ ${esc(f.confidence)}${f.accuracy.mape !== null ? ` · คลาดเคลื่อนเฉลี่ย ${(f.accuracy.mape*100).toFixed(0)}%` : ''})` : '')
-        + (income > 0 ? ` · กระแสเงินสดคาดการณ์ ${projectedGap>=0?'+':'-'}${fmt(projectedGap)}` : '')
+        + (f ? ` (ช่วง ${fmt(f.lowerBound)}–${fmt(f.upperBound)} · ${esc(FinanceIntelligence.confidenceMeta(f.confidence).label)}${f.accuracy.mape !== null ? ` · คลาดเคลื่อนเฉลี่ย ${(f.accuracy.mape*100).toFixed(0)}%` : ''})` : '')
+        + (income > 0 ? ` · กระแสเงินสดคาดการณ์ ${signedMoneyFmt(Math.round(projectedGap), { plus: true })}` : '')
         + `<br>ระดับความเสี่ยงสภาพคล่อง: <strong>${risk}</strong>`
         + (risk !== 'ต่ำ' ? '<br>แนะนำให้ชะลอรายจ่ายไม่จำเป็นและกันเงินสำหรับบิลที่จะถึงก่อน' : '<br>ตอนนี้ยังมีเงินสำรองพอสมควร')
         + askEvidence(ctx, 'เดือนปัจจุบัน'))
@@ -23120,7 +23119,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const months = ctx.avgExpense > 0 ? ctx.liquid / ctx.avgExpense : null
       if (months === null) return ans('shield', 'เงินสำรองฉุกเฉิน', 'ยังมีข้อมูลย้อนหลังไม่พอสำหรับประเมินเงินสำรอง')
       return ans('shield', 'เงินสำรองฉุกเฉิน',
-        `เงินพร้อมใช้ ${fmt(ctx.liquid)} เทียบกับค่าใช้จ่ายเฉลี่ย ${fmt(ctx.avgExpense)}/เดือน<br>`
+        `เงินสดและบัญชี ${fmt(ctx.liquid)} เทียบกับค่าใช้จ่ายเฉลี่ย ${fmt(ctx.avgExpense)}/เดือน<br>`
         + `ครอบคลุมได้ประมาณ <strong>${months.toFixed(1)} เดือน</strong>`
         + (months < 1 ? '<br>ระดับเสี่ยงสูง ควรเร่งสร้างเงินสำรองก่อนลงทุนเพิ่ม'
           : months < 3 ? '<br>ยังต่ำกว่าเป้าหมายพื้นฐาน 3 เดือน'
@@ -23167,7 +23166,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       return ans('invest', 'มูลค่าสุทธิ',
         trend === null
           ? 'ยังไม่มี snapshot เพียงพอสำหรับดูแนวโน้มมูลค่าสุทธิ'
-          : `ล่าสุด ${fmt(ctx.lastNet)}<br>เปลี่ยนแปลงจาก snapshot แรก ${trend>=0?'+':'-'}${fmt(trend)}`
+          : `ล่าสุด ${signedMoneyFmt(Math.round(ctx.lastNet))}<br>เปลี่ยนแปลงจาก snapshot แรก ${signedMoneyFmt(Math.round(trend), { plus: true })}`
             + `<br>มี snapshot ${ctx.netSnapshots.length} จุดสำหรับติดตามแนวโน้ม`)
     }
 
@@ -23250,12 +23249,13 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     // ── Cash balance ────────────────────────────────────────────
     if (intent === 'cash') {
-      const liquid = ctx.liquid
+      const u = ctx.usable
       const cash = wals.filter(w => ['cash','bank'].includes(w.type) && !w.archived)
         .sort((a,b) => (b.balance||0)-(a.balance||0)).slice(0,4)
       return ans('bank', 'เงินพร้อมใช้',
-        `เงินพร้อมใช้รวม <strong>${fmt(liquid)}</strong>`
-        + (cash.length ? '<br>'+cash.map(w => `${esc(w.name)}: ${fmt(w.balance||0)}`).join('<br>') : ''))
+        `เงินพร้อมใช้ <strong>${signedMoneyFmt(Math.round(u.net))}</strong>`
+        + `<br>เงินสดและบัญชี ${fmt(u.liquid)} · หักหนี้บัตร ${fmt(u.creditDebt)} · หักบิลรอจ่าย ${fmt(u.upcomingReserved)}`
+        + (cash.length ? '<br>'+cash.map(w => `${esc(w.name)}: ${signedMoneyFmt(Math.round(w.balance||0))}`).join('<br>') : ''))
     }
 
     // ── Goals (before savings to avoid "ออม" prefix match) ──────
@@ -23350,21 +23350,20 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     // ── Health / overview ────────────────────────────────────────
     if (intent === 'overview') {
-      const g = (income>0||expense>0) ? calcGrade(sr, ctx.budget.filter(b=>(b.monthlyLimit||0)>0&&(b.spent||0)>(b.monthlyLimit||0)).length) : null
-      const h = ctx.intelligence ? FinanceIntelligence.healthScore(ctx.intelligence) : null
+      const g = income > 0 || expense > 0
+      const h = App._healthNow()
       const emergencyMonths = h?.liquidMonths ?? (ctx.avgExpense > 0 ? ctx.liquid / ctx.avgExpense : null)
       const fixedRatio = income > 0 ? Number(payload?.monthlyRecurringTotal || 0) / income * 100 : null
       const obligationCover = Number(payload?.upcomingCommitted || 0) > 0 ? ctx.liquid / Number(payload.upcomingCommitted || 1) : null
       const memories = FinanceIntelligence.memoryForMonth(now())
       return ans('invest', 'ภาพรวมเดือน'+ml,
-        g ? `เกรด <strong class="ask-grade ${g.tone}">${esc(g.grade)} — ${esc(g.label)}</strong><br>`
+        g ? (h ? `สุขภาพการเงินตอนนี้ <strong class="ask-grade ${h.level.tone}">${Math.round(h.total)}/100 · ${esc(h.level.label)}</strong><br>` : '')
             + `รายรับ ${fmt(income)} · รายจ่าย ${fmt(expense)}<br>`
-            + `สุทธิ ${net>=0?'+':'-'}${fmt(net)}`
+            + `สุทธิ ${signedMoneyFmt(Math.round(net), { plus: true })}`
             + (sr !== null ? ` · ออม ${sr.toFixed(1)}%` : '')
             + `<br>สภาพคล่อง ${obligationCover === null ? 'ยังไม่มีข้อมูล' : obligationCover >= 1 ? 'พอรองรับภาระใกล้ถึง' : 'ตึงตัว'}`
             + ` · เงินสำรอง ${emergencyMonths === null ? 'ยังไม่มีข้อมูล' : emergencyMonths.toFixed(1)+' เดือน'}`
             + ` · รายจ่ายประจำ ${fixedRatio === null ? 'ยังไม่มีข้อมูล' : fixedRatio.toFixed(0)+'%'}`
-            + (h ? `<br>คะแนนสุขภาพ ${h.total.toFixed(0)}/100 · เกรด ${esc(h.grade)}` : '')
             + (memories.length ? `<br>บริบทเดือนนี้: ${esc(memories[0].title)}` : '')
             + (ctx.topInsights.length ? `<br>ประเด็นเด่น: ${esc(ctx.topInsights[0].title)}` : '')
           : 'ยังไม่มีข้อมูลในเดือนนี้')
@@ -23513,7 +23512,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           <div class="fin-hero-badges"><span class="cm-badge ${statusTone}">${statusLabel}</span>${today.confidence ? `<span class="cm-caption">ความมั่นใจ${{ high: 'สูง', medium: 'กลาง', low: 'ต่ำ' }[today.confidence] || esc(today.confidence)}</span>` : ''}</div>
         </section>
         <div class="cm-stats fin-stats">
-          <div class="cm-stat"><span class="cm-stat-label">สุขภาพการเงิน</span><b class="cm-stat-value">${Math.round(Number(today.health?.total || 0))}/100</b></div>
+          <div class="cm-stat"><span class="cm-stat-label">สุขภาพการเงิน</span><b class="cm-stat-value">${App._healthNow() ? `${Math.round(App._healthNow().total)}/100` : '—'}</b></div>
           <div class="cm-stat"><span class="cm-stat-label">งบคงเหลือ</span><b class="cm-stat-value">${signedC(today.remainingBudget)}</b></div>
         </div>
         ${finSectionC('สิ่งที่ควรดูวันนี้')}
@@ -23532,7 +23531,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           ${(weekly.highlights || []).length ? `<div class="cm-chips">${weekly.highlights.slice(0, 3).map(h => `<span class="cm-chip">${esc(h)}</span>`).join('')}</div>` : ''}
         </div>
         ${(close.checklist || []).length ? `${finSectionC('เช็กก่อนปิดเดือน')}
-        <p class="cm-caption fin-section-note">${esc(close.title || '')}${close.healthGrade ? ` · เกรด ${esc(close.healthGrade)}` : ''}</p>
+        <p class="cm-caption fin-section-note">${esc(close.title || '')}</p>
         <div class="cm-card fin-list">${close.checklist.map(r => finCheckRowC(r.label, r.done)).join('')}</div>` : ''}
         ${finLinksCalm([['ถามได้เลย', 'App.openAskMyMoney()', 'sparkle'], ['ลองและเทียบแผน', 'App.openPlanningLab()', 'chart']])}
       </div>`, { animate })
@@ -23576,7 +23575,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const ctx = FinanceIntelligence.buildContext(S)
     const guide = FinanceIntelligence.personalizedGuidance(ctx)
     const learning = FinanceIntelligence.learningEngine(ctx)
-    const health = FinanceIntelligence.healthScore(ctx)
+    const health = App._healthNow()
     const actions = FinanceIntelligence.loadActionLog()
     const memoryCount = FinanceIntelligence.loadMemory().length
     const score = Math.round(Number(learning.learningScore || 0))
@@ -23588,7 +23587,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       <div class="sub-scroll fin-calm">
         <div class="cm-card pad fin-identity">
           ${I.tile('compass', { size: 'lg' })}
-          <div><span class="cm-caption">ผู้ช่วยที่รู้จักคุณ</span><b>ตอนนี้คุณเป็น${esc(guide.archetype?.label || 'สายสมดุล')}</b><span class="cm-caption">สุขภาพการเงิน ${Math.round(Number(health.total || 0))}/100 · เกรด ${esc(health.grade || '-')}</span></div>
+          <div><span class="cm-caption">ผู้ช่วยที่รู้จักคุณ</span><b>ตอนนี้คุณเป็น${esc(guide.archetype?.label || 'สายสมดุล')}</b><span class="cm-caption">สุขภาพการเงิน ${health ? `${Math.round(health.total)}/100 · ${esc(health.level.label)}` : '—'}</span></div>
         </div>
         <div class="cm-stats fin-stats">
           <div class="cm-stat"><span class="cm-stat-label">เงินสำรอง</span><b class="cm-stat-value">${Math.round(Number(guide.scorecard?.resilience || 0))}</b></div>
@@ -23674,7 +23673,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           <div class="cm-hero">${d.sr === null ? '—' : `${Math.round(d.sr)}%`}</div>
           <span class="cm-caption">รายรับ ${moneyC(d.income)} · รายจ่าย ${moneyC(d.expense)} · ${d.net < 0 ? 'ใช้เกินรายรับ' : 'เหลือ'} ${moneyC(d.net)}</span>
         </section>
-        ${d.grade ? `<div class="fin-grade ${d.grade.tone}"><b>เกรด ${esc(d.grade.grade)}</b><span>${esc(d.grade.label)}${d.overruns.length ? ` · เกินงบ ${d.overruns.length} หมวด` : d.budRows.length ? ' · งบอยู่ในเกณฑ์' : ''}</span></div>` : ''}
+        ${d.level ? `<div class="fin-grade ${d.level.tone}"><b>การออมเดือนนี้ ${esc(d.level.label)}</b><span>${d.sr === null ? 'ยังไม่มีรายรับ' : `ออม ${Math.round(d.sr)}% ของรายรับ`}${d.overruns.length ? ` · เกินงบ ${d.overruns.length} หมวด` : d.budRows.length ? ' · งบอยู่ในเกณฑ์' : ''}</span></div>` : ''}
         ${highlights.length ? `${finSectionC('ไฮไลต์')}<div class="cm-card fin-list">${highlights.map(hlRow).join('')}</div>` : ''}
         ${tryRow ? `${finSectionC('ลองทำเดือนนี้')}<div class="cm-card fin-list"><div class="cm-row has-btn">${I.tile(tryRow.tile)}<div class="cm-row-main"><div class="cm-row-title">${esc(tryRow.title)}</div><div class="cm-row-sub">${esc(tryRow.sub)}</div></div><button type="button" class="cm-btn sm" onclick="App.openBudgetScreen()">ตั้งเลย</button></div></div>` : ''}
         ${d.expCats.length && d.expense > 0 ? `${finSectionC('หมวดรายจ่ายสูงสุด')}<div class="cm-card fin-list">${d.expCats.slice(0, 5).map(catRow).join('')}</div>` : ''}

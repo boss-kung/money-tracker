@@ -58,6 +58,8 @@ const FinanceIntelligence = (() => {
     try {
       if (globalThis.MTStorage?.saveCollection) return globalThis.MTStorage.saveCollection(key, value)
       localStorage.setItem(key, JSON.stringify(value))
+      // Special events change the average the health score is built on.
+      if (key === MEMORY_KEY && typeof App !== 'undefined') App.invalidateDerivedState?.('finance-memory')
       return true
     } catch(_) { return false }
   }
@@ -115,13 +117,13 @@ const FinanceIntelligence = (() => {
     const txs = state.transactions || []
     const cats = state.categories || { expense: [], income: [] }
     const months = Calc.getMonths?.(6) || [month]
-    const monthly = Calc.getMonthlyIncomeExpense(txs, month)
+    const monthly = Calc.getMonthlyIncomeExpense(txs, month, state.loans, state.wallets)
     yield
-    const previous = Calc.getMonthlyIncomeExpense(txs, previousMonth)
+    const previous = Calc.getMonthlyIncomeExpense(txs, previousMonth, state.loans, state.wallets)
     yield
     const history = []
     for (const m of months) {
-      const s = Calc.getMonthlyIncomeExpense(txs, m)
+      const s = Calc.getMonthlyIncomeExpense(txs, m, state.loans, state.wallets)
       const excludedExpense = excludedAmountForMonth(m, 'expense')
       const excludedIncome = excludedAmountForMonth(m, 'income')
       const adjustedIncome = Math.max(0, Number(s.income || 0) - excludedIncome)
@@ -199,7 +201,7 @@ const FinanceIntelligence = (() => {
     yield
 
     return {
-      month, previousMonth, txs, cats, monthly, previous, history, pastHistory,
+      month, previousMonth, txs, cats, wallets: state.wallets || [], monthly, previous, history, pastHistory,
       expenseCategories, previousExpenseCategories, merchantBreakdown, budgets,
       usable, credit, upcoming, upcomingCommitted, recurring, recurringMonthlyTotal,
       goals, avgExpense, avgIncome, avgNet, day, daysInMonth, elapsedRatio,
@@ -282,8 +284,15 @@ const FinanceIntelligence = (() => {
       resilience: clamp(((liquidMonths || 0) / 3 * 60) + (commitmentCovered ? 40 : 0), 0, 100),
     }
     const total = avg(Object.values(components))
-    const grade = total >= 85 ? 'A' : total >= 70 ? 'B' : total >= 55 ? 'C' : total >= 40 ? 'D' : 'F'
-    return { total:round2(total), grade, components, liquidMonths, debtRatio, budgetOverruns, goalsOnTrack }
+    const level = total >= 70 ? { label:'ดี', tone:'income' } : total >= 40 ? { label:'ควรปรับ', tone:'amber' } : { label:'ต้องระวัง', tone:'expense' }
+    return { total:round2(total), level, components, liquidMonths, debtRatio, budgetOverruns, goalsOnTrack }
+  }
+
+  // The one score every screen shows. null until there is something to score.
+  function currentHealth(S) {
+    const ctx = buildContext(S)
+    const has = row => Number(row?.income || 0) > 0 || Number(row?.expense || 0) > 0
+    return has(ctx.monthly) || ctx.pastHistory.length ? healthScore(ctx) : null
   }
 
   function forecasts(ctx) {
@@ -348,8 +357,8 @@ const FinanceIntelligence = (() => {
       id:'cashflow-forecast',
       title:'เหตุผลของคาดการณ์',
       confidence: confidenceMeta(forecast.confidence),
-      sources:['เงินพร้อมใช้','รายรับ/รายจ่ายเดือนนี้','บิล/รายการที่จะถึง','ประวัติย้อนหลัง','เหตุการณ์พิเศษ'],
-      formula:'เงินสิ้นเดือน = เงินพร้อมใช้ตอนนี้ + รายรับที่เหลือ - รายจ่ายที่เหลือ - ยอดชำระหนี้ที่เหลือ',
+      sources:['เงินสดและบัญชี','รายรับ/รายจ่ายเดือนนี้','บิล/รายการที่จะถึง','ประวัติย้อนหลัง','เหตุการณ์พิเศษ'],
+      formula:'เงินสิ้นเดือน = เงินสดและบัญชีตอนนี้ + รายรับที่เหลือ - รายจ่ายที่เหลือ - ยอดชำระหนี้ที่เหลือ',
       assumptions:[
         `รายรับที่เหลือ ${formatNumber(forecast.remainingIncome || 0)} บาท`,
         `รายจ่ายที่เหลือ ${formatNumber(forecast.remainingExpense || 0)} บาท`,
@@ -851,7 +860,6 @@ const FinanceIntelligence = (() => {
     return {
       title: h.total >= 70 ? 'ปิดเดือนได้ค่อนข้างมั่นใจ' : 'ควรปิดเดือนแบบระวัง',
       body:`เงินสิ้นเดือนคาดการณ์ ${formatNumber(f.monthEndCash)} บาท · คะแนน ${Math.round(h.total)}/100`,
-      healthGrade:h.grade,
       projectedMonthEndCash:f.monthEndCash,
       checklist,
     }
@@ -1297,7 +1305,7 @@ const FinanceIntelligence = (() => {
     const cats = state.categories || { expense: [], income: [] }
     const isCurrent = month === currentMonth()
     const ctx = isCurrent ? (currentContext || buildContext(state)) : null
-    const monthly = ctx?.monthly || Calc.getMonthlyIncomeExpense(txs, month)
+    const monthly = ctx?.monthly || Calc.getMonthlyIncomeExpense(txs, month, state.loans, state.wallets)
     const expenseCategories = ctx?.expenseCategories || Calc.getCategoryBreakdown(txs, month, { type:'expense', categories:cats.expense || [] })
     const previousExpenseCategories = ctx?.previousExpenseCategories || Calc.getCategoryBreakdown(txs, prevMonth(month), { type:'expense', categories:cats.expense || [] })
     const previousMap = new Map(previousExpenseCategories.map(c => [c.id, c]))
@@ -1557,7 +1565,7 @@ const FinanceIntelligence = (() => {
   }
 
   return {
-    buildContext, buildContextAsync, healthScore, forecasts, runScenario, compareScenarios, goalOptimization, goalRebalanceScenarios,
+    buildContext, buildContextAsync, healthScore, currentHealth, forecasts, runScenario, compareScenarios, goalOptimization, goalRebalanceScenarios,
     behaviorProfile, inferredArchetype, personalizedGuidance, loadProfile, saveProfile, loadMemory, remember,
     memoryForMonth, memoryById, updateMemory, deleteMemory,
     recommendationFeedback, recommendationFeedbackMap, recommendationFeedbackSummary, recordRecommendationOutcome,

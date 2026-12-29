@@ -116,5 +116,5 @@ test('reporting consumers use the shared posted-only monthly contract', () => {
   const app = fs.readFileSync(path.join(__dirname, '..', 'app_v2.js'), 'utf8')
   const intelligence = fs.readFileSync(path.join(__dirname, '..', 'finance_intelligence.js'), 'utf8')
   assert.match(app, /getMonthlyStats[\s\S]*getMonthlyIncomeExpense/)
-  assert.match(intelligence, /Calc\.getMonthlyIncomeExpense\(txs, month\)/)
+  assert.match(intelligence, /Calc\.getMonthlyIncomeExpense\(txs, month, (?:S|state)\.loans, (?:S|state)\.wallets\)/)
 })

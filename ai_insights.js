@@ -109,8 +109,8 @@ const InsightEngine = (() => {
     // Monthly stats
     let monthly     = { income:0, expense:0, netCashflow:0, savingsRate:null, byCategory:{} }
     let prevMonthly = { income:0, expense:0, netCashflow:0, savingsRate:null }
-    try { monthly     = Calc.getMonthlyIncomeExpense(txs, month) }     catch(_) {}
-    try { prevMonthly = Calc.getMonthlyIncomeExpense(txs, prevMonth) } catch(_) {}
+    try { monthly     = Calc.getMonthlyIncomeExpense(txs, month, S.loans, S.wallets) }     catch(_) {}
+    try { prevMonthly = Calc.getMonthlyIncomeExpense(txs, prevMonth, S.loans, S.wallets) } catch(_) {}
 
     // Budget progress
     let budget = []
@@ -119,7 +119,7 @@ const InsightEngine = (() => {
     // 6-month history
     const months6 = Calc.getMonths ? Calc.getMonths(6) : [month]
     const history = months6.map(m => {
-      try { const s = Calc.getMonthlyIncomeExpense(txs, m); return { month: m, income: s.income, expense: s.expense, net: s.netCashflow, rate: s.savingsRate } }
+      try { const s = Calc.getMonthlyIncomeExpense(txs, m, S.loans, S.wallets); return { month: m, income: s.income, expense: s.expense, net: s.netCashflow, rate: s.savingsRate } }
       catch(_) { return { month: m, income:0, expense:0, net:0, rate:null } }
     })
 
@@ -260,7 +260,7 @@ const InsightEngine = (() => {
       if (gap < 0 && obligations > 0) {
         add('01', 'cashflow-critical', {
           title: 'สภาพคล่องตึงตัว',
-          body: `เงินพร้อมใช้ ฿${Math.round(liquid).toLocaleString('en-US')} อาจไม่พอรองรับภาระที่จะถึง ฿${Math.round(obligations).toLocaleString('en-US')} ควรเตรียมสภาพคล่องล่วงหน้า`,
+          body: `เงินสดและบัญชี ฿${Math.round(liquid).toLocaleString('en-US')} อาจไม่พอรองรับภาระที่จะถึง ฿${Math.round(obligations).toLocaleString('en-US')} ควรเตรียมสภาพคล่องล่วงหน้า`,
           severity: 'critical', urgency: 9, impact: 8,
           action: { label: 'ดูกระเป๋าเงิน', fn: "App.showPage('wallets')" },
           evidence: { liquid, obligations, gap },
@@ -317,7 +317,7 @@ const InsightEngine = (() => {
         const amountLabel = typeof Calc.fmtNum === 'function' ? Calc.fmtNum(amount) : Math.round(amount).toLocaleString('en-US')
         add('03', card.id + (daysLeft <= 3 ? '-urgent' : '-7d'), {
           title: `${card.name} ${dueLabel}`,
-          body: `ยอดค้างชำระ ฿${amountLabel}${canPay ? ' — เงินพร้อมใช้เพียงพอ' : ' — ควรโอนเงินเตรียมไว้ล่วงหน้า'}`,
+          body: `ยอดค้างชำระ ฿${amountLabel}${canPay ? ' — เงินในบัญชีเพียงพอ' : ' — ควรโอนเงินเตรียมไว้ล่วงหน้า'}`,
           severity: daysLeft <= 3 ? 'critical' : 'warning', urgency, impact: 8,
           action: { label: 'ชำระบัตร', fn: `App.openCCPay('${card.id}')` },
           evidence: { cardId: card.id, daysLeft, amount, canPay },
@@ -574,7 +574,7 @@ const InsightEngine = (() => {
         if (months < 1) {
           add('14', 'emergency-critical', {
             title: 'เงินสำรองฉุกเฉินต่ำมาก',
-            body: `เงินพร้อมใช้ ฿${Math.round(liquid).toLocaleString('en-US')} ยังไม่ถึง 1 เดือนของค่าใช้จ่ายเฉลี่ย (฿${Math.round(avgExp).toLocaleString('en-US')}) ควรหยุดลงทุนชั่วคราวและสะสมเงินสำรองก่อน`,
+            body: `เงินสดและบัญชี ฿${Math.round(liquid).toLocaleString('en-US')} ยังไม่ถึง 1 เดือนของค่าใช้จ่ายเฉลี่ย (฿${Math.round(avgExp).toLocaleString('en-US')}) ควรหยุดลงทุนชั่วคราวและสะสมเงินสำรองก่อน`,
             severity: 'critical', urgency: 8, impact: 9,
             action: { label: 'ดูกระเป๋าเงิน', fn: "App.showPage('wallets')" },
             evidence: { liquid, avgExp, months },

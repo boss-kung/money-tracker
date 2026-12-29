@@ -72,8 +72,8 @@ test('monthly review: savings rate hero, month stepper, highlights, try-this row
   const view = slice(calm, 'function openMonthlyReviewCalm(d, animate) {', '// ── Financial memory')
   for (const text of ['ออมได้', 'ไฮไลต์', 'ลองทำเดือนนี้', 'หมวดรายจ่ายสูงสุด', 'งบประมาณ', 'เป้าหมายการออม', 'ยังไม่มีรายการในเดือนนี้']) assert.ok(view.includes(text), text)
   assert.match(view, /class="cm-month-nav" aria-label="เดือนถัดไป \$\{esc\(monthC\(d\.next\)\)\}"\$\{d\.isNextFuture \? ' disabled'/)
-  assert.match(view, /<div class="fin-grade \$\{d\.grade\.tone\}"><b>เกรด \$\{esc\(d\.grade\.grade\)\}<\/b><span>\$\{esc\(d\.grade\.label\)\}/, 'grade tone from calcGrade, label has no emoji')
-  assert.doesNotMatch(app.slice(app.indexOf('function calcGrade('), app.indexOf('function calcGrade(') + 900), /color:'#|\p{Extended_Pictographic}/u, 'grades carry a token tone, not a hex color or emoji')
+  assert.match(view, /<div class="fin-grade \$\{d\.level\.tone\}"><b>การออมเดือนนี้ \$\{esc\(d\.level\.label\)\}<\/b>/, 'the month is described in words; a letter grade would read as a second health score')
+  assert.doesNotMatch(app.slice(app.indexOf('function savingLevel('), app.indexOf('function savingLevel(') + 900), /color:'#|\p{Extended_Pictographic}/u, 'grades carry a token tone, not a hex color or emoji')
   assert.match(view, /const saved = Number\(pr\.saved \|\| pr\.current \|\| pr\.currentAmount \|\| 0\)/)
   // The month-change animation wrapper needs the .sub-scroll.
   assert.match(view, /<div class="sub-scroll fin-calm">/)

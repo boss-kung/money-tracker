@@ -628,7 +628,7 @@
       const isOverdue = item.dueDate < t
       const remaining = plan.schedule.filter(s => !s.paidTxId)
       const remainingTotal = remaining.reduce((s, i) => s + Number(i.amount || 0), 0)
-      const opts = sources.map(w => `<option value="${esc(w.id)}">${esc(w.name)} · ${money(w.balance || 0)}</option>`).join('')
+      const opts = sources.map(w => `<option value="${esc(w.id)}">${esc(w.name)} · ${signedMoneyFmt(w.balance || 0)}</option>`).join('')
       const payoff = remaining.length > 1
         ? `<div class="cm-row bnpl-switch-row"><span class="cm-row-main"><span class="cm-row-title" id="bnpl-payoff-label">ปิดยอดทั้งหมด</span><span class="cm-row-sub">${esc(`${remaining.length} งวดที่เหลือ · ${money(remainingTotal)}`)}</span></span><button type="button" class="cm-toggle" id="bnpl-payoff-all" role="switch" aria-checked="false" aria-labelledby="bnpl-payoff-label" onclick="this.classList.toggle('on');this.setAttribute('aria-checked',String(this.classList.contains('on')));BNPL.ui._togglePayoff(${jsArg(plan.id)},${item.no})"></button></div>`
         : ''
