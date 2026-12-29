@@ -51,6 +51,7 @@
 | `--income` | `#15803D` | `#4CC88A` | รายรับ, สำเร็จ |
 | `--income-soft` | `#EAF6EE` | `rgba(76,200,138,.14)` | badge/banner สำเร็จ |
 | `--expense` | `#A94F46` | `#DB958E` | รายจ่าย, หนี้, ผิดพลาด, ลบ (แดงหม่น — ผ่าน 4.5:1 บน `--bg` และ `--expense-soft`) |
+| `--expense-on-soft` | `#A94F46` | `#E8B0AA` | ตัวหนังสือ 12px บน `--expense-soft` (`cm-badge.expense`) |
 | `--expense-soft` | `#F8EDEB` | `rgba(219,149,142,.14)` | badge/banner ผิดพลาด, ปุ่มลบแบบอ่อน |
 | `--amber` | `#985C06` | `#E8B44E` | ใกล้ครบกำหนด, เตือน |
 | `--amber-soft` | `#FBF3DF` | `rgba(232,180,78,.14)` | พื้นส่วน "ต้องจัดการ", badge เตือน |
