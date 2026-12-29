@@ -23,6 +23,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # A failing test stops the job here, so the live site keeps the last good
+      # release. Runs before the config is generated: tests read committed files.
+      - name: Run tests
+        run: node --test tests/*.test.js
+
       - name: Generate notification_config.js from secrets
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -36,6 +45,10 @@ jobs:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
         run: python3 .github/gen_notification_config.py
 
+      # Only the app's runtime files are public; docs, tests and tooling are not.
+      - name: Build site
+        run: node scripts/build-site.js _site
+
       - uses: actions/configure-pages@v5
 
       # One artifact name per attempt: deploy-pages sometimes fails right after
@@ -45,7 +58,7 @@ jobs:
       # secrets above need it), so it stays one job.
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: '.'
+          path: '_site'
           name: github-pages-${{ github.run_attempt }}
 
       - id: deployment

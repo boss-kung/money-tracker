@@ -32,6 +32,10 @@ Tests use Node.js built-in `node:test` + `node:assert/strict`. No Jest, no Vites
 
 `release_manifest.js` is the single release contract for the app and Service Worker. Change its `version`, then run `node scripts/update-release-version.js` to update local JS/CSS cache keys in both production and demo HTML. Add new production dependencies to `coreAssets` so offline startup remains complete.
 
+## Deploying
+
+A push to `main` deploys. `.github/workflows/deploy.yml` runs the full test suite first (a failing test stops the deploy) and then publishes only `_site/`, built by `node scripts/build-site.js` from the release manifest plus `assets/`, `demo/`, `vendor/` and a short list of extra files. A new runtime file that is not in `coreAssets` or `deferredAssets` must be added to `EXTRA_FILES` there, or it will be missing on the live site.
+
 If cache issues occur during dev, run this in the browser console:
 ```js
 const regs = await navigator.serviceWorker.getRegistrations()
