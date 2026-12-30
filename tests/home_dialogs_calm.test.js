@@ -9,8 +9,8 @@ const root = path.join(__dirname, '..')
 const app = fs.readFileSync(path.join(root, 'app_v2.js'), 'utf8')
 const css = fs.readFileSync(path.join(root, 'ui_v2.css'), 'utf8')
 const start = app.indexOf('  // Calm Minimal (spec §3.9 dialog): score + one row per part, one button.')
-const end = app.indexOf('  App._showHealthBreakdown = function() {')
-assert.ok(start > 0 && end > start, 'Calm home dialog helpers exist before _showHealthBreakdown')
+const end = app.indexOf('  // แสดง popup รายละเอียด orphaned')
+assert.ok(start > 0 && end > start, 'Calm home dialog helpers exist')
 const EMOJI = /\p{Extended_Pictographic}/u
 
 function load () {
@@ -68,8 +68,8 @@ test('monthly summary deficit and empty categories', () => {
   assert.doesNotMatch(html, /ms-over|ms-vs/)
 })
 
-test('wiring: Calm healthy dialog has one action; monthly summary uses the Calm body; dialog supports hideCancel', () => {
-  assert.match(app, /title: 'สุขภาพการเงิน', bodyHtml: true, body: App\._healthBreakdownCalmHtml\(h\), confirmLabel: 'เข้าใจแล้ว', hideCancel: true/)
+test('wiring: the health score opens in a sheet; monthly summary uses the Calm body; dialog supports hideCancel', () => {
+  assert.match(app, /App\.openDynamicSheet\('home-health-sheet', 'สุขภาพการเงิน', `\$\{health \? App\._healthBreakdownCalmHtml\(health\)/)
   assert.match(app, /body: calmBody,\n/)
   assert.doesNotMatch(app, /body: calmBody \|\|/, 'no legacy fallback body')
   assert.match(app, /\$\{hideCancel \? '' : `<button type="button" class="cm-btn ghost v23-cancel-btn">/)

@@ -2,6 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const vm = require('node:vm')
 
 const root = path.join(__dirname, '..')
 const read = file => fs.readFileSync(path.join(root, file), 'utf8')
@@ -21,10 +22,21 @@ const noEmoji = (part, label) => assert.doesNotMatch(part, /\p{Extended_Pictogra
 const calm = slice(app, 'function renderDashboardCalm(d) {', '  App.renderDashboard = function() {')
 const dash = slice(app, '  App.renderDashboard = function() {', '// Sync offline indicator without full re-render')
 const branch = slice(dash, 'const calmHtml = renderDashboardCalm({', 'window.MTBoot?.mark?.(\'app.renderDashboard.done\'')
-const upcoming = slice(app, "const calmNeeds = container.querySelector('#home-needs')", "calmNeeds.hidden = !(list && list.querySelector('.home-need-row'))")
-const privileges = slice(app, "block.className = 'dashboard-privilege-alerts home-privileges'", "(container.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', block)")
-const insights = slice(app, "section.className = 'ins-dashboard-section home-insights'", "(content.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', section)")
-const insightCard = slice(app, '  function insightCardCalmHtml(ins) {', '  // ── Dashboard: inject insight section')
+const upcoming = slice(app, '    // Bills join the "ต้องจัดการ" list', '    App._arrangeHomeNeeds?.()')
+const privileges = slice(app, '  function injectDashboardPrivilegeAlerts() {', "MTScreenHooks.register('dashboard', 'privileges.alerts'")
+const insights = slice(app, '  // ── Home: insights sit behind', '  // Snooze choices')
+const insightCard = slice(app, '  function insightCardCalmHtml(ins) {', '  // ── Home: insights sit behind')
+const helpers = slice(app, "  const homeLink = (cls, title", '  // ต้องจัดการ: most urgent first')
+
+// Runs the real renderer with stand-ins for formatting only.
+function home (over = {}) {
+  const S = { settings: {}, transactions: [], categories: {}, ...over.S }
+  const App = { _txRow: t => `<div class="tx-row">${t.id}</div>`, _emptyState: () => 'EMPTY' }
+  const d = { dm: '2026-12', greet: 'สวัสดี', netWorth: 900, usable: { net: 700, creditDebt: 200, upcomingReserved: 100 }, hasWallet: true, stats: { income: 10, expense: 5 }, incomeSub: '', expenseSub: '', alertCards: [], recurringDue: [], health: { total: 71, level: { label: 'ดี' } }, debtTotal: 300, netDelta: null, summary: null, budgets: [], dailyChip: () => '', recent: [{ id: 't1' }], ...over.d }
+  const esc = v => String(v).replace(/</g, '&lt;')
+  const ctx = vm.createContext({ App, S, d, window: { MTIcons: icons }, Date, FMT: n => S.settings.hideMoney ? '฿***' : `฿${n}`, ESC: esc, mlabel: m => m, MTSafeRender: { jsArg: v => `'${v}'` }, getTODAY: () => '2026-12-30', getTHISMONTH: () => '2026-12', Calc: { monthLabel: m => m } })
+  return vm.runInContext(`${helpers}\n${calm.replace(/\n  App\.renderDashboard = $/, '')}\nrenderDashboardCalm(d)`, ctx)
+}
 
 test('the dashboard renders the Calm home only', () => {
   assert.ok(!/isCalmHome/.test(app), 'no Calm check left')
@@ -34,37 +46,85 @@ test('the dashboard renders the Calm home only', () => {
   assert.ok(!dash.includes('<div class="mt-net-card" aria-label="สรุปการเงิน">'), 'legacy net card removed')
 })
 
-test('section order follows spec §4.1 and the hooks find their anchors', () => {
-  const order = ['<section class="home-calm-top"', 'class="home-needs" id="home-needs"', '<section class="home-overview">', 'id="mt-summary-banner"', '<section class="home-budgets">', '<section class="home-recent">']
-  let last = -1
-  for (const mark of order) {
-    const at = calm.indexOf(mark)
-    assert.ok(at > last, `${mark} in order`)
-    last = at
-  }
-  // insights (priority 30) and privileges (20) both land right after ภาพรวม
-  assert.match(app, /\(container\.querySelector\('\.home-overview'\) \|\| calmTop\)\.insertAdjacentElement\('afterend', block\)/)
-  assert.match(app, /\(content\.querySelector\('\.home-overview'\) \|\| calmTop\)\.insertAdjacentElement\('afterend', section\)/)
+test('four sections in order, and the hooks find their anchors', () => {
+  const html = home()
+  const order = ['home-calm-top', 'home-hero', 'home-tiles', 'id="home-needs"', 'class="home-month"', 'class="home-recent"']
+  assert.deepEqual([...order].sort((a, b) => html.indexOf(a) - html.indexOf(b)), order)
+  assert.equal((html.match(/<h3>/g) || []).length, 3, 'ต้องจัดการ, the month, ล่าสุด')
+  assert.doesNotMatch(html, /ภาพรวม|home-overview|home-budgets/)
   assert.equal((app.match(/const netCard = document\.querySelector\('#dashboard-content \.home-calm-top'\)/g) || []).length, 1, 'phase-2 banner anchor')
   assert.match(onboarding, /\.home-calm-top/, 'checklist anchor')
 })
 
-test('hero, month switch, hide money and stats keep their handlers and hooks', () => {
-  // The month only drives รายรับ/รายจ่าย, so its picker is a chip on that card.
-  assert.match(calm, /<section class="home-month">[\s\S]*class="home-month-btn" onclick="App\.openDashMonthSheet\(\)"[\s\S]*class="cm-card cm-stats home-stats"/)
-  assert.doesNotMatch(calm, /home-month-seg/, 'no month rail above the hero')
-  assert.match(app, /App\.openDashMonthSheet = function\(\) \{[\s\S]*?App\.openActionSheet\(\{[\s\S]*?run: \(\) => App\.setDashMonth\(m\)/)
-  // The hero is the one ink card: net worth, the change since last month, usable cash and debt.
-  assert.match(calm, /<div class="home-net home-hero">/)
-  assert.match(calm, /class="home-hero-debt" onclick="App\.showPage\('wallets'\);[^"]*wallet-anchor-credits/)
-  assert.match(branch, /netDelta: Calc\.getNetWorthMonthDelta\?\.\(S\.netWorthSnapshots, dashboardNetWorth, getTODAY\(\)\)/)
-  assert.match(calm, /const netDelta = d\.netDelta && !hide/, 'the change hides with the money')
-  assert.match(calm, /onclick="App\.toggleHideMoney\(\)"/)
-  assert.match(calm, /class="cm-hero home-net-value mt-net-value" data-val-key="dashboard-net-worth"/, 'digit roll + diff hooks')
-  assert.match(calm, /data-val-key="dashboard-usable-cash"/)
+test('no wallet yet: only the hero, so the setup card is the next thing', () => {
+  const html = home({ d: { hasWallet: false, usable: { net: 0, creditDebt: 0, upcomingReserved: 0 } } })
+  assert.match(html, /เพิ่มกระเป๋าแรกเพื่อเริ่มคำนวณ/)
+  assert.doesNotMatch(html, /home-tiles|home-month|home-recent/)
+})
+
+test('the hero is เงินพร้อมใช้ with what is set aside, and opens its formula', () => {
+  const html = home()
+  assert.match(html, /class="cm-hero home-net-value mt-net-value" data-val-key="dashboard-usable-cash">฿700</)
+  assert.match(html, /กันไว้ บัตร ฿200 · บิล ฿100/)
+  assert.deepEqual([...html.matchAll(/<i class="is-(\w+)" style="--v:(\d+)"/g)].map(m => [m[1], m[2]]), [['free', '700'], ['card', '200'], ['bill', '100']])
+  assert.match(html, /class="home-usable" onclick="App\.openUsableMoneySheet\(\)"/)
+  const short = home({ d: { usable: { net: -50, creditDebt: 200, upcomingReserved: 0 } } })
+  assert.match(short, />−฿50</)
+  assert.doesNotMatch(short, /is-free/)
+  assert.match(home({ d: { usable: { net: 700, creditDebt: 0, upcomingReserved: 0 } } }), /ไม่มีบัตรหรือบิลที่ต้องกันเงินไว้/)
+  assert.doesNotMatch(home({ S: { settings: { hideMoney: true } }, d: { netDelta: { delta: 5 } } }), /฿\d|สิ้นเดือนก่อน/, 'hidden money stays hidden')
+  // The tiles keep net worth (with its change) and debt one tap away.
+  assert.match(home({ d: { netDelta: { delta: -5 } } }), /data-val-key="dashboard-net-worth">฿900<\/b><span class="home-net-delta down"><b>.*฿5<\/b>จากสิ้นเดือนก่อน/)
+  assert.match(html, /home-hero-debt" onclick="App\.showPage\('wallets'\);[^"]*wallet-anchor-credits/)
+  assert.match(html, /onclick="App\.toggleHideMoney\(\)"/)
   assert.match(calm, /id="mt-offline-dot"/)
-  assert.match(calm, /n < 0 && !hide \? '−'/, 'spec minus sign')
-  assert.match(calm, /<b class="cm-out">\$\{out\(d\.stats\.expense\)\}<\/b>/)
+})
+
+test('the formula sheet adds up to the hero figure', () => {
+  const src = slice(app, '  App.openUsableMoneySheet = function () {', '\n  function renderDashboardCalm(d) {')
+  let body = ''
+  const App = { openDynamicSheet: (id, title, html) => { body = html } }
+  const S = { settings: {}, wallets: [{ type: 'credit' }, { type: 'credit', hiddenFromWalletList: true }] }
+  vm.runInNewContext(`${src}\nApp.openUsableMoneySheet()`, { App, S, FMT: n => `฿${n}`, window: { MTIcons: icons }, Calc: { getUsableMoney: () => ({ liquid: 1000, creditDebt: 200, upcomingReserved: 100, net: 700 }), getPendingUpcomingBills: () => [1, 2] } })
+  for (const part of ['>฿700<', '>฿1000<', '>−฿200<', '>−฿100<', 'ของ 1 ใบ', '2 รายการที่รอจ่าย']) assert.ok(body.includes(part), part)
+})
+
+test('the month card: picker, one budget line, health and last month', () => {
+  const b = (label, spent, monthlyLimit) => ({ label, spent, monthlyLimit, pct: spent / monthlyLimit * 100, over: spent > monthlyLimit })
+  const line = budgets => home({ d: { budgets } }).match(/home-budget[^"]*".*?cm-row-title">(.*?)<.*?cm-row-sub">(.*?)<\/span>/)?.slice(1)
+  assert.deepEqual(line([b('ช้อป', 150, 100), b('บันเทิง', 120, 100), b('กาแฟ', 101, 100), b('บ้าน', 10, 100)]), ['เกินงบ 3 หมวด', 'ช้อป ฿50 · บันเทิง ฿20 · อีก 1'])
+  assert.deepEqual(line([b('กาแฟ', 90, 100), b('บ้าน', 10, 100)]), ['ใกล้เต็มงบ 1 หมวด', 'กาแฟ เหลือ ฿10 '])
+  assert.deepEqual(line([b('บ้าน', 10, 100), b('กาแฟ', 20, 100)]), ['อยู่ในงบทุกหมวด', 'เหลือ ฿170 จาก 2 หมวด'])
+  assert.equal(line([]), undefined)
+  assert.match(home(), /class="home-month-btn" onclick="App\.openDashMonthSheet\(\)"/)
+  assert.match(home(), /App\.openHomeHealth\(\)"><span class="cm-row-main"><span class="cm-row-title">สุขภาพการเงิน 71\/100/)
+  assert.doesNotMatch(home({ d: { health: null } }), /สุขภาพการเงิน/)
+  assert.match(home({ d: { summary: { lastMonth: '2026-11', stats: { income: 9, expense: 4 } } } }), /id="mt-summary-banner" onclick="App\._showMonthlySummaryDetail\('2026-11'\);App\._dismissMonthlySummary\('2026-11'\)"/)
+  assert.match(app, /App\.openDashMonthSheet = function\(\) \{[\s\S]*?App\.openActionSheet\(\{[\s\S]*?run: \(\) => App\.setDashMonth\(m\)/)
+  assert.match(branch, /netDelta: Calc\.getNetWorthMonthDelta\?\.\(S\.netWorthSnapshots, dashboardNetWorth, getTODAY\(\)\)/)
+})
+
+test('ต้องจัดการ: most urgent first, three shown, the rest one tap away', () => {
+  const fn = slice(app, '  const HOME_NEEDS_SHOWN = 3', '  // Where the hero figure comes from')
+  const row = (name, due, kind = '') => ({ dataset: { due: String(due) }, name, kind, hidden: false, gone: false, closest: () => null, remove () { this.gone = true }, querySelector: () => ({ textContent: name }) })
+  let rows = [row('KTC', 4), row('ค่าเช่า', -1, 'rec'), row('เน็ต', 0, 'rec'), row('เน็ต', 0, 'bill'), row('คูปอง', 9999), row('UOB', -20)]
+  const list = {
+    querySelectorAll: sel => rows.filter(r => !r.gone && (sel.includes('home-bill-row') ? r.kind === 'bill' : sel.includes('recurring') ? r.kind === 'rec' : true)).map(r => sel.includes('alert-row-name') ? { textContent: r.name } : r),
+    appendChild: el => { rows = [...rows.filter(r => r !== el), el] },
+  }
+  const more = { hidden: true, setAttribute () {} }
+  const needs = { hidden: true, querySelector: sel => (sel === '.home-needs-list' ? list : more) }
+  const App = {}, S = {}
+  vm.runInNewContext(fn, { App, S, document: { querySelector: () => needs } })
+  App._arrangeHomeNeeds()
+  const live = () => rows.filter(r => !r.gone)
+  assert.deepEqual(live().map(r => r.name), ['UOB', 'ค่าเช่า', 'เน็ต', 'KTC', 'คูปอง'])
+  assert.equal(live()[2].kind, 'bill', 'a recurring row with the same name as a bill is dropped')
+  assert.deepEqual(live().map(r => r.hidden), [false, false, false, true, true])
+  assert.deepEqual([needs.hidden, more.hidden, more.textContent], [false, false, 'ดูทั้งหมด 5'])
+  App.toggleHomeNeeds()
+  assert.ok(live().every(r => !r.hidden))
+  assert.equal(more.textContent, 'แสดงน้อยลง')
 })
 
 test('ต้องจัดการ rows keep pay, record and skip, and the dedup hook classes', () => {
@@ -74,20 +134,18 @@ test('ต้องจัดการ rows keep pay, record and skip, and the ded
   assert.match(calm, /class="cm-btn sm home-need-pay" onclick="event\.stopPropagation\(\);App\.postRecurringNow\(\$\{MTSafeRender\.jsArg\(r\.id\)\}\)">บันทึก<\/button>/)
   assert.match(calm, /onclick="App\.openRecurringActions\(\$\{MTSafeRender\.jsArg\(r\.id\)\}\)"/, 'skip / snooze / pause stay one tap away')
   assert.doesNotMatch(calm, /home-need-actions/, 'one action per row, like the card and bill rows')
-  assert.match(upcoming, /group\.className = 'dashboard-upcoming-alerts home-needs-group'/)
+  assert.match(upcoming, /class="cm-row home-need-row home-bill-row"/)
   assert.match(upcoming, /class="cm-row-title mt-alert-row-name"/, 'dedup reads bill names')
   assert.match(upcoming, /App\.payUpcomingBillFromHome\(\$\{MTSafeRender\.jsArg\(bill\.id\)\}, this\)">จ่าย<\/button>/, 'one tap pays a complete bill, with undo (P1-12)')
   assert.doesNotMatch(upcoming, /mt-alert-row[" ]/, 'no legacy tinted row class under the flag')
 })
 
-test('budgets keep the daily chip hook; insights keep dismiss, act and snooze', () => {
-  assert.match(calm, /\$\{d\.dailyChip\(b\)\}/)
+test('insights keep dismiss, act and snooze; privileges join ต้องจัดการ', () => {
+  assert.match(helpers, /\$\{d\.dailyChip\(b\)\}/)
   assert.match(dash, /daily-budget-chip/, 'daily chip class (same budget progress as the budget screen)')
-  assert.match(calm, /class="cm-meter \$\{tone\}" role="progressbar"/)
   assert.match(calm, /App\._dismissMonthlySummary\(/)
   assert.match(calm, /App\._showMonthlySummaryDetail\(/)
-  assert.match(insights, /insights\.map\(insightCardCalmHtml\)/, 'home shows the shared Calm insight card')
-  assert.match(app, /card\.hidden = i >= 2/, 'two show once duplicates of ต้องจัดการ are dropped (P1-23)')
+  assert.match(insights, /list\.map\(insightCardCalmHtml\)/, 'the health sheet shows the shared Calm insight card')
   for (const call of ['App.insightDismiss(', 'App.insightAct(', 'App.openInsightSnooze(']) assert.ok(insightCard.includes(call), call)
   assert.match(insightCard, /class="cm-card ins-card ins-card-calm severity-/)
   assert.match(privileges, /App\.openPrivilegesScreen\('expiring'\)/)
@@ -95,11 +153,12 @@ test('budgets keep the daily chip hook; insights keep dismiss, act and snooze', 
 
 test('no emoji in the Calm home markup and the icons it uses exist', () => {
   noEmoji(calm.replace("App._emptyState('📋'", ''), 'renderer (the empty state maps its key to a tile)')
+  noEmoji(helpers, 'month card helpers')
   noEmoji(upcoming, 'upcoming bills')
   noEmoji(privileges, 'privileges')
   noEmoji(insights, 'insights')
   noEmoji(insightCard, 'insight card')
-  for (const name of ['sparkle', 'bell', 'eye', 'eyeOff', 'chevR', 'bolt', 'wallet', 'cal', 'x']) assert.ok(icons.names.glyphs.includes(name), name)
+  for (const name of ['sparkle', 'bell', 'eye', 'eyeOff', 'chevR', 'chevD', 'info', 'up', 'down', 'x']) assert.ok(icons.names.glyphs.includes(name), name)
   for (const key of ['card', 'recurring', 'warn', 'summary', 'budget', 'cash', 'invest', 'crypto', 'privilege', 'danger', 'sparkle', 'success', 'review']) assert.ok(icons.has(key), key)
 })
 

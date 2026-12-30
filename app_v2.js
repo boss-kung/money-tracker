@@ -1017,51 +1017,23 @@ window.__mountUpcomingBillsFeature = function() {
   function injectDashboardUpcomingAlerts() {
     const container = document.getElementById('dashboard-content')
     if (!container) return
-    container.querySelector('.dashboard-upcoming-alerts')?.remove()
-    const alertBills = getUpcomingReminderAlerts(3)
-    const calmNeeds = container.querySelector('#home-needs')
-    if (calmNeeds) {
-      // Calm home: bills join the "ต้องจัดการ" list, with a pay button in the row.
-      const list = calmNeeds.querySelector('.home-needs-list')
-      if (alertBills.length && list) {
-        const I = window.MTIcons
-        const group = document.createElement('div')
-        group.className = 'dashboard-upcoming-alerts home-needs-group'
-        group.innerHTML = alertBills.map(bill => {
-          const meta = getBillDueMeta(bill)
-          const wallet = walletById(bill.walletId)
-          const tone = meta.kind === 'overdue' ? 'expense' : meta.kind === 'today' ? 'amber' : ''
-          return `<div class="cm-row home-need-row" role="button" tabindex="0" data-bill-id="${esc(bill.id)}" onclick="App.openUpcomingBillsScreen()">
+    // Bills join the "ต้องจัดการ" list, with a pay button in the row.
+    const list = container.querySelector('#home-needs .home-needs-list')
+    if (!list) return
+    list.querySelectorAll('.home-bill-row').forEach(row => (row.closest('.home-need-beam') || row).remove())
+    const I = window.MTIcons
+    list.insertAdjacentHTML('beforeend', getUpcomingReminderAlerts(50).map(bill => {
+      const meta = getBillDueMeta(bill)
+      const wallet = walletById(bill.walletId)
+      const tone = meta.kind === 'overdue' ? 'expense' : meta.kind === 'today' ? 'amber' : ''
+      return `<div class="cm-row home-need-row home-bill-row" role="button" tabindex="0" data-due="${Number(meta.diff) || 0}" data-bill-id="${esc(bill.id)}" onclick="App.openUpcomingBillsScreen()">
             ${I.tile('calendar', { size: 'sm' })}
             <div class="cm-row-main"><div class="cm-row-title mt-alert-row-name">${esc(bill.title)}</div><div class="cm-row-sub">${tone ? `<span class="cm-badge ${tone}">${esc(meta.label)}</span>` : esc(meta.label)} · ${wallet ? esc(wallet.name) : 'ยังไม่ระบุกระเป๋า'}</div></div>
             <div class="cm-row-value">${money(bill.amount)}</div>
             <button type="button" class="cm-btn sm home-need-pay" aria-label="จ่าย${esc(bill.title || 'บิล')}" onclick="event.stopPropagation();App.payUpcomingBillFromHome(${MTSafeRender.jsArg(bill.id)}, this)">จ่าย</button>
           </div>`
-        }).join('')
-        list.appendChild(group)
-      }
-      calmNeeds.hidden = !(list && list.querySelector('.home-need-row'))
-      App._dedupeHomeInsights?.()
-      return
-    }
-    if (!alertBills.length) return
-    const host = container.querySelector('.mt-net-card')
-    if (!host) return
-    const block = document.createElement('div')
-    block.className = 'mt-alert-card dashboard-upcoming-alerts'
-    block.innerHTML = `<div class="mt-alert-title">รายการรอจ่ายที่ต้องเตือน <em>${alertBills.length} รายการ</em></div>
-      ${alertBills.map(bill => {
-        const meta = getBillDueMeta(bill)
-        const wallet = walletById(bill.walletId)
-        return `<div class="mt-alert-row" onclick="App.openUpcomingBillsScreen()">
-          <div class="mt-alert-row-info">
-            <span class="mt-alert-row-name">${esc(bill.title)}</span>
-            <span class="list-item-sub">${esc(meta.label)} · ${wallet ? esc(wallet.name) : 'ยังไม่ระบุกระเป๋า'}</span>
-          </div>
-          <div class="mt-alert-row-amt">${money(bill.amount)}</div>
-        </div>`
-      }).join('')}`
-    host.insertAdjacentElement('afterend', block)
+    }).join(''))
+    App._arrangeHomeNeeds?.()
   }
 
   const prevRenderWallets = App.renderWallets?.bind(App)
@@ -5477,9 +5449,9 @@ Calc.getUsableMoney = function(wallets, state = null) {
 
   // ── Calm Minimal home (spec §4.1) ─────────────────────────────
   // Rendered only under the ui-v2 flag. Hooks keep working: they anchor after
-  // `.home-calm-top` (hero + stats + ต้องจัดการ), digit-roll/diff use
-  // `.mt-net-value` / [data-val-key], dedup reads `.mt-recurring-alert-name`
-  // and `.dashboard-upcoming-alerts .mt-alert-row-name`.
+  // `.home-calm-top` (hero, tiles, ต้องจัดการ, the month), digit-roll/diff use
+  // [data-val-key="dashboard-usable-cash"], dedup reads
+  // `.mt-recurring-alert-name` and `.home-bill-row .mt-alert-row-name`.
   // Row menu of a card with more than one unpaid statement on the home
   // ต้องจัดการ list. Several overdue cycles usually mean payments made outside
   // the app were never recorded, so the menu offers to set the real
@@ -5498,6 +5470,78 @@ Calc.getUsableMoney = function(wallets, state = null) {
         { label: 'ดูรายละเอียดบัตร', icon: 'list', run: () => App.openCCDetail(cardId) },
       ],
     })
+  }
+
+  const homeLink = (cls, title, sub, onclick, I, attrs = '') => `<button type="button" class="cm-row home-link ${cls}"${attrs} onclick="${onclick}"><span class="cm-row-main"><span class="cm-row-title">${title}</span><span class="cm-row-sub">${sub}</span></span>${I.glyph('chevR', 18)}</button>`
+
+  // One line for every budget of the month: what is over first, then what is
+  // nearly used up, then what is left.
+  function homeBudgetRow(d, I) {
+    const all = d.budgets
+    if (!all.length) return ''
+    const over = all.filter(b => b.over)
+    const near = all.filter(b => !b.over && Number(b.pct) > 80)
+    const names = (rows, text) => `${rows.slice(0, 2).map(text).join(' · ')}${rows.length > 2 ? ` · อีก ${rows.length - 2}` : ''}`
+    const [cls, title, sub] = over.length
+      ? ['is-over', `เกินงบ ${over.length} หมวด`, names(over, b => `${ESC(b.label)} ${FMT(b.spent - b.monthlyLimit)}`)]
+      : near.length
+        ? ['is-near', `ใกล้เต็มงบ ${near.length} หมวด`, names(near, b => `${ESC(b.label)} เหลือ ${FMT(b.monthlyLimit - b.spent)} ${d.dailyChip(b)}`)]
+        : ['', 'อยู่ในงบทุกหมวด', `เหลือ ${FMT(all.reduce((sum, b) => sum + b.monthlyLimit - b.spent, 0))} จาก ${all.length} หมวด`]
+    return homeLink(`home-budget ${cls}`, title, sub, "App.setRptView('budget');App.setRptMonth(" + MTSafeRender.jsArg(d.dm) + ");App.showPage('reports')", I)
+  }
+
+  // ต้องจัดการ: most urgent first, three at a time. Rows come from several
+  // hooks, so this runs after each of them has added its own.
+  const HOME_NEEDS_SHOWN = 3
+  App._arrangeHomeNeeds = function () {
+    const needs = document.querySelector('#dashboard-content #home-needs')
+    const list = needs?.querySelector('.home-needs-list')
+    if (!list) return
+    // A bill made from a recurring item has the same name: one row is enough.
+    const bills = new Set([...list.querySelectorAll('.home-bill-row .mt-alert-row-name')].map(el => el.textContent.trim().toLowerCase()))
+    list.querySelectorAll('.mt-recurring-alert').forEach(row => {
+      if (bills.has(row.querySelector('.mt-recurring-alert-name')?.textContent.trim().toLowerCase())) row.remove()
+    })
+    // The first overdue row may already sit inside its border beam.
+    const rows = [...list.querySelectorAll('.home-need-row:not(.home-need-ghost)')]
+      .map((row, i) => ({ el: row.closest('.home-need-beam') || row, i, due: Number(row.dataset.due || 0) }))
+      .sort((a, b) => a.due - b.due || a.i - b.i)
+    rows.forEach(({ el }, i) => { list.appendChild(el); el.hidden = !S._homeNeedsAll && i >= HOME_NEEDS_SHOWN })
+    needs.hidden = !rows.length
+    const more = needs.querySelector('.home-needs-more')
+    if (more) {
+      more.hidden = rows.length <= HOME_NEEDS_SHOWN
+      more.textContent = S._homeNeedsAll ? 'แสดงน้อยลง' : `ดูทั้งหมด ${rows.length}`
+      more.setAttribute('aria-expanded', String(!!S._homeNeedsAll))
+    }
+    App._refreshHomeInsights?.()
+  }
+
+  App.toggleHomeNeeds = function () {
+    S._homeNeedsAll = !S._homeNeedsAll
+    App._arrangeHomeNeeds()
+  }
+
+  // Where the hero figure comes from. Same numbers as Calc.getUsableMoney,
+  // which every screen uses.
+  App.openUsableMoneySheet = function () {
+    const I = window.MTIcons
+    const u = Calc.getUsableMoney(S.wallets, S)
+    const minus = n => `${Number(n) > 0 && !S.settings?.hideMoney ? '−' : ''}${FMT(n)}`
+    const cards = (S.wallets || []).filter(w => w.type === 'credit' && !w.hiddenFromWalletList).length
+    const bills = Calc.getPendingUpcomingBills ? Calc.getPendingUpcomingBills(S).length : 0
+    const row = (tile, title, sub, value, cls, onclick) => `<button type="button" class="cm-row" onclick="App.closeDynamicSheet('usable-money-sheet');${onclick}">${I.tile(tile, { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title">${title}</span><span class="cm-row-sub">${sub}</span></span><span class="cm-row-value ${cls}">${value}</span></button>`
+    const wallets = anchor => `App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('${anchor}')))`
+    App.openDynamicSheet('usable-money-sheet', 'เงินพร้อมใช้มาจากไหน', `<div class="usable-sheet">
+      <div class="cm-hero usable-sheet-total">${u.net < 0 && !S.settings?.hideMoney ? '−' : ''}${FMT(Math.abs(u.net))}</div>
+      <div class="cm-card">
+        ${row('cash', 'เงินสดและบัญชี', 'เฉพาะกระเป๋าที่ยอดเป็นบวก', FMT(u.liquid), '', wallets('wallet-anchor-assets'))}
+        ${row('card', 'กันไว้จ่ายบัตร', cards ? `ยอดค้างและงวดผ่อนของ ${cards} ใบ` : 'ยังไม่มีบัตร', minus(u.creditDebt), u.creditDebt > 0 ? 'cm-out' : '', wallets('wallet-anchor-credits'))}
+        ${row('calendar', 'กันไว้จ่ายบิล', bills ? `${bills} รายการที่รอจ่าย` : 'ไม่มีบิลรอจ่าย', minus(u.upcomingReserved), u.upcomingReserved > 0 ? 'cm-out' : '', "App.openUpcomingBillsScreen('pending')")}
+      </div>
+      <p class="cm-caption">ใช้สูตรนี้ทุกหน้า ไม่รวมเงินลงทุนและเงินกู้</p>
+      <button type="button" class="cm-btn" onclick="App.closeDynamicSheet('usable-money-sheet')">เข้าใจแล้ว</button>
+    </div>`)
   }
 
   function renderDashboardCalm(d) {
@@ -5534,7 +5578,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       const when = count > 1 ? `ค้าง ${count} รอบ` : left < 0 ? `เลยกำหนด ${-left} วัน` : left === 0 ? 'ครบกำหนดวันนี้' : `อีก ${left} วัน`
       const dueText = count > 1 ? `ตั้งแต่ ${shortDue(oldest.due?.dateStr)}` : `ครบกำหนด ${shortDue(oldest.due?.dateStr)}`
       const open = count > 1 ? `App._homeCardDueActions(${MTSafeRender.jsArg(card.id)})` : `App.openCCDetail(${MTSafeRender.jsArg(card.id)})`
-      return `<div class="cm-row home-need-row" role="button" tabindex="0" data-card-id="${ESC(card.id)}" onclick="${open}">
+      return `<div class="cm-row home-need-row" role="button" tabindex="0" data-due="${left}" data-card-id="${ESC(card.id)}" onclick="${open}">
         ${I.tile('card', { size: 'sm' })}
         <div class="cm-row-main"><div class="cm-row-title">${ESC(card.name)}</div><div class="cm-row-sub">${tone ? `<span class="cm-badge ${tone}">${ESC(when)}</span>` : ESC(when)} · ${ESC(dueText)}</div></div>
         <div class="cm-row-value">${FMT(total)}</div>
@@ -5550,7 +5594,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       const badge = overdueCount > 1 ? `<span class="cm-badge expense">ค้าง ${overdueCount} รอบ</span>`
         : lateDays > 0 ? `<span class="cm-badge expense">เลยกำหนด ${lateDays} วัน</span>`
           : `<span class="cm-badge amber">ครบกำหนดวันนี้</span>`
-      return `<div class="cm-row home-need-row mt-recurring-alert" role="button" tabindex="0" onclick="App.openRecurringActions(${MTSafeRender.jsArg(r.id)})">
+      return `<div class="cm-row home-need-row mt-recurring-alert" role="button" tabindex="0" data-due="${-lateDays}" onclick="App.openRecurringActions(${MTSafeRender.jsArg(r.id)})">
         ${I.tile('recurring', { size: 'sm' })}
         <div class="cm-row-main"><div class="cm-row-title mt-recurring-alert-name">${ESC(r.name)}</div><div class="cm-row-sub">${badge} · รายการประจำ</div></div>
         <div class="cm-row-value">${FMT(r.amount)}</div>
@@ -5562,7 +5606,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const netDelta = d.netDelta && !hide ? (() => {
       const v = Number(d.netDelta.delta || 0)
       const tone = v > 0 ? 'up' : v < 0 ? 'down' : 'flat'
-      return `<div class="home-net-delta ${tone}">${v ? `<b>${I.glyph(v > 0 ? 'up' : 'down', 14)}${FMT(Math.abs(v))}</b>จากสิ้นเดือนที่แล้ว` : 'เท่ากับสิ้นเดือนที่แล้ว'}</div>`
+      return `<span class="home-net-delta ${tone}">${v ? `<b>${I.glyph(v > 0 ? 'up' : 'down', 14)}${FMT(Math.abs(v))}</b>จากสิ้นเดือนก่อน` : 'เท่ากับสิ้นเดือนก่อน'}</span>`
     })() : ''
 
     let html = `${S._ledgerIssues?.length ? `<button type="button" class="cm-card home-integrity" onclick="App._showLedgerIssues()">${I.tile('warn', { size: 'sm' })}<span>พบรายการ ${S._ledgerIssues.length} รายการอ้างถึงกระเป๋าที่ไม่มีอยู่แล้ว · แตะเพื่อดูรายละเอียด</span></button>` : ''}
@@ -5576,78 +5620,40 @@ Calc.getUsableMoney = function(wallets, state = null) {
         </div>
       </header>
       ${window.MTAuthSync ? `<div id="mt-sync-strip" role="status">${window.MTAuthSync.syncStripHtml()}</div>` : ''}
-      <div class="home-net home-hero">
-        <div class="home-net-label"><span>สินทรัพย์สุทธิ</span><button type="button" class="home-eye" onclick="App.toggleHideMoney()" aria-label="${hide ? 'แสดงยอดเงิน' : 'ซ่อนยอดเงิน'}" aria-pressed="${hide}">${I.glyph(hide ? 'eyeOff' : 'eye', 18)}</button></div>
-        <div class="cm-hero home-net-value mt-net-value" data-val-key="dashboard-net-worth">${signed(d.netWorth)}</div>
-        ${netDelta}
+      <div class="home-net home-hero" onclick="if(!event.target.closest('button'))App.openUsableMoneySheet()">
+        <div class="home-net-label"><button type="button" class="home-usable" onclick="App.openUsableMoneySheet()" aria-label="เงินพร้อมใช้มาจากไหน"><span>เงินพร้อมใช้</span>${I.glyph('info', 16)}</button><button type="button" class="home-eye" onclick="App.toggleHideMoney()" aria-label="${hide ? 'แสดงยอดเงิน' : 'ซ่อนยอดเงิน'}" aria-pressed="${hide}">${I.glyph(hide ? 'eyeOff' : 'eye', 18)}</button></div>
+        <div class="cm-hero home-net-value mt-net-value" data-val-key="dashboard-usable-cash">${signed(d.usable.net)}</div>
         <div class="home-ptr" aria-live="polite"><svg class="home-ptr-ring" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle class="t" cx="12" cy="12" r="8"/><circle class="a" cx="12" cy="12" r="8" pathLength="50.3" stroke-dasharray="50.3" transform="rotate(-90 12 12)"/></svg><span class="home-ptr-label"></span></div>
-        <div class="home-hero-stats">
-          <button type="button" class="home-usable" onclick="App.showPage('wallets')" aria-label="ดูเงินพร้อมใช้"><span class="home-hero-stat"><span>เงินพร้อมใช้</span><strong data-val-key="dashboard-usable-cash">${signed(d.usableNet)}</strong></span>${I.glyph('chevR', 18)}</button>
-          <button type="button" class="home-hero-debt" onclick="App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-credits')))" aria-label="ดูหนี้สิน"><span class="home-hero-stat"><span>หนี้สิน</span><strong>${FMT(d.debtTotal)}</strong></span>${I.glyph('chevR', 18)}</button>
-        </div>
+        <div class="home-split" aria-hidden="true">${[['free', Math.max(0, d.usable.net)], ['card', d.usable.creditDebt], ['bill', d.usable.upcomingReserved]].filter(([, v]) => v > 0).map(([k, v]) => `<i class="is-${k}" style="--v:${v}"></i>`).join('') || '<i class="is-bill" style="--v:1"></i>'}</div>
+        <div class="home-reserved">${!d.hasWallet ? 'เพิ่มกระเป๋าแรกเพื่อเริ่มคำนวณ' : d.usable.creditDebt > 0 || d.usable.upcomingReserved > 0 ? `กันไว้ ${[d.usable.creditDebt > 0 ? `บัตร ${FMT(d.usable.creditDebt)}` : '', d.usable.upcomingReserved > 0 ? `บิล ${FMT(d.usable.upcomingReserved)}` : ''].filter(Boolean).join(' · ')}` : 'ไม่มีบัตรหรือบิลที่ต้องกันเงินไว้'}</div>
       </div>
-      <section class="home-month">
-        <div class="home-sec-head"><h3>${d.dm === getTHISMONTH() ? 'เดือนนี้' : 'รายรับ–รายจ่าย'}</h3><button type="button" class="home-month-btn" onclick="App.openDashMonthSheet()" aria-label="เลือกเดือน ตอนนี้ ${ESC(mlabel(d.dm))}"><span>${ESC(mlabel(d.dm))}${I.glyph('chevD', 16)}</span></button></div>
-        <div class="cm-card cm-stats home-stats">
-          <div class="cm-stat"><span class="cm-stat-label">รายรับ</span><b class="cm-in">${Number(d.stats.income) > 0 && !hide ? '+' : ''}${FMT(d.stats.income)}</b><span class="cm-caption">${ESC(d.incomeSub)}</span></div>
-          <div class="cm-stat"><span class="cm-stat-label">รายจ่าย</span><b class="cm-out">${out(d.stats.expense)}</b><span class="cm-caption">${ESC(d.expenseSub)}</span></div>
-        </div>
-      </section>
+      ${d.hasWallet ? `<div class="home-tiles">
+        <button type="button" class="cm-card home-tile" onclick="App.setRptView('assets');App.showPage('reports')"><span class="home-tile-label">สินทรัพย์สุทธิ</span><b data-val-key="dashboard-net-worth">${signed(d.netWorth)}</b>${netDelta}</button>
+        <button type="button" class="cm-card home-tile home-hero-debt" onclick="App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-credits')))"><span class="home-tile-label">หนี้สิน</span><b>${FMT(d.debtTotal)}</b></button>
+      </div>` : ''}
       <section class="home-needs" id="home-needs"${hasNeeds ? '' : ' hidden'}>
-        ${sec('ต้องจัดการ')}
+        <div class="home-sec-head"><h3>ต้องจัดการ</h3><button type="button" class="cm-btn text sm home-needs-more" onclick="App.toggleHomeNeeds()" hidden></button></div>
         <div class="cm-card home-needs-list">${cardRows}${recurringRows}</div>
       </section>
-    </section>`
-
-    // ภาพรวม: health / debt / bills, then wallet buckets
-    const stat = (cls, label, value, extra = '') => `<div class="cm-card home-tile ${cls}"${extra}><span class="home-tile-label">${label}</span><b>${value}</b></div>`
-    html += `<section class="home-overview">${sec('ภาพรวม')}
-      <div class="home-tiles home-tiles-2">
-        ${stat('home-health', `${I.glyph('bolt', 16)}สุขภาพการเงิน`, d.health ? `${Math.round(d.health.total)}/100` : '—', !d.health ? '' : ' role="button" tabindex="0" onclick="App._showHealthBreakdown()"')}
-        ${stat('home-bills', `${I.glyph('cal', 16)}บิลค้างจ่าย`, FMT(d.unpaidBillTotal), ' role="button" tabindex="0" onclick="App.openUpcomingBillsScreen(\'pending\')"')}
-      </div>
-      <div class="home-tiles">${d.buckets.map(b => `<button type="button" class="cm-card home-tile home-bucket" onclick="${b.onclick}">${I.tile(b.key, { size: 'sm' })}<b>${FMT(b.value)}</b><span class="home-tile-label">${b.name}</span></button>`).join('')}</div>
-    </section>`
-
-    // Monthly summary (days 1–5)
-    if (d.summary) {
-      const { stats: sumStats, lastMonth } = d.summary
-      const net = Number(sumStats.net || 0)
-      const cats = Calc.getCategoryBreakdown(S.transactions, lastMonth, { type: 'expense', categories: S.categories?.expense || [] }).slice(0, 3)
-      html += `<section class="cm-card home-summary" id="mt-summary-banner">
-        <button type="button" class="home-summary-close" aria-label="ปิด" onclick="App._dismissMonthlySummary(${MTSafeRender.jsArg(lastMonth)})">${I.glyph('x', 18)}</button>
-        <div class="home-summary-head">${I.tile('summary', { size: 'sm' })}<b>สรุปเดือน ${ESC(Calc.monthLabel(lastMonth))}</b></div>
-        <div class="cm-stats">
-          <div class="cm-stat"><span class="cm-stat-label">รายรับ</span><b class="cm-in">${FMT(sumStats.income || 0)}</b></div>
-          <div class="cm-stat"><span class="cm-stat-label">รายจ่าย</span><b class="cm-out">${FMT(sumStats.expense || 0)}</b></div>
-          <div class="cm-stat"><span class="cm-stat-label">${net < 0 ? 'ขาดดุล' : 'ออม'}</span><b class="${net < 0 ? 'cm-out' : 'cm-in'}">${net < 0 ? FMT(Math.abs(net)) : `${Math.round(sumStats.savingsRate || 0)}%`}</b></div>
+      ${d.hasWallet ? `<section class="home-month">
+        <div class="home-sec-head"><h3><button type="button" class="home-month-btn" onclick="App.openDashMonthSheet()" aria-label="เลือกเดือน ตอนนี้ ${ESC(mlabel(d.dm))}">${ESC(mlabel(d.dm))}${I.glyph('chevD', 16)}</button></h3><button type="button" class="cm-btn text sm" onclick="App.setRptMonth(${MTSafeRender.jsArg(d.dm)});App.showPage('reports')">ดูรายงาน</button></div>
+        <div class="cm-card home-month-card">
+          <div class="cm-stats home-stats">
+            <div class="cm-stat"><span class="cm-stat-label">รายรับ</span><b class="cm-in">${Number(d.stats.income) > 0 && !hide ? '+' : ''}${FMT(d.stats.income)}</b><span class="cm-caption">${ESC(d.incomeSub)}</span></div>
+            <div class="cm-stat"><span class="cm-stat-label">รายจ่าย</span><b class="cm-out">${out(d.stats.expense)}</b><span class="cm-caption">${ESC(d.expenseSub)}</span></div>
+          </div>
+          ${homeBudgetRow(d, I)}
+          ${d.summary ? homeLink('home-summary', `สรุปเดือน ${ESC(Calc.monthLabel(d.summary.lastMonth))}`, `รับ ${FMT(d.summary.stats.income || 0)} · จ่าย ${FMT(d.summary.stats.expense || 0)}`, `App._showMonthlySummaryDetail(${MTSafeRender.jsArg(d.summary.lastMonth)});App._dismissMonthlySummary(${MTSafeRender.jsArg(d.summary.lastMonth)})`, I, ' id="mt-summary-banner"') : ''}
+          ${d.health ? homeLink('home-health', `สุขภาพการเงิน ${Math.round(d.health.total)}/100`, ESC(d.health.level?.label || ''), 'App.openHomeHealth()', I) : ''}
         </div>
-        ${cats.length ? `<p class="cm-caption">ใช้มากสุด: ${cats.map(c => `${ESC(c.label)} ${FMT(c.amount)}`).join(' · ')}</p>` : ''}
-        <button type="button" class="cm-btn ghost sm" onclick="App._showMonthlySummaryDetail(${MTSafeRender.jsArg(lastMonth)})">ดูรายละเอียด</button>
-      </section>`
-    }
+      </section>` : ''}
+    </section>`
+    if (!d.hasWallet) return html
 
-    // Budgets (top 3 by % used; `.daily-budget-chip` is refined by its hook)
-    if (d.budgetRows.length) {
-      html += `<section class="home-budgets">${sec('งบประมาณเดือนนี้', 'ดูรายงาน', "App.setRptView('budget');App.showPage('reports')")}<div class="cm-card home-budget-card">${d.budgetRows.map(b => {
-        const pct = Math.min(100, Math.max(0, Number(b.pct) || 0))
-        const tone = b.over ? 'over' : pct > 80 ? 'warn' : 'ok'
-        return `<div class="home-budget-row">
-          <div class="home-budget-head"><span class="home-budget-name">${I.tile(I.iconFor(b, 'budget'), { size: 'sm' })}${ESC(b.label)}</span>${d.dailyChip(b)}</div>
-          <div class="cm-meter ${tone}" role="progressbar" aria-label="${ESC(b.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"><i style="--v:${pct}%"></i></div>
-          <div class="home-budget-foot"><span class="${b.over ? 'cm-out' : ''}">${b.over ? `เกิน ${FMT(b.spent - b.monthlyLimit)}` : `เหลือ ${FMT(b.monthlyLimit - b.spent)}`}</span><span>${FMT(b.spent)} / ${FMT(b.monthlyLimit)}</span></div>
-        </div>`
-      }).join('')}${d.hiddenBudgetCount > 0 ? `<button type="button" class="cm-btn ghost sm home-budget-more" onclick="App.setRptView('budget');App.showPage('reports')">ดูอีก ${d.hiddenBudgetCount} หมวด${d.hiddenOver ? ` · ${d.hiddenOver} เกิน` : ''}</button>` : ''}</div></section>`
-    }
-
-    // Recent, grouped by day
-    html += `<section class="home-recent">${sec('รายการล่าสุด', 'ดูทั้งหมด', "S.txMonth=S.dashMonth||getTHISMONTH();App.showPage('transactions')")}`
+    // Recent: three rows, each with its day
+    html += `<section class="home-recent">${sec('ล่าสุด', 'ดูทั้งหมด', "S.txMonth=S.dashMonth||getTHISMONTH();App.showPage('transactions')")}`
     if (d.recent.length) {
-      const todayStr = getTODAY()
-      const yest = (() => { const x = new Date(); x.setDate(x.getDate() - 1); return _localDateStr(x) })()
-      const groups = []
-      d.recent.forEach(t => { const day = String(t.date || '').slice(0, 10); const g = groups.find(x => x.day === day); g ? g.rows.push(t) : groups.push({ day, rows: [t] }) })
-      html += groups.map(g => `<div class="cm-label tx-date-header">${ESC(g.day === todayStr ? 'วันนี้' : g.day === yest ? 'เมื่อวาน' : (Calc.shortDate ? Calc.shortDate(g.day) : g.day))}</div><div class="cm-card tx-group-card">${g.rows.map(t => App._txRow(t)).join('')}</div>`).join('')
+      html += `<div class="cm-card tx-group-card">${d.recent.map(t => App._txRow(t, { showDate: true })).join('')}</div>`
     } else {
       html += `<div class="cm-card">${App._emptyState('clipboard', 'ยังไม่มีรายการ', 'แตะ + เพิ่มรายการแรก')}</div>`
     }
@@ -5669,11 +5675,9 @@ Calc.getUsableMoney = function(wallets, state = null) {
       : Calc.getNetWorth(S.wallets)
     const expBudgets = Calc.getBudgetProgress(S.transactions, S.budgets, S.categories, dm)
     const recent = [...S.transactions]
-      .filter(t => (t.date || '').startsWith(dm))
+      .filter(t => (t.date || '').startsWith(dm) && String(t.date) <= getTODAY())
       .sort((a,b) => (b.date || '').localeCompare(a.date || ''))
-      .slice(0, 5)
-    const visibleAssets = S.wallets.filter(w => !w.hiddenFromWalletList && w.type !== 'credit')
-    const cryptoSummary = App.getCryptoPortfolioSummary?.() || { holdings: [], totalValueTHB: 0 }
+      .slice(0, 3)
     const currentNetWorth = Calc.getNetWorth ? Calc.getNetWorth(S.wallets) : { net: usable.liquid || 0 }
     const dashboardNetWorth = Number(currentNetWorth.net || 0)
     const alertCards = App.getCreditCardAlertRows(S.wallets.filter(w => !w.hiddenFromWalletList))
@@ -5708,7 +5712,6 @@ Calc.getUsableMoney = function(wallets, state = null) {
       return values.some(v => Math.abs(v) > 0) ? values : []
     })()
 
-    const unpaidBillTotal = Number(usable.upcomingReserved || 0)
     const debtTotal = Number(currentNetWorth.liabilities || usable.creditDebt || 0)
     const prevMonth = Calc.getPreviousMonth?.(dm) || Calc.getMonths?.(2)?.[1] || ''
     const prevMonthly = prevMonth ? Calc.getMonthlyIncomeExpense(S.transactions, prevMonth, S.loans, S.wallets) : null
@@ -5726,27 +5729,23 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const incomeCompareSub = monthCompareSub(stats.income, prevMonthly?.income, 'ยังไม่มีรายรับ')
     const expenseCompareSub = monthCompareSub(stats.expense, prevMonthly?.expense, 'ยังไม่มีรายจ่าย')
 
-    const allBudgets = [...expBudgets].filter(b => Number(b.monthlyLimit || 0) > 0).sort((a, b) => Number(b.pct || 0) - Number(a.pct || 0))
-    const assetTotal = types => visibleAssets.filter(w => types.includes(w.type)).reduce((sum, w) => sum + Number(types.includes('gold') && App._investmentValueTHB ? App._investmentValueTHB(w) : (w.balance || 0)), 0)
+    const budgets = expBudgets.filter(b => Number(b.monthlyLimit || 0) > 0).sort((a, b) => Number(b.pct || 0) - Number(a.pct || 0))
     const calmHtml = renderDashboardCalm({
-      dm, months, stats, greet: v2greet, netWorth: dashboardNetWorth, usableNet: Number(usable.net || 0),
+      dm, months, stats, greet: v2greet, netWorth: dashboardNetWorth,
+      usable: { net: Number(usable.net || 0), creditDebt: Number(usable.creditDebt || 0), upcomingReserved: Number(usable.upcomingReserved || 0) },
+      hasWallet: S.wallets.some(w => !w.hiddenFromWalletList),
       incomeSub: incomeCompareSub, expenseSub: expenseCompareSub,
       alertCards: nearDueCards, recurringDue: isCurrentMonth ? getOverdueRecurring() : [],
-      health, debtTotal, unpaidBillTotal,
+      health, debtTotal,
       netDelta: Calc.getNetWorthMonthDelta?.(S.netWorthSnapshots, dashboardNetWorth, getTODAY()) || null,
-      buckets: [
-        { key: 'cash', name: 'เงินสด', value: assetTotal(['bank', 'cash', 'ewallet']), onclick: "App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-assets')))" },
-        { key: 'invest', name: 'การลงทุน', value: assetTotal(['gold', 'fcd']), onclick: "App.showPage('wallets');requestAnimationFrame(()=>requestAnimationFrame(()=>App._scrollToWalletSection?.('wallet-anchor-invest')))" },
-        { key: 'crypto', name: 'Crypto', value: cryptoSummary.totalValueTHB, onclick: 'App.openCryptoPortfolioDetail()' },
-      ],
       summary: isCurrentMonth ? App._checkMonthlySummary?.() : null,
-      budgetRows: allBudgets.slice(0, 3), hiddenBudgetCount: Math.max(0, allBudgets.length - 3), hiddenOver: allBudgets.slice(3).filter(b => b.over).length, dailyChip,
+      budgets, dailyChip,
       recent,
     })
     const calmTarget = document.getElementById('dashboard-content')
     if (calmTarget) calmTarget.innerHTML = calmHtml
     App._bindTxRows?.('dashboard-content')
-    App._headerB?.('page-dashboard', { title: 'สินทรัพย์สุทธิ', figure: () => moneyFmt(Calc.getNetWorth ? Calc.getNetWorth(S.wallets).net : 0) })
+    App._headerB?.('page-dashboard', { title: 'เงินพร้อมใช้', figure: () => signedMoneyFmt(Calc.getUsableMoney(S.wallets, S).net) })
     try { document.getElementById('meta-theme')?.setAttribute('content', getComputedStyle(document.body).backgroundColor) } catch (_) {}
     window.MTBoot?.mark?.('app.renderDashboard.done', { duration: Math.round((performance.now() - dashboardRenderStart) * 10) / 10, calm: true })
   }
@@ -5810,12 +5809,6 @@ Calc.getUsableMoney = function(wallets, state = null) {
       </div>
       ${overBudget ? `<span class="cm-badge expense ms-over">เกินงบ ${overBudget} หมวด</span>` : ''}
     </div>`
-  }
-
-  App._showHealthBreakdown = function() {
-    const h = App._healthNow()
-    if (!h) return
-    App.showConfirm({ title: 'สุขภาพการเงิน', bodyHtml: true, body: App._healthBreakdownCalmHtml(h), confirmLabel: 'เข้าใจแล้ว', hideCancel: true, onConfirm() {} })
   }
 
   // แสดง popup รายละเอียด orphaned transactions
@@ -22334,22 +22327,21 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     ensurePrivilegesState()
     const container = document.getElementById('dashboard-content')
     if (!container) return
-    container.querySelector('.dashboard-privilege-alerts')?.remove()
+    const list = container.querySelector('#home-needs .home-needs-list')
+    list?.querySelector('.home-privilege-row')?.remove()
     const summary = getPrivilegesSummary()
-    if (!summary.expiringCount) return
-    const calmTop = container.querySelector('.home-calm-top')
-    if (calmTop) {
-      const I = window.MTIcons
-      const block = document.createElement('section')
-      block.className = 'dashboard-privilege-alerts home-privileges'
-      block.innerHTML = `<div class="home-sec-head"><h3>สิทธิ์ใกล้หมดอายุ</h3><button type="button" class="cm-btn text sm" onclick="App.openPrivilegesScreen('expiring')">ดูทั้งหมด ${summary.expiringCount.toLocaleString('en-US')}</button></div>
-        <div class="cm-card">${summary.expiringRows.map(privilege => `<button type="button" class="cm-row dashboard-privilege-row" onclick="App.openPrivilegesScreen('expiring')">
-          ${I.tile(privilegeTypeIcon(privilege), { size: 'sm' })}
-          <span class="cm-row-main"><span class="cm-row-title">${esc(privilege.title)}</span><span class="cm-row-sub">${esc(privilege.platform || privilege.merchant || typeLabel(privilege.type))} · หมดอายุ ${esc(Calc.shortDate ? Calc.shortDate(privilege.expiryDate) : privilege.expiryDate)}</span></span>
-          <span class="cm-row-value">${(App._privilegeSaving?.(privilege) || 0) > 0 ? money(App._privilegeSaving(privilege)) : ''}</span>
-        </button>`).join('')}</div>`
-      ;(container.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', block)
-    }
+    if (!summary.expiringCount || !list) return
+    // One row, after everything that has to be paid.
+    const I = window.MTIcons
+    const first = summary.expiringRows[0]
+    const many = summary.expiringCount > 1
+    const until = `ใช้ได้ถึง ${Calc.shortDate ? Calc.shortDate(first.expiryDate) : first.expiryDate}`
+    list.insertAdjacentHTML('beforeend', `<div class="cm-row home-need-row home-privilege-row" role="button" tabindex="0" data-due="9999" onclick="App.openPrivilegesScreen('expiring')">
+      ${I.tile(privilegeTypeIcon(first), { size: 'sm' })}
+      <div class="cm-row-main"><div class="cm-row-title">${many ? `สิทธิ์ใกล้หมดอายุ ${summary.expiringCount} รายการ` : esc(first.title)}</div><div class="cm-row-sub"><span class="cm-badge amber">${esc(until)}</span>${many ? ` ${esc(first.title)}` : ''}</div></div>
+      <div class="cm-row-value">${!many && (App._privilegeSaving?.(first) || 0) > 0 ? money(App._privilegeSaving(first)) : ''}</div>
+      <button type="button" class="cm-btn sm home-need-pay" onclick="event.stopPropagation();App.openPrivilegesScreen('expiring')">ดู</button>
+    </div>`)
   }
 
   MTScreenHooks.register('dashboard', 'privileges.alerts', function () {
@@ -22588,20 +22580,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   // ── Insight action handlers (global) ─────────────────────
   App.insightDismiss = function(id) {
     InsightEngine.markDismissed(id)
-    document.getElementById('ins-' + id)?.remove()
-    const section = document.querySelector('.ins-dashboard-section')
-    if (section && !section.querySelector('.ins-card')) section.remove()
-    // A third card held back for room takes the freed place.
-    else if (section) App._dedupeHomeInsights?.()
+    App._dropInsight(id)
   }
 
   App.insightSnooze = function(id, days) {
     InsightEngine.snooze(id, days)
-    document.getElementById('ins-' + id)?.remove()
-    const section = document.querySelector('.ins-dashboard-section')
-    if (section && !section.querySelector('.ins-card')) section.remove()
-    // A third card held back for room takes the freed place.
-    else if (section) App._dedupeHomeInsights?.()
+    App._dropInsight(id)
   }
 
   const _INSIGHT_ACTION_MAP = {
@@ -22616,6 +22600,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   App.insightAct = function(id, fn) {
     InsightEngine.markActed(id)
     App.closeReportsCoach?.()
+    App.closeDynamicSheet?.('home-health-sheet')
     if (!fn || typeof fn !== 'string') return
     const direct = _INSIGHT_ACTION_MAP[fn]
     if (direct) { direct(); return }
@@ -22717,51 +22702,46 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       </div>`
   }
 
-  // ── Dashboard: inject insight section ────────────────────
+  // ── Home: insights sit behind the สุขภาพการเงิน row ───────
+  let _homeInsights = []
   MTScreenHooks.register('dashboard', 'insights.summary', function () {
-    _injectDashboardInsights()
+    try { _homeInsights = InsightEngine.getTopN(5, 'dashboard', S) } catch (_) { _homeInsights = [] }
+    App._arrangeHomeNeeds?.()
   }, { priority: 30 })
 
-  function _injectDashboardInsights() {
-    const content = document.getElementById('dashboard-content')
-    if (!content) return
-
-    content.querySelector('.ins-dashboard-section')?.remove()
-
-    let insights = []
-    try { insights = InsightEngine.getTopN(3, 'dashboard', S) } catch(_) { return }
-
-    insights.forEach(ins => { try { InsightEngine.markSeen(ins.id) } catch(_) {} })
-
-    if (!insights.length) return
-
-    // Calm home: no AI bar, so the top two insights show as Calm cards after "ต้องจัดการ".
-    const calmTop = content.querySelector('.home-calm-top')
-    if (!calmTop) return
-    const section = document.createElement('section')
-    section.className = 'ins-dashboard-section home-insights'
-    // Room for two after duplicates of "ต้องจัดการ" rows are dropped.
-    section.innerHTML = `<div class="home-sec-head"><h3>วันนี้ต้องรู้</h3></div>` + insights.map(insightCardCalmHtml).join('')
-    ;(content.querySelector('.home-overview') || calmTop).insertAdjacentElement('afterend', section)
-    App._dedupeHomeInsights()
-  }
-
   // P1-23: a bill or card already in "ต้องจัดการ" (with its pay button) is not
-  // repeated as an insight below it. Runs after either part renders.
-  App._dedupeHomeInsights = function() {
-    const content = document.getElementById('dashboard-content')
-    const section = content?.querySelector('.ins-dashboard-section')
-    if (!section) return
-    const needs = content.querySelector('#home-needs')
-    const billIds = new Set([...(needs?.querySelectorAll('[data-bill-id]') || [])].map(el => el.dataset.billId))
-    const cardIds = new Set([...(needs?.querySelectorAll('[data-card-id]') || [])].map(el => el.dataset.cardId))
-    const cards = [...section.querySelectorAll('.ins-card')]
-    cards.forEach(card => {
-      if ((card.dataset.billId && billIds.has(card.dataset.billId)) || (card.dataset.cardId && cardIds.has(card.dataset.cardId))) card.remove()
-    })
-    section.querySelectorAll('.ins-card').forEach((card, i) => { card.hidden = i >= 2 })
-    if (!section.querySelector('.ins-card:not([hidden])')) section.remove()
+  // repeated as an insight.
+  function homeInsightList() {
+    const needs = document.querySelector('#dashboard-content #home-needs')
+    const ids = attr => new Set([...(needs?.querySelectorAll(`[data-${attr}-id]`) || [])].map(el => el.dataset[`${attr}Id`]))
+    const bills = ids('bill'), cards = ids('card')
+    return _homeInsights.filter(ins => !bills.has(ins.evidence?.billId) && !cards.has(ins.evidence?.cardId)).slice(0, 3)
   }
+
+  App._refreshHomeInsights = function () {
+    const sub = document.querySelector('#dashboard-content .home-health .cm-row-sub')
+    if (!sub) return
+    const list = homeInsightList()
+    const level = App._healthNow?.()?.level?.label || ''
+    sub.textContent = list.length ? `${maskMoneyText(list[0].title)}${list.length > 1 ? ` · อีก ${list.length - 1} เรื่อง` : ''}` : level
+  }
+
+  App.openHomeHealth = function () {
+    const health = App._healthNow?.()
+    const list = homeInsightList()
+    list.forEach(ins => { try { InsightEngine.markSeen(ins.id) } catch (_) {} })
+    App.openDynamicSheet('home-health-sheet', 'สุขภาพการเงิน', `${health ? App._healthBreakdownCalmHtml(health) : ''}${list.length ? `<section class="home-insights"><h3 class="cm-label">วันนี้ต้องรู้</h3>${list.map(insightCardCalmHtml).join('')}</section>` : ''}`)
+  }
+
+  // An insight was dismissed or snoozed: drop its card and its line on home.
+  function dropInsight(id) {
+    document.getElementById('ins-' + id)?.remove()
+    _homeInsights = _homeInsights.filter(ins => ins.id !== id)
+    const section = document.querySelector('#home-health-sheet .home-insights')
+    if (section && !section.querySelector('.ins-card')) section.remove()
+    App._refreshHomeInsights()
+  }
+  App._dropInsight = dropInsight
 
   // Snooze choices in a Calm action sheet instead of a native <select>.
   App.openInsightSnooze = function(id) {
@@ -25087,7 +25067,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const rows = visible ? [...content.querySelectorAll('#home-needs .home-need-row')] : []
     context.metadata.motion = {
       visible,
-      net: content?.querySelector('[data-val-key="dashboard-net-worth"]')?.textContent.trim() || '',
+      net: content?.querySelector('[data-val-key="dashboard-usable-cash"]')?.textContent.trim() || '',
       rows: rows.map((row, i) => ({ key: needKey(row), index: i, clone: row.cloneNode(true) })),
     }
   }, { phase: 'before', priority: 5 })
@@ -25162,8 +25142,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       return
     }
 
-    // Net worth changed (a save, a refresh): roll the new figure in.
-    const hero = content.querySelector('[data-val-key="dashboard-net-worth"]')
+    // The hero figure changed (a save, a refresh): roll the new one in.
+    const hero = content.querySelector('[data-val-key="dashboard-usable-cash"]')
     const now = hero?.textContent.trim() || ''
     if (hero && before.net && now !== before.net && !before.net.includes('*')) m.roll(hero, now, { from: before.net })
   }
@@ -25928,38 +25908,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   // ── 4. Alert dedup ────────────────────────────────────────────────────
 
-  function dedupDashboardAlerts () {
-    const content = document.getElementById('dashboard-content')
-    if (!content) return
-    const upcomingNames = new Set()
-    content.querySelectorAll('.dashboard-upcoming-alerts .mt-alert-row-name').forEach(el => {
-      upcomingNames.add(el.textContent.trim().toLowerCase())
-    })
-    if (!upcomingNames.size) return
-    let removed = 0
-    content.querySelectorAll('.mt-recurring-alert').forEach(alert => {
-      const nameEl = alert.querySelector('.mt-recurring-alert-name')
-      if (nameEl && upcomingNames.has(nameEl.textContent.trim().toLowerCase())) {
-        alert.remove()
-        removed++
-      }
-    })
-    if (removed && !content.querySelectorAll('.mt-recurring-alert').length) {
-      content.querySelectorAll('.sec-title').forEach(title => {
-        if (title.textContent.includes('รายการประจำที่ถึงกำหนด')) title.remove()
-      })
-    }
-  }
-
   // ── 5. Budget daily chip ──────────────────────────────────────────────
   // The chip is computed in renderDashboard from the same budget progress as
   // the budget screen and alerts (installments included), so all three show
   // one number. It used to be recomputed here without installments.
-
-  // Wrap renderDashboard for dedup
-  MTScreenHooks.register('dashboard', 'dashboard.deduplicate-alerts', function () {
-    try { dedupDashboardAlerts() } catch (_) {}
-  }, { priority: 90 })
 
   // ── 6. Budget alert toasts ────────────────────────────────────────────
 

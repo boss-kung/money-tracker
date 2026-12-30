@@ -51,8 +51,8 @@ test('P2-4 no backdrop blur on dialogs, sheets or the update banner (Spec §0)',
   assert.doesNotMatch(ui + style, /--dur-base/)
 })
 
-test('P2-5 home: the bills tile opens bills, "ดูทั้งหมด" keeps the month', () => {
-  assert.match(app, /stat\('home-bills',[^\n]*role="button" tabindex="0" onclick="App\.openUpcomingBillsScreen\(\\'pending\\'\)"/)
+test('P2-5 home: the reserved bills open bills, "ดูทั้งหมด" keeps the month', () => {
+  assert.match(app, /row\('calendar', 'กันไว้จ่ายบิล',[^\n]*"App\.openUpcomingBillsScreen\('pending'\)"\)/)
   assert.match(app, /S\.txMonth=S\.dashMonth\|\|getTHISMONTH\(\);App\.showPage\('transactions'\)/)
   assert.match(read('shortcut_capture.js'), /<div class="cm-row-sub">\$\{review \? `<span class="cm-badge amber">ต้องตรวจเอง \$\{review\}<\/span> ` : ''\}รอตรวจ/)
 })

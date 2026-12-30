@@ -63,7 +63,8 @@ test('no screen puts the gross cash figure under the name เงินพร้�
       if (line.includes('เงินพร้อมใช้')) assert.doesNotMatch(line, /[^.]\bliquid\b|ctx\.liquid|availableCash/, `${file}:${i + 1}`)
     })
   }
-  assert.match(app, /เงินพร้อมใช้<\/span><strong data-val-key="dashboard-usable-cash">\$\{signed\(d\.usableNet\)\}/)
+  assert.match(app, /data-val-key="dashboard-usable-cash">\$\{signed\(d\.usable\.net\)\}/)
+  assert.match(app, /title: 'เงินพร้อมใช้', figure: \(\) => signedMoneyFmt\(Calc\.getUsableMoney\(S\.wallets, S\)\.net\)/)
   assert.match(app, /เงินพร้อมใช้หลังกันบิล \$\{signedMoneyFmt\(summary\.usableNet\)\}/)
   assert.match(app, /เงินพร้อมใช้ <strong>\$\{signedMoneyFmt\(Math\.round\(u\.net\)\)\}/)
 })

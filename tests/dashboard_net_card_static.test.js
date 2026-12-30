@@ -11,6 +11,7 @@ test('dashboard net card exposes approved finance-card regions', () => {
   const requiredAppTokens = [
     'home-net',
     'home-net-value mt-net-value',
+    'home-split',
     'home-usable',
     'home-stats',
     'home-health',
@@ -20,7 +21,7 @@ test('dashboard net card exposes approved finance-card regions', () => {
     'รายรับ',
     'รายจ่าย',
     'หนี้สิน',
-    'บิลค้างจ่าย',
+    'กันไว้จ่ายบิล',
   ]
 
   for (const token of requiredAppTokens) {
