@@ -180,3 +180,93 @@ test('C-35: the app reads the dates the server reads', () => {
     assert.equal(out.value?.transactionDate, item.date, item.text)
   }
 })
+
+test('C-29: equal amounts are a transfer only when the text says so', () => {
+  const C = require('../statement_import_core.js')
+  const wallets = [{ id: 'a', type: 'bank', name: 'SCB' }, { id: 'b', type: 'bank', name: 'KBank' }]
+  const build = (out, inn, more = {}) => C.buildPlan({
+    wallets, mapping: { 'scb:1111': 'a', 'kbank:2222': 'b' }, ownerNames: ['ทดสอบ'],
+    statements: [
+      { accounts: [{ key: 'scb:1111', kind: 'deposit', last4: '1111', rows: [{ date: '2026-12-01', flow: -500, amount: 500, desc: out }] }] },
+      { accounts: [{ key: 'kbank:2222', kind: 'deposit', last4: '2222', rows: [{ date: more.inDate || '2026-12-03', flow: 500, amount: 500, desc: inn }] }] },
+    ], ...more,
+  }).items
+  assert.deepEqual(build('ชำระค่าสินค้า LOTUS', 'รับโอนจาก SCB x9999 นาย สมชาย').map(i => i.type), ['expense', 'income'])
+  const unsure = build('ถอนเงิน', 'รับโอนจาก SCB x9999 นาย สมชาย')
+  assert.deepEqual([unsure.length, unsure[0].type, unsure[0].flags], [1, 'transfer', ['maybe_transfer']])
+  for (const proven of [
+    build('โอนไป KBANK x2222', 'รับโอน'),
+    build('โอนเงิน', 'รับโอนจาก นาย ทดสอบ'),
+    build('โอนเงิน', 'รับโอน', { inDate: '2026-12-01' }),
+  ]) assert.deepEqual([proven.length, proven[0].type, proven[0].flags, proven[0].selected], [1, 'transfer', [], true])
+  const split = build('ถอนเงิน', 'รับโอน', { notTransfers: [unsure[0].rows[0].importKey] })
+  assert.deepEqual(split.map(i => i.type), ['expense', 'income'])
+})
+
+function quickCapture(state) {
+  const vm = require('node:vm')
+  const ctx = { S: state, Intl }
+  ctx.globalThis = ctx
+  vm.createContext(ctx)
+  vm.runInContext(require('node:fs').readFileSync(require('node:path').join(__dirname, '../quick_capture.js'), 'utf8'), ctx)
+  return ctx.MTQuickCapture
+}
+const CATS = { income: [], expense: [['food', 'อาหาร'], ['transport', 'เดินทาง'], ['shopping', 'ช้อปปิ้ง'], ['health', 'สุขภาพ'], ['entertainment', 'บันเทิง'], ['utility', 'ค่าบริการ'], ['education', 'การศึกษา'], ['other_expense', 'อื่นๆ']].map(([id, label]) => ({ id, label })) }
+
+test('C-40: short Thai words do not match inside other words', () => {
+  const QC = quickCapture({ categories: CATS, transactions: [] })
+  const cases = {
+    'ค่าไฟ': 'utility', 'ค่าน้ำประปา': 'utility', 'AIS': 'utility', 'การไฟฟ้านครหลวง': 'utility', 'True Money': '', 'TrueMoney โอน': '',
+    'ที่ชาร์จ': '', 'สายชาร์จมือถือ': '', 'หมอนยางพารา': '', 'ปลายทาง': '', 'เก็บเงินปลายทาง': '', 'ห้านาที': '', 'วินาที': '',
+    'ชาเย็น': 'food', 'ชานม': 'food', 'กาแฟดำ': 'food', 'ข้าวมันไก่': 'food', 'ปลาเผา': 'food', 'หมูกระทะ': 'food', 'ร้านอาหารบ้านสวน': 'food', 'แกงส้ม': 'food',
+    'วินมอเตอร์ไซค์': 'transport', 'Grab': 'transport', 'BTS': 'transport', 'ค่าทางด่วน': 'transport',
+    'หาหมอ': 'health', 'ร้านยา': 'health', 'ทำฟัน': 'health', 'โรงพยาบาลกรุงเทพ': 'health',
+    'Netflix': 'entertainment', 'Shopee': 'shopping', 'เสื้อผ้า': 'shopping',
+  }
+  assert.ok(Object.keys(cases).length >= 30)
+  const wrong = Object.entries(cases).filter(([text, want]) => QC.inferCategoryId(text, 'expense') !== want).map(([text]) => `${text}=${QC.inferCategoryId(text, 'expense')}`)
+  assert.deepEqual(wrong, [])
+})
+
+test('C-40: the last category used for a shop wins over keywords', () => {
+  const QC = quickCapture({ categories: CATS, transactions: [
+    { type: 'expense', merchant: 'Grab', categoryId: 'transport', date: '2026-11-01' },
+    { type: 'expense', merchant: 'grab ', categoryId: 'food', date: '2026-12-01' },
+    { type: 'expense', merchant: 'Grab', categoryId: 'deleted', date: '2026-12-05' },
+  ] })
+  assert.equal(QC.suggestCategoryId({ merchant: 'Grab' }, 'expense'), 'food')
+  assert.equal(QC.suggestCategoryId({ merchant: 'Shopee' }, 'expense'), 'shopping')
+})
+
+test('P-02: an expired token is renewed and asked again; a second 401 keeps the receipt queued', async () => {
+  const path = require('node:path')
+  const file = path.join(__dirname, '../shortcut_capture.js')
+  const run = async renewTo => {
+    const store = new Map()
+    const seen = []
+    const auth = { state: { user: { id: 'u' }, session: { access_token: 'old' } }, ensureFreshSession: async () => { if (renewTo) auth.state.session.access_token = renewTo } }
+    Object.assign(global, {
+      localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k) },
+      MT_SUPABASE_URL: 'https://supabase.example', MT_SUPABASE_ANON_KEY: 'anon', MTAuthSync: auth, MTShortcutCaptureCore: require('../shortcut_capture_core.js'),
+      S: { wallets: [], transactions: [], tx: {} }, App: {}, toast: () => {}, addEventListener: () => {}, document: { addEventListener: () => {}, visibilityState: 'visible' },
+      fetch: async (url, options) => {
+        const token = options.headers.Authorization
+        seen.push(token)
+        const ok = token === 'Bearer new'
+        return { ok, status: ok ? 200 : 401, json: async () => (ok ? { ok: true } : { code: 'unauthorized' }) }
+      },
+    })
+    delete require.cache[require.resolve(file)]
+    const api = require(file)
+    const prefix = fs.readFileSync(file, 'utf8').match(/ACK_PREFIX = '([^']+)'/)[1]
+    store.set(`${prefix}u`, JSON.stringify([{ captureId: 'c1', transactionId: 'shortcut:c1' }]))
+    seen.length = 0
+    const out = await api.retryAcknowledgements()
+    return { out, seen }
+  }
+  const renewed = await run('new')
+  assert.deepEqual(renewed.seen, ['Bearer old', 'Bearer new'])
+  assert.equal(renewed.out.remaining, 0)
+  const stuck = await run('')
+  assert.equal(stuck.out.remaining, 1)
+})

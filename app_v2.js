@@ -5855,15 +5855,20 @@ Calc.getUsableMoney = function(wallets, state = null) {
     })
   }
 
+  // Which month the score's income side is about, when it is not this one.
+  const HEALTH_BASIS = { previous: 'รายรับเดือนนี้ยังเข้าไม่ครบ ใช้เดือนก่อน', average: 'รายรับเดือนนี้ยังเข้าไม่ครบ ใช้ค่าเฉลี่ย' }
+  App._healthBasisText = h => HEALTH_BASIS[h?.incomeBasis] || ''
+
   // Calm Minimal (spec §3.9 dialog): score + one row per part, one button.
   App._healthBreakdownCalmHtml = function (h) {
     const E = MTSafeRender.escapeHtml
     const clamp = n => Math.round(Math.max(0, Math.min(100, Number(n) || 0)))
     const total = clamp(h.total)
     const c = h.components || {}
+    const basis = App._healthBasisText?.(h) || ''
     const rows = [
       ['cash', 'สภาพคล่อง', 'เงินสดและบัญชี เทียบรายจ่าย 3 เดือน', c.liquidity],
-      ['target', 'การออม', 'ออม 20% ของรายรับเดือนนี้ = เต็ม', c.savings],
+      ['target', 'การออม', `ออม 20% ของรายรับ = เต็ม${basis ? ` · ${basis}` : ''}`, c.savings],
       ['card', 'ภาระหนี้', 'หนี้น้อยเทียบรายรับ = คะแนนสูง', c.debt],
       ['budget', 'วินัยงบ', 'ลด 25 ต่อหมวดที่เกินงบ', c.discipline],
       ['invest', 'เป้าหมาย', 'สัดส่วนเป้าหมายที่ยังทันกำหนด', c.goals],
@@ -19795,7 +19800,8 @@ App._pickMerchant = function(name, opts = {}) {
     // wallet list: statements still owed + this cycle so far + installments
     // not yet billed.
     const billingState = App.getCreditCardBillingState?.(card)
-    const statementDebt = r2((billingState?.payableStatements || []).reduce((sum, row) => sum + Math.max(0, Number(row.balanceDue || 0)), 0))
+    const owedStatements = (billingState?.payableStatements || []).filter(row => Number(row.balanceDue || 0) > 0)
+    const statementDebt = r2(owedStatements.reduce((sum, row) => sum + Number(row.balanceDue || 0), 0))
     const cycleDebt = r2(Math.max(0, postedOwed - statementDebt))
     const totalDebt = r2(Math.max(0, postedOwed) + committedInstallments)
     const debtPart = (label, value, sub = '') => `<div class="cc-debt-part"><span class="cc-debt-label">${label}${sub ? `<small>${sub}</small>` : ''}</span><b class="cm-num">${money(value)}</b></div>`
@@ -19823,6 +19829,7 @@ App._pickMerchant = function(name, opts = {}) {
           <div class="cc-ink-top"><span>${paid ? 'ไม่มียอดต้องชำระ' : `ครบกำหนด ${esc(thaiDate(due.dateStr))}`}</span><span class="cm-badge ${status.cls}">${status.text}</span></div>
           <span class="cc-ink-label">ยอดใบแจ้งยอด</span>
           <div class="cm-hero md cc-ink-amount">${money(dueAmount)}</div>
+          ${owedStatements.length > 1 ? `<span class="cc-ink-all">รวมค้างทุกรอบ ${money(statementDebt)} · ${owedStatements.length} รอบ</span>` : ''}
           ${strip}
           <button type="button" class="cm-btn cc-ink-pay" onclick="App.openCCPay(${jsArg(cardId)}, '', ${jsArg(due?.statementId || '')})">ชำระบัตร</button>
           <span class="cc-ink-cycle">ตัดรอบวันที่ ${esc(statementText)}</span>
@@ -23494,7 +23501,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       return ans('health', 'สุขภาพการเงิน',
         `คะแนนรวม <strong>${Math.round(h.total)}/100 · ${esc(h.level.label)}</strong><br>`
         + `สภาพคล่อง ${h.components.liquidity.toFixed(0)} · การออม ${h.components.savings.toFixed(0)} · หนี้ ${h.components.debt.toFixed(0)}<br>`
-        + `วินัยงบ ${h.components.discipline.toFixed(0)} · เป้าหมาย ${h.components.goals.toFixed(0)} · ความยืดหยุ่น ${h.components.resilience.toFixed(0)}`)
+        + `วินัยงบ ${h.components.discipline.toFixed(0)} · เป้าหมาย ${h.components.goals.toFixed(0)} · ความยืดหยุ่น ${h.components.resilience.toFixed(0)}`
+        + (App._healthBasisText?.(h) ? `<br>${esc(App._healthBasisText(h))}` : ''))
     }
 
     if (intent === 'behavior') {

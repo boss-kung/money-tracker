@@ -13,7 +13,7 @@
     { ids: ['food','อาหาร','eatery','restaurant','meal','กินดื่ม'],
       words: ['กาแฟ','ชา','ข้าว','อาหาร','ก๋วยเตี๋ยว','ส้มตำ','ผัดไทย','ต้มยำ','ข้าวมัน',
               'ราดหน้า','มาม่า','สเต็ก','พิซซ่า','เบอร์เกอร์','ซูชิ','ชาบู','บุฟเฟต์',
-              'โจ๊ก','ขนม','เค้ก','ไอศกรีม','ก๋วยจั๊บ','ลาบ','แกง','กะเพรา','ผัด',
+              'โจ๊ก','ขนม','เค้ก','ไอศกรีม','ก๋วยจั๊บ','ลาบ','แกง','แกงส้ม','แกงเขียวหวาน','แกงจืด','ต้มจืด','หมูปิ้ง','หมูทอด','ไก่ทอด','ไก่ย่าง','ปลาเผา','ปลาทู','กะเพรา','ผัด',
               'ต้ม','ย่าง','ปลา','หมู','ไก่','กุ้ง','ซีฟู้ด','บะหมี่','สลัด',
               'แซนวิช','คาเฟ่','cafe','coffee','milk tea','ชานม','ร้านอาหาร'] },
     { ids: ['transport','การเดินทาง','travel','commute','เดินทาง'],
@@ -25,11 +25,11 @@
       words: ['netflix','spotify','youtube','disney','hbo','prime','ดูหนัง','โรงหนัง',
               'เกม','steam','concert','คอนเสิร์ต','cinema','major','sf','game',
               'playstation','xbox','nintendo','twitch','karaoke','คาราโอเกะ'] },
-    { ids: ['utilities','ค่าสาธารณูปโภค','bill','สาธารณูปโภค'],
-      words: ['ค่าไฟ','ค่าน้ำ','ค่าอินเทอร์เน็ต','internet','ais','dtac','true','nt',
+    { ids: ['utilities','utility','ค่าสาธารณูปโภค','bill','สาธารณูปโภค'],
+      words: ['ค่าไฟ','ค่าน้ำ','การไฟฟ้า','การประปา','ทรูมูฟ','truemove','3bb','ค่าอินเทอร์เน็ต','internet','ais','dtac','true','nt',
               'ค่าโทรศัพท์','ค่าโทร','ค่าเน็ต','wifi','electricity','water','pea','mea','pwa'] },
     { ids: ['health','สุขภาพ','medical','ยารักษาโรค'],
-      words: ['ร้านยา','ค่ายา','ซื้อยา','หมอ','โรงพยาบาล','คลินิก','ฟัน','แว่น','วิตามิน','ออกกำลัง',
+      words: ['ร้านยา','ค่ายา','ซื้อยา','หมอ','โรงพยาบาล','คลินิก','ฟัน','ทำฟัน','ทันตกรรม','ทันตแพทย์','แว่น','วิตามิน','ออกกำลัง',
               'ฟิตเนส','gym','hospital','pharmacy','เภสัช','พยาบาล','ตรวจสุขภาพ','นวด','spa'] },
     { ids: ['shopping','ช้อปปิ้ง','retail','การช้อปปิ้ง'],
       words: ['shopee','lazada','amazon','ห้าง','central','สยาม','มาบุญครอง','mbk',
@@ -46,11 +46,32 @@
       const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`).test(lower)
     }
-    return lower.includes(w)
+    if (w.length > SHORT_THAI) return lower.includes(w)
+    return thaiWordIn(lower, w)
+  }
+
+  // Thai has no spaces, so a short word turns up inside others: "ชา" in
+  // "ที่ชาร์จ", "ปลา" in "ปลายทาง", "หมอ" in "หมอน". Up to this many letters it
+  // must stand on the word breaks the browser finds.
+  const SHORT_THAI = 5
+  let thaiWords
+  function thaiWordIn(text, word) {
+    if (thaiWords === undefined) {
+      try { thaiWords = new Intl.Segmenter('th', { granularity: 'word' }) } catch (_) { thaiWords = null }
+    }
+    if (!text.includes(word)) return false
+    if (!thaiWords) return true
+    const breaks = new Set([text.length])
+    for (const part of thaiWords.segment(text)) breaks.add(part.index)
+    for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) {
+      if (breaks.has(at) && breaks.has(at + word.length)) return true
+    }
+    return false
   }
 
   function inferCategoryId(text, type) {
-    const lower = String(text || '').toLowerCase()
+    // "True Money" is how something was paid, not the phone bill.
+    const lower = String(text || '').toLowerCase().replace(/true\s*money/g, ' ')
     if (!lower.trim()) return ''
     const cats  = (type === 'income' ? S.categories?.income : S.categories?.expense) || []
 
@@ -68,10 +89,27 @@
     return ''
   }
 
+  // What this shop was filed under last time beats any keyword.
+  function suggestCategoryId({ merchant = '', description = '' } = {}, type = 'expense') {
+    const kind = type === 'income' ? 'income' : 'expense'
+    const name = String(merchant || '').trim().toLowerCase()
+    if (name) {
+      const known = new Set((S.categories?.[kind] || []).map(c => c.id))
+      let last = null
+      for (const t of S.transactions || []) {
+        if (t?.type !== kind || !known.has(t.categoryId) || String(t.merchant || '').trim().toLowerCase() !== name) continue
+        if (!last || String(t.date) >= String(last.date)) last = t
+      }
+      if (last) return last.categoryId
+    }
+    return inferCategoryId(`${merchant || ''} ${description || ''}`, type)
+  }
+
   // Shared suggestions for Shortcut review; merchant lookup reads the current catalog.
   globalThis.MTQuickCapture = Object.freeze({
     inferCategoryId,
     matchMerchant: (text, merchants = S.merchants || []) => _buildMerchantLookup(merchants)(text),
+    suggestCategoryId,
   })
 
   // ── Phonetic helpers for Tier 4 matching ─────────────────

@@ -1266,6 +1266,7 @@ html.ui-v2.dark {
 .ui-v2 .cc-ink { display: grid; gap: 6px; margin: 8px 0 12px; padding: 18px; border-radius: 20px; background: var(--card-ink); color: var(--on-card-ink); }
 .ui-v2 .cc-ink-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 14px; }
 .ui-v2 .cc-ink-label,
+.ui-v2 .cc-ink-all,
 .ui-v2 .cc-ink-cycle { font-size: 12.5px; opacity: .72; }
 .ui-v2 .cc-ink .cc-ink-amount { color: inherit; white-space: normal; overflow-wrap: anywhere; }
 .ui-v2 .cc-ink-cycle { text-align: center; }
