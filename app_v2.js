@@ -1,3 +1,4 @@
+/* GENERATED from src/app/*.js by scripts/build-app.js. Edit the parts, not this file. */
 /* ============================================================
    Feature flags
    BNPL is temporarily hidden from the UI (workflow rework pending).
