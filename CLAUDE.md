@@ -155,7 +155,7 @@ style="--wallet-color:#EE4D2D"
 
 ### Tabs, plan and settings
 
-The tab bar is หน้าหลัก · รายการ · กระเป๋า · วางแผน · รายงาน. Route `plan` is `App.renderPlan`; route `more` is the settings page (`App.renderMore`), opened from the avatar (`App._avatarSlot()`) and not in the tab bar. Rows live in `App._moreCardSections` (shown in กระเป๋า), `_morePlanSections` (plan tab) and `_moreSettingsSections`; the settings search covers all three.
+The tab bar is หน้าหลัก · รายการ · กระเป๋า · วางแผน · รายงาน. Route `plan` is `App.renderPlan`; route `more` is the settings page (`App.renderMore`), opened from the avatar (`App._avatarSlot()`) and not in the tab bar. Rows live in `App._moreCardSections` (shown in กระเป๋า), `_morePlanSections` (plan tab), `_moreInsightSections` (รายงาน › สุขภาพ) and `_moreSettingsSections`; the settings search covers all four. Report views belong to the groups in `RPT_GROUPS`; a view that is not first in its group is a detail with its own Back layer.
 
 ### Demo vs Production
 

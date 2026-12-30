@@ -29,7 +29,7 @@ test('trend and calendar share the Calm report helpers', () => {
   assert.match(trendRender, /render\(\) \{ renderTrendCalm\(App\._rptCalm\) \}/, 'trend renders straight to Calm')
   assert.ok(!/_rptCalm\??\.on|isCalmReports|spcal-/.test(app), 'no Calm/legacy fork or legacy calendar left')
   assert.match(app, /selectedExtension\.render\(\)\n\s*rptCalmMountHead\(reportViews\)/, 'extension views get the Calm head')
-  assert.match(app, /rptCalmSettle\(content\.querySelector\('\.rpt-hero'\)\?\.textContent \|\| ''\)/, 'Header B figure follows the extension hero')
+  assert.match(app, /rptCalmSettle\(content\.querySelector\('\.rpt-hero, \.hb-score > b'\)\?\.textContent \|\| ''\)/, 'Header B figure follows the extension hero')
 })
 
 test('trend: diverging category chart, then 6-month summary, then monthly list', () => {
@@ -61,7 +61,7 @@ test('one Calm insight card serves home and the coach sheet', () => {
   assert.match(card, /I\.tile\(SEV_TILE\[ins\.severity\] \|\| 'sparkle'/)
   noEmoji(card, 'Calm insight card')
   assert.doesNotMatch(app, /function insightCardHtml\(/, 'the wrapper is gone')
-  assert.match(app, /วันนี้ต้องรู้<\/h3>\$\{list\.map\(insightCardCalmHtml\)/, 'home uses the shared card')
+  assert.match(app, /วันนี้ต้องรู้<\/h3><\/div>\$\{list\.map\(insightCardCalmHtml\)/, 'the health report uses the shared card')
 })
 
 test('AI Coach sheet: Calm header, primary card, other insights; actions kept', () => {

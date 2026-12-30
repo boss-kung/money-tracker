@@ -1191,7 +1191,7 @@ let S = {
 
   // Reports
   rptMonth: getTHISMONTH(),
-  rptView: 'assets',
+  rptView: 'expense',
 
   // Misc
   selectedTxId: null,
@@ -1800,6 +1800,7 @@ const App = {
     // Leaving the page settles a pending undo; its bar would follow otherwise (P1-14).
     if (page !== S.page) App._commitPendingUndo?.()
     App._trackSettingsPage(S.page, page)
+    App._trackReportDetail?.(page)
     S.page = page
     // The app never reopens on the settings page.
     try { if (page !== 'more') localStorage.setItem('mt_last_page', page) } catch (_) {}
@@ -5711,7 +5712,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         <div class="cm-card home-needs-list">${cardRows}${recurringRows}</div>
       </section>
       ${d.hasWallet ? `<section class="home-month">
-        <div class="home-sec-head"><h3><button type="button" class="home-month-btn" onclick="App.openDashMonthSheet()" aria-label="เลือกเดือน ตอนนี้ ${ESC(mlabel(d.dm))}">${ESC(mlabel(d.dm))}${I.glyph('chevD', 16)}</button></h3><button type="button" class="cm-btn text sm" onclick="App.setRptMonth(${MTSafeRender.jsArg(d.dm)});App.showPage('reports')">ดูรายงาน</button></div>
+        <div class="home-sec-head"><h3><button type="button" class="home-month-btn" onclick="App.openDashMonthSheet()" aria-label="เลือกเดือน ตอนนี้ ${ESC(mlabel(d.dm))}">${ESC(mlabel(d.dm))}${I.glyph('chevD', 16)}</button></h3><button type="button" class="cm-btn text sm" onclick="App.setRptView('expense');App.setRptMonth(${MTSafeRender.jsArg(d.dm)});App.showPage('reports')">ดูรายงาน</button></div>
         <div class="cm-card home-month-card">
           <div class="cm-stats home-stats">
             <div class="cm-stat"><span class="cm-stat-label">รายรับ</span><b class="cm-in">${Number(d.stats.income) > 0 && !hide ? '+' : ''}${FMT(d.stats.income)}</b><span class="cm-caption">${ESC(d.incomeSub)}</span></div>
@@ -7988,20 +7989,61 @@ Calc.getUsableMoney = function(wallets, state = null) {
   // then chart → summary (md) → breakdown in every built-in view. The
   // ความมั่งคั่ง view folds into สินทรัพย์ (same snapshots, same range).
   // Extension views (trend, calendar) keep their body under the Calm head.
-  const RPT_CURRENT_STATE = new Set(['assets', 'credit'])
+  const RPT_CURRENT_STATE = new Set(['assets', 'credit', 'health'])
   const rptShade = i => [1, 0.7, 0.5, 0.34, 0.22, 0.14][Math.min(i, 5)]
   const rptPrevMonth = m => { const [y, mo] = String(m).split('-').map(Number); const d = new Date(y, mo - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }
   const rptShortMonth = m => String(Calc.monthLabel(m) || '').split(' ')[0]
   const rptShortDate = s => (Calc.shortDate ? Calc.shortDate(s) : s)
   const rptPct = pct => `${Math.abs(Number(pct || 0)) >= 10 ? Math.abs(Number(pct || 0)).toFixed(0) : Math.abs(Number(pct || 0)).toFixed(1)}%`
 
+  // Three groups instead of one long strip (r273, U-09). The first view of a
+  // group is its page; the others open from its rows, so every view is two taps away.
+  const RPT_GROUPS = [
+    { label: 'ใช้จ่าย', views: ['expense', 'income', 'cashflow', 'budget', 'trend', 'calendar'] },
+    { label: 'สินทรัพย์', views: ['assets', 'credit'] },
+    { label: 'สุขภาพ', views: ['health'] },
+  ]
+  const rptGroup = view => RPT_GROUPS.find(g => g.views.includes(view)) || RPT_GROUPS[0]
+  App._rptIsDetail = view => rptGroup(view).views[0] !== view
+  App.closeReportDetail = () => App.setRptView(rptGroup(S.rptView).views[0])
+  // Back leaves a detail before it leaves the page.
+  App._trackReportDetail = function (page = S.page) {
+    if (page === 'more') return // settings opened on top of it
+    const open = page === 'reports' && App._rptIsDetail(S.rptView)
+    if (open === !!App._rptLayer) return
+    App._rptLayer = open
+    if (open) App._backLayers?.push()
+    else App._backLayers?.pop()
+  }
+
+  const RPT_DRILL = {
+    income: ['salary', 'แหล่งรายได้และสัดส่วน'],
+    cashflow: ['transfer', 'เงินเข้าเทียบเงินออก 6 เดือน'],
+    budget: ['budget', 'ใช้ไปเทียบงบที่ตั้ง'],
+    trend: ['invest', 'หมวดที่เปลี่ยนจากเดือนก่อน'],
+    calendar: ['calendar', 'ใช้จ่ายรายวัน'],
+    credit: ['card', 'ยอดถึงกำหนดและยอดผ่อน'],
+  }
+  function rptDrill(views, values = {}) {
+    const I = window.MTIcons
+    const group = rptGroup(S.rptView)
+    const rows = views.filter(([v]) => v !== group.views[0] && rptGroup(v) === group)
+    return rptSection('ดูเพิ่ม', `<div class="cm-card rpt-list rpt-drill">${rows.map(([v, l]) => {
+      const [tile, sub] = RPT_DRILL[v] || ['summary', '']
+      return `<button type="button" class="cm-row" data-view="${esc(v)}" onclick="App.setRptView(${MTSafeRender.jsArg(v)})">${I.tile(tile, { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title">${esc(l)}</span>${sub ? `<span class="cm-row-sub">${esc(sub)}</span>` : ''}</span>${values[v] ? `<span class="cm-row-value">${values[v]}</span>` : ''}<span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
+    }).join('')}</div>`)
+  }
+
   function rptCalmHead(views) {
     const view = S.rptView
+    const group = rptGroup(view)
+    const detail = App._rptIsDetail(view)
+    const title = detail ? (views.find(([v]) => v === view) || [])[1] || 'รายงาน' : 'รายงาน'
     const monthSeg = RPT_CURRENT_STATE.has(view) ? '' : `<div class="cm-seg scroll rpt-month-seg" role="group" aria-label="เลือกเดือน">${Calc.getMonths(36).map(m => `<button type="button" aria-pressed="${m === S.rptMonth}" onclick="App.setRptMonth(${MTSafeRender.jsArg(m)})">${esc(Calc.monthLabel(m))}</button>`).join('')}</div>`
     return `<header class="rpt-head">
-      <div class="page-title-row"><h1 class="cm-title">รายงาน</h1>${App._avatarSlot()}</div>
+      <div class="page-title-row">${detail ? `<button type="button" class="wallet-head-btn more-back" aria-label="กลับไป${esc(group.label)}" onclick="App.closeReportDetail()">${window.MTIcons.glyph('chevL', 22)}</button>` : ''}<h1 class="cm-title">${esc(title)}</h1>${App._avatarSlot()}</div>
+      <div class="cm-seg rpt-view-seg" role="group" aria-label="กลุ่มรายงาน">${RPT_GROUPS.map(g => `<button type="button" data-view="${g.views[0]}" aria-pressed="${g === group}" onclick="App.setRptView('${g.views[0]}')">${g.label}</button>`).join('')}</div>
       ${monthSeg}
-      <div class="cm-seg scroll rpt-view-seg" role="group" aria-label="มุมมองรายงาน">${views.map(([v, l]) => `<button type="button" data-view="${esc(v)}" aria-pressed="${v === view}" onclick="App.setRptView(${MTSafeRender.jsArg(v)})">${esc(String(l).replace(/\p{Extended_Pictographic}️?\s*/gu, ''))}</button>`).join('')}</div>
     </header>`
   }
   function rptCalmSettle(figure) {
@@ -8017,7 +8059,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
     if (!content) return
     content.querySelector(':scope > .rpt-head')?.remove()
     content.insertAdjacentHTML('afterbegin', rptCalmHead(views))
-    rptCalmSettle(content.querySelector('.rpt-hero')?.textContent || '')
+    rptCalmSettle(content.querySelector('.rpt-hero, .hb-score > b')?.textContent || '')
   }
 
   // Charts (spec §3.8): neutral bars/lines, one highlighted period,
@@ -8057,7 +8099,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
   }
   const rptChart = (title, chart, right = '', foot = '') => `<section class="cm-card rpt-chart"><div class="rpt-chart-head"><span class="cm-caption">${esc(title)}</span>${right}</div>${chart}${foot}</section>`
   const rptLegend = items => `<div class="rpt-legend">${items.map(([cls, text]) => `<span><i class="rpt-key ${cls}"></i>${esc(text)}</span>`).join('')}</div>`
-  const rptSummary = ({ label, hero, caption = '', stats = [], ring = '' }) => `<section class="rpt-summary">${ring ? '<div class="rpt-summary-top"><div class="rpt-summary-main">' : ''}<span class="cm-stat-label">${esc(label)}</span><div class="cm-hero md rpt-hero">${hero}</div>${caption ? `<p class="cm-caption rpt-summary-caption">${caption}</p>` : ''}${ring ? `</div>${ring}</div>` : ''}${stats.length ? `<div class="cm-card cm-stats rpt-stats">${stats.map(([l, v, cls = '']) => `<div class="cm-stat"><span class="cm-stat-label">${esc(l)}</span><b class="cm-num${cls ? ` ${cls}` : ''}">${v}</b></div>`).join('')}</div>` : ''}</section>`
+  const rptSummary = ({ label, hero, caption = '', stats = [], ring = '' }) => `<section class="rpt-summary">${ring ? '<div class="rpt-summary-top"><div class="rpt-summary-main">' : ''}${hero ? `<span class="cm-stat-label">${esc(label)}</span><div class="cm-hero md rpt-hero">${hero}</div>` : ''}${caption ? `<p class="cm-caption rpt-summary-caption">${caption}</p>` : ''}${ring ? `</div>${ring}</div>` : ''}${stats.length ? `<div class="cm-card cm-stats rpt-stats">${stats.map(([l, v, cls = '']) => `<div class="cm-stat"><span class="cm-stat-label">${esc(l)}</span><b class="cm-num${cls ? ` ${cls}` : ''}">${v}</b></div>`).join('')}</div>` : ''}</section>`
   const rptSection = (title, body, action = '') => `<section class="rpt-sec"><div class="rpt-sec-head"><h3>${esc(title)}</h3>${action}</div>${body}</section>`
   const rptEmpty = (key, title, desc, action = '') => `<div class="cm-card rpt-empty">${App._emptyState(key, title, desc)}${action}</div>`
   function rptCatRows(rows, total) {
@@ -8399,6 +8441,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         caption: delta === null ? '' : `<span class="${delta >= 0 ? 'cm-in' : 'cm-out'}">${delta >= 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${money(Math.abs(delta))}</span> จากต้นช่วง`,
         stats: [['สินทรัพย์', money(ab.assets)], ['หนี้สิน', money(ab.liabilities)]],
       })
+      html += rptDrill(d.views, { credit: money(d.creditSummary.totals.statementDue) })
       html += coach
       const assetRows = [
         ['cash', 'เงินสด / ธนาคาร / E-Wallet', ab.cash],
@@ -8419,10 +8462,15 @@ Calc.getUsableMoney = function(wallets, state = null) {
       const count = d.expenseBreakdown.reduce((sum, r) => sum + Number(r.count || 0), 0)
       heroFigure = out(monthly.expense)
       html += rptSummary({
-        label: `รายจ่าย ${Calc.monthLabel(month)}`,
-        hero: heroFigure,
-        caption: cmp(d.comparison.expensePctChange, false),
+        // The monthly chart already reads out this month's total and change.
+        ...(RPT_EXP_MODES.some(([v]) => v !== 'month' && v === S.rptExpChart)
+          ? { label: `รายจ่าย ${Calc.monthLabel(month)}`, hero: heroFigure, caption: cmp(d.comparison.expensePctChange, false) } : {}),
         stats: [['เฉลี่ยต่อวัน', money(d.elapsedDays > 0 ? monthly.expense / d.elapsedDays : 0)], ['จำนวนรายการ', `${count}`]],
+      })
+      html += rptDrill(d.views, {
+        income: money(monthly.income),
+        cashflow: signed(monthly.netCashflow),
+        budget: d.totalBudget > 0 ? `${Math.round(d.totalBudgetSpent / d.totalBudget * 100)}%` : 'ยังไม่ตั้ง',
       })
       html += coach
       html += rptSection('ตามหมวดหมู่', d.expenseBreakdown.length ? rptCatMeter(d.expenseBreakdown, monthly.expense) : rptEmpty('summary', 'ไม่มีข้อมูลหมวดหมู่', 'เพิ่มรายการพร้อมหมวดหมู่เพื่อดูการกระจาย'), d.expenseBreakdown.length ? '<span class="cm-caption rpt-meter-note">แตะหมวดเพื่อไฮไลต์</span>' : '')
@@ -8577,7 +8625,17 @@ Calc.getUsableMoney = function(wallets, state = null) {
       totalBudget, totalBudgetSpent, budgetRemaining, avgDailySpend, suggestedDailyBudget,
     })
   }
-  App.setRptView = function(v) { S.rptView = v; App.renderReports() }
+  App.setRptView = function(v) {
+    // A row opens its view from the top; Back returns to where the row was.
+    const box = document.getElementById('reports-content')
+    const from = S.rptView
+    const back = App._rptIsDetail(from) && !App._rptIsDetail(v) && rptGroup(from) === rptGroup(v)
+    if (App._rptIsDetail(v) && !App._rptIsDetail(from)) App._rptScroll = box?.scrollTop || 0
+    S.rptView = v
+    App.renderReports()
+    if (box && from !== v) box.scrollTop = back ? App._rptScroll || 0 : 0
+    App._trackReportDetail()
+  }
   App.setRptMonth = function(m) {
     S.rptMonth = m
     if (S.page === 'reports' && /^\d{4}-\d{2}$/.test(String(m || ''))) {
@@ -22778,7 +22836,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   App.insightAct = function(id, fn) {
     InsightEngine.markActed(id)
     App.closeReportsCoach?.()
-    App.closeDynamicSheet?.('home-health-sheet')
     if (!fn || typeof fn !== 'string') return
     const direct = _INSIGHT_ACTION_MAP[fn]
     if (direct) { direct(); return }
@@ -22904,18 +22961,51 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     sub.textContent = list.length ? `${maskMoneyText(list[0].title)}${list.length > 1 ? ` · อีก ${list.length - 1} เรื่อง` : ''}` : level
   }
 
-  App.openHomeHealth = function () {
-    const health = App._healthNow?.()
-    const list = homeInsightList()
-    list.forEach(ins => { try { InsightEngine.markSeen(ins.id) } catch (_) {} })
-    App.openDynamicSheet('home-health-sheet', 'สุขภาพการเงิน', `${health ? App._healthBreakdownCalmHtml(health) : ''}${list.length ? `<section class="home-insights"><h3 class="cm-label">วันนี้ต้องรู้</h3>${list.map(insightCardCalmHtml).join('')}</section>` : ''}`)
+  // One place for the score (r273, U-08): the สุขภาพ group of the reports.
+  App.openHomeHealth = function () { App.setRptView('health'); App.showPage('reports') }
+
+  // The lowest part, when it needs a look, with the screen that can change it.
+  const HEALTH_FIX = {
+    liquidity: ['สภาพคล่อง', 'ดูกระเป๋า', "App.showPage('wallets')"],
+    savings: ['การออม', 'ดูเงินเข้าออก', "App.setRptView('cashflow')"],
+    debt: ['ภาระหนี้', 'ดูบัตร/หนี้', "App.setRptView('credit')"],
+    discipline: ['วินัยงบ', 'ดูงบ', 'App.openBudgetScreen()'],
+    goals: ['เป้าหมาย', 'ดูเป้าหมาย', 'App.openGoalsScreen()'],
+    resilience: ['ความยืดหยุ่น', 'ดูบิลที่จะถึง', "App.showPage('plan')"],
+  }
+  function healthWeakestHtml(health) {
+    const [key, score] = Object.keys(HEALTH_FIX)
+      .map(k => [k, Math.round(Math.max(0, Math.min(100, Number(health.components?.[k]) || 0)))])
+      .sort((a, b) => a[1] - b[1])[0]
+    if (score >= 70) return ''
+    const [name, action, onclick] = HEALTH_FIX[key]
+    return `<button type="button" class="cm-banner info" onclick="${onclick}">${MTIcons.glyph('info', 20)}<span>คะแนนต่ำสุดคือ${name} ${score}/100</span><b>${action}</b></button>`
+  }
+
+  App._reportViewExtensions ||= {}
+  App._reportViewExtensions.health = {
+    label: 'สุขภาพ',
+    render() {
+      const content = document.getElementById('reports-content')
+      if (!content) return
+      const health = App._healthNow?.()
+      try { _homeInsights = InsightEngine.getTopN(5, 'dashboard', S) } catch (_) { _homeInsights = [] }
+      const list = homeInsightList()
+      if (S.page === 'reports') list.forEach(ins => { try { InsightEngine.markSeen(ins.id) } catch (_) {} })
+      const rows = App._moreInsightSections?.() || []
+      content.innerHTML = `<div class="rpt-body rpt-view-health">
+        ${health ? `<section class="cm-card pad">${App._healthBreakdownCalmHtml(health)}</section>${healthWeakestHtml(health)}` : App._rptCalm.empty('summary', 'ยังไม่มีคะแนนสุขภาพการเงิน', 'เริ่มบันทึกรายรับรายจ่ายเพื่อดูคะแนน')}
+        ${list.length ? `<section class="rpt-sec home-insights"><div class="rpt-sec-head"><h3>วันนี้ต้องรู้</h3></div>${list.map(insightCardCalmHtml).join('')}</section>` : ''}
+        ${rows.map(sec => App._rptCalm.section(sec.title, `<div class="cm-card more-card">${sec.rows.map(row => App._moreRowHtml(row)).join('')}</div>`)).join('')}
+      </div>`
+    },
   }
 
   // An insight was dismissed or snoozed: drop its card and its line on home.
   function dropInsight(id) {
     document.getElementById('ins-' + id)?.remove()
     _homeInsights = _homeInsights.filter(ins => ins.id !== id)
-    const section = document.querySelector('#home-health-sheet .home-insights')
+    const section = document.querySelector('#reports-content .home-insights')
     if (section && !section.querySelector('.ins-card')) section.remove()
     App._refreshHomeInsights()
   }
@@ -23877,12 +23967,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const learning = FinanceIntelligence.learningEngine(ctx)
     const health = App._healthNow()
     const actions = FinanceIntelligence.loadActionLog()
-    const memoryCount = FinanceIntelligence.loadMemory().length
     const score = Math.round(Number(learning.learningScore || 0))
     const focus = [['resilience', 'เงินสำรอง / ความมั่นคง'], ['goals', 'เป้าหมาย'], ['debt', 'ลดหนี้'], ['growth', 'เติบโตสินทรัพย์']]
     const style = [['gentle', 'นุ่มนวล'], ['balanced', 'สมดุล'], ['direct', 'ตรงไปตรงมา']]
     const current = style.some(([v]) => v === p.coachingStyle) ? p.coachingStyle : 'balanced'
-    const tool = (tile, title, sub, onclick) => `<button type="button" class="cm-row" onclick="${onclick}">${I.tile(tile)}<div class="cm-row-main"><div class="cm-row-title">${esc(title)}</div>${sub ? `<div class="cm-row-sub">${esc(sub)}</div>` : ''}</div><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
     App.openSubScreen(`${finHeadCalm('ผู้ช่วยส่วนตัว')}
       <div class="sub-scroll fin-calm">
         <div class="cm-card pad fin-identity">
@@ -23907,12 +23995,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
             <div class="cm-seg" role="group" aria-labelledby="coach-style-label">${style.map(([v, l]) => `<button type="button" aria-pressed="${v === current}" onclick="App._coachStyleCalm(this, '${v}')">${l}</button>`).join('')}</div>
           </div>
           <button type="button" class="cm-btn fin-save" onclick="App.saveFinanceCoachProfile()">บันทึก</button>
-        </div>
-        ${finSectionC('เครื่องมือผู้ช่วย')}
-        <div class="cm-card fin-list">
-          ${tool('summary', 'ภาพรวมการเงิน', 'เงินสิ้นเดือน · สิ่งที่ควรดูวันนี้', 'App.openFinanceSummary()')}
-          ${tool('review', 'รีวิวรายเดือน', monthC(now()), 'App.openMonthlyReview()')}
-          ${tool('memory', 'ความจำการเงิน', memoryCount ? `${memoryCount} เหตุการณ์` : 'บันทึกเดือนที่ไม่ปกติ', 'App.openFinancialMemory()')}
         </div>
         ${finSectionC('สิ่งที่เคยให้ระบบทำ')}
         ${actions.length ? `<div class="cm-card fin-list">${actions.slice(0, 3).map(r => finActionRowCalm(r, 'hub')).join('')}</div>
@@ -25697,19 +25779,6 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   App._reportViewExtensions.calendar = {
     label: 'ปฏิทิน',
     render() {
-      const months = Calc.getMonths(6)
-      const monthEl = document.getElementById('report-month-chips')
-      const viewEl  = document.getElementById('report-view-chips')
-      if (monthEl) monthEl.innerHTML = months.map(m =>
-        `<button class="chip${m === S.rptMonth ? ' active' : ''}" onclick="App.setRptMonth('${m}')">${esc(Calc.monthLabel(m))}</button>`
-      ).join('')
-      if (viewEl) viewEl.innerHTML = [
-        ['assets','สินทรัพย์'],['expense','ใช้จ่าย'],['income','รายรับ'],
-        ['cashflow','กระแสเงินสด'],['credit','บัตร/หนี้'],['budget','งบประมาณ'],
-        ['trend','แนวโน้ม'],['calendar','ปฏิทิน'],
-      ].map(([v, l]) =>
-        `<button class="chip${S.rptView === v ? ' active' : ''}" data-view="${v}" onclick="App.setRptView('${v}')">${l}</button>`
-      ).join('')
       const content = document.getElementById('reports-content')
       if (content) content.innerHTML = renderSpendCalendar(S.rptMonth)
     },
@@ -25782,10 +25851,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   // (App.renderPlan); they are listed here so search still finds them.
   App._morePlanSections = function () {
     const budgetCount = (S.budgets || []).length + (S.incomeBudgets || []).length
-    const brief = App.getCachedFinanceBrief?.()
-    if (!brief) App.scheduleFinanceBriefRefresh?.('plan-render')
     const lifePlanCount = FinanceIntelligence.loadLifePlans().length
-    const actionCount = FinanceIntelligence.loadActionLog().length
     const splitBillCount = (() => { try { return SbStore.loadBills().length } catch (_) { return 0 } })()
     const loans = (() => {
       const list = (typeof LoanStore !== 'undefined') ? LoanStore.outstanding() : []
@@ -25809,11 +25875,23 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         { icon: 'split', label: 'หารบิล', value: splitBillCount ? `${splitBillCount} บิล` : '', onclick: "App.ensureFeatureAndCall('advanced','openSplitBillScreen')" },
         { icon: 'loan', label: 'ให้ยืมเงิน', value: loans, onclick: "App.ensureFeatureAndCall('advanced','openLoansScreen')" },
         { icon: 'people', label: 'เงินที่แชร์กับคนอื่น', onclick: 'App.openSharedFinanceDashboard()' }
-      ] },
+      ] }
+    ]
+  }
+
+  // The สุขภาพ group of the reports: everything that sums up or answers.
+  App._moreInsightSections = function () {
+    const brief = App.getCachedFinanceBrief?.()
+    if (!brief) App.scheduleFinanceBriefRefresh?.('health-render')
+    const actionCount = FinanceIntelligence.loadActionLog().length
+    const memoryCount = FinanceIntelligence.loadMemory().length
+    return [
       { key: 'insight', title: 'สรุปและผู้ช่วย', rows: [
-        { id: 'finance-summary-row', icon: 'summary', label: 'ภาพรวมการเงิน', desc: brief?.headline || 'กำลังอัปเดต', value: brief?.alerts?.length ? `${brief.alerts.length} เรื่อง` : '', keepValue: true, onclick: 'App.openFinanceSummary()' },
         { icon: 'chat', label: 'ถามได้เลย', desc: 'ถามเรื่องการเงินของคุณ', onclick: 'App.openAskMyMoney()' },
-        { icon: 'memory', label: 'ประวัติย้อนหลัง', desc: 'เทรนด์รายจ่ายรายเดือน', onclick: 'App.openFeatureHistory()' },
+        { id: 'finance-summary-row', icon: 'summary', label: 'ภาพรวมการเงิน', desc: brief?.headline || 'กำลังอัปเดต', value: brief?.alerts?.length ? `${brief.alerts.length} เรื่อง` : '', keepValue: true, onclick: 'App.openFinanceSummary()' },
+        { icon: 'review', label: 'รีวิวรายเดือน', desc: 'ออมได้เท่าไร ใช้ไปกับอะไร', onclick: 'App.openMonthlyReview()' },
+        { icon: 'invest', label: 'ประวัติย้อนหลัง', desc: 'เทรนด์รายจ่ายรายเดือน', onclick: 'App.openFeatureHistory()' },
+        { icon: 'memory', label: 'ความจำการเงิน', desc: 'บันทึกเดือนที่ไม่ปกติ', value: memoryCount ? `${memoryCount} เหตุการณ์` : '', onclick: 'App.openFinancialMemory()' },
         { icon: 'sparkle', label: 'ผู้ช่วยส่วนตัว', desc: 'ปรับสไตล์ผู้ช่วย + ดูประวัติที่ทำ', value: actionCount ? `${actionCount}` : '', onclick: 'App.openCoachingHub()' }
       ] }
     ]
@@ -25986,7 +26064,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     // Rows that moved to other tabs: hidden here until a search matches one.
     // They carry no id, so a value update only ever finds the row on its own page.
-    const elsewhere = [...App._moreCardSections().map(sec => ({ ...sec, title: 'ในแท็บกระเป๋า' })), { title: 'ในแท็บวางแผน', rows: App._morePlanSections().flatMap(sec => sec.rows) }]
+    const elsewhere = [...App._moreCardSections().map(sec => ({ ...sec, title: 'ในแท็บกระเป๋า' })), { title: 'ในแท็บวางแผน', rows: App._morePlanSections().flatMap(sec => sec.rows) }, { title: 'ในแท็บรายงาน › สุขภาพ', rows: App._moreInsightSections().flatMap(sec => sec.rows) }]
       .map(sec => App._moreSectionHtml({ ...sec, rows: sec.rows.map(r => ({ ...r, id: '' })) })).join('')
     // A sync in the background repaints this page: keep what is being typed.
     const typed = content.querySelector('#more-search')
@@ -26969,7 +27047,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       return
     }
     // A link to another page also arrives here; its own hash decides where to go.
-    if (S.page === 'more' && ['', 'more'].includes(parseAppHashRoute().page)) App.closeSettings()
+    if (S.page === 'more' && ['', 'more'].includes(parseAppHashRoute().page)) { App.closeSettings(); return }
+    if (S.page === 'reports' && App._rptLayer && ['', 'reports'].includes(parseAppHashRoute().page)) App.closeReportDetail()
   }
 
   // Shared with the modal manager below: layers that are not overlays or the
