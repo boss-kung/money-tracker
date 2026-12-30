@@ -9,7 +9,7 @@ const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
 const css = read('ui_v2.css')
 
 test('compact controls carry an invisible hit area', () => {
-  for (const sel of ['.cm-btn.sm', '.cm-btn.mini', '.cm-chip', '.chip', '.more-tab-btn', '.cm-seg > button', '.type-tab', '.calc-op-btn', '.flag-pill', '.tx-seek-btn', 'button.color-swatch', '.toggle', '.tx-merchant-clear', '.cc-pay-clear-btn', '.cm-toggle']) {
+  for (const sel of ['.cm-btn.sm', '.cm-btn.mini', '.cm-chip', '.chip', '.cm-seg > button', '.type-tab', '.calc-op-btn', '.flag-pill', '.tx-seek-btn', 'button.color-swatch', '.toggle', '.tx-merchant-clear', '.cc-pay-clear-btn', '.cm-toggle']) {
     const at = css.indexOf(`.ui-v2 ${sel}::before`)
     assert.ok(at > 0, sel)
     assert.match(css.slice(at, css.indexOf('}', at)), /content: ""; position: absolute; inset: -\d/, sel)

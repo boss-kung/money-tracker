@@ -153,6 +153,10 @@ style="--wallet-color:#EE4D2D"
 - `openWalletDetail` — all other wallets, shows transaction list
 - BNPL wallets currently fall into `openWalletDetail` — no BNPL-specific detail screen exists yet
 
+### Tabs, plan and settings
+
+The tab bar is หน้าหลัก · รายการ · กระเป๋า · วางแผน · รายงาน. Route `plan` is `App.renderPlan`; route `more` is the settings page (`App.renderMore`), opened from the avatar (`App._avatarSlot()`) and not in the tab bar. Rows live in `App._moreCardSections` (shown in กระเป๋า), `_morePlanSections` (plan tab) and `_moreSettingsSections`; the settings search covers all three.
+
 ### Demo vs Production
 
 `App.openDemoApp()` navigates to `/demo/index.html` which loads different script versions. When testing changes to `index.html`, navigate directly to `http://localhost:8765/index.html`.

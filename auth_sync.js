@@ -2126,7 +2126,14 @@
     const email = state.user?.email || storageLoad().email || 'Google'
     const st = syncStatus()
     const badge = st ? `<i class="sync-badge is-${st.tone}" aria-hidden="true">${st.glyph ? root.MTIcons?.glyph(st.glyph, 12) || '' : ''}</i>` : ''
-    return `<button class="mt-account-button acct-calm-button" type="button" aria-label="บัญชีและการกู้ข้อมูล${st ? ` · ${esc(st.title)}` : ''}" data-mt-auth-action="open-account"><span>${esc(accountInitial(email))}</span>${badge}</button>`
+    return `<button class="mt-account-button acct-calm-button" type="button" aria-label="บัญชีและตั้งค่า${st ? ` · ${esc(st.title)}` : ''}" data-mt-auth-action="open-settings"><span>${esc(accountInitial(email))}</span>${badge}</button>`
+  }
+
+  // First row of the settings page: who is signed in and how the data is.
+  function accountCardHtml() {
+    const email = state.user?.email || storageLoad().email || 'Google'
+    const st = syncStatus()
+    return `<button type="button" class="cm-row more-row acct-card" data-mt-auth-action="open-account" data-keywords="account recovery key sync บัญชี กู้ข้อมูล ซิงก์ ออกจากระบบ ลบบัญชี รหัสกู้ข้อมูล"><span class="acct-calm-avatar" aria-hidden="true">${esc(accountInitial(email))}</span><span class="cm-row-main"><span class="cm-row-title">${esc(email)}</span><span class="cm-row-sub">บัญชีและการกู้ข้อมูล${st ? ` · <b class="acct-card-sync is-${st.tone}">${esc(st.title)}</b>` : ''}</span></span><span class="cm-chev">${root.MTIcons?.glyph('chevR', 18) || ''}</span></button>`
   }
 
   // One line under the home header, only while something needs knowing.
@@ -2153,6 +2160,7 @@
       setHtml(document.querySelector?.('#mt-action-sheet .sync-sheet'), syncSheetBody())
       setHtml(document.getElementById('mt-sync-strip'), syncStripHtml())
       document.querySelectorAll?.('.mt-account-slot').forEach(slot => setHtml(slot, accountMenuHtml()))
+      setHtml(document.querySelector?.('.mt-account-card'), accountCardHtml())
     } catch (error) { console.warn('[MTAuthSync] status refresh failed', error?.message || error) }
   }
 
@@ -2429,6 +2437,7 @@
         confirmSignOut()
       }
       if (action === 'toggle-account-menu') toggleAccountMenu()
+      if (action === 'open-settings') root.App?.showPage?.('more')
       if (action === 'open-account') showAccountScreen()
       if (action === 'open-sync') openSyncSheet()
       if (action === 'export-backup') {
@@ -2556,6 +2565,7 @@
   const api = {
     createVaultFromLocalData,
     accountMenuHtml,
+    accountCardHtml,
     syncStatus,
     syncStripHtml,
     openSyncSheet,

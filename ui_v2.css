@@ -876,15 +876,21 @@ html.ui-v2.dark {
    Calm Minimal — More (docs/UI_DESIGN_SPEC.md §4.8) · App._renderMoreCalm
    ════════════════════════════════════════════════════════════════════════════ */
 .ui-v2 .more-calm { padding: 0 0 32px; }
-.ui-v2 .more-calm-header { position: static; margin: 0; padding: 0; background: transparent; }
-.ui-v2 .more-calm-header .more-title-row { padding: 8px 0 14px; }
+.ui-v2 .page-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ui-v2 .more-title-row { display: flex; align-items: center; justify-content: flex-start; gap: 4px; padding: 8px 0 14px; }
+.ui-v2 .more-back { margin-left: -10px; }
+.ui-v2 .mt-account-card { margin-bottom: 14px; }
+.ui-v2 .more-row > .acct-calm-avatar { grid-area: lead; }
+.ui-v2 .acct-card-sync { font-weight: 700; color: var(--income); }
+.ui-v2 .acct-card-sync.is-busy { color: var(--primary); }
+.ui-v2 .acct-card-sync.is-warn { color: var(--amber); }
+.ui-v2 .more-calm:not(.is-searching) .more-elsewhere { display: none; }
 .ui-v2 .cm-search { position: relative; }
 .ui-v2 .cm-search > .cm-gl { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--muted-2); pointer-events: none; }
 .ui-v2 .cm-search > .cm-input { padding-left: 42px; padding-right: 46px; }
 .ui-v2 .cm-search > .cm-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .ui-v2 .cm-search > .search-clear-btn { right: 6px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; color: var(--muted-2); }
 .ui-v2 .cm-search > .search-clear-btn[hidden] { display: none; }
-.ui-v2 .more-calm .more-tab-strip { margin-top: 14px; }
 .ui-v2 .cm-row-value.meta { font-size: 14px; font-weight: 400; color: var(--muted-2); }
 .ui-v2 .more-calm .more-row { cursor: pointer; }
 /* Settings rows: icon · title · value · chevron on one line. When the text is large
@@ -904,7 +910,6 @@ html.ui-v2.dark {
 .ui-v2 .more-data-status { margin: 8px 4px 0; }
 .ui-v2 .more-lock-now { width: 100%; margin-top: 12px; }
 .ui-v2 .more-reset-all { display: flex; margin: 24px auto 0; }
-.ui-v2 .more-calm .ob-more-hint { margin-top: 14px; }
 .ui-v2 .more-calm-footer { display: grid; justify-items: center; gap: 6px; padding: 32px 0 8px; text-align: center; color: var(--text); }
 .ui-v2 .more-calm-footer > b { margin-top: 6px; font-size: 16px; }
 .ui-v2 .more-calm-footer > a { text-decoration: underline; text-underline-offset: 2px; }
@@ -912,8 +917,25 @@ html.ui-v2.dark {
 .ui-v2 .more-calm.is-searching .more-lock-now,
 .ui-v2 .more-calm.is-searching .more-reset-all,
 .ui-v2 .more-calm.is-searching .more-data-status,
-.ui-v2 .more-calm.is-searching .more-calm-footer,
-.ui-v2 .more-calm.is-searching .ob-more-hint { display: none; }
+.ui-v2 .more-calm.is-searching .more-calm-footer { display: none; }
+
+/* ════════════════════════════════════════════════════════════════════════
+   Calm Minimal — Plan tab (docs/UI_DESIGN_SPEC.md §4.8) · App.renderPlan
+   ════════════════════════════════════════════════════════════════════════ */
+.ui-v2 .plan-calm { padding: 0 0 32px; }
+.ui-v2 .plan-calm > .page-title-row { padding: 8px 0 14px; }
+.ui-v2 .plan-due { display: grid; gap: 2px; }
+.ui-v2 .plan-sec { margin-top: 22px; }
+.ui-v2 .plan-sec .cm-card + .cm-card { margin-top: 10px; }
+.ui-v2 .plan-none { margin: 0 4px 10px; }
+.ui-v2 .plan-empty { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ui-v2 .plan-empty .cm-row-sub { white-space: normal; }
+.ui-v2 .plan-empty .cm-btn { flex: none; width: auto; }
+.ui-v2 .plan-budgets { display: grid; gap: 14px; }
+.ui-v2 .plan-budget { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; font-size: 15px; color: var(--text); }
+.ui-v2 .plan-budget > .cm-meter { flex: 1 0 100%; margin-top: 6px; }
+.ui-v2 .plan-goal .cm-meter { display: block; margin: 8px 0 4px; }
+.ui-v2 .plan-calm .ob-more-hint { margin-top: 20px; }
 
 /* ════════════════════════════════════════════════════════════════════════════
    Calm Minimal — Appearance (docs/UI_DESIGN_SPEC.md §4.10) · App.openAppearanceScreen
@@ -1476,6 +1498,8 @@ html.ui-v2.dark {
    Calm Minimal — Transactions page (spec §4.2) · renderTransactions under the flag
    ════════════════════════════════════════════════════════════════════════════ */
 .ui-v2 .tx-calm-head { display: grid; gap: 10px; }
+.ui-v2 .tx-title-row { display: flex; align-items: center; gap: 4px; }
+.ui-v2 .tx-title-row > .tx-calm-titlebar { flex: 1; min-width: 0; }
 .ui-v2 #tx-list-content > .tx-top-pblur { position: sticky; top: 0; display: block; height: 28px; margin-bottom: -28px; opacity: 0; transition: opacity var(--dur-med) var(--ease); }
 .ui-v2 #tx-list-content.is-scrolled > .tx-top-pblur { opacity: 1; }
 .ui-v2 .tx-calm-titlebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
@@ -1494,8 +1518,8 @@ html.ui-v2.dark {
 .ui-v2 .tx-seek-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .ui-v2 .tx-seek > .tx-compact-search > .cm-input { flex: 1; min-width: 0; min-height: 42px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 16px; opacity: 0; transition: opacity var(--dur-fast) var(--ease); }
 .ui-v2 .tx-seek.is-open > .tx-compact-search > .cm-input { opacity: 1; transition-delay: 120ms; }
-.ui-v2 .tx-seek > .tx-compact-search > .cm-input:focus { box-shadow: none; }
-.ui-v2 .tx-seek > .tx-compact-search > .mt-search-clear { position: static; flex: none; width: 40px; height: 40px; transform: none; display: grid; place-items: center; border-radius: 999px; color: var(--muted-2); }
+.ui-v2 .tx-seek > .tx-compact-search > #tx-search:focus { box-shadow: none !important; }
+.ui-v2 .tx-seek > .tx-compact-search > .mt-search-clear { inset: auto; flex: none; width: 40px; height: 40px; transform: none; display: grid; place-items: center; border-radius: 999px; color: var(--muted-2); }
 .ui-v2 .tx-seek > .tx-compact-search > .mt-search-clear[hidden] { display: none; }
 .ui-v2 #page-transactions.is-seeking .tx-calm-totals,
 .ui-v2 #page-transactions.is-seeking .tx-chart,
@@ -3572,7 +3596,6 @@ html.ui-v2.dark {
 .ui-v2 :where(.cm-btn.mini),
 .ui-v2 :where(.cm-chip),
 .ui-v2 :where(.chip),
-.ui-v2 :where(.more-tab-btn),
 .ui-v2 :where(.type-tab),
 .ui-v2 :where(.calc-op-btn),
 .ui-v2 :where(.flag-pill),
@@ -3582,8 +3605,7 @@ html.ui-v2.dark {
 .ui-v2 .cm-btn.sm::before,
 .ui-v2 .cm-btn.mini::before,
 .ui-v2 .cm-chip::before,
-.ui-v2 .chip::before,
-.ui-v2 .more-tab-btn::before { content: ""; position: absolute; inset: -5px -3px; }
+.ui-v2 .chip::before { content: ""; position: absolute; inset: -5px -3px; }
 .ui-v2 .cc-detail-calm .cm-label .cm-btn::before,
 .ui-v2 .ins-card-calm .ins-snooze-btn::before,
 .ui-v2 .fin-calm .fin-weekly .cm-chip::before,

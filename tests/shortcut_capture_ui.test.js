@@ -32,7 +32,6 @@ test('inbox and token settings use hooks, escaped review disclosure, and confirm
 })
 
 test('Shortcut settings stay visible before the deferred capture feature loads', () => {
-  assert.match(app, /shortcut-token-settings/)
   assert.match(app, /เชื่อมต่อ iOS Shortcut/)
   assert.match(app, /รูปแบบแจ้งเตือนธนาคาร/)
   assert.match(app, /ensureFeatureAndCall\('capture'/)

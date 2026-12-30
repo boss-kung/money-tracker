@@ -80,10 +80,14 @@ function harness({ answer = null, remoteVersion = 2, decryptFails = false, pushF
   return { api, context, downloads, localBackups, patches, asked, screens, applied: () => applied, closed: () => closed, saved: () => JSON.parse(storage.get('mt_auth_sync_state')) }
 }
 
-test('the avatar opens the account screen with the same actions as the old menu', () => {
+test('the avatar opens settings, whose first row opens the account screen', () => {
   const h = harness()
   const button = h.api.accountMenuHtml()
-  assert.match(button, /data-mt-auth-action="open-account"/)
+  assert.match(button, /data-mt-auth-action="open-settings"/)
+  assert.match(source, /if \(action === 'open-settings'\) root\.App\?\.showPage\?\.\('more'\)/)
+  const card = h.api.accountCardHtml()
+  assert.match(card, /data-mt-auth-action="open-account"/)
+  assert.match(card, /บัญชีและการกู้ข้อมูล/, 'search finds it by its old name')
   assert.doesNotMatch(button, /mt-account-menu-popover/, 'no floating menu under the flag')
   assert.match(source, /if \(action === 'open-account'\) showAccountScreen\(\)/)
   assert.match(source, /<h2>บัญชีและการกู้ข้อมูล<\/h2><\/div><div class="sub-scroll acct-calm">/)

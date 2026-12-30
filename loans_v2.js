@@ -443,7 +443,7 @@
     }
     _draft = null
     _editLoanId = null
-    if (typeof S !== 'undefined' && S.page === 'more') App.renderMore?.()
+    if (typeof S !== 'undefined' && S.page === 'plan') App.renderPlan?.()
   }
 
   App._loanDeleteConfirm = function (id) {
@@ -458,7 +458,7 @@
         LoanStore.delete(id)
         if (typeof toast === 'function') toast('ลบแล้ว', 'success')
         App.openLoansScreen()
-        if (typeof S !== 'undefined' && S.page === 'more') App.renderMore?.()
+        if (typeof S !== 'undefined' && S.page === 'plan') App.renderPlan?.()
       },
     })
   }
@@ -508,7 +508,7 @@
       })
     }
     _repDraft = null
-    if (typeof S !== 'undefined' && S.page === 'more') App.renderMore?.()
+    if (typeof S !== 'undefined' && S.page === 'plan') App.renderPlan?.()
   }
 
   App._loanDeleteRepayment = function (loanId, repId) {

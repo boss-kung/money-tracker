@@ -149,17 +149,17 @@
   <link rel="preload" href="./assets/fonts/LINESeedSansTH_Rg.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="./assets/fonts/LINESeedSansTH_Bd.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="preload" href="./assets/icon-180.png" as="image">
-  <link rel="preload" href="style_v2.css?v=2026.12.30-calm-r270" as="style">
+  <link rel="preload" href="style_v2.css?v=2026.12.30-calm-r271" as="style">
   <link
     id="mt-main-css"
     rel="stylesheet"
-    href="style_v2.css?v=2026.12.30-calm-r270"
+    href="style_v2.css?v=2026.12.30-calm-r271"
     media="print"
     onload="this.media='all';window.MTBootCssReady=true;window.MTBoot?.mark?.('css.main.loaded')"
     onerror="window.MTBootCssReady=true;window.MTBoot?.mark?.('css.main.error')"
   >
-  <noscript><link rel="stylesheet" href="style_v2.css?v=2026.12.30-calm-r270"></noscript>
-  <link rel="stylesheet" href="ui_v2.css?v=2026.12.30-calm-r270">
+  <noscript><link rel="stylesheet" href="style_v2.css?v=2026.12.30-calm-r271"></noscript>
+  <link rel="stylesheet" href="ui_v2.css?v=2026.12.30-calm-r271">
   <style>
     /* Transactions header: breathing room */
     #page-transactions .page-header {
@@ -216,6 +216,11 @@
     <div class="page-scroll" id="reports-content" style="padding-top:16px"></div>
   </div>
 
+  <div class="page" id="page-plan">
+    <div class="page-scroll" id="plan-content" style="padding-top:0"></div>
+  </div>
+
+  <!-- Settings: opened from the avatar, not from the tab bar -->
   <div class="page" id="page-more">
     <div class="page-scroll" id="more-content" style="padding-top:0"></div>
   </div>
@@ -234,13 +239,13 @@
       <svg class="cm-gl" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><rect opacity=".32" x="3" y="5.5" width="18" height="14" rx="3.5"/><rect x="13.5" y="10.5" width="7.5" height="5" rx="2.5"/></svg>
       <span>กระเป๋า</span>
     </button>
+    <button class="nav-btn" data-tab="plan">
+      <svg class="cm-gl" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><rect opacity=".32" x="3.5" y="5" width="17" height="15.5" rx="3"/><rect x="3.5" y="5" width="17" height="4.5" rx="2"/><rect x="7" y="2.8" width="2" height="4.4" rx="1"/><rect x="15" y="2.8" width="2" height="4.4" rx="1"/></svg>
+      <span>วางแผน</span>
+    </button>
     <button class="nav-btn" data-tab="reports">
       <svg class="cm-gl" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><rect opacity=".32" x="3.5" y="3.5" width="17" height="17" rx="4"/><rect x="7" y="12" width="2.4" height="5" rx="1.2"/><rect x="10.8" y="8" width="2.4" height="9" rx="1.2"/><rect x="14.6" y="10" width="2.4" height="7" rx="1.2"/></svg>
       <span>รายงาน</span>
-    </button>
-    <button class="nav-btn" data-tab="more">
-      <svg class="cm-gl" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false"><rect opacity=".32" x="3.5" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2.2"/><rect opacity=".32" x="13" y="13" width="7.5" height="7.5" rx="2.2"/></svg>
-      <span>เพิ่มเติม</span>
     </button>
   </nav>
 
@@ -331,26 +336,26 @@
 
 </div><!-- #app -->
 
-<script defer src="release_manifest.js?v=2026.12.30-calm-r270"></script>
-<script defer src="sample-data_v2.js?v=2026.12.30-calm-r270"></script>
-<script defer src="thai_bank_holidays.js?v=2026.12.30-calm-r270"></script>
-<script defer src="storage_v2.js?v=2026.12.30-calm-r270"></script>
-<script defer src="safe_render.js?v=2026.12.30-calm-r270"></script>
-<script defer src="state_commit.js?v=2026.12.30-calm-r270"></script>
-<script defer src="tombstones.js?v=2026.12.30-calm-r270"></script>
-<script defer src="ledger.js?v=2026.12.30-calm-r270"></script>
-<script defer src="balance_reconcile_core.js?v=2026.12.30-calm-r270"></script>
-<script defer src="screen_hooks.js?v=2026.12.30-calm-r270"></script>
-<script defer src="derived_runtime.js?v=2026.12.30-calm-r270"></script>
-<script defer src="calculations.js?v=2026.12.30-calm-r270"></script>
-<script defer src="icons_v2.js?v=2026.12.30-calm-r270"></script>
-<script defer src="motion_v2.js?v=2026.12.30-calm-r270"></script>
-<script defer src="toast_v2.js?v=2026.12.30-calm-r270"></script>
-<script defer src="sounds_v2.js?v=2026.12.30-calm-r270"></script>
-<script defer src="ai_insights.js?v=2026.12.30-calm-r270"></script>
-<script defer src="finance_intelligence.js?v=2026.12.30-calm-r270"></script>
-<script defer src="ask_my_money_core.js?v=2026.12.30-calm-r270"></script>
-<script defer src="notification_config.js?v=2026.12.30-calm-r270"></script>
+<script defer src="release_manifest.js?v=2026.12.30-calm-r271"></script>
+<script defer src="sample-data_v2.js?v=2026.12.30-calm-r271"></script>
+<script defer src="thai_bank_holidays.js?v=2026.12.30-calm-r271"></script>
+<script defer src="storage_v2.js?v=2026.12.30-calm-r271"></script>
+<script defer src="safe_render.js?v=2026.12.30-calm-r271"></script>
+<script defer src="state_commit.js?v=2026.12.30-calm-r271"></script>
+<script defer src="tombstones.js?v=2026.12.30-calm-r271"></script>
+<script defer src="ledger.js?v=2026.12.30-calm-r271"></script>
+<script defer src="balance_reconcile_core.js?v=2026.12.30-calm-r271"></script>
+<script defer src="screen_hooks.js?v=2026.12.30-calm-r271"></script>
+<script defer src="derived_runtime.js?v=2026.12.30-calm-r271"></script>
+<script defer src="calculations.js?v=2026.12.30-calm-r271"></script>
+<script defer src="icons_v2.js?v=2026.12.30-calm-r271"></script>
+<script defer src="motion_v2.js?v=2026.12.30-calm-r271"></script>
+<script defer src="toast_v2.js?v=2026.12.30-calm-r271"></script>
+<script defer src="sounds_v2.js?v=2026.12.30-calm-r271"></script>
+<script defer src="ai_insights.js?v=2026.12.30-calm-r271"></script>
+<script defer src="finance_intelligence.js?v=2026.12.30-calm-r271"></script>
+<script defer src="ask_my_money_core.js?v=2026.12.30-calm-r271"></script>
+<script defer src="notification_config.js?v=2026.12.30-calm-r271"></script>
 <script>
   // Optional but recommended for reliable Thai gold-price sync.
   // Paste your Google Apps Script Web App URL here after deploying the Gold Traders proxy.
@@ -375,14 +380,14 @@
     document.head.appendChild(manifestLink)
   }
 </script>
-<script defer src="app_lock.js?v=2026.12.30-calm-r270"></script>
-<script defer src="feature_loader.js?v=2026.12.30-calm-r270"></script>
-<script defer src="credit_card_cycles.js?v=2026.12.30-calm-r270"></script>
-<script defer src="bnpl.js?v=2026.12.30-calm-r270"></script>
-<script defer src="crypto_vault.js?v=2026.12.30-calm-r270"></script>
-<script defer src="auth_sync.js?v=2026.12.30-calm-r270"></script>
-<script defer src="gold_market.js?v=2026.12.30-calm-r270"></script>
-<script defer src="upcoming_obligations.js?v=2026.12.30-calm-r270"></script>
-<script defer src="app_v2.js?v=2026.12.30-calm-r270"></script>
+<script defer src="app_lock.js?v=2026.12.30-calm-r271"></script>
+<script defer src="feature_loader.js?v=2026.12.30-calm-r271"></script>
+<script defer src="credit_card_cycles.js?v=2026.12.30-calm-r271"></script>
+<script defer src="bnpl.js?v=2026.12.30-calm-r271"></script>
+<script defer src="crypto_vault.js?v=2026.12.30-calm-r271"></script>
+<script defer src="auth_sync.js?v=2026.12.30-calm-r271"></script>
+<script defer src="gold_market.js?v=2026.12.30-calm-r271"></script>
+<script defer src="upcoming_obligations.js?v=2026.12.30-calm-r271"></script>
+<script defer src="app_v2.js?v=2026.12.30-calm-r271"></script>
 </body>
 </html>

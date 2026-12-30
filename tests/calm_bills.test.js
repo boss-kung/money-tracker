@@ -110,7 +110,7 @@ test('bill calendar: Sunday-first month grid, dots by kind, overdue kept above t
   assert.match(cal, /onclick="App\._upcomingCalPick\(\$\{MTSafeRender\.jsArg\(key\)\}\)"/)
   assert.ok(cal.includes('ไม่มีรายการในวันนี้'))
   assert.ok(cal.includes('เงินที่ต้องเตรียมใน 90 วัน'))
-  const row = slice(cal, 'function upcomingRowCalm(row) {', 'App._upcomingCalShift = function')
+  const row = slice(cal, 'function upcomingRowCalm(row, ', 'App._upcomingCalShift = function')
   assert.match(row, /App\.openRecurringActions\(\$\{MTSafeRender\.jsArg\(row\.recurringId\)\}\)/, 'recurring rows open their menu (ข้าม lives there)')
   assert.equal((row.match(/<button/g) || []).length, 1, 'at most one button per row')
 })

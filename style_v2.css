@@ -1440,7 +1440,8 @@ body.is-dashboard #dashboard-content {
   padding: max(10px, calc(var(--safe-t) + 8px)) max(var(--app-gutter), var(--safe-r)) 8px max(var(--app-gutter), var(--safe-l)) !important;
 }
 .page-header + .page-scroll { padding-top: 6px !important; }
-#page-more #more-content { padding-top: max(10px, calc(var(--safe-t) + 8px)) !important; }
+#page-more #more-content,
+#page-plan #plan-content { padding-top: max(10px, calc(var(--safe-t) + 8px)) !important; }
 .page-header h1 {
   font-size: 23px !important;
   line-height: 1.12 !important;
@@ -2144,14 +2145,7 @@ label.color-swatch {
   padding: 5px 9px !important;
   font-size: 12px !important;
 }
-/* More page: search header */
-.more-sticky-header {
-  position: static;
-  z-index: 10;
-  background: var(--background, var(--surface));
-  margin: 0 -16px;
-  padding: 0 16px;
-}
+/* Settings page: search header */
 .more-title-row {
   position: relative;
   display: flex;

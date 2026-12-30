@@ -677,7 +677,7 @@
       transactions: 'รายการ',
       wallets: 'กระเป๋า',
       reports: 'รายงาน',
-      more: 'เพิ่มเติม',
+      more: 'บัญชีและตั้งค่า',
       upcomingBills: 'รายการรอจ่าย',
       creditCards: 'บัตรเครดิต',
       goals: 'เป้าหมาย',
@@ -847,17 +847,8 @@
   }
 
   MTScreenHooks.register('more', 'notifications.settings', function() {
-    const content = document.getElementById('more-content')
-    if (!content || document.getElementById('mt-notification-settings')) return
-    const systemTitle = [...content.querySelectorAll('.sec-title, .more-sec-label')]
-      .find(el => String(el.textContent || '').trim() === 'ระบบ')
-    const footer = content.querySelector('div[style*="text-align:center"]')
-    const wrapper = document.createElement('div')
-    wrapper.id = 'mt-notification-settings'
-    wrapper.innerHTML = renderNotificationSettings()
-    if (systemTitle) systemTitle.insertAdjacentElement('beforebegin', wrapper)
-    else if (footer) footer.insertAdjacentElement('beforebegin', wrapper)
-    else content.appendChild(wrapper)
+    const slot = document.querySelector('#more-content [data-more-slot="notifications"]')
+    if (slot) slot.innerHTML = `<div id="mt-notification-settings">${renderNotificationSettings()}</div>`
   }, { priority: 100 })
 
   App.enableNotifications = function() {
@@ -887,7 +878,7 @@
     ['บันทึก', [['addTx', 'เพิ่มรายการ'], ['transactions', 'รายการทั้งหมด']]],
     ['การเงิน', [['wallets', 'กระเป๋าเงิน'], ['creditCards', 'บัตรเครดิต'], ['budgets', 'งบประมาณ'], ['goals', 'เป้าหมาย']]],
     ['รายการ', [['upcomingBills', 'รายการรอจ่าย'], ['recurring', 'รายการประจำ'], ['privileges', 'สิทธิพิเศษ']]],
-    ['อื่น ๆ', [['reports', 'รายงาน'], ['dashboard', 'หน้าหลัก'], ['more', 'เมนูเพิ่มเติม']]],
+    ['อื่น ๆ', [['reports', 'รายงาน'], ['dashboard', 'หน้าหลัก'], ['more', 'บัญชีและตั้งค่า']]],
   ]
   const ruleOptionsCalm = (groups, current) => groups.map(([label, opts]) => `<optgroup label="${esc(label)}">${opts.map(([v, l]) => `<option value="${v}"${String(v) === String(current) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</optgroup>`).join('')
 

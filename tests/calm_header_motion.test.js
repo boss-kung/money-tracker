@@ -25,7 +25,7 @@ test('Header B collapses a route page title into a bar with the key figure', () 
   assert.match(header, /typeof figure === 'function' \? figure\(\) : figure/)
   assert.match(header, /\.textContent = title/, 'title is text, never HTML')
   assert.match(header, /prefers-reduced-motion: reduce/)
-  assert.match(app, /App\._renderMoreCalm\(content\)\s*App\._headerB\('page-more', \{ title: 'เพิ่มเติม' \}\)/)
+  assert.match(app, /App\._renderMoreCalm\(content\)\s*App\._headerB\('page-more', \{ title: 'บัญชีและตั้งค่า' \}\)/)
 })
 
 test('sub-screen header marks itself scrolled from one capture listener', () => {
