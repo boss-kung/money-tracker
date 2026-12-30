@@ -208,7 +208,7 @@
     const wallets = (typeof S !== 'undefined' ? S.wallets : []) || []
     const spendable = new Set(['bank', 'cash', 'ewallet', 'saving'])
     return wallets
-      .filter(w => w && !w.hiddenFromWalletList && spendable.has(String(w.type || '').toLowerCase()))
+      .filter(w => w && !w.hiddenFromWalletList && (!w.archived || w.id === selectedId) && spendable.has(String(w.type || '').toLowerCase()))
       .map(w => `<option value="${esc(w.id)}"${w.id === selectedId ? ' selected' : ''}>${esc(w.name)}</option>`)
       .join('')
   }
@@ -403,7 +403,7 @@
       borrowerName: '',
       borrowerContact: '',
       amount: '',
-      walletId: (typeof S !== 'undefined' && (S.wallets || []).find(w => !w.hiddenFromWalletList && ['bank','cash','ewallet','saving'].includes(String(w.type||'').toLowerCase())))?.id || '',
+      walletId: (typeof S !== 'undefined' && (S.wallets || []).find(w => !w.hiddenFromWalletList && !w.archived && ['bank','cash','ewallet','saving'].includes(String(w.type||'').toLowerCase())))?.id || '',
       date: today(),
       dueDate: '',
       note: '',

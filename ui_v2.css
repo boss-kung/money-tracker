@@ -1215,6 +1215,7 @@ html.ui-v2.dark {
 .ui-v2 .wallet-empty-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .ui-v2 .wallet-market-note,
 .ui-v2 .wallet-invest-hint { margin: 8px 4px 0; }
+.ui-v2 .wallet-row-open { gap: inherit; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .ui-v2 .wallets-reorder-hint { margin: 0 4px 4px; }
 .ui-v2 .wallets-calm .cm-drag { position: static; top: auto; left: auto; z-index: auto; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin-right: -10px; color: var(--muted); font-size: inherit; touch-action: none; cursor: grab; }
 .ui-v2 .wallet-row.wallet-drag-over { background: var(--primary-soft); }

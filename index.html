@@ -97,8 +97,13 @@
         mark(name, extra = {}) {
           const entry = { name, at: Math.round((performance.now() - bootStartedAt) * 10) / 10, ...extra }
           log.push(entry)
+          if (log.length > 200) log.splice(0, log.length - 200)
           if (debugBoot) console.log('[MT boot]', entry)
-          try { localStorage.setItem('mt_boot_last_log', JSON.stringify(log.slice(-80))) } catch (_) {}
+          // Only a debugging aid: it must never take room the financial data needs.
+          try {
+            const text = JSON.stringify(log.slice(-80), (_, v) => typeof v === 'string' ? v.slice(0, 300) : v)
+            localStorage.setItem('mt_boot_last_log', text.length > 32000 ? JSON.stringify(log.slice(-10), (_, v) => typeof v === 'string' ? v.slice(0, 300) : v) : text)
+          } catch (_) { try { localStorage.removeItem('mt_boot_last_log') } catch (_) {} }
           return entry
         },
       }

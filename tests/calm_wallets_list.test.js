@@ -20,7 +20,7 @@ const calm = slice(app, 'const WALLET_SEGMENTS', 'App.renderWallets = function()
 const render = slice(app, 'App.renderWallets = function() {\n    ensureCryptoState()', 'App._scrollToWalletSection = function')
 
 test('renderWallets renders the Calm list only', () => {
-  assert.match(render, /App\._renderWalletsCalm\(content, \{ assets, credits, bnpls, invests, position: walletPosition, crypto: cryptoSummary \}\)/)
+  assert.match(render, /App\._renderWalletsCalm\(content, \{ assets, credits, bnpls, invests, position: walletPosition, crypto: cryptoSummary, hidden: /)
   assert.match(render, /App\._headerB\('page-wallets', \{ title: 'กระเป๋าเงิน', figure: \(\) => money\(App\.getFinancialPosition\(\)\.netWorth\) \}\)/)
   assert.doesNotMatch(render, /wallet-tab-bar/, 'legacy wallet tab bar removed')
   assert.doesNotMatch(render, /classList\.contains\('ui-v2'\)/, 'no Calm check left')

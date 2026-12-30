@@ -623,7 +623,7 @@
     _calmPayHtml(plan, item) {
       const I = window.MTIcons
       const wallets = (typeof S !== 'undefined' ? S.wallets : []) || []
-      const sources = wallets.filter(w => ['bank', 'cash', 'ewallet', 'saving'].includes(w.type) && !w.hiddenFromWalletList)
+      const sources = wallets.filter(w => ['bank', 'cash', 'ewallet', 'saving'].includes(w.type) && !w.hiddenFromWalletList && !w.archived)
       const t = todayStr()
       const isOverdue = item.dueDate < t
       const remaining = plan.schedule.filter(s => !s.paidTxId)

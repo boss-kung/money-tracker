@@ -214,10 +214,13 @@ window.__mountUpcomingBillsFeature = function() {
     return (S.merchants || []).find(m => String(m.name || '').trim().toLowerCase() === normalized)?.id || null
   }
 
-  function upcomingWallets() {
-    return typeof Calc.getSpendableCashWallets === 'function'
+  // Wallets a bill can be paid from. A hidden wallet is only offered while the
+  // bill being edited still points at it.
+  function upcomingWallets(selectedId = '') {
+    const list = typeof Calc.getSpendableCashWallets === 'function'
       ? Calc.getSpendableCashWallets(S)
       : (S.wallets || []).filter(w => w && !w.hiddenFromWalletList && spendableWalletTypes.has(String(w.type || '').toLowerCase()))
+    return list.filter(w => !w.archived || (selectedId && w.id === selectedId))
   }
 
   function upcomingCategories() {
@@ -479,7 +482,7 @@ window.__mountUpcomingBillsFeature = function() {
         <div class="cm-card bill-form-toggle-row"><span id="bill-f-est-label">ยอดไม่แน่นอน (ประมาณการ)</span><button type="button" class="cm-toggle" role="switch" aria-checked="${estimated}" aria-labelledby="bill-f-est-label" onclick="const on=this.getAttribute('aria-checked')!=='true';this.setAttribute('aria-checked',on);App._updateUpcomingBillDraft('amountType', on ? 'estimated' : 'fixed')"></button></div>
         <div class="form-group"><label class="form-label" for="bill-f-due">ครบกำหนด</label><input class="form-input" id="bill-f-due" type="date" value="${esc(d.dueDate || '')}" onchange="App._updateUpcomingBillDraft('dueDate', this.value)"></div>
         <div class="bill-form-pair">
-          <div class="form-group"><label class="form-label" for="bill-f-wallet">จ่ายจาก</label><select class="form-input" id="bill-f-wallet" onchange="App._updateUpcomingBillDraft('walletId', this.value || null)">${billOptionsCalm(upcomingWallets(), d.walletId, 'ยังไม่ระบุ')}</select></div>
+          <div class="form-group"><label class="form-label" for="bill-f-wallet">จ่ายจาก</label><select class="form-input" id="bill-f-wallet" onchange="App._updateUpcomingBillDraft('walletId', this.value || null)">${billOptionsCalm(upcomingWallets(d.walletId), d.walletId, 'ยังไม่ระบุ')}</select></div>
           <div class="form-group"><label class="form-label" for="bill-f-cat">หมวด</label><select class="form-input" id="bill-f-cat" onchange="App._updateUpcomingBillDraft('categoryId', this.value || null)">${billOptionsCalm(upcomingCategories(), d.categoryId, 'ยังไม่ระบุ')}</select></div>
         </div>
         <div class="form-group"><label class="form-label" for="bill-f-merchant">ร้านค้า / ผู้รับชำระ</label><input class="form-input" id="bill-f-merchant" list="upcoming-merchant-list" value="${esc(d.merchant || '')}" oninput="App._updateUpcomingBillDraft('merchant', this.value)" placeholder="เช่น MEA, True Move H" autocomplete="off"><datalist id="upcoming-merchant-list">${(S.merchants || []).map(m => `<option value="${esc(m.name)}"></option>`).join('')}</datalist></div>
@@ -525,7 +528,7 @@ window.__mountUpcomingBillsFeature = function() {
   // has none, since an expense needs one.
   function openBillPaymentCalm(bill) {
     const I = window.MTIcons
-    const payWallets = (S.wallets || []).filter(w => w && !w.hiddenFromWalletList && new Set(['bank', 'cash', 'ewallet', 'saving', 'credit']).has(String(w.type || '').toLowerCase()))
+    const payWallets = (S.wallets || []).filter(w => w && !w.hiddenFromWalletList && !w.archived && new Set(['bank', 'cash', 'ewallet', 'saving', 'credit']).has(String(w.type || '').toLowerCase()))
     const merchant = getBillMerchantLabel(bill)
     const categoryField = `<div class="form-group"><label class="form-label" for="upcoming-pay-category">หมวด</label><select class="form-input" id="upcoming-pay-category">${billOptionsCalm(upcomingCategories(), bill.categoryId, 'เลือกหมวดหมู่')}</select></div>`
     const needsCategory = !bill.categoryId
@@ -1105,14 +1108,16 @@ function tryHideBootScreen(reason = 'ready') {
   if (bootScreenAuthHold && !bootScreenForceHide) return
   if (bootScreenForceHide || isMainCssReady()) {
     hideBootScreenNow(reason)
+    return
   }
   if (bootScreenHideRetry >= 24) {
     window.MTBoot?.mark?.('css.main.waitTimeout', { reason })
     hideBootScreenNow(`${reason}:css-timeout`)
+    return
   }
   const delay = bootScreenHideRetry < 10 ? 50 : 120
   bootScreenHideRetry += 1
-  setTimeout(() => tryHideBootScreen(`${reason}:wait-css`), delay)
+  setTimeout(() => tryHideBootScreen(reason), delay)
 }
 
 function requestHideBootScreen(reason = 'ready') {
@@ -2375,6 +2380,7 @@ function setupServiceWorkerUpdates() {
     navigator.serviceWorker.getRegistrations()
       .then(regs => Promise.all(regs.map(reg => reg.unregister())))
       .catch(() => {})
+    return
   }
 
   let controllerReloading = false
@@ -3101,8 +3107,12 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
   App._bindTxRows = function(containerId) {
     const root = document.getElementById(containerId)
     if (!root) return
-    const walletId = root.querySelector('.wallet-detail-screen')?.dataset.walletId
-    const ccId = root.querySelector('.cc-detail-screen')?.dataset.cardId
+    // The listeners are bound once to a container that later shows other wallets
+    // and cards, so the owner is read from the DOM when the event happens.
+    const owner = () => ({
+      walletId: root.querySelector('.wallet-detail-screen')?.dataset.walletId,
+      ccId: root.querySelector('.cc-detail-screen')?.dataset.cardId,
+    })
     // Swipe actions (spec §4.2): a short swipe left shows แก้ไข / ลบ, a swipe
     // past 55% of the row deletes it. Both go through the shared delete flow
     // (App.confirmDeleteTx / App.deleteTxFromSub → commitMutation), so linked
@@ -3134,6 +3144,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const deleteRow = row => {
       const txId = row?.dataset.txid
       if (!txId) return
+      const { walletId, ccId } = owner()
       if (walletId) App.deleteTxFromSub(txId, 'wallet', walletId)
       else if (ccId) App.deleteTxFromSub(txId, 'cc', ccId)
       else { S.selectedTxId = txId; App.confirmDeleteTx() }
@@ -3189,6 +3200,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
         closeRow(row)
         return
       }
+      const { walletId, ccId } = owner()
       if (walletId) return App.openTxDetailSub(row.dataset.txid, 'wallet', walletId)
       if (ccId) return App.openTxDetailSub(row.dataset.txid, 'cc', ccId)
       App.openTxDetail(row.dataset.txid)
@@ -7768,9 +7780,9 @@ Calc.getUsableMoney = function(wallets, state = null) {
       App.showConfirm({
         title: refs > 0 ? `ซ่อนกระเป๋า “${name}”?` : `ลบกระเป๋า “${name}”?`,
         body: refs > 0
-          ? `กระเป๋านี้มีรายการอ้างอิงอยู่ ${refs} รายการ ระบบจะซ่อน (Archive) แทนการลบเพื่อรักษายอดและประวัติย้อนหลัง`
+          ? `กระเป๋านี้มีรายการอยู่ ${refs} รายการ จึงซ่อนแทนการลบ ยอดและประวัติยังอยู่ครบ และเลิกซ่อนได้ในหน้ากระเป๋า`
           : 'การลบกระเป๋านี้จะไม่สามารถกู้คืนได้',
-        okLabel: refs > 0 ? 'ซ่อนกระเป๋า' : 'ลบกระเป๋า',
+        confirmLabel: refs > 0 ? 'ซ่อนกระเป๋า' : 'ลบกระเป๋า',
         danger: true,
         onConfirm: () => App.deleteWallet(id, true),
       })
@@ -7792,7 +7804,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         App.closeOverlay('overlay-wallet-form')
         closeIfViewingWallet()
         App.render()
-        toast('มีรายการอ้างอิง จึงซ่อนกระเป๋าแทนการลบ', 'warn')
+        toast(`ซ่อน “${w.name || 'กระเป๋า'}” แล้ว`, 'success')
       }
       return
     }
@@ -7822,6 +7834,16 @@ Calc.getUsableMoney = function(wallets, state = null) {
     closeIfViewingWallet()
     App.render()
     toast('ลบกระเป๋าแล้ว', 'success')
+  }
+
+  App.unhideWallet = function(id) {
+    const w = walletById(id)
+    if (!w?.archived) return
+    w.archived = false
+    if (!persist()) { w.archived = true; return }
+    App.closeOverlay('overlay-wallet-form')
+    App.render()
+    toast(`เลิกซ่อน “${w.name || 'กระเป๋า'}” แล้ว`, 'success')
   }
   App.deleteCategory = function(id) {
     const type = S.catManageType || 'expense'
@@ -13156,7 +13178,9 @@ App._pickMerchant = function(name, opts = {}) {
         </div>
       `)}</div>
       ${investHtml}
-      ${w ? (`<button type="button" class="cm-btn danger-soft wf-delete" onclick="App.deleteWallet(${MTSafeRender.jsArg(w.id)})">ลบกระเป๋านี้</button>`) : ''}`
+      ${!w ? '' : w.archived
+        ? `<button type="button" class="cm-btn ghost wf-delete" onclick="App.unhideWallet(${MTSafeRender.jsArg(w.id)})">เลิกซ่อนกระเป๋านี้</button>`
+        : `<button type="button" class="cm-btn danger-soft wf-delete" onclick="App.deleteWallet(${MTSafeRender.jsArg(w.id)})">ลบกระเป๋านี้</button>`}`
     App.openOverlay('overlay-wallet-form')
     App._syncWalletFormSections?.()
     if (isCC) try { App._refreshDueDatePreview?.() } catch (_) {}
@@ -15425,9 +15449,11 @@ App._pickMerchant = function(name, opts = {}) {
     if (typeof S.migrations.cryptoCentralizedV1 !== 'boolean') S.migrations.cryptoCentralizedV1 = false
   }
 
+  // `archived` is the user's "hide this wallet"; hiddenFromWalletList only marks
+  // old crypto wallets that moved into the portfolio.
   function visibleWallets() {
     return (S.wallets || [])
-      .filter(w => !w.hiddenFromWalletList)
+      .filter(w => !w.hiddenFromWalletList && !w.archived)
       .sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999))
   }
 
@@ -16877,6 +16903,9 @@ App._pickMerchant = function(name, opts = {}) {
     if (reorder) {
       return `<div class="cm-row wallet-row wallet-drag-item" ${attrs}>${main}<span class="wallet-drag-handle cm-drag" role="button" aria-label="ลากเพื่อจัดเรียง ${esc(w.name || '')}" ontouchstart="App._walletDragStart(event,${id})" onmousedown="App._walletDragStart(event,${id})">${I.glyph('drag', 20)}</span></div>`
     }
+    if (w.archived) {
+      return `<div class="cm-row wallet-row-hidden" ${attrs}><button type="button" class="wallet-row wallet-row-open" onclick="${open}">${main}</button><button type="button" class="cm-btn ghost mini" aria-label="เลิกซ่อน ${esc(w.name || '')}" onclick="App.unhideWallet(${id})">เลิกซ่อน</button></div>`
+    }
     return `<button type="button" class="cm-row wallet-row" ${attrs} onclick="${open}">${main}<span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
   }
 
@@ -16885,7 +16914,7 @@ App._pickMerchant = function(name, opts = {}) {
     App.renderWallets()
   }
 
-  App._renderWalletsCalm = function (content, { assets, credits, bnpls, invests, position, crypto }) {
+  App._renderWalletsCalm = function (content, { assets, credits, bnpls, invests, position, crypto, hidden = [] }) {
     const I = window.MTIcons
     const hide = Boolean(S.settings?.hideMoney)
     const reorder = Boolean(S._walletReorderMode)
@@ -16922,12 +16951,17 @@ App._pickMerchant = function(name, opts = {}) {
         + (invests.length ? '' : '<p class="cm-caption wallet-invest-hint">เพิ่มทองหรือเงินฝากต่างประเทศเพื่อดูราคาอ้างอิง</p>') + goldNote)
     }
 
+    // Hidden wallets still count in the totals above, so they stay reachable here.
+    const segOf = w => w.type === 'credit' || w.type === 'bnpl' ? 'card' : ['gold', 'fcd'].includes(w.type) ? 'invest' : 'account'
+    const hiddenRows = reorder ? [] : hidden.filter(w => seg === 'all' || segOf(w) === seg)
+
     // What belongs to the cards but is not a wallet: points, benefits, shared limits, installments.
     if (!reorder && (seg === 'all' || seg === 'card')) groups.push(App._moreCardSections().map(App._moreSectionHtml).join(''))
+    if (hiddenRows.length) groups.push(label(`กระเป๋าที่ซ่อน · ${hiddenRows.length}`, null) + card(hiddenRows))
 
     // Asset/liability bar: one segment per positive wallet in its dot colour,
     // then liabilities. Values are hidden with the rest of the money.
-    const valued = [...assets, ...invests].map(w => ({ w, v: Math.max(0, Number(App._walletValueTHB ? App._walletValueTHB(w) : w.balance) || 0) })).filter(x => x.v > 0)
+    const valued = [...assets, ...invests, ...hidden.filter(w => segOf(w) !== 'card')].map(w => ({ w, v: Math.max(0, Number(App._walletValueTHB ? App._walletValueTHB(w) : w.balance) || 0) })).filter(x => x.v > 0)
     if (crypto.totalValueTHB > 0) valued.push({ w: { color: '#D97706' }, v: Number(crypto.totalValueTHB) })
     const liab = Math.max(0, Number(position.liabilities || 0))
     const net = Number(position.netWorth ?? position.net ?? 0)
@@ -16968,7 +17002,7 @@ App._pickMerchant = function(name, opts = {}) {
     const content = document.getElementById('wallets-content')
     if (!content) return
     if (summaryEl) summaryEl.innerHTML = ''
-    App._renderWalletsCalm(content, { assets, credits, bnpls, invests, position: walletPosition, crypto: cryptoSummary })
+    App._renderWalletsCalm(content, { assets, credits, bnpls, invests, position: walletPosition, crypto: cryptoSummary, hidden: (S.wallets || []).filter(w => w.archived && !w.hiddenFromWalletList && w.type !== 'crypto') })
     App._headerB('page-wallets', { title: 'กระเป๋าเงิน', figure: () => money(App.getFinancialPosition().netWorth) })
   }
 
