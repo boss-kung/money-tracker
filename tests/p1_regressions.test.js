@@ -85,8 +85,10 @@ test('cloud vault updates use compare-and-swap and do not upsert over a newer ro
   assert.match(source, /method === 'PATCH'/)
   assert.match(source, /data_version=eq\./)
   assert.match(source, /const knownMeta = state\.vaultMeta/)
-  assert.match(source, /remote\??\.data_version[\s\S]*knownVersion/s)
-  assert.match(source, /!knownMeta \|\| remoteVersion > knownVersion/)
+  // Compared with the durable applied version, not the row just pulled
+  // (behaviour: tests/sync_recovery.test.js).
+  assert.match(source, /if \(state\.conflict \|\| !knownMeta\) return true/)
+  assert.match(source, /return vaultVersion\(remote\) > \(applied \|\| vaultVersion\(knownMeta\)\)/)
   assert.doesNotMatch(source, /Prefer: method === 'POST' \? 'resolution=merge-duplicates/)
 })
 

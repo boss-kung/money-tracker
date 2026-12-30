@@ -46,7 +46,7 @@ test('tombstones are stored, loaded, recorded on commit and used by merge', () =
   assert.match(app, /S\.deletedRows = window\.MTTombstones\?\.clean\?\.\(data\.deletedRows\) \|\| \{\}\n  MT_STORAGE_HYDRATED = true\n  resetDeletionBaseline\(\)/)
   assert.match(app, /try \{ recordDeletions\(\) \} catch \(_\) \{\}\n    \}\],\n    afterCommit: \[\(\) => \{\n      try \{ resetDeletionBaseline\(\) \} catch \(_\) \{\}/)
   const restore = app.slice(app.indexOf('App._applyBackupPayload = function'), app.indexOf('App._cloudApplyPayload = function'))
-  assert.match(restore, /resetDeletionBaseline\(\)[\s\S]*const saved = persist\(\)/)
+  assert.match(restore, /resetDeletionBaseline\(\)[\s\S]*saved = persist\(\)/)
   const merge = app.slice(app.indexOf('App._applyImportMergePayload = function'), app.indexOf('const IMPORT_ROWS_CALM'))
   assert.match(merge, /MTTombstones\.merge\(S\.deletedRows, payload\.deletedRows\)/)
   assert.match(merge, /filterRows\(key, current, tombstones\)[\s\S]*filterRows\(key, incoming, tombstones\)/)

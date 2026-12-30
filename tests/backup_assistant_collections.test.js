@@ -73,7 +73,7 @@ test('Merge import adds life plans, memory, profile, action log and feedback aft
   }
   assert.match(body, /MERGE_STORED_COLLECTIONS\.forEach/)
   assert.match(body, /'financialProfile'/)
-  const saveAt = body.indexOf('const saved = persist()')
+  const saveAt = body.indexOf('saved = persist()')
   const writeAt = body.indexOf('pendingCollectionWrites.forEach')
   assert.ok(saveAt > 0 && writeAt > saveAt, 'stored collections must be written only after persist() succeeds')
   assert.ok(writeAt < body.indexOf('Storage.endRecoveryWrite(true)'), 'writes must land inside the recovery write window')

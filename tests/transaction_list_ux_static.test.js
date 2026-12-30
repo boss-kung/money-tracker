@@ -18,7 +18,7 @@ test('transaction rows use configured merchant emoji as the primary row icon whe
 test('cloud auto-sync stays quiet on success but still warns on failures', () => {
   assert.match(authSource, /const shouldToastSuccess = !silent && direction !== 'pull'/)
   assert.match(authSource, /if \(shouldToastSuccess\) toastSafe\('บันทึกข้อมูลแล้ว', 'success'\)/)
-  assert.match(authSource, /syncNow\(\{ direction: 'push', silent: true \}\)[\s\S]{0,120}\.catch\(err => toastSafe\(`บันทึกข้อมูลอัตโนมัติล้มเหลว/)
+  assert.match(authSource, /syncNow\(\{ direction: 'push', silent: true \}\)[\s\S]{0,120}\.catch\(err => \{ if \(firstTry\) toastSafe\(syncFailureMessage\(err, 'บันทึกข้อมูลอัตโนมัติล้มเหลว'\), 'warn'\)/)
 })
 
 test('transaction screen keeps filters in a collapsible panel under the segmented controls', () => {

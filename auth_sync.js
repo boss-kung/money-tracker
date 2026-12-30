@@ -19,6 +19,17 @@
   // Include fetch AND response-body consumption; a refresh retry shares a 12s budget.
   const AUTH_REQUEST_TIMEOUT_MS = 8000
   const REFRESH_RETRY_TIMEOUT_MS = 12000
+  // A vault write uploads the whole encrypted snapshot, so it gets longer than a read.
+  const VAULT_WRITE_TIMEOUT_MS = 30000
+  // Failed background work waits 5 s, 10 s, 20 s … up to 5 min (plus jitter).
+  const RETRY_BASE_MS = 5000
+  const RETRY_MAX_MS = 5 * 60 * 1000
+  // The server refused the session even after a token refresh: a quick retry
+  // only burns the auth rate limit.
+  const RETRY_AUTH_MIN_MS = 60 * 1000
+  // A postponed conflict is asked again when the app comes back to the
+  // foreground after this long, on the next launch, or when the user taps save.
+  const CONFLICT_SNOOZE_MS = 60 * 60 * 1000
   let initPromise = null
   let authGeneration = 0
   const GOOGLE_AUTH_OPTIONS = Object.freeze({ provider: 'google' })
@@ -41,6 +52,10 @@
     restoreError: null,    // last network/transient error during restore (non-null = show retry)
     vaultConfirmedEmpty: false, // true only when pullRemoteVault succeeded AND Supabase returned no row
     creatingVault: false,  // guard against concurrent ensureFirstRunBackup calls from markDirty
+    localAccess: false,    // signed-in user's local data is open while the session reconnects
+    conflict: null,        // { version, pausedAt } from detection until the user picks a copy
+    retryTimer: null,
+    retryCount: 0,         // failed background attempts in a row
   }
 
   try { document.documentElement.classList.add('mt-auth-gated') } catch (_) {}
@@ -118,6 +133,74 @@
       localRevision,
       syncedRevision,
     })
+  }
+
+  // ── Background retry ───────────────────────────────────────────────────
+  function deviceOffline() {
+    return root.navigator?.onLine === false
+  }
+
+  function clearRetry() {
+    clearTimeout(state.retryTimer)
+    state.retryTimer = null
+    state.retryCount = 0
+  }
+
+  // While the device is offline nothing is scheduled: 'online' wakes it.
+  function scheduleRetry(error) {
+    clearTimeout(state.retryTimer)
+    state.retryTimer = null
+    state.retryCount++
+    if (deviceOffline()) return
+    let delay = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (state.retryCount - 1))
+    if (error?.status === 401 || error?.status === 403) delay = Math.max(delay, RETRY_AUTH_MIN_MS)
+    state.retryTimer = setTimeout(() => {
+      state.retryTimer = null
+      resumeBackgroundWork()
+    }, delay + Math.floor(Math.random() * delay * 0.2))
+  }
+
+  // Back online, back in the foreground, or a retry is due.
+  function resumeBackgroundWork({ wake = false } = {}) {
+    if (deviceOffline()) return
+    if (wake) {
+      clearTimeout(state.retryTimer)
+      state.retryTimer = null
+      if (state.conflict?.pausedAt && Date.now() - state.conflict.pausedAt >= CONFLICT_SNOOZE_MS) state.conflict.pausedAt = 0
+    }
+    if (needsReconnect()) reconnect()
+    else autoSyncIfReady()
+  }
+
+  // ── Which cloud revision this device's data is based on ────────────────
+  // state.vaultMeta follows whatever was last read from the cloud, so it can
+  // not answer "has another device saved since?". The durable applied version
+  // can, and it survives a relaunch.
+  function remoteIsNewer(remote, knownMeta) {
+    if (!remote) return false
+    if (state.conflict || !knownMeta) return true
+    const applied = vaultVersion(Number(storageLoad().lastAppliedVaultVersion || 0))
+    return vaultVersion(remote) > (applied || vaultVersion(knownMeta))
+  }
+
+  // A write can commit even though its response never arrives (timeout, app
+  // closed, lost connection). iv + checksum identify the row that was sent, so
+  // finding it on the cloud later is this device's own save, not a conflict.
+  function rememberPendingPush(row, revision) {
+    const saved = storageLoad()
+    const others = (Array.isArray(saved.pendingPushes) ? saved.pendingPushes : []).slice(-2)
+    storageSave({ pendingPushes: [...others, { userId: row.user_id, iv: row.iv, checksum: row.checksum, revision }] })
+  }
+
+  function confirmPendingPush(remote) {
+    const pending = (storageLoad().pendingPushes || []).find?.(item => remote && item.iv && item.iv === remote.iv
+      && item.checksum === remote.checksum && item.userId === remote.user_id)
+    if (!pending) return false
+    state.dirty = Number(state.dirtyRevision || 0) !== Number(pending.revision || 0)
+    acknowledgeDurableRevision(pending.revision, { dirty: state.dirty })
+    rememberAppliedVaultVersion(remote)
+    storageSave({ pendingPushes: [] })
+    return true
   }
 
   function appStorage() {
@@ -312,6 +395,7 @@
     // another account's device key from a stale completion after logout/login.
     localStorage.setItem(DEVICE_RECOVERY_KEY, JSON.stringify({ userId: ownerId, key: pending.key }))
     saveDeviceRecoveryKey(pending.key)
+    rememberAppliedVaultVersion(state.vaultMeta)
     removePendingVault(ownerId)
     showRecoveryKeySheet(pending.key)
     return true
@@ -431,12 +515,14 @@
     if (generation !== authGeneration) throw new Error('Session restore superseded')
   }
 
-  async function setSession(session, { _silent = false, generation = authGeneration } = {}) {
+  async function setSession(session, { _silent = false, generation = authGeneration, newSignIn = false } = {}) {
     const savedBeforeSession = storageLoad()
     assertAuthGeneration(generation)
     // Token rotation may consume the previous refresh token. Keep the replacement even
     // if user verification fails; do not enable cached local access before verification.
     if (session.refresh_token) storageSave({ refreshToken: session.refresh_token, expiresAt: 0 })
+    // A new sign-in may be another account: local data stays closed until its user is known.
+    if (newSignIn) storageSave({ localAccessUserId: '' })
     const user = await fetchUser(session)
     assertAuthGeneration(generation)
     if (!isGoogleSession(session, user)) {
@@ -445,6 +531,7 @@
     }
     state.session = session
     state.user = user
+    state.localAccess = false
     storageSave({
       accessToken: session.access_token || '',
       refreshToken: session.refresh_token || storageLoad().refreshToken || '',
@@ -459,6 +546,9 @@
     assertAuthGeneration(generation)
     await ensureFirstRunBackup({ deferCreation: true, generation })
     assertAuthGeneration(generation)
+    // Only a device that finished a whole sign-in, cloud read included, may
+    // open this account's local data without a connection next time.
+    storageSave({ localAccessUserId: user.id })
     // Case A: vault applied but data is still demo → vault was originally created from sample data.
     if (state.vaultMeta && !needsVaultUnlock() && currentDataLooksLikeDemo()) {
       console.warn('[MTAuthSync] vault contains demo data — showing reset dialog')
@@ -504,17 +594,63 @@
     throw lastError
   }
 
+  let connecting = false
   function scheduleBackgroundTokenRefresh(saved, generation) {
+    if (deviceOffline()) return   // 'online' reconnects
+    connecting = true
     ;(async () => {
       try {
         const refreshed = await refreshSessionWithRetry(saved.refreshToken)
         assertAuthGeneration(generation)
         refreshed.expires_at = Math.floor(Date.now() / 1000) + Number(refreshed.expires_in || 3600)
         await setSession(refreshed, { _silent: true, generation })
+        clearRetry()
+        if (state.dirty) setTimeout(autoSyncIfReady, 0)
       } catch (err) {
         console.warn('[MTAuthSync] background token refresh failed', err.message)
+        if (generation !== authGeneration) return
+        if (!isTokenRejectedError(err)) scheduleRetry(err)
+        else if (state.localAccess) closeLocalAccess(saved.refreshToken)
+      } finally {
+        if (generation === authGeneration) {
+          connecting = false
+          render()
+        }
       }
     })()
+  }
+
+  // This account finished signing in here before and has not signed out, so its
+  // local data opens without waiting for (or having) a connection.
+  function canOpenLocally(saved) {
+    return Boolean(saved.refreshToken && saved.userId && saved.localAccessUserId === saved.userId) && !isFreshStart()
+  }
+
+  // The server revoked the session: back to the sign-in screen. Unsaved edits
+  // stay in local storage and are still marked dirty for the same account.
+  function closeLocalAccess(rejectedToken) {
+    // Another tab may have rotated the token already; keep its newer one.
+    if (storageLoad().refreshToken !== rejectedToken) return scheduleRetry()
+    storageSave({ refreshToken: '', expiresAt: 0 })
+    state.localAccess = false
+    state.user = null
+    clearRetry()
+    render()
+    publishAuthStateChanged()
+  }
+
+  // Signed in on this device, but this run has not reached the cloud vault yet.
+  function needsReconnect() {
+    if (state.restoring || connecting) return false
+    if (state.localAccess && !state.session) return true
+    return Boolean(state.session && state.locked && !state.vaultMeta && !state.vaultConfirmedEmpty)
+  }
+
+  function reconnect() {
+    return restoreSession().catch(err => {
+      console.warn('[MTAuthSync] reconnect failed', err?.message || err)
+      if (!isTokenRejectedError(err) && needsReconnect()) scheduleRetry(err)
+    })
   }
 
   function lockResetOwner() {
@@ -570,6 +706,7 @@
 
   async function restoreSession() {
     const generation = ++authGeneration
+    connecting = false
     const previousSession = state.session
     const previousUser = state.user
     try {
@@ -589,12 +726,12 @@
         if (verdict.ok) {
           // Identity is confirmed even if the vault pull below fails.
           reportLockReset(verdict)
-          return await setSession(fromUrl, { generation, _silent: true })
+          return await setSession(fromUrl, { generation, _silent: true, newSignIn: true })
         }
         reportLockReset(verdict)
         fromUrl = null
       }
-      if (fromUrl) return await setSession(fromUrl, { generation })
+      if (fromUrl) return await setSession(fromUrl, { generation, newSignIn: true })
       const saved = storageLoad()
       if (!saved.refreshToken) return null
 
@@ -612,6 +749,14 @@
         state.user = { id: saved.userId, email: saved.email }
         restoreDurableDirtyState(saved)
         publishAuthStateChanged()
+        scheduleBackgroundTokenRefresh(saved, generation)
+        return state
+      }
+
+      if (canOpenLocally(saved)) {
+        state.user = { id: saved.userId, email: saved.email }
+        state.localAccess = true
+        restoreDurableDirtyState(saved)
         scheduleBackgroundTokenRefresh(saved, generation)
         return state
       }
@@ -661,6 +806,10 @@
   async function signOut({ clearLocalData = true } = {}) {
     authGeneration++
     clearTimeout(state.debounceTimer)
+    clearRetry()
+    connecting = false
+    state.conflict = null
+    state.localAccess = false
     state.session = null
     state.user = null
     publishAuthStateChanged()
@@ -675,6 +824,7 @@
     storageSave({
       accessToken: '', refreshToken: '', expiresAt: 0, userId: '', email: '',
       dirtyUserId: '', localRevision: 0, syncedRevision: 0,
+      localAccessUserId: '', pendingPushes: [],
     })
     // Recovery key is device-specific and user-scoped. Keep it so the same account
     // can auto-unlock on the next sign-in; readDeviceRecoveryKey rejects it for
@@ -842,7 +992,9 @@
           : !freshStart && !localIsDemo && remoteVersion <= lastApplied
         console.debug('[MTAuthSync] unlocking vault', { skipApply, freshStart, localIsDemo, localHasUserContent, remoteVersion, lastApplied })
         try {
-          await unlockVault(savedKey, { skipApply, silent: true, generation })
+          // Edits this device has not uploaded are never replaced here: the vault is
+          // unlocked without applying it and the push below asks which copy to keep.
+          await unlockVault(savedKey, { skipApply, keepUnsaved: !freshStart && !localIsDemo, silent: true, generation })
           if (matchingPending) promotePendingVault(matchingPending, generation)
           console.debug('[MTAuthSync] vault unlocked', { stillDemo: currentDataLooksLikeDemo() })
         } catch (err) {
@@ -1004,28 +1156,29 @@
       },
       body: body ? JSON.stringify(body) : undefined,
     }
-    // Bound reads during login/sync; keep write semantics separate from restore deadlines.
-    const { response, data } = method === 'GET'
-      ? await requestJson(url, options, null)
-      : await (async () => {
-        const response = await fetch(url, options)
-        return { response, data: await response.json().catch(() => null) }
-      })()
+    // After a write timeout the row may or may not be saved: the next push reads
+    // the cloud revision first (see confirmPendingPush).
+    const { response, data } = await requestJson(url, options, null, method === 'GET' ? AUTH_REQUEST_TIMEOUT_MS : VAULT_WRITE_TIMEOUT_MS)
     if (response.status === 401 && !_retriedAuth && (state.session?.refresh_token || storageLoad().refreshToken)) {
       await ensureFreshSession({ force: true })
       return vaultRequest(method, body, expectedVersion, true)
     }
-    if (!response.ok) throw new Error(data?.message || data?.error || `Vault request failed: ${method}`)
+    if (!response.ok) {
+      const error = new Error(data?.message || data?.error || `Vault request failed: ${method}`)
+      error.status = response.status
+      throw error
+    }
     return data
   }
 
-  async function pullRemoteVault({ silent = false, throwOnError = false, generation = authGeneration } = {}) {
+  async function pullRemoteVault({ silent = false, throwOnError = false, quiet = false, generation = authGeneration } = {}) {
     if (!state.session?.access_token || !state.user?.id) return null
     try {
       const rows = await vaultRequest('GET')
       assertAuthGeneration(generation)
       const row = Array.isArray(rows) ? rows[0] : null
       state.vaultMeta = row || null
+      confirmPendingPush(row)
       // Don't re-lock a device that's already unlocked (has a dataKey) — re-locking on
       // every pull made the "already unlocked, apply if newer" branch in syncNow unreachable
       // and forced auto-pull to throw "ต้องใส่รหัสกู้ข้อมูล".
@@ -1039,7 +1192,7 @@
       // On failure we cannot confirm whether a vault exists — leave vaultConfirmedEmpty unchanged
       // so ensureFirstRunBackup won't risk overwriting an existing vault with a new key.
       console.warn('[MTAuthSync] pullRemoteVault failed', err.message)
-      toastSafe(`ดึงข้อมูลจาก cloud ไม่สำเร็จ: ${err.message}`, 'warn')
+      if (!quiet) toastSafe(`ดึงข้อมูลจาก cloud ไม่สำเร็จ: ${err.message}`, 'warn')
       if (throwOnError) throw err
       return null
     }
@@ -1051,7 +1204,13 @@
   }
 
   function applyPayload(payload) {
-    if (typeof root.App?._cloudApplyPayload === 'function') return root.App._cloudApplyPayload(payload)
+    if (typeof root.App?._cloudApplyPayload === 'function') {
+      const applied = root.App._cloudApplyPayload(payload)
+      // null: storage refused the write and this device kept its own data, so
+      // the cloud revision must not be recorded as applied.
+      if (applied === null) throw new Error('บันทึกข้อมูลจาก cloud ลงเครื่องนี้ไม่สำเร็จ ข้อมูลเดิมยังอยู่')
+      return applied
+    }
     throw new Error('ยังเชื่อมต่อระบบกู้ข้อมูลไม่พร้อม')
   }
 
@@ -1061,18 +1220,19 @@
     if (!cryptoVault) throw new Error('Crypto vault module is not loaded')
     const salt = previousMeta?.salt || cryptoVault.bytesToBase64(cryptoVault.randomBytes(16))
     const kdfParams = previousMeta?.kdf_params || cryptoVault.DEFAULT_KDF_PARAMS
-    const recoveryKeyMaterial = await cryptoVault.deriveKey(recoveryKey, salt, kdfParams)
+    // PBKDF2 is slow on purpose; an unlocked vault with its wrapped key does not need it.
+    const recoveryKeyMaterial = () => cryptoVault.deriveKey(recoveryKey, salt, kdfParams)
     let dataKey = state.dataKey
     let wrapped = { wrappedKey: previousMeta?.wrapped_key, iv: previousMeta?.wrapped_key_iv }
     if (!dataKey) {
       if (previousMeta?.wrapped_key && previousMeta?.wrapped_key_iv) {
-        dataKey = await cryptoVault.unwrapDataKey(previousMeta.wrapped_key, recoveryKeyMaterial, previousMeta.wrapped_key_iv)
+        dataKey = await cryptoVault.unwrapDataKey(previousMeta.wrapped_key, await recoveryKeyMaterial(), previousMeta.wrapped_key_iv)
       } else {
         dataKey = await cryptoVault.generateDataKey()
-        wrapped = await cryptoVault.wrapDataKey(dataKey, recoveryKeyMaterial)
+        wrapped = await cryptoVault.wrapDataKey(dataKey, await recoveryKeyMaterial())
       }
     }
-    if (!wrapped.wrappedKey || !wrapped.iv) wrapped = await cryptoVault.wrapDataKey(dataKey, recoveryKeyMaterial)
+    if (!wrapped.wrappedKey || !wrapped.iv) wrapped = await cryptoVault.wrapDataKey(dataKey, await recoveryKeyMaterial())
     const encrypted = await cryptoVault.encryptVault(payload, dataKey)
     assertAuthGeneration(generation)
     state.dataKey = dataKey
@@ -1375,6 +1535,8 @@
     if (!options.skipApply) {
       await waitForStorageBridge()
       assertAuthGeneration(generation)
+    }
+    if (!options.skipApply && !(options.keepUnsaved && state.dirty)) {
       step('backup')
       try { appStorage()?.createLocalBackup?.(root.App?._cloudState?.(), 'before-cloud-restore') } catch (_) {}
       step('apply')
@@ -1396,22 +1558,23 @@
     return payload
   }
 
-  async function pushEncryptedVault(recoveryKey = '') {
-    // Keep the revision observed before the refresh. pullRemoteVault updates
-    // state.vaultMeta, so comparing against state.vaultMeta afterwards would
-    // always compare the remote row with itself and miss a concurrent update.
+  async function pushEncryptedVault(recoveryKey = '', { retried = false } = {}) {
+    // pullRemoteVault moves state.vaultMeta to the cloud row, so remember what
+    // this device knew before it.
     const knownMeta = state.vaultMeta
-    const remote = await pullRemoteVault({ silent: true })
-    const remoteVersion = Number(remote?.data_version || 0)
-    const knownVersion = Number(knownMeta?.data_version || 0)
-    if (remote && (!knownMeta || remoteVersion > knownVersion)) {
+    const wasDirty = state.dirty
+    // Without a fresh read there is nothing safe to write over: stop here.
+    const remote = await pullRemoteVault({ silent: true, throwOnError: true, quiet: true })
+    // The read showed that the previous write did go through.
+    if (wasDirty && !state.dirty) return remote
+    if (remoteIsNewer(remote, knownMeta)) {
       // Remote is newer — if we have no local pending changes, silently apply remote.
       // Only show conflict dialog when both sides have unmerged changes.
       if (!state.dirty) {
-        console.debug('[MTAuthSync] remote is newer, local is clean — applying remote silently', { remoteVersion: remote.data_version, localVersion: state.vaultMeta.data_version })
+        console.debug('[MTAuthSync] remote is newer, local is clean — applying remote silently', { remoteVersion: remote.data_version })
         return restoreRemoteWithCurrentKey(remote, { onlyIfClean: true })
       }
-      return handleRemoteConflict(remote)
+      return handleRemoteConflict(remote, knownMeta)
     }
     if (!state.dataKey && !recoveryKey) throw new Error('ต้องกรอกรหัสกู้ข้อมูลก่อนบันทึก')
     await waitForStorageBridge()
@@ -1420,10 +1583,13 @@
     const row = await buildEncryptedRow(recoveryKey, currentPayload(), previous)
     let saved
     if (previous) {
+      rememberPendingPush(row, uploadRevision)
       saved = await vaultRequest('PATCH', row, previous.data_version)
       if (!Array.isArray(saved) || !saved[0]) {
         const latest = await pullRemoteVault({ silent: true })
-        if (latest) return handleRemoteConflict(latest)
+        // The revision moved because an earlier write of this device landed late.
+        if (latest && !retried && !remoteIsNewer(latest, previous)) return pushEncryptedVault(recoveryKey, { retried: true })
+        if (latest) return handleRemoteConflict(latest, previous)
         throw new Error('ไม่สามารถยืนยัน revision ของ vault ได้ จึงหยุดการบันทึกเพื่อป้องกันข้อมูลทับกัน')
       }
     } else {
@@ -1432,7 +1598,7 @@
       } catch (error) {
         // Another device may have created the first row while this request was in flight.
         const latest = await pullRemoteVault({ silent: true })
-        if (latest) return handleRemoteConflict(latest)
+        if (latest) return handleRemoteConflict(latest, knownMeta)
         throw error
       }
       if (!Array.isArray(saved) || !saved[0]) {
@@ -1442,6 +1608,7 @@
       }
     }
     state.vaultMeta = saved[0]
+    storageSave({ pendingPushes: [] })
     // A mutation may have happened while encryption/network I/O was in flight.
     // Keep it dirty so the next debounce pushes the newer local snapshot.
     const uploadCompleted = Number(state.dirtyRevision || 0) === uploadRevision
@@ -1467,6 +1634,7 @@
     applyPayload(payload)
     storageSave({ lastAppliedVaultVersion: Number(remote.data_version || 0) })
     state.vaultMeta = remote
+    state.conflict = null
     state.dirty = false
     acknowledgeDurableRevision(state.dirtyRevision)
     state.locked = false
@@ -1500,7 +1668,12 @@
       note: 'ชุดที่ถูกแทนที่หรือรวม ระบบดาวน์โหลดไฟล์สำรองไว้ให้ก่อน',
       confirmLabel: 'ใช้ข้อมูลที่เลือก',
     })
-    if (!pick) throw new Error('ยังไม่ได้เลือกข้อมูล รายการในเครื่องนี้ยังไม่ขึ้น cloud')
+    if (!pick) {
+      // Nothing is written anywhere until a copy is picked.
+      const error = new Error('ยังไม่ได้เลือกชุดข้อมูล รายการในเครื่องนี้ยังไม่ขึ้น cloud')
+      error.code = 'SYNC_CONFLICT_PAUSED'
+      throw error
+    }
     await waitForStorageBridge()
     if (pick === 'cloud') {
       try { downloadBackup(currentPayload(), 'local-before-cloud') } catch (_) {}
@@ -1519,11 +1692,32 @@
         throw new Error('รวมข้อมูลไม่สำเร็จ ข้อมูลในเครื่องนี้ยังอยู่ครบ')
       }
     }
+    // The user chose to write over exactly this revision, so it is the new base.
+    // If the upload fails it is retried without asking again.
     state.vaultMeta = remote
+    state.conflict = null
+    rememberAppliedVaultVersion(remote)
     return pushEncryptedVault()
   }
 
-  async function handleRemoteConflict(remote) {
+  async function handleRemoteConflict(remote, knownMeta = null) {
+    state.conflict = { version: vaultVersion(remote), pausedAt: 0 }
+    // Closing the app now must bring this question back on the next launch, so
+    // the revision this device is based on has to be on disk.
+    if (!vaultVersion(Number(storageLoad().lastAppliedVaultVersion || 0)) && knownMeta && vaultVersion(knownMeta) < vaultVersion(remote)) {
+      rememberAppliedVaultVersion(knownMeta)
+    }
+    try {
+      return await resolveRemoteConflict(remote)
+    } catch (error) {
+      // Cancelled, or the picked copy could not be used: wait for the user
+      // instead of putting the dialog up again on every retry.
+      if (state.conflict) state.conflict.pausedAt = Date.now()
+      throw error
+    }
+  }
+
+  async function resolveRemoteConflict(remote) {
     if ((typeof root.App?.askChoice === 'function')) return handleRemoteConflictCalm(remote)
     const useRemote = await askConfirm({
       title: 'พบข้อมูลที่ใหม่กว่าบน cloud',
@@ -1544,7 +1738,9 @@
 
   async function syncNow({ direction = 'push', recoveryKey = '', silent = false } = {}) {
     if (state.syncing || state.creatingVault) return false
+    if (direction === 'push' && !state.session?.access_token) throw new Error('ยังเชื่อมต่อ cloud ไม่ได้ ข้อมูลยังอยู่ในเครื่องนี้')
     state.syncing = true
+    let failure = null
     render()
     try {
       if (direction === 'pull') {
@@ -1575,21 +1771,37 @@
       const shouldToastSuccess = !silent && direction !== 'pull'
       if (shouldToastSuccess) toastSafe('บันทึกข้อมูลแล้ว', 'success')
       return true
+    } catch (error) {
+      failure = error
+      throw error
     } finally {
       state.syncing = false
       render()
-      if (direction === 'push' && state.dirty && !state.locked && state.dataKey && !state.creatingVault) {
-        setTimeout(autoSyncIfReady, 0)
+      if (!failure) {
+        if (direction === 'push') clearRetry()
+        // Edits made while this run was in flight go up in the next one.
+        if (state.dirty && !state.locked && state.dataKey && !state.creatingVault) setTimeout(autoSyncIfReady, 0)
+      } else if (state.dirty && !state.conflict?.pausedAt && !isTokenRejectedError(failure)) {
+        scheduleRetry(failure)
       }
     }
   }
 
+  // Background pushes wait while the device is offline, a failed push is
+  // backing off, or the user postponed a conflict.
+  function autoPushOnHold() {
+    return deviceOffline() || Boolean(state.retryTimer) || Boolean(state.conflict?.pausedAt)
+  }
+
   function autoSyncIfReady() {
-    if (!state.session?.access_token || state.locked || !state.dataKey || state.syncing) return
+    if (!state.session?.access_token || state.locked || !state.dataKey || state.syncing || deviceOffline()) return
     if (state.dirty) {
+      if (autoPushOnHold()) return
+      // One warning per run of failures, not one per retry.
+      const firstTry = state.retryCount === 0
       // Have local changes — push them (internally checks for remote conflicts first)
       syncNow({ direction: 'push', silent: true })
-        .catch(err => toastSafe(`บันทึกข้อมูลอัตโนมัติล้มเหลว: ${err.message}`, 'warn'))
+        .catch(err => { if (firstTry) toastSafe(syncFailureMessage(err, 'บันทึกข้อมูลอัตโนมัติล้มเหลว'), 'warn') })
     } else {
       // No local changes — pull to pick up any changes made on other devices
       syncNow({ direction: 'pull', silent: true })
@@ -1597,8 +1809,12 @@
     }
   }
 
+  function syncFailureMessage(err, prefix) {
+    return err?.code === 'SYNC_CONFLICT_PAUSED' ? err.message : `${prefix}: ${err.message}`
+  }
+
   function markDirty() {
-    if (!state.session?.access_token) return
+    if (!state.session?.access_token && !state.localAccess) return
     const isDemo = currentDataLooksLikeDemo()
     if (!isDemo) {
       const saved = storageLoad()
@@ -1622,7 +1838,9 @@
     }
     clearTimeout(state.debounceTimer)
     state.debounceTimer = setTimeout(() => {
-          syncNow({ direction: 'push' }).catch(error => toastSafe(`บันทึกข้อมูลล้มเหลว: ${error.message}`, 'warn'))
+      if (autoPushOnHold() || (!state.dirty && !isDemo)) return
+      const firstTry = state.retryCount === 0
+      syncNow({ direction: 'push' }).catch(error => { if (firstTry) toastSafe(syncFailureMessage(error, 'บันทึกข้อมูลล้มเหลว'), 'warn') })
     }, DIRTY_DEBOUNCE_MS)
     render()
   }
@@ -1705,7 +1923,7 @@
     // The boot screen has no auth UI of its own (its old subtitle/actions
     // panel is gone), so the gate is always this overlay (UX audit r257 P3-9).
     let gate = document.getElementById('mt-auth-gate')
-    if (state.session?.access_token && !state.restoring) {
+    if ((state.session?.access_token || state.localAccess) && !state.restoring) {
       document.documentElement.classList.remove('mt-auth-gated')
       gate?.remove()
       return
@@ -1765,6 +1983,13 @@
       status = `<div class="cm-banner acct-calm-banner">${I.glyph('wifiOff', 20)}<span>${state.dirty ? 'ออฟไลน์อยู่ · ข้อมูลใหม่จะขึ้น cloud เมื่อกลับมาออนไลน์' : 'ออฟไลน์อยู่ · ยังเช็กสถานะบน cloud ไม่ได้'}</span></div>`
     } else if (state.vaultMeta && (state.locked || !state.dataKey)) {
       status = `<div class="cm-banner acct-calm-banner">${I.glyph('key', 20)}<span>ยังไม่ได้ปลดล็อกข้อมูลบน cloud ในเครื่องนี้</span><button type="button" data-mt-auth-action="unlock">ใส่รหัส</button></div>`
+    } else if (state.conflict?.pausedAt) {
+      status = `<div class="cm-banner acct-calm-banner">${I.glyph('warn', 20)}<span>ข้อมูลในเครื่องนี้กับบน cloud ไม่ตรงกัน · ยังไม่บันทึกขึ้น cloud จนกว่าจะเลือกชุดที่จะใช้</span><button type="button" data-mt-auth-action="sync">เลือก</button></div>`
+    } else if (!state.vaultMeta && !state.vaultConfirmedEmpty && !saving) {
+      // Not reached the cloud in this run, so say nothing about what it holds.
+      status = connecting
+        ? `<div class="cm-card"><div class="cm-row" role="status">${I.tile('cloud')}<div class="cm-row-main"><div class="cm-row-title"><span class="cm-shiny">กำลังเชื่อมต่อ cloud</span></div><div class="cm-row-sub">ข้อมูลในเครื่องนี้ใช้งานได้ตามปกติ</div></div></div></div>`
+        : `<div class="cm-banner acct-calm-banner">${I.glyph('wifiOff', 20)}<span>ยังเชื่อมต่อ cloud ไม่ได้ · ข้อมูลใหม่เก็บในเครื่องนี้ก่อน</span><button type="button" data-mt-auth-action="reconnect">ลองใหม่</button></div>`
     } else if (!state.vaultMeta && !saving) {
       status = `<div class="cm-banner info acct-calm-banner">${I.glyph('upload', 20)}<span>ยังไม่มีข้อมูลบน cloud · บันทึกให้อัตโนมัติเมื่อเพิ่มรายการแรก</span></div>`
     } else if (saving) {
@@ -2078,8 +2303,11 @@
       if (action === 'unlock') promptUnlock()
       if (action === 'sync') {
         closeAccountMenu()
-        syncNow({ direction: 'push' }).catch(error => toastSafe(`บันทึกข้อมูลล้มเหลว: ${error.message}`, 'error'))
+        syncNow({ direction: 'push' }).catch(error => {
+          toastSafe(syncFailureMessage(error, 'บันทึกข้อมูลล้มเหลว'), error?.code === 'SYNC_CONFLICT_PAUSED' ? 'warn' : 'error')
+        })
       }
+      if (action === 'reconnect') resumeBackgroundWork({ wake: true })
       if (action === 'show-recovery-key') {
         closeAccountMenu()
         showSavedRecoveryKeySheet()
@@ -2157,18 +2385,14 @@
     showPendingFlash()
     window.addEventListener('online', () => {
       refreshAccountScreen()
-      if (state.session && state.locked && !state.vaultMeta && !state.restoring) {
-        restoreSession().catch(err => console.warn('[MTAuthSync] online restore retry failed', err?.message || err))
-      } else {
-        autoSyncIfReady()
-      }
+      resumeBackgroundWork({ wake: true })
     }, { passive: true })
     window.addEventListener('offline', refreshAccountScreen, { passive: true })
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') autoSyncIfReady()
+      if (document.visibilityState === 'visible') resumeBackgroundWork({ wake: true })
     }, { passive: true })
     window.addEventListener('pageshow', () => {
-      setTimeout(autoSyncIfReady, 1500)
+      setTimeout(() => resumeBackgroundWork({ wake: true }), 1500)
     }, { passive: true })
     if (!configured()) { renderAuthGate(); return state }
     // Show "กำลังเชื่อมต่อ..." while restoring so the full login gate

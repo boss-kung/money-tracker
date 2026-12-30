@@ -5,3 +5,4 @@ supabase/.temp/
 .superpowers/
 __pycache__/
 *.pyc
+_site/
