@@ -119,10 +119,11 @@ function trimCandidateText(source: CaptureSource, text: string): string {
   return text.match(patterns[source])?.[0].trim() ?? text.trim()
 }
 
+// A preview often stops before the balance, in a notification and in a capture
+// of the screen alike. The amount is enough: every item is reviewed in the Inbox.
 function parseCandidate(
   source: CaptureSource,
   text: string,
-  captureMethod: 'line_notification' | 'whats_on_screen',
   capturedAt: string,
 ): ParsedCandidate {
   text = trimCandidateText(source, text)
@@ -145,9 +146,6 @@ function parseCandidate(
       ? thaiMerchant
       : text.match(/\sat\s+(.+?)(?:\s+on\s+\d{2}\/|[\n\r]|$)/iu)?.[1])
     const cardLast4 = text.match(thai ? /UOB-(\d{4})/u : /ending\s+(?:UOB-)?(\d{4})/iu)?.[1] ?? null
-    const availableCreditWithSuffix = text.match(/วงเงินคงเหลือใช้ได้\s*([\d,]+(?:\.\d{1,2})?)\s*THB/u)?.[1]
-      ?? text.match(/Available credit:\s*THB\s*([\d,]+(?:\.\d{1,2})?)/iu)?.[1]
-      ?? null
     const availableCreditValue = text.match(/วงเงินคงเหลือใช้ได้\s*([\d,]+(?:\.\d{1,2})?)/u)?.[1]
       ?? text.match(/Available credit:\s*THB\s*([\d,]+(?:\.\d{1,2})?)/iu)?.[1]
       ?? null
@@ -165,7 +163,7 @@ function parseCandidate(
       transactionDateTime: parsedDate.transactionDateTime,
       dateInvalid,
       availableCredit: availableCredit(availableCreditValue ?? undefined),
-      complete: !dateInvalid && Boolean(parsedAmount) && (captureMethod === 'line_notification' || Boolean(availableCreditWithSuffix)),
+      complete: !dateInvalid && Boolean(parsedAmount),
     }
   }
 
@@ -186,7 +184,7 @@ function parseCandidate(
       transactionDateTime: parsedDate.transactionDateTime,
       dateInvalid,
       availableCredit: amount(text.match(/ยอดเงินที่ใช้ได้\s*([\d,]+(?:\.\d{1,2})?)\s*บาท/u)?.[1]),
-      complete: !dateInvalid && Boolean(parsedAmount) && (captureMethod === 'line_notification' || /ยอดเงินที่ใช้ได้\s*[\d,]+(?:\.\d{1,2})?\s*บาท/u.test(text)),
+      complete: !dateInvalid && Boolean(parsedAmount),
     }
   }
 
@@ -204,7 +202,7 @@ function parseCandidate(
     transactionDateTime: parsedDate.transactionDateTime,
     dateInvalid,
     availableCredit: amount(text.match(/Balance:\s*(?:THB\s*)?([\d,]+(?:\.\d{1,2})?)/iu)?.[1]),
-    complete: !dateInvalid && Boolean(parsedAmount) && (captureMethod === 'line_notification' || /Balance:\s*(?:THB\s*)?[\d,]+(?:\.\d{1,2})?/iu.test(text)),
+    complete: !dateInvalid && Boolean(parsedAmount),
   }
 }
 
@@ -293,7 +291,7 @@ export async function parseRawShortcutCaptures(input: unknown, now = new Date().
   const capturedAt = normalizeShortcutCapturedAt(input.captured_at, now)
   const captureMethod = input.capture_method as 'line_notification' | 'whats_on_screen'
   const segments = candidateSegments(normalizeForParsing(originalText))
-  const candidates = segments.map(({ source, text }) => parseCandidate(source, text, captureMethod, capturedAt))
+  const candidates = segments.map(({ source, text }) => parseCandidate(source, text, capturedAt))
 
   const logical: ParsedCandidate[] = []
   for (let index = 0; index < candidates.length; index += 1) {

@@ -67,7 +67,9 @@ For `capture_method: line_notification` (every notification path), ingestion nev
 3. OTPs, promotions, chat-like text and empty input return `200 {"status":"ignored","reason":...}`. So do declined/failed movements (`failed`), payment reminders (`reminder`) and statement summaries (`statement`), unless the text explicitly confirms a completed payment; `otp`, `failed`, `reminder` and `statement` are dropped even when a known bank anchor matches, and failed transfer screens are never parsed as slips. These three new reasons are stored as the existing `ignored_not_financial` outcome, so no migration is needed. Nothing is encrypted or stored except the Token's `last_outcome` code.
 4. A `MT-PROFILE` marker whose profile is missing, disabled or undecryptable falls back to steps 1–3 instead of returning `400`.
 
-`whats_on_screen` captures keep the explicit `400 invalid_capture` response, because the user is watching the Quick Look result.
+`whats_on_screen` captures keep the explicit `400 invalid_capture` response, because the user is watching the Quick Look result. A known bank format needs only its amount: a short preview without the balance is queued, the same as from a notification.
+
+The generated workflows wait up to 15 seconds for the server. A Shortcut installed before that keeps 60 seconds until it is installed again.
 
 ### Slip image capture
 
