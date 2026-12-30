@@ -339,7 +339,8 @@
   function itemSub(it) {
     const parts = []
     if (it.type === 'expense' || it.type === 'income') {
-      parts.push(catName(it.categoryId, it.type) || (it.type === 'income' ? 'รายรับ' : 'รายจ่าย'))
+      if (core().isCardCredit(it)) parts.push('ลดหนี้บัตร')
+      else parts.push(catName(it.categoryId, it.type) || (it.type === 'income' ? 'รายรับ' : 'รายจ่าย'))
       parts.push(walletName(it.walletId))
     } else if (it.walletId) parts.push(`จาก ${walletName(it.walletId)}`)
     if (it.splitOf) parts.push(`ส่วนหนึ่งของ ${money(it.splitOf)}`)
@@ -465,12 +466,14 @@
     let out = 0
     let inn = 0
     let moves = 0
+    let credits = 0
     for (const it of items) {
       if (it.type === 'expense') out += Number(it.amount || 0)
+      else if (core().isCardCredit(it)) credits += Number(it.amount || 0)
       else if (it.type === 'income') inn += Number(it.amount || 0)
       else moves++
     }
-    return { out: round2(out), inn: round2(inn), moves }
+    return { out: round2(out), inn: round2(inn), credits: round2(credits), moves }
   }
 
   function toggleRow(id, label, sub, on, handler) {
@@ -576,7 +579,7 @@
       later ? toggleRow('stmt-opt-keep', 'คงยอดที่เคยปรับไว้', 'ยอดวันนี้ไม่เปลี่ยนเพราะรายการย้อนหลัง', imp.options.keep, '_stmtToggleKeep') : '',
     ].filter(Boolean).join('')
     App.openDynamicSheet('stmt-confirm-sheet', `นำเข้า ${selected.length} รายการ`, `<div class="stmt-confirm">
-      <div class="cm-card stmt-sum">${line('รายจ่าย', `−${money(t.out)}`, 'expense')}${line('รายรับ', `+${money(t.inn)}`, 'income')}${t.moves ? line('โอนและจ่ายบัตร', `${t.moves} รายการ`) : ''}${left ? line('ไม่นำเข้า', `${left} รายการ`, 'meta') : ''}</div>
+      <div class="cm-card stmt-sum">${line('รายจ่าย', `−${money(t.out)}`, 'expense')}${line('รายรับ', `+${money(t.inn)}`, 'income')}${t.credits ? line('ลดหนี้บัตร (ไม่นับเป็นรายรับ)', money(t.credits)) : ''}${t.moves ? line('โอนและจ่ายบัตร', `${t.moves} รายการ`) : ''}${left ? line('ไม่นำเข้า', `${left} รายการ`, 'meta') : ''}</div>
       ${options ? `<div class="cm-card stmt-opts">${options}</div>` : ''}
       <button type="button" class="cm-btn" onclick="App._stmtSave()">นำเข้า</button>
       <p class="cm-caption stmt-help">บันทึกแล้วกดเลิกทำได้</p>
@@ -842,7 +845,7 @@
       ? { label: 'ไม่นำเข้ารายการนี้', icon: 'x', run: () => App._stmtToggle(id, false) }
       : { label: 'นำเข้ารายการนี้', icon: 'check', run: () => App._stmtToggle(id, true) }]
     if (it.type === 'expense' || it.type === 'income') {
-      actions.push({ label: 'เปลี่ยนหมวด', icon: 'edit', run: () => App._stmtPickCategory(id) })
+      if (!core().isCardCredit(it)) actions.push({ label: 'เปลี่ยนหมวด', icon: 'edit', run: () => App._stmtPickCategory(id) })
       if (single && (!onCard || (it.flags || []).includes('unsure'))) {
         actions.push({ label: it.type === 'income' ? 'เปลี่ยนเป็นรายจ่าย' : 'เปลี่ยนเป็นรายรับ', icon: 'swap', run: () => App._stmtFlipType(id) })
       }

@@ -2223,7 +2223,7 @@ App.invalidateDerivedState = reason => MT_DERIVED_MEMO.invalidate(reason)
    ============================================================ */
 Object.assign(Calc, {
   getIncomeBudgetProgress(transactions, budgets, categories, month) {
-    const txns = transactions.filter(t => t.date.startsWith(month) && t.type === 'income' && !(Calc.isReimbursementTx?.(t) || App.isReimbursementTx?.(t)) && (typeof App._isPostedTx === 'function' ? App._isPostedTx(t) : t.scheduled !== true))
+    const txns = transactions.filter(t => t.date.startsWith(month) && t.type === 'income' && !(Calc.isNonIncomeTx?.(t) || App.isReimbursementTx?.(t)) && (typeof App._isPostedTx === 'function' ? App._isPostedTx(t) : t.scheduled !== true))
     return (budgets || []).map(b => {
       const received = txns.filter(t => t.categoryId === b.categoryId).reduce((s,t) => s + Number(t.amount || 0), 0)
       const cat = categories.income.find(c => c.id === b.categoryId)
@@ -3644,7 +3644,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       tx.type !== 'transfer' && tx.merchant ? detailRow('ร้านค้า / ที่มา', esc(tx.merchant), 'wrap') : '',
       tx.note ? detailRow('หมายเหตุ', esc(tx.note), 'wrap') : '',
       tx.isRecurring ? detailRow('รายการประจำ', 'เปิดใช้') : '',
-      detailRow('ประเภท', esc(App._txTypeLabel(tx.type))),
+      detailRow('ประเภท', esc(Calc.isCardCreditTx?.(tx) ? 'ลดหนี้บัตร (ไม่นับเป็นรายรับ)' : App._txTypeLabel(tx.type))),
     ]
     const I = window.MTIcons
     const v = App._txVisual ? App._txVisual(tx) : null
@@ -4353,7 +4353,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       const b = S[listKey].find(x => x.categoryId === cat.id)
       const spent = posted
         .filter(t => (t.date || '').startsWith(currentMonth) && t.type === active && t.categoryId === cat.id)
-        .filter(t => active !== 'income' || !(Calc.isReimbursementTx?.(t) || App.isReimbursementTx?.(t)))
+        .filter(t => active !== 'income' || !(Calc.isNonIncomeTx?.(t) || App.isReimbursementTx?.(t)))
         .reduce((sum, t) => sum + (active === 'expense' ? Number(Calc.getExpenseLedgerAmount?.(t) ?? t.ledgerAmount ?? t.amount ?? 0) : Number(t.amount || 0)), 0)
       return { cat, limit: b?.monthlyLimit || 0, spent }
     })
@@ -4465,7 +4465,8 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       meta.push('เงินคืนจากเพื่อน')
       if (parent) meta.push(`จาก ${parent.merchant || parent.note || 'บิลร่วม'}`)
       else if (tx.reimbursesSharedExpenseTxId) meta.push('รายการต้นทางหาย')
-    } else if (cat?.label && title !== cat.label) meta.push(cat.label) // no repeat when the title is the category (P2-7)
+    } else if (Calc.isCardCreditTx?.(tx)) meta.push('ลดหนี้บัตร')
+    else if (cat?.label && title !== cat.label) meta.push(cat.label) // no repeat when the title is the category (P2-7)
     if (wallet?.name && !isTransfer) meta.push(wallet.name)
     if (isTransfer) meta.push('โอนเงิน')
     if (tx.type === 'cc_payment' && Number(tx.discountAmount || 0) > 0) meta.push(`ตัดบัตร ${fmt(tx.amount)} · ส่วนลด ${fmt(tx.discountAmount)}`)
@@ -7111,7 +7112,9 @@ Calc.getUsableMoney = function(wallets, state = null) {
       reimbursementSource: S.tx.reimbursesSharedExpenseTxId
         ? (S.tx.reimbursementSource || (S.tx.splitBillId ? 'split_bill' : 'quick_shared'))
         : undefined,
-      incomeTreatment: S.tx.reimbursesSharedExpenseTxId ? 'reimbursement' : undefined,
+      // A card credit stays one while it is money into a credit card.
+      incomeTreatment: S.tx.reimbursesSharedExpenseTxId ? 'reimbursement'
+        : S.tx.type === 'income' && existingTx && Calc.isCardCreditTx?.(existingTx) && (S.wallets || []).find(w => w.id === S.tx.walletId)?.type === 'credit' ? 'card_credit' : undefined,
       fromSplitPersonId: S.tx.reimbursesSharedExpenseTxId || paybackBillId ? (S.tx.fromSplitPersonId || undefined) : undefined,
       toSplitPersonId: S.tx.reimbursesSharedExpenseTxId || paybackBillId ? (S.tx.toSplitPersonId || undefined) : undefined,
       // Paying a friend back for a split bill (split_bill.js App._sbOpenPayback).
@@ -8623,7 +8626,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const creditSummary = Calc.getCreditLiabilitySummary(S.wallets, { refDate: today() })
     const assetBreakdown = App.getFinancialPosition()
     const postedMonthTx = Calc.getMonthlyTransactions(S.transactions, month)
-    const incomeTxCount = postedMonthTx.filter(t => t.type === 'income' && !(Calc.isReimbursementTx?.(t) || App.isReimbursementTx?.(t))).length
+    const incomeTxCount = postedMonthTx.filter(t => t.type === 'income' && !(Calc.isNonIncomeTx?.(t) || App.isReimbursementTx?.(t))).length
     const hasPrevData = !!(previous && (previous.income || previous.expense))
     const isCurrentMonth = month === today().slice(0, 7)
     const [year, monthNo] = month.split('-').map(Number)
@@ -9272,7 +9275,7 @@ App._pickMerchant = function(name, opts = {}) {
     const expenseAmountForList = tx => tx.type === 'expense'
       ? Number(Calc.getExpenseLedgerAmount?.(tx) ?? tx.ledgerAmount ?? tx.amount ?? 0)
       : Number(tx.amount || 0)
-    const income = filtered.filter(t => t.type === 'income' && !(Calc.isReimbursementTx?.(t) || App.isReimbursementTx?.(t))).reduce((s,t) => s + Number(t.amount || 0), 0)
+    const income = filtered.filter(t => t.type === 'income' && !(Calc.isNonIncomeTx?.(t) || App.isReimbursementTx?.(t))).reduce((s,t) => s + Number(t.amount || 0), 0)
     const expense = filtered
       .filter(t => t.type === 'expense')
       .reduce((s,t) => s + expenseAmountForList(t), 0)
@@ -9283,7 +9286,7 @@ App._pickMerchant = function(name, opts = {}) {
     let rowsHtml = dates.length ? '' : App._emptyState('clipboard','ไม่มีรายการ', S.txSearch ? 'ไม่พบผลการค้นหา' : 'ยังไม่มีรายการในช่วงนี้')
     dates.forEach(date => {
       const rows = byDate[date]
-      const dayInc = rows.filter(t => t.type === 'income' && !(Calc.isReimbursementTx?.(t) || App.isReimbursementTx?.(t))).reduce((s,t) => s + Number(t.amount || 0), 0)
+      const dayInc = rows.filter(t => t.type === 'income' && !(Calc.isNonIncomeTx?.(t) || App.isReimbursementTx?.(t))).reduce((s,t) => s + Number(t.amount || 0), 0)
       const dayExp = rows
         .filter(t => t.type === 'expense')
         .reduce((s,t) => s + expenseAmountForList(t), 0)
@@ -13958,7 +13961,7 @@ App._pickMerchant = function(name, opts = {}) {
           id: genId(), type: 'income', amount: actualCashback,
           walletId: cardId, categoryId: 'other_income',
           merchant: 'Cashback', note: `Statement Credit – ${card?.name || ''}`,
-          date: recordDate, isRewardReceived: true, statementId, rewardLedgerId: ledgerId,
+          date: recordDate, isRewardReceived: true, incomeTreatment: 'card_credit', statementId, rewardLedgerId: ledgerId,
           createdAt: now, createdSequence: nextTransactionCreationSequence(),
         }
         S.transactions.unshift(stCreditTx)
@@ -21631,7 +21634,7 @@ App._pickMerchant = function(name, opts = {}) {
     const month = S.rptMonth || thisMonth()
     const byIncomeCat = {}
     ;(S.transactions || [])
-      .filter(t => String(t.date||'').startsWith(month) && t.type === 'income' && !Calc.isReimbursementTx?.(t) && Calc.isPostedTx(t))
+      .filter(t => String(t.date||'').startsWith(month) && t.type === 'income' && !Calc.isNonIncomeTx?.(t) && Calc.isPostedTx(t))
       .forEach(t => { if (t.categoryId) byIncomeCat[t.categoryId] = (byIncomeCat[t.categoryId]||0) + Number(t.amount||0) })
 
     const cats = S.categories?.income || []
@@ -25859,7 +25862,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       .sort((a, b) => String(a.id).localeCompare(String(b.id)))
 
     const expense = txs.filter(t => t.type === 'expense').reduce((s, t) => s + Number(Calc.getExpenseLedgerAmount?.(t) ?? t.ledgerAmount ?? t.amount ?? 0), 0)
-    const income  = txs.filter(t => t.type === 'income' && !(Calc.isReimbursementTx?.(t) || App.isReimbursementTx?.(t))).reduce((s, t) => s + Number(t.amount || 0), 0)
+    const income  = txs.filter(t => t.type === 'income' && !(Calc.isNonIncomeTx?.(t) || App.isReimbursementTx?.(t))).reduce((s, t) => s + Number(t.amount || 0), 0)
     // The heatmap counts card payments ("รวมชำระบัตร"), so the day sheet
     // shows them as their own stat and the totals agree.
     const ccPaid = txs.filter(t => t.type === 'cc_payment').reduce((s, t) => s + Number(App.getCCPaymentCashAmount ? App.getCCPaymentCashAmount(t) : (t.amount || 0)), 0)

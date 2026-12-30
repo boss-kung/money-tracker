@@ -606,7 +606,7 @@
     unsure: 'อ่านไม่ชัด',
     no_wallet: 'ยังไม่ได้เลือกกระเป๋า',
     payment_source: 'เลือกบัญชีที่ใช้จ่าย',
-    card_credit: 'เงินคืนเข้าบัตร',
+    card_credit: 'ลดหนี้บัตร ไม่นับเป็นรายรับ',
     installment_plan: 'มีแผนผ่อนในแอปแล้ว',
   }
 
@@ -862,6 +862,9 @@
   }
 
   // The fields App.saveTx writes for a new row, minus the add-sheet-only ones.
+  // Money back on the card (cashback, refund) lowers the debt; it is not income.
+  const isCardCredit = it => it?.type === 'income' && (it.flags || []).includes('card_credit')
+
   function toTransaction(it, { id, createdAt, createdSequence, today }) {
     const base = {
       id,
@@ -884,6 +887,7 @@
     return {
       ...base,
       categoryId: it.categoryId || undefined,
+      ...(isCardCredit(it) ? { incomeTreatment: 'card_credit' } : {}),
       merchant: it.merchant || '',
       channel: '',
       note: [cleanText(it.desc).slice(0, 80), fxNote, inst].filter(Boolean).join(' · '),
@@ -898,7 +902,7 @@
 
   return {
     itemsToLines, detect, parse, moneyTokens, readLeadDate, resolveDate, fullDatesIn, fullYear, cardAmount,
-    holderNames, suggestWallet, merchantFrom, accountRef, buildPlan, isSelectable, toTransaction,
+    holderNames, suggestWallet, merchantFrom, accountRef, buildPlan, isSelectable, isCardCredit, toTransaction,
     walletDeltas, keepAdjustments, applyKeep, revertKeep, closingTargets, BLOCKING, FLAG_LABELS, SOURCES,
   }
 })

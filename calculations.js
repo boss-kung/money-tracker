@@ -204,7 +204,7 @@ const Calc = {
         if (!date || date < startIso || date > endIso) return
         if (!Calc.isPostedTx(t)) return
         if (t.type === 'income') {
-          if (!Calc.isReimbursementTx(t)) income += Number(t.amount || 0)
+          if (!Calc.isNonIncomeTx(t)) income += Number(t.amount || 0)
         } else if (t.type === 'expense') {
           expense += Calc.getExpenseLedgerAmount(t)
         }
@@ -252,6 +252,20 @@ const Calc = {
       || t.incomeTreatment === 'reimbursement'
       || t.reimbursementSource === 'quick_shared'
       || t.reimbursementSource === 'split_bill'
+  },
+
+  // Money a bank puts back on a credit card (cashback, refund). It lowers the
+  // debt and is not income. Rows made by "ลดหนี้บัตร" before r276 carry no mark,
+  // only the note that screen wrote.
+  isCardCreditTx(t) {
+    if (!t || t.type !== 'income') return false
+    return t.incomeTreatment === 'card_credit'
+      || (t.isRewardReceived === true && /^Statement Credit\b/.test(String(t.note || '')))
+  },
+
+  // Stored as income because it adds to a wallet, but not earned.
+  isNonIncomeTx(t) {
+    return Calc.isReimbursementTx(t) || Calc.isCardCreditTx(t)
   },
 
   getCCPaymentCashAmount(t) {
@@ -316,7 +330,7 @@ const Calc = {
       if (t.type === 'income') {
         const amount = Number(t.amount || 0)
         if (Calc.isReimbursementTx(t)) reimbursementInflow += amount
-        else income += amount
+        else if (!Calc.isCardCreditTx(t)) income += amount
         if (!isDebtWallet(t.walletId)) cashInflow += amount
       }
       else if (t.type === 'expense') {
@@ -406,7 +420,7 @@ const Calc = {
     let income = 0
     let expense = 0
     txns.forEach(t => {
-      if (t.type === 'income' && !Calc.isReimbursementTx(t)) income += Number(t.amount || 0)
+      if (t.type === 'income' && !Calc.isNonIncomeTx(t)) income += Number(t.amount || 0)
       else if (t.type === 'expense') expense += Calc.getExpenseLedgerAmount(t)
     })
     return { income:Calc.roundMoney(income), expense:Calc.roundMoney(expense), net:Calc.roundMoney(income - expense) }
@@ -422,7 +436,7 @@ const Calc = {
       includeReimbursements = false,
     } = opts
     const txns = Calc.getMonthlyTransactions(transactions, month, { types: [type] })
-      .filter(t => type !== 'income' || includeReimbursements || !Calc.isReimbursementTx(t))
+      .filter(t => type !== 'income' || (!Calc.isCardCreditTx(t) && (includeReimbursements || !Calc.isReimbursementTx(t))))
     const total = txns.reduce((sum, t) => {
       const amount = type === 'expense' ? Calc.getExpenseLedgerAmount(t) : Number(t.amount || 0)
       return sum + amount
@@ -602,7 +616,7 @@ const Calc = {
     txns.forEach(t => {
       if (t.type === 'income') {
         if (Calc.isReimbursementTx(t)) reimbursementInflow += Number(t.amount || 0)
-        else income += Number(t.amount || 0)
+        else if (!Calc.isCardCreditTx(t)) income += Number(t.amount || 0)
       }
       if (t.type === 'expense') {
         const amount = Calc.getExpenseLedgerAmount(t)
