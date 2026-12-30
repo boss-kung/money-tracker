@@ -12,10 +12,6 @@ global.localStorage = (() => {
 
 global.window = global
 global.App = {}
-// Browsers always define the Web Storage interface; split_bill.js checks for it
-// before committing through App.saveAll. Node only has it from v25 (or with
-// --experimental-webstorage), so mirror the browser here.
-if (typeof global.Storage === 'undefined') global.Storage = function Storage() {}
 global.document = {
   getElementById: () => null,
   createElement: () => ({}),
