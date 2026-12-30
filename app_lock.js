@@ -40,7 +40,7 @@
   }
   function notify(msg, type = 'info') {
     try {
-      if (typeof toast === 'function') toast(msg, type)
+      if (typeof toast === 'function') toast(msg, type, { lock: true })
       else console[type === 'error' ? 'error' : 'log'](msg)
     } catch (_) {}
   }
@@ -179,6 +179,7 @@
       document.documentElement.classList.add('mt-app-lock-open')
       document.body.classList.add('mt-app-lock-open')
       setBackgroundInert(true)
+      if (!alreadyOpen) window.MTToast?.clear?.()
       setTimeout(() => overlay.classList.remove('locking'), 280)
       return
     }
@@ -502,12 +503,15 @@
     // until the next key press (the submit button is already disabled above).
     if (!error) refreshKeypad()
   }
-  function renderCurrentPinCalm({ error = false } = {}) {
+  // What the current PIN is asked for: setting a new one, or turning the lock off.
+  let currentFor = 'change'
+  function renderCurrentPinCalm({ error = false, purpose = currentFor } = {}) {
     mode = 'current'
+    currentFor = purpose
     enteredPin = ''
     calmOverlay().querySelector('.mt-lock-panel').innerHTML = `<div class="cm-lock-screen">
       ${calmHead()}
-      <div class="cm-lock-main">${calmHero('ใส่รหัสปัจจุบัน', error ? 'รหัสไม่ถูกต้อง' : 'ก่อนตั้งรหัสใหม่', { error })}${calmDots(error)}</div>
+      <div class="cm-lock-main">${calmHero('ใส่รหัสปัจจุบัน', error ? 'รหัสไม่ถูกต้อง' : purpose === 'disable' ? 'เพื่อปิด App Lock' : 'ก่อนตั้งรหัสใหม่', { error })}${calmDots(error)}</div>
       ${calmKeypad()}
       ${savedPinLength() ? '' : '<button type="button" class="cm-btn cm-lock-submit" onclick="MTAppLock.verifyCurrent()" disabled>ถัดไป</button>'}
     </div>`
@@ -544,6 +548,15 @@
       Promise.resolve(check()).finally(() => { calmVerifying = false })
     }, 90)
   }
+  function turnOff() {
+    writeConfig({ ...readConfig(), enabled: false, failureCount: 0, lockedUntil: 0 })
+    unlocked = true
+    enteredPin = ''
+    setOverlay(false)
+    notify('ปิด App Lock แล้ว', 'success')
+    renderSettings()
+    try { if (typeof App !== 'undefined') App.renderMore?.() } catch (_) {}
+  }
   async function verifyCurrentPin() {
     const config = readConfig()
     if (!config?.enabled) return renderSettings()
@@ -554,6 +567,7 @@
     try {
       const hash = await deriveHash(enteredPin, config.salt, config.iterations)
       if (safeEqual(hash, config.hash)) {
+        if (currentFor === 'disable') { turnOff(); return true }
         startSetupCalm('change')
         writeConfig({ ...config, failureCount: 0, lockedUntil: 0 })
         return true
@@ -848,7 +862,7 @@
       renderUnlock('', { auto: false })
     },
     changePin() {
-      if (readConfig()?.enabled) return renderCurrentPinCalm()
+      if (readConfig()?.enabled) return renderCurrentPinCalm({ purpose: 'change' })
       renderSetup()
     },
     disable() {
@@ -858,11 +872,8 @@
       if (typeof ask !== 'function') return
       ask({ title: 'ปิด App Lock?', body: 'เปิดแอปได้ทันทีโดยไม่ต้องใส่รหัส', confirmLabel: 'ปิด', danger: true, icon: 'lock' }).then(ok => {
         if (!ok || !readConfig()?.enabled) return
-        writeConfig({ ...readConfig(), enabled: false, failureCount: 0, lockedUntil: 0 })
-        unlocked = true
-        notify('ปิด App Lock แล้ว', 'success')
-        renderSettings()
-        try { if (typeof App !== 'undefined') App.renderMore?.() } catch (_) {}
+        // Whoever holds an unlocked phone must not be able to drop the lock.
+        renderCurrentPinCalm({ purpose: 'disable' })
       })
     },
     toggleBackgroundLock() {

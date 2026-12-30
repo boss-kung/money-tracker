@@ -16,7 +16,7 @@ const bnplJs = read('bnpl.js')
 const splitJs = read('split_bill.js')
 
 test('Wave 1: Toast top-placement syncs on show & clears on overlay close, and sits above App Lock / Auth Gate', () => {
-  assert.match(toastJs, /c\.classList\?\.toggle\('cm-toast-top',\s*!!document\.querySelector\?\.\('\.overlay\.open:not\(\.mt-closing\), \.v23-confirm-overlay, #mt-action-sheet, \.cm-rk-layer\.is-sheet'\)\)/)
+  assert.match(toastJs, /c\.classList\?\.toggle\('cm-toast-top',\s*locked \|\| !!document\.querySelector\?\.\('\.overlay\.open:not\(\.mt-closing\), \.v23-confirm-overlay, #mt-action-sheet, \.cm-rk-layer\.is-sheet'\)\)/)
   assert.match(appJs, /closeOverlay\(id\)[\s\S]*syncToastTop\(\)[\s\S]*overlayCloseTimers\[id\]/)
   assert.match(uiCss, /\.ui-v2 #toast-container\.cm-toast-top \{ top: calc\(var\(--safe-t, 0px\) \+ 28px \+ var\(--front-h, 56px\)\) !important; bottom: auto !important; \}/)
   assert.match(uiCss, /\.ui-v2 body:has\(\.overlay\.open:not\(\.mt-closing\)\) #toast-container/)

@@ -1,3 +1,4 @@
+import dateCases from '../../../tests/fixtures/shortcut_date_cases.json' with { type: 'json' }
 import cases from '../../../tests/fixtures/shortcut_profile_cases.json' with { type: 'json' }
 import { matchShortcutProfile, normalizeProfileText, parseShortcutProfileMarker, validateShortcutProfileRule } from './shortcut_profile.ts'
 
@@ -60,3 +61,14 @@ Deno.test('profile validation rejects regex-like and unsafe unknown fields', () 
   assertThrows(() => validateShortcutProfileRule({ format_version: 1, variants: [{ id: 'x', direction: 'debit', mustContain: ['x'], mustNotContain: [], amount: { before: 'x', occurrence: 1, valueType: 'thb_amount', maxLength: 32, pattern: '.*' } }] }))
   assertThrows(() => validateShortcutProfileRule({ format_version: 1, variants: [{ id: 'x', direction: 'debit', mustContain: [], mustNotContain: [], amount: { after: 'x', occurrence: 2, valueType: 'thb_amount', maxLength: 32 } }] }))
 })
+
+// The same cases run against shortcut_profile_core.js in tests/full_read_fixes.test.js.
+for (const item of dateCases) {
+  Deno.test(`profile date ${item.text}`, () => {
+    const dateRule = validateShortcutProfileRule({ format_version: 1, variants: [{ id: 'v', direction: 'debit', mustContain: ['kbank'], mustNotContain: [],
+  amount: { before: 'จำนวน ', after: ' บาท', occurrence: 1, valueType: 'thb_amount', maxLength: 32 },
+  date: { before: 'วันที่ ', after: ' จำนวน', occurrence: 1, valueType: 'date', maxLength: 16 } }] })
+    const result = matchShortcutProfile(dateRule, `KBank วันที่ ${item.text} จำนวน 50.00 บาท`, '2026-12-30T12:00:00+07:00')
+    assertEquals(result.status === 'complete' ? result.value.transactionDate : result.status, item.date)
+  })
+}

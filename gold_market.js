@@ -177,6 +177,31 @@
     } catch (_) {}
   }
 
+  // A price source that never answers must not keep "กำลังซิงก์" spinning: each
+  // try gets 8 seconds (body included) and the whole search about 20.
+  const GOLD_TRY_MS = 8000
+  const GOLD_TOTAL_MS = 20000
+
+  function withDeadline(fetchImpl, startedAt = Date.now(), tryMs = GOLD_TRY_MS, totalMs = GOLD_TOTAL_MS) {
+    return (url, options = {}) => {
+      const left = Math.min(tryMs, totalMs - (Date.now() - startedAt))
+      if (left <= 0) return Promise.reject(new Error('gold price timeout'))
+      const controller = typeof AbortController === 'function' ? new AbortController() : null
+      let timer
+      const deadline = new Promise((_, reject) => {
+        timer = setTimeout(() => { reject(new Error('gold price timeout')); controller?.abort() }, left)
+      })
+      const work = (async () => {
+        const response = await fetchImpl(url, controller ? { ...options, signal: controller.signal } : options)
+        if (!response?.ok) return response
+        if (typeof response.text !== 'function') return response
+        const text = await response.text()
+        return { ok: true, status: response.status, text: async () => text, json: async () => JSON.parse(text) }
+      })()
+      return Promise.race([work, deadline]).finally(() => clearTimeout(timer))
+    }
+  }
+
   async function fetchJson(fetchImpl, url, opts = {}) {
     const response = await fetchImpl(url, { cache: 'no-store' })
     if (!response?.ok) return null
@@ -191,7 +216,8 @@
   }
 
   async function fetchThaiGoldViaSource(options = {}) {
-    const fetchImpl = options.fetchImpl || root.fetch?.bind(root)
+    const rawFetch = options.fetchImpl || root.fetch?.bind(root)
+    const fetchImpl = rawFetch ? withDeadline(rawFetch, Date.now(), options.tryMs, options.totalMs) : null
     const storage = options.storage || root.localStorage
     const now = options.now
     const fetchJsonp = options.fetchJsonp

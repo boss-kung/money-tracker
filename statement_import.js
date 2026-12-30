@@ -140,6 +140,7 @@
       inferCategory,
       ownerNames: owners,
       accountHints: { ...savedHints(), ...imp.hints },
+      notTransfers: [...imp.notTransfers],
     })
     for (const it of plan.items) applyEdit(it, imp.edits[it.importKey])
     // Accounts set to "do not import" stay out of the list.
@@ -358,6 +359,7 @@
   const REASONS = [
     ['payment_source', 'เลือกบัญชีที่ใช้จ่ายบัตร', 'statement บัตรบอกแค่ว่าได้รับชำระ แตะรายการแล้วเลือกบัญชีที่จ่าย'],
     ['own_account', 'อาจเป็นการโอนระหว่างบัญชีของคุณ', 'ถ้าใช่ แตะแล้วเลือกกระเป๋าอีกฝั่ง ถ้าไม่ใช่ ติ๊กเพื่อนำเข้า'],
+    ['maybe_transfer', 'อาจเป็นการโอน', 'ยอดเท่ากันและวันใกล้กัน แต่ข้อความไม่ได้บอกว่าเป็นบัญชีของคุณ ถ้าไม่ใช่ แตะแล้วเลือกแยกเป็น 2 รายการ'],
     ['duplicate', 'อาจซ้ำกับที่บันทึกไว้แล้ว', 'ติ๊กเฉพาะรายการที่ยังไม่ได้บันทึก'],
     ['installment_plan', 'งวดผ่อนที่แอปลงให้อยู่แล้ว', 'แผนผ่อนในแอปลงงวดนี้ให้แล้ว ไม่ต้องนำเข้าซ้ำ'],
     ['unsure', 'อ่านไม่ชัด', 'ตรวจยอดกับ statement ก่อนติ๊ก'],
@@ -584,7 +586,7 @@
   // ── Actions ────────────────────────────────────────────────
   App._openStatementImport = function () {
     if (!core() || !window.MTLedger) { toast('เปิดหน้านำเข้าไม่ได้ ลองรีโหลดแอป', 'error'); return }
-    imp = { step: 'pick', files: [], mapping: {}, edits: {}, hints: {}, items: [], filter: 'review', options: { closing: true, keep: true }, reading: null, expanded: new Set() }
+    imp = { step: 'pick', files: [], mapping: {}, edits: {}, hints: {}, notTransfers: new Set(), items: [], filter: 'review', options: { closing: true, keep: true }, reading: null, expanded: new Set() }
     renderPick()
   }
 
@@ -846,6 +848,7 @@
       }
       if (single && !onCard) actions.push({ label: out ? 'เป็นการโอนไปกระเป๋าของฉัน' : 'เป็นการโอนจากกระเป๋าของฉัน', icon: 'swap', run: () => App._stmtPickWallet(id, out ? 'to' : 'from') })
     }
+    if (it.type === 'transfer' && !single) actions.push({ label: 'ไม่ใช่การโอน แยกเป็น 2 รายการ', icon: 'list', run: () => App._stmtSplitPair(id) })
     if (it.type === 'cc_payment' && single && onCard) actions.push({ label: 'เลือกบัญชีที่ใช้จ่าย', icon: 'wallet', run: () => App._stmtPickWallet(id, 'from') })
     if ((it.type === 'transfer' || it.type === 'cc_payment') && single && !onCard) {
       actions.push({ label: 'เปลี่ยนกระเป๋าอีกฝั่ง', icon: 'swap', run: () => App._stmtPickWallet(id, out ? 'to' : 'from') })
@@ -911,6 +914,16 @@
         render()
       } })),
     })
+  }
+
+  // Two rows paired by amount that are not one move: back to one row each.
+  App._stmtSplitPair = function (id) {
+    const it = imp?.items.find(x => x.id === id)
+    if (!it || it.rows.length !== 2) return
+    delete imp.edits[it.importKey]
+    imp.notTransfers.add(it.rows[0].importKey)
+    rebuild()
+    render()
   }
 
   App._stmtSetPlain = function (id) {

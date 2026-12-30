@@ -822,8 +822,22 @@
     location.href = url.toString()
   }
 
+  // Ends this device's session on the server too, so its refresh token stops
+  // working. Best effort: signing out here must not wait for the network.
+  function revokeSession() {
+    const cfg = getConfig()
+    const token = state.session?.access_token
+    if (!cfg.supabaseUrl || !token) return
+    try {
+      Promise.resolve(fetch(`${cfg.supabaseUrl}/auth/v1/logout?scope=local`, {
+        method: 'POST', keepalive: true, headers: { apikey: cfg.anonKey, Authorization: `Bearer ${token}` },
+      })).catch(() => {})
+    } catch (_) {}
+  }
+
   async function signOut({ clearLocalData = true } = {}) {
     authGeneration++
+    revokeSession()
     clearTimeout(state.debounceTimer)
     clearRetry()
     connecting = false
@@ -1166,7 +1180,7 @@
     }
   }
 
-  async function vaultRequest(method, body, expectedVersion = null, _retriedAuth = false) {
+  async function vaultRequest(method, body, expectedVersion = null, _retriedAuth = false, select = '') {
     const cfg = getConfig()
     if (!state.session?.access_token) throw new Error('ต้องเข้าสู่ระบบก่อน sync')
     try { await ensureFreshSession() } catch (_) {}
@@ -1177,6 +1191,7 @@
       if (!Number.isFinite(Number(expectedVersion)) || Number(expectedVersion) < 1) throw new Error('Missing vault revision for update')
       query += `&data_version=eq.${encodeURIComponent(Number(expectedVersion))}`
     }
+    if (select) query += `&select=${select}`
     const url = `${cfg.supabaseUrl}/rest/v1/${VAULT_TABLE}?${query}`
     const options = {
       method,
@@ -1191,7 +1206,7 @@
     const { response, data } = await requestJson(url, options, null, method === 'GET' ? AUTH_REQUEST_TIMEOUT_MS : VAULT_WRITE_TIMEOUT_MS)
     if (response.status === 401 && !_retriedAuth && (state.session?.refresh_token || storageLoad().refreshToken)) {
       await ensureFreshSession({ force: true })
-      return vaultRequest(method, body, expectedVersion, true)
+      return vaultRequest(method, body, expectedVersion, true, select)
     }
     if (!response.ok) {
       const error = new Error(data?.message || data?.error || `Vault request failed: ${method}`)
@@ -1201,12 +1216,26 @@
     return data
   }
 
-  async function pullRemoteVault({ silent = false, throwOnError = false, quiet = false, generation = authGeneration } = {}) {
+  // The row holds the whole encrypted backup, so ask for its revision first and
+  // download the rest only when it is not the row this device already holds.
+  const VAULT_HEAD_COLUMNS = 'user_id,data_version,iv,checksum,updated_at'
+  async function readVaultRow(light) {
+    const known = light ? state.vaultMeta : null
+    if (known?.iv && known.user_id === state.user?.id) {
+      const heads = await vaultRequest('GET', null, null, false, VAULT_HEAD_COLUMNS)
+      const head = Array.isArray(heads) ? heads[0] : null
+      if (!head) return null
+      if (head.iv === known.iv && head.checksum === known.checksum && vaultVersion(head) === vaultVersion(known)) return known
+    }
+    const rows = await vaultRequest('GET')
+    return Array.isArray(rows) ? rows[0] : null
+  }
+
+  async function pullRemoteVault({ silent = false, throwOnError = false, quiet = false, light = false, generation = authGeneration } = {}) {
     if (!state.session?.access_token || !state.user?.id) return null
     try {
-      const rows = await vaultRequest('GET')
+      const row = await readVaultRow(light)
       assertAuthGeneration(generation)
-      const row = Array.isArray(rows) ? rows[0] : null
       state.vaultMeta = row || null
       confirmPendingPush(row)
       // Don't re-lock a device that's already unlocked (has a dataKey) — re-locking on
@@ -1595,7 +1624,7 @@
     const knownMeta = state.vaultMeta
     const wasDirty = state.dirty
     // Without a fresh read there is nothing safe to write over: stop here.
-    const remote = await pullRemoteVault({ silent: true, throwOnError: true, quiet: true })
+    const remote = await pullRemoteVault({ silent: true, throwOnError: true, quiet: true, light: true })
     // The read showed that the previous write did go through.
     if (wasDirty && !state.dirty) return remote
     if (remoteIsNewer(remote, knownMeta)) {
@@ -1804,7 +1833,9 @@
     render()
     try {
       if (direction === 'pull') {
-        const remote = await pullRemoteVault({ silent: true })
+        // Failures are thrown: the caller decides whether the user needs to hear
+        // about it (background checks stay quiet, the status dot shows them).
+        const remote = await pullRemoteVault({ silent: true, throwOnError: true, quiet: true, light: true })
         if (state.locked) {
           // In silent auto-pull we have no recovery key to offer — skip quietly instead of throwing.
           if (!recoveryKey) { if (silent) return false; throw new Error('ต้องใส่รหัสกู้ข้อมูล') }
@@ -1901,7 +1932,8 @@
     state.debounceTimer = setTimeout(() => {
       if (autoPushOnHold() || (!state.dirty && !isDemo)) return
       const firstTry = state.retryCount === 0
-      syncNow({ direction: 'push' }).catch(error => { if (firstTry) toastSafe(syncFailureMessage(error, 'บันทึกข้อมูลล้มเหลว'), 'warn') })
+      // Quiet when it works: the save already spoke, and the avatar dot shows the sync.
+      syncNow({ direction: 'push', silent: true }).catch(error => { if (firstTry) toastSafe(syncFailureMessage(error, 'บันทึกข้อมูลล้มเหลว'), 'warn') })
     }, DIRTY_DEBOUNCE_MS)
     render()
   }

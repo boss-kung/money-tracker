@@ -214,10 +214,13 @@ window.__mountUpcomingBillsFeature = function() {
     return (S.merchants || []).find(m => String(m.name || '').trim().toLowerCase() === normalized)?.id || null
   }
 
-  function upcomingWallets() {
-    return typeof Calc.getSpendableCashWallets === 'function'
+  // Wallets a bill can be paid from. A hidden wallet is only offered while the
+  // bill being edited still points at it.
+  function upcomingWallets(selectedId = '') {
+    const list = typeof Calc.getSpendableCashWallets === 'function'
       ? Calc.getSpendableCashWallets(S)
       : (S.wallets || []).filter(w => w && !w.hiddenFromWalletList && spendableWalletTypes.has(String(w.type || '').toLowerCase()))
+    return list.filter(w => !w.archived || (selectedId && w.id === selectedId))
   }
 
   function upcomingCategories() {
@@ -479,7 +482,7 @@ window.__mountUpcomingBillsFeature = function() {
         <div class="cm-card bill-form-toggle-row"><span id="bill-f-est-label">ยอดไม่แน่นอน (ประมาณการ)</span><button type="button" class="cm-toggle" role="switch" aria-checked="${estimated}" aria-labelledby="bill-f-est-label" onclick="const on=this.getAttribute('aria-checked')!=='true';this.setAttribute('aria-checked',on);App._updateUpcomingBillDraft('amountType', on ? 'estimated' : 'fixed')"></button></div>
         <div class="form-group"><label class="form-label" for="bill-f-due">ครบกำหนด</label><input class="form-input" id="bill-f-due" type="date" value="${esc(d.dueDate || '')}" onchange="App._updateUpcomingBillDraft('dueDate', this.value)"></div>
         <div class="bill-form-pair">
-          <div class="form-group"><label class="form-label" for="bill-f-wallet">จ่ายจาก</label><select class="form-input" id="bill-f-wallet" onchange="App._updateUpcomingBillDraft('walletId', this.value || null)">${billOptionsCalm(upcomingWallets(), d.walletId, 'ยังไม่ระบุ')}</select></div>
+          <div class="form-group"><label class="form-label" for="bill-f-wallet">จ่ายจาก</label><select class="form-input" id="bill-f-wallet" onchange="App._updateUpcomingBillDraft('walletId', this.value || null)">${billOptionsCalm(upcomingWallets(d.walletId), d.walletId, 'ยังไม่ระบุ')}</select></div>
           <div class="form-group"><label class="form-label" for="bill-f-cat">หมวด</label><select class="form-input" id="bill-f-cat" onchange="App._updateUpcomingBillDraft('categoryId', this.value || null)">${billOptionsCalm(upcomingCategories(), d.categoryId, 'ยังไม่ระบุ')}</select></div>
         </div>
         <div class="form-group"><label class="form-label" for="bill-f-merchant">ร้านค้า / ผู้รับชำระ</label><input class="form-input" id="bill-f-merchant" list="upcoming-merchant-list" value="${esc(d.merchant || '')}" oninput="App._updateUpcomingBillDraft('merchant', this.value)" placeholder="เช่น MEA, True Move H" autocomplete="off"><datalist id="upcoming-merchant-list">${(S.merchants || []).map(m => `<option value="${esc(m.name)}"></option>`).join('')}</datalist></div>
@@ -525,7 +528,7 @@ window.__mountUpcomingBillsFeature = function() {
   // has none, since an expense needs one.
   function openBillPaymentCalm(bill) {
     const I = window.MTIcons
-    const payWallets = (S.wallets || []).filter(w => w && !w.hiddenFromWalletList && new Set(['bank', 'cash', 'ewallet', 'saving', 'credit']).has(String(w.type || '').toLowerCase()))
+    const payWallets = (S.wallets || []).filter(w => w && !w.hiddenFromWalletList && !w.archived && new Set(['bank', 'cash', 'ewallet', 'saving', 'credit']).has(String(w.type || '').toLowerCase()))
     const merchant = getBillMerchantLabel(bill)
     const categoryField = `<div class="form-group"><label class="form-label" for="upcoming-pay-category">หมวด</label><select class="form-input" id="upcoming-pay-category">${billOptionsCalm(upcomingCategories(), bill.categoryId, 'เลือกหมวดหมู่')}</select></div>`
     const needsCategory = !bill.categoryId
@@ -1105,14 +1108,16 @@ function tryHideBootScreen(reason = 'ready') {
   if (bootScreenAuthHold && !bootScreenForceHide) return
   if (bootScreenForceHide || isMainCssReady()) {
     hideBootScreenNow(reason)
+    return
   }
   if (bootScreenHideRetry >= 24) {
     window.MTBoot?.mark?.('css.main.waitTimeout', { reason })
     hideBootScreenNow(`${reason}:css-timeout`)
+    return
   }
   const delay = bootScreenHideRetry < 10 ? 50 : 120
   bootScreenHideRetry += 1
-  setTimeout(() => tryHideBootScreen(`${reason}:wait-css`), delay)
+  setTimeout(() => tryHideBootScreen(reason), delay)
 }
 
 function requestHideBootScreen(reason = 'ready') {
@@ -1304,6 +1309,8 @@ function persist(reason = 'app', options = {}) {
     try {
       toast(conflict
         ? 'ข้อมูลถูกแก้ไขจากแท็บอื่น กรุณารีโหลดก่อนบันทึกซ้ำ'
+        : Storage.lastSaveError?.quota
+        ? 'พื้นที่เก็บข้อมูลในเครื่องเต็ม ยังไม่ได้บันทึก ส่งออกข้อมูลสำรองไว้ก่อน แล้วเพิ่มพื้นที่'
         : 'บันทึกไม่สำเร็จ — แนะนำสำรองข้อมูลก่อนลองใหม่', 'error')
     } catch (_) {}
     markPersistFailedTick()
@@ -2359,9 +2366,6 @@ Object.assign(App, {
 
 })
 
-Object.assign(App, {
-})
-
 /* ============================================================
    App Bootstrap
    Initial storage load / theme / nav binding / first render
@@ -2375,6 +2379,7 @@ function setupServiceWorkerUpdates() {
     navigator.serviceWorker.getRegistrations()
       .then(regs => Promise.all(regs.map(reg => reg.unregister())))
       .catch(() => {})
+    return
   }
 
   let controllerReloading = false
@@ -3101,8 +3106,12 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
   App._bindTxRows = function(containerId) {
     const root = document.getElementById(containerId)
     if (!root) return
-    const walletId = root.querySelector('.wallet-detail-screen')?.dataset.walletId
-    const ccId = root.querySelector('.cc-detail-screen')?.dataset.cardId
+    // The listeners are bound once to a container that later shows other wallets
+    // and cards, so the owner is read from the DOM when the event happens.
+    const owner = () => ({
+      walletId: root.querySelector('.wallet-detail-screen')?.dataset.walletId,
+      ccId: root.querySelector('.cc-detail-screen')?.dataset.cardId,
+    })
     // Swipe actions (spec §4.2): a short swipe left shows แก้ไข / ลบ, a swipe
     // past 55% of the row deletes it. Both go through the shared delete flow
     // (App.confirmDeleteTx / App.deleteTxFromSub → commitMutation), so linked
@@ -3134,6 +3143,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const deleteRow = row => {
       const txId = row?.dataset.txid
       if (!txId) return
+      const { walletId, ccId } = owner()
       if (walletId) App.deleteTxFromSub(txId, 'wallet', walletId)
       else if (ccId) App.deleteTxFromSub(txId, 'cc', ccId)
       else { S.selectedTxId = txId; App.confirmDeleteTx() }
@@ -3189,6 +3199,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
         closeRow(row)
         return
       }
+      const { walletId, ccId } = owner()
       if (walletId) return App.openTxDetailSub(row.dataset.txid, 'wallet', walletId)
       if (ccId) return App.openTxDetailSub(row.dataset.txid, 'cc', ccId)
       App.openTxDetail(row.dataset.txid)
@@ -4835,7 +4846,10 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     S.settings.customChannels ||= []
     if (S.settings.customChannels.some(c => c.label === label)) { toast('ช่องทางนี้มีอยู่แล้ว', 'warn'); return }
     const slug = label.toLowerCase().replace(/[^a-z0-9ก-๙]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '').slice(0, 28)
-    const value = 'custom_' + (slug || Date.now())
+    // "A+" and "A-" make the same slug: number the later one.
+    const base = 'custom_' + (slug || Date.now())
+    let value = base
+    for (let n = 2; S.settings.customChannels.some(c => c.value === value); n++) value = `${base}_${n}`
     S.settings.customChannels.push({ value, label })
     persist()
     App.openChannelScreen()
@@ -5773,20 +5787,10 @@ Calc.getUsableMoney = function(wallets, state = null) {
       return `<span class="daily-budget-chip${remaining < 0 ? ' over' : ''}">${FMT(daily)}/วัน</span>`
     }
 
-    // Month nav (last 6 months, newest first)
-    const months = Calc.getMonths ? Calc.getMonths(6) : [thisMonth]
-
     const v2hour = new Date().getHours()
     const v2greet = v2hour < 12 ? 'สวัสดีตอนเช้า' : v2hour < 17 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนค่ำ'
 
     const health = App._healthNow()
-
-    const sparkValues = (() => {
-      const values = (typeof Calc.getWeeklyNetSeries === 'function'
-        ? Calc.getWeeklyNetSeries(S.transactions, { weeks: 8 }).map(row => Number(row.netCashflow || 0))
-        : [])
-      return values.some(v => Math.abs(v) > 0) ? values : []
-    })()
 
     const debtTotal = Number(currentNetWorth.liabilities || usable.creditDebt || 0)
     const prevMonth = Calc.getPreviousMonth?.(dm) || Calc.getMonths?.(2)?.[1] || ''
@@ -5807,7 +5811,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
 
     const budgets = expBudgets.filter(b => Number(b.monthlyLimit || 0) > 0).sort((a, b) => Number(b.pct || 0) - Number(a.pct || 0))
     const calmHtml = renderDashboardCalm({
-      dm, months, stats, greet: v2greet, netWorth: dashboardNetWorth,
+      dm, stats, greet: v2greet, netWorth: dashboardNetWorth,
       usable: { net: Number(usable.net || 0), creditDebt: Number(usable.creditDebt || 0), upcomingReserved: Number(usable.upcomingReserved || 0) },
       hasWallet: S.wallets.some(w => !w.hiddenFromWalletList),
       incomeSub: incomeCompareSub, expenseSub: expenseCompareSub,
@@ -5841,15 +5845,20 @@ Calc.getUsableMoney = function(wallets, state = null) {
     })
   }
 
+  // Which month the score's income side is about, when it is not this one.
+  const HEALTH_BASIS = { previous: 'รายรับเดือนนี้ยังเข้าไม่ครบ ใช้เดือนก่อน', average: 'รายรับเดือนนี้ยังเข้าไม่ครบ ใช้ค่าเฉลี่ย' }
+  App._healthBasisText = h => HEALTH_BASIS[h?.incomeBasis] || ''
+
   // Calm Minimal (spec §3.9 dialog): score + one row per part, one button.
   App._healthBreakdownCalmHtml = function (h) {
     const E = MTSafeRender.escapeHtml
     const clamp = n => Math.round(Math.max(0, Math.min(100, Number(n) || 0)))
     const total = clamp(h.total)
     const c = h.components || {}
+    const basis = App._healthBasisText?.(h) || ''
     const rows = [
       ['cash', 'สภาพคล่อง', 'เงินสดและบัญชี เทียบรายจ่าย 3 เดือน', c.liquidity],
-      ['target', 'การออม', 'ออม 20% ของรายรับเดือนนี้ = เต็ม', c.savings],
+      ['target', 'การออม', `ออม 20% ของรายรับ = เต็ม${basis ? ` · ${basis}` : ''}`, c.savings],
       ['card', 'ภาระหนี้', 'หนี้น้อยเทียบรายรับ = คะแนนสูง', c.debt],
       ['budget', 'วินัยงบ', 'ลด 25 ต่อหมวดที่เกินงบ', c.discipline],
       ['invest', 'เป้าหมาย', 'สัดส่วนเป้าหมายที่ยังทันกำหนด', c.goals],
@@ -6149,7 +6158,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       body: 'ล้าง Baseline ที่บันทึกไว้และตั้งใหม่จากยอดปัจจุบัน ยืนยัน?',
       confirmLabel: 'รีเซ็ต',
       onConfirm() {
-        S.wallets.forEach(w => delete w.openingBalance)
+        S.wallets.forEach(w => { delete w.openingBalance; delete w.openingUnits })
         App._snapshotOpeningBalances()
         App.openBalanceRepairScreen()
         toast('รีเซ็ต Baseline แล้ว', 'success')
@@ -7768,9 +7777,9 @@ Calc.getUsableMoney = function(wallets, state = null) {
       App.showConfirm({
         title: refs > 0 ? `ซ่อนกระเป๋า “${name}”?` : `ลบกระเป๋า “${name}”?`,
         body: refs > 0
-          ? `กระเป๋านี้มีรายการอ้างอิงอยู่ ${refs} รายการ ระบบจะซ่อน (Archive) แทนการลบเพื่อรักษายอดและประวัติย้อนหลัง`
+          ? `กระเป๋านี้มีรายการอยู่ ${refs} รายการ จึงซ่อนแทนการลบ ยอดและประวัติยังอยู่ครบ และเลิกซ่อนได้ในหน้ากระเป๋า`
           : 'การลบกระเป๋านี้จะไม่สามารถกู้คืนได้',
-        okLabel: refs > 0 ? 'ซ่อนกระเป๋า' : 'ลบกระเป๋า',
+        confirmLabel: refs > 0 ? 'ซ่อนกระเป๋า' : 'ลบกระเป๋า',
         danger: true,
         onConfirm: () => App.deleteWallet(id, true),
       })
@@ -7792,7 +7801,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         App.closeOverlay('overlay-wallet-form')
         closeIfViewingWallet()
         App.render()
-        toast('มีรายการอ้างอิง จึงซ่อนกระเป๋าแทนการลบ', 'warn')
+        toast(`ซ่อน “${w.name || 'กระเป๋า'}” แล้ว`, 'success')
       }
       return
     }
@@ -7822,6 +7831,16 @@ Calc.getUsableMoney = function(wallets, state = null) {
     closeIfViewingWallet()
     App.render()
     toast('ลบกระเป๋าแล้ว', 'success')
+  }
+
+  App.unhideWallet = function(id) {
+    const w = walletById(id)
+    if (!w?.archived) return
+    w.archived = false
+    if (!persist()) { w.archived = true; return }
+    App.closeOverlay('overlay-wallet-form')
+    App.render()
+    toast(`เลิกซ่อน “${w.name || 'กระเป๋า'}” แล้ว`, 'success')
   }
   App.deleteCategory = function(id) {
     const type = S.catManageType || 'expense'
@@ -11628,8 +11647,12 @@ App._pickMerchant = function(name, opts = {}) {
       confirmLabel: 'ลบ',
       onConfirm() {
         const previousRules = (S.ccBenefitRules || []).slice()
+        const previousMigrations = S.migrations
         S.ccBenefitRules = (S.ccBenefitRules || []).filter(row => row.id !== ruleId)
-        if (!persist()) { S.ccBenefitRules = previousRules; return }
+        // Rules made from the old S.ccBenefits data are rebuilt on every read,
+        // so a deleted one has to be remembered (flat key: imports merge keys).
+        if (String(ruleId).startsWith('legacy-')) S.migrations = { ...(S.migrations || {}), [`benefitRuleRemoved:${ruleId}`]: true }
+        if (!persist()) { S.ccBenefitRules = previousRules; S.migrations = previousMigrations; return }
         App.openCCBenefitScreen(rule.cardId)
         notify('ลบกฎสิทธิประโยชน์แล้ว', 'success')
       },
@@ -13156,7 +13179,9 @@ App._pickMerchant = function(name, opts = {}) {
         </div>
       `)}</div>
       ${investHtml}
-      ${w ? (`<button type="button" class="cm-btn danger-soft wf-delete" onclick="App.deleteWallet(${MTSafeRender.jsArg(w.id)})">ลบกระเป๋านี้</button>`) : ''}`
+      ${!w ? '' : w.archived
+        ? `<button type="button" class="cm-btn ghost wf-delete" onclick="App.unhideWallet(${MTSafeRender.jsArg(w.id)})">เลิกซ่อนกระเป๋านี้</button>`
+        : `<button type="button" class="cm-btn danger-soft wf-delete" onclick="App.deleteWallet(${MTSafeRender.jsArg(w.id)})">ลบกระเป๋านี้</button>`}`
     App.openOverlay('overlay-wallet-form')
     App._syncWalletFormSections?.()
     if (isCC) try { App._refreshDueDatePreview?.() } catch (_) {}
@@ -15425,9 +15450,11 @@ App._pickMerchant = function(name, opts = {}) {
     if (typeof S.migrations.cryptoCentralizedV1 !== 'boolean') S.migrations.cryptoCentralizedV1 = false
   }
 
+  // `archived` is the user's "hide this wallet"; hiddenFromWalletList only marks
+  // old crypto wallets that moved into the portfolio.
   function visibleWallets() {
     return (S.wallets || [])
-      .filter(w => !w.hiddenFromWalletList)
+      .filter(w => !w.hiddenFromWalletList && !w.archived)
       .sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999))
   }
 
@@ -15552,11 +15579,21 @@ App._pickMerchant = function(name, opts = {}) {
     return (Date.now() - latest) >= CRYPTO_SYNC_STALE_MS
   }
 
+  // Same rule as gold_market.js: a source that never answers counts as failed.
+  function marketFetch(url, options = {}, timeoutMs = 8000) {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null
+    // The timer keeps running after the headers arrive, so a body that stalls is cut too.
+    const deadline = new Promise((_, reject) => {
+      setTimeout(() => { reject(new Error('ดึงราคาไม่ทันเวลา')); controller?.abort() }, timeoutMs)
+    })
+    return Promise.race([fetch(url, controller ? { ...options, signal: controller.signal } : options), deadline])
+  }
+
   async function fetchCoinGeckoSearch(query = '') {
     const q = String(query || '').trim()
     if (!q) return []
     const url = `https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(q)}`
-    const res = await fetch(url, { cache: 'no-store' })
+    const res = await marketFetch(url, { cache: 'no-store' })
     if (!res.ok) throw new Error(`CoinGecko search HTTP ${res.status}`)
     const json = await res.json()
     return (json?.coins || []).slice(0, 10).map(row => buildCryptoSearchResult({
@@ -15580,7 +15617,7 @@ App._pickMerchant = function(name, opts = {}) {
       include_24hr_change: 'true',
       include_last_updated_at: 'true',
     })
-    const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?${params.toString()}`, { cache: 'no-store' })
+    const res = await marketFetch(`https://api.coingecko.com/api/v3/simple/price?${params.toString()}`, { cache: 'no-store' })
     if (!res.ok) throw new Error(`CoinGecko price HTTP ${res.status}`)
     const json = await res.json()
     const fetchedAt = nowISO()
@@ -15604,7 +15641,7 @@ App._pickMerchant = function(name, opts = {}) {
   async function fetchUsdThbRate() {
     const existing = getCryptoFxRateTHB()
     if (existing > 0) return existing
-    const res = await fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=THB', { cache: 'no-store' })
+    const res = await marketFetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=THB', { cache: 'no-store' })
     if (!res.ok) throw new Error(`FX HTTP ${res.status}`)
     const json = await res.json()
     const rate = Number(json?.rates?.THB || 0)
@@ -15621,7 +15658,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (coinCapCache.rows.length && (now - Number(coinCapCache.fetchedAt || 0)) < 10 * 60 * 1000) {
       return coinCapCache.rows
     }
-    const res = await fetch('https://api.coincap.io/v2/assets?limit=2000', { cache: 'no-store' })
+    const res = await marketFetch('https://api.coincap.io/v2/assets?limit=2000', { cache: 'no-store' })
     if (!res.ok) throw new Error(`CoinCap HTTP ${res.status}`)
     const json = await res.json()
     const rows = Array.isArray(json?.data) ? json.data : []
@@ -16050,7 +16087,7 @@ App._pickMerchant = function(name, opts = {}) {
 
     if (!cryptoOnly) {
       try {
-        const res = await fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=THB,EUR,JPY,GBP,CNY,SGD,HKD,AUD,NZD,CAD,CHF', { cache: 'no-store' })
+        const res = await marketFetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=THB,EUR,JPY,GBP,CNY,SGD,HKD,AUD,NZD,CAD,CHF', { cache: 'no-store' })
         if (res.ok) { next.fx = await res.json(); fxOk = true }
       } catch (_) {}
       try {
@@ -16061,7 +16098,7 @@ App._pickMerchant = function(name, opts = {}) {
 
     next.crypto = { ...(S.marketPrices?.crypto || {}), ...(next.crypto || {}) }
     const marketDataChanged = comparableMarketData(next) !== marketBefore
-    if (!marketDataChanged) return { syncedIds: cryptoResult?.syncedIds || [], failedIds: cryptoResult?.failedIds || [], changed: false }
+    if (!marketDataChanged) return { syncedIds: cryptoResult?.syncedIds || [], failedIds: cryptoResult?.failedIds || [], changed: false, ok: cryptoOk || fxOk || goldOk }
     next.updatedAt = nowISO()
     S.marketPrices = next
     persist('market-sync', { dirtyKeys: ['marketPrices', 'cryptoSyncMeta'] })
@@ -16080,7 +16117,7 @@ App._pickMerchant = function(name, opts = {}) {
       if (cryptoOk || fxOk || goldOk) notify(goldOk ? 'Sync ราคาทอง, Crypto และ FX สำเร็จ' : 'อัปเดตราคาแล้ว', 'success')
       else notify('Sync ราคาไม่ได้ ใช้ราคาสำรองแทน', 'error')
     }
-    return { syncedIds: cryptoResult?.syncedIds || [], failedIds: cryptoResult?.failedIds || [], changed: true }
+    return { syncedIds: cryptoResult?.syncedIds || [], failedIds: cryptoResult?.failedIds || [], changed: true, ok: cryptoOk || fxOk || goldOk }
   }
 
   App.refreshCryptoPrices = function() {
@@ -16092,8 +16129,8 @@ App._pickMerchant = function(name, opts = {}) {
     })
   }
 
-  App.refreshMarketPrices = function() {
-    return syncMarketSuite({ cryptoOnly: false })
+  App.refreshMarketPrices = function({ silent = false } = {}) {
+    return syncMarketSuite({ cryptoOnly: false, silent })
   }
 
   const MARKET_AUTO_SYNC_STALE_MS = 15 * 60 * 1000
@@ -16877,6 +16914,9 @@ App._pickMerchant = function(name, opts = {}) {
     if (reorder) {
       return `<div class="cm-row wallet-row wallet-drag-item" ${attrs}>${main}<span class="wallet-drag-handle cm-drag" role="button" aria-label="ลากเพื่อจัดเรียง ${esc(w.name || '')}" ontouchstart="App._walletDragStart(event,${id})" onmousedown="App._walletDragStart(event,${id})">${I.glyph('drag', 20)}</span></div>`
     }
+    if (w.archived) {
+      return `<div class="cm-row wallet-row-hidden" ${attrs}><button type="button" class="wallet-row wallet-row-open" onclick="${open}">${main}</button><button type="button" class="cm-btn ghost mini" aria-label="เลิกซ่อน ${esc(w.name || '')}" onclick="App.unhideWallet(${id})">เลิกซ่อน</button></div>`
+    }
     return `<button type="button" class="cm-row wallet-row" ${attrs} onclick="${open}">${main}<span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
   }
 
@@ -16885,7 +16925,7 @@ App._pickMerchant = function(name, opts = {}) {
     App.renderWallets()
   }
 
-  App._renderWalletsCalm = function (content, { assets, credits, bnpls, invests, position, crypto }) {
+  App._renderWalletsCalm = function (content, { assets, credits, bnpls, invests, position, crypto, hidden = [] }) {
     const I = window.MTIcons
     const hide = Boolean(S.settings?.hideMoney)
     const reorder = Boolean(S._walletReorderMode)
@@ -16922,12 +16962,17 @@ App._pickMerchant = function(name, opts = {}) {
         + (invests.length ? '' : '<p class="cm-caption wallet-invest-hint">เพิ่มทองหรือเงินฝากต่างประเทศเพื่อดูราคาอ้างอิง</p>') + goldNote)
     }
 
+    // Hidden wallets still count in the totals above, so they stay reachable here.
+    const segOf = w => w.type === 'credit' || w.type === 'bnpl' ? 'card' : ['gold', 'fcd'].includes(w.type) ? 'invest' : 'account'
+    const hiddenRows = reorder ? [] : hidden.filter(w => seg === 'all' || segOf(w) === seg)
+
     // What belongs to the cards but is not a wallet: points, benefits, shared limits, installments.
     if (!reorder && (seg === 'all' || seg === 'card')) groups.push(App._moreCardSections().map(App._moreSectionHtml).join(''))
+    if (hiddenRows.length) groups.push(label(`กระเป๋าที่ซ่อน · ${hiddenRows.length}`, null) + card(hiddenRows))
 
     // Asset/liability bar: one segment per positive wallet in its dot colour,
     // then liabilities. Values are hidden with the rest of the money.
-    const valued = [...assets, ...invests].map(w => ({ w, v: Math.max(0, Number(App._walletValueTHB ? App._walletValueTHB(w) : w.balance) || 0) })).filter(x => x.v > 0)
+    const valued = [...assets, ...invests, ...hidden.filter(w => segOf(w) !== 'card')].map(w => ({ w, v: Math.max(0, Number(App._walletValueTHB ? App._walletValueTHB(w) : w.balance) || 0) })).filter(x => x.v > 0)
     if (crypto.totalValueTHB > 0) valued.push({ w: { color: '#D97706' }, v: Number(crypto.totalValueTHB) })
     const liab = Math.max(0, Number(position.liabilities || 0))
     const net = Number(position.netWorth ?? position.net ?? 0)
@@ -16968,7 +17013,7 @@ App._pickMerchant = function(name, opts = {}) {
     const content = document.getElementById('wallets-content')
     if (!content) return
     if (summaryEl) summaryEl.innerHTML = ''
-    App._renderWalletsCalm(content, { assets, credits, bnpls, invests, position: walletPosition, crypto: cryptoSummary })
+    App._renderWalletsCalm(content, { assets, credits, bnpls, invests, position: walletPosition, crypto: cryptoSummary, hidden: (S.wallets || []).filter(w => w.archived && !w.hiddenFromWalletList && w.type !== 'crypto') })
     App._headerB('page-wallets', { title: 'กระเป๋าเงิน', figure: () => money(App.getFinancialPosition().netWorth) })
   }
 
@@ -17771,7 +17816,8 @@ App._pickMerchant = function(name, opts = {}) {
     const cycleHint = validity.statementCycleHint === 'calendar_month'
       || rule.cycleMode === 'calendar_month'
       || limits.cycleMode === 'calendar_month'
-      || /(เดือนปฏิทิน|ต่อเดือน|\/เดือน|รอบเดือน|calendar month|per month|monthly)/i.test(cycleHintText)
+      // The name only stands in for a choice nobody made.
+      || (!hasExistingCycleHint && /(เดือนปฏิทิน|ต่อเดือน|\/เดือน|รอบเดือน|calendar month|per month|monthly)/i.test(cycleHintText))
       || (!hasExistingCycleHint && hasCycleRewardCap && rule.isBaseRule !== true && rule.source !== 'legacy')
       ? 'calendar_month'
       : 'statement_cycle'
@@ -17936,7 +17982,7 @@ App._pickMerchant = function(name, opts = {}) {
     })
     Object.keys(S.ccBenefits || {}).forEach(cardId => {
       buildLegacyBenefitRules(cardId, S.ccBenefits?.[cardId] || {}).forEach(rule => {
-        if (existingIds.has(String(rule.id))) return
+        if (existingIds.has(String(rule.id)) || S.migrations[`benefitRuleRemoved:${rule.id}`]) return
         next.push(rule)
         existingIds.add(String(rule.id))
       })
@@ -18890,6 +18936,8 @@ App._pickMerchant = function(name, opts = {}) {
     const currentTxContribution = channelMatchesAny(trackChannels, String(txDraft.channel || '').trim()) ? amount : 0
     const cycleSpendAfter = Math.round((cycleSpendBefore + currentTxContribution) * 100) / 100
     let triggerCount = 0
+    // A once-per-cycle reward already given has nothing left to wait for.
+    const alreadyGranted = triggerMode === 'cycle_spend_threshold' && trigger.grantMode !== 'every_threshold' && thresholdAmount > 0 && cycleSpendBefore >= thresholdAmount
     if (triggerMode === 'cycle_spend_threshold') {
       if (trigger.grantMode === 'every_threshold') {
         triggerCount = Math.max(0, Math.floor(cycleSpendAfter / thresholdAmount) - Math.floor(cycleSpendBefore / thresholdAmount))
@@ -19095,7 +19143,7 @@ App._pickMerchant = function(name, opts = {}) {
       potentialDiscount,
       potentialPoints,
       potentialReward: rewardTotalForRuleResult({ cashback: potentialCashback, discount: potentialDiscount, points: potentialPoints }, rule),
-      rewardPending: triggerMode === 'cycle_spend_threshold' && triggerCount <= 0 && rewardTotalForRuleResult({ cashback: potentialCashback, discount: potentialDiscount, points: potentialPoints }, rule) > 0,
+      rewardPending: triggerMode === 'cycle_spend_threshold' && !alreadyGranted && triggerCount <= 0 && rewardTotalForRuleResult({ cashback: potentialCashback, discount: potentialDiscount, points: potentialPoints }, rule) > 0,
       capApplied,
       capReason,
       effectiveDate: resolveBenefitTxDate(txDraft) || today(),
@@ -19745,7 +19793,8 @@ App._pickMerchant = function(name, opts = {}) {
     // wallet list: statements still owed + this cycle so far + installments
     // not yet billed.
     const billingState = App.getCreditCardBillingState?.(card)
-    const statementDebt = r2((billingState?.payableStatements || []).reduce((sum, row) => sum + Math.max(0, Number(row.balanceDue || 0)), 0))
+    const owedStatements = (billingState?.payableStatements || []).filter(row => Number(row.balanceDue || 0) > 0)
+    const statementDebt = r2(owedStatements.reduce((sum, row) => sum + Number(row.balanceDue || 0), 0))
     const cycleDebt = r2(Math.max(0, postedOwed - statementDebt))
     const totalDebt = r2(Math.max(0, postedOwed) + committedInstallments)
     const debtPart = (label, value, sub = '') => `<div class="cc-debt-part"><span class="cc-debt-label">${label}${sub ? `<small>${sub}</small>` : ''}</span><b class="cm-num">${money(value)}</b></div>`
@@ -19773,6 +19822,7 @@ App._pickMerchant = function(name, opts = {}) {
           <div class="cc-ink-top"><span>${paid ? 'ไม่มียอดต้องชำระ' : `ครบกำหนด ${esc(thaiDate(due.dateStr))}`}</span><span class="cm-badge ${status.cls}">${status.text}</span></div>
           <span class="cc-ink-label">ยอดใบแจ้งยอด</span>
           <div class="cm-hero md cc-ink-amount">${money(dueAmount)}</div>
+          ${owedStatements.length > 1 ? `<span class="cc-ink-all">รวมค้างทุกรอบ ${money(statementDebt)} · ${owedStatements.length} รอบ</span>` : ''}
           ${strip}
           <button type="button" class="cm-btn cc-ink-pay" onclick="App.openCCPay(${jsArg(cardId)}, '', ${jsArg(due?.statementId || '')})">ชำระบัตร</button>
           <span class="cc-ink-cycle">ตัดรอบวันที่ ${esc(statementText)}</span>
@@ -21699,6 +21749,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     ['used', 'ใช้แล้ว'],
     ['expired', 'หมดอายุ'],
     ['all', 'ทั้งหมด'],
+    ['archived', 'เก็บถาวร'],
   ]
 
   function daysUntilDate(dateISO, refDate = todayLocalISO()) {
@@ -21869,7 +21920,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   function getPrivilegeRows(filter = S.privilegesFilter || 'active', query = S.privilegeSearch || '', opts = {}) {
     ensurePrivilegesState()
-    const includeArchived = !!opts.includeArchived
+    const includeArchived = !!opts.includeArchived || filter === 'archived'
     const q = String(query || '').trim().toLowerCase()
     const rows = (S.privileges || []).filter(privilege => includeArchived || privilege.status !== 'archived')
       .filter(privilege => {
@@ -21879,6 +21930,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         if (filter === 'expiring') return meta.key === 'expiring' || meta.key === 'expiring_today'
         if (filter === 'expired') return meta.key === 'expired'
         if (filter === 'used') return meta.key === 'used'
+        if (filter === 'archived') return privilege.status === 'archived'
         return true
       })
       .filter(privilege => {
@@ -22194,7 +22246,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   function privListCalm(rows) {
     const I = window.MTIcons
     if (rows.length) return `<div class="cm-card priv-list">${rows.map(privRowCalm).join('')}</div>`
-    if (!(S.privileges || []).some(row => row.status !== 'archived')) {
+    if (S.privilegesFilter !== 'archived' && !(S.privileges || []).some(row => row.status !== 'archived')) {
       return `<div class="cm-empty">${I.tile('ticket', { size: 'xl' })}<b>ยังไม่มีสิทธิพิเศษ</b><p>เก็บโค้ดส่วนลดหรือคูปองไว้ที่นี่ แอปจะเตือนก่อนหมดอายุ</p><button type="button" class="cm-btn sm" onclick="App.openPrivilegeForm()">${I.glyph('plus', 18)}เพิ่มสิทธิพิเศษ</button></div>`
     }
     return S.privilegeSearch
@@ -22206,8 +22258,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const I = window.MTIcons
     const summary = getPrivilegesSummary()
     const filter = S.privilegesFilter || 'active'
-    const counts = { active: summary.activeCount, expiring: summary.expiringCount, used: summary.usedCount, expired: summary.expiredCount }
-    const seg = PRIVILEGE_FILTERS.map(([key, label]) => `<button type="button" aria-pressed="${filter === key}" onclick="App.openPrivilegesScreen('${key}', document.getElementById('privilege-search')?.value || '', false)">${label}${counts[key] ? ` ${counts[key].toLocaleString('th-TH')}` : ''}</button>`).join('')
+    const counts = { active: summary.activeCount, expiring: summary.expiringCount, used: summary.usedCount, expired: summary.expiredCount, archived: (S.privileges || []).filter(p => p.status === 'archived').length }
+    const seg = PRIVILEGE_FILTERS.filter(([key]) => key !== 'archived' || counts.archived || filter === 'archived').map(([key, label]) => `<button type="button" aria-pressed="${filter === key}" onclick="App.openPrivilegesScreen('${key}', document.getElementById('privilege-search')?.value || '', false)">${label}${counts[key] ? ` ${counts[key].toLocaleString('th-TH')}` : ''}</button>`).join('')
     const q = S.privilegeSearch || ''
     App.openSubScreen(`<div class="sub-header cm-subhead">
         <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
@@ -22224,6 +22276,9 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         ${filter === 'expired' && rows.length ? `<div class="priv-archive-all"><button type="button" class="cm-btn text sm" onclick="App.archiveExpiredPrivileges()">เก็บถาวรทั้งหมด (${rows.length})</button></div>` : ''}
         <div id="privilege-list-items">${privListCalm(rows)}</div>
       </div>`, { animate })
+    // The filter bar scrolls sideways: keep the chosen group in sight.
+    const chosen = document.querySelector('.priv-seg [aria-pressed="true"]')
+    if (chosen) chosen.parentElement.scrollLeft = Math.max(0, chosen.offsetLeft + chosen.offsetWidth - chosen.parentElement.clientWidth + 8)
   }
 
   // Note text with links shown as their domain plus an "opens outside" glyph.
@@ -22300,6 +22355,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         { label: 'ทำสำเนา', icon: 'list', run: () => App.duplicatePrivilege(id) },
         url ? { label: 'เปิดลิงก์ในโน้ต', icon: 'link', run: () => openPrivilegeNoteUrl(null, url) } : null,
         privilege.status === 'active' ? { label: 'เก็บถาวร', icon: 'inbox', run: () => { closePrivDetail(); App.archivePrivilege(id) } } : null,
+        privilege.status === 'archived' ? { label: 'นำกลับมาแสดง', icon: 'refresh', run: () => { closePrivDetail(); App.restorePrivilege(id) } } : null,
         { label: 'ลบสิทธิ์', icon: 'trash', tone: 'text danger', run: () => App.deletePrivilege(id) },
       ].filter(Boolean),
     })
@@ -22504,6 +22560,18 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         toast('เก็บถาวรสิทธิพิเศษแล้ว', 'success')
       },
     })
+  }
+
+  App.restorePrivilege = function(privilegeId) {
+    ensurePrivilegesState()
+    const privilege = (S.privileges || []).find(row => row.id === privilegeId && row.status === 'archived')
+    if (!privilege) return
+    privilege.status = 'active'
+    privilege.updatedAt = nowISO()
+    // Leave the archived tab once it is empty.
+    if (!(S.privileges || []).some(row => row.status === 'archived')) S.privilegesFilter = 'active'
+    persistPrivilegesAndRefresh(true)
+    toast(isPrivilegeExpired(privilege) ? 'นำกลับมาแล้ว อยู่ในกลุ่มหมดอายุ' : 'นำสิทธิพิเศษกลับมาแล้ว', 'success')
   }
 
   App.archiveExpiredPrivileges = function() {
@@ -23124,7 +23192,11 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const items = Calc.getBudgetProgress(S.transactions||[], S.budgets||[], S.categories||[], getTHISMONTH()) || []
     const b = items.find(row => row.categoryId === catId)
     if (!b || !b.monthlyLimit) return null
-    const after = b.monthlyLimit - b.spent - amount
+    // While editing, the saved row is already inside b.spent: take it out first.
+    const editing = S.txMode === 'edit' && S.editingTxId ? (S.transactions || []).find(t => t.id === S.editingTxId) : null
+    const counted = editing && editing.type === 'expense' && editing.categoryId === catId
+      && String(editing.date || '').startsWith(getTHISMONTH()) && Calc.isPostedTx(editing) ? Calc.getExpenseLedgerAmount(editing) : 0
+    const after = Math.round((b.monthlyLimit - b.spent + counted - amount) * 100) / 100
     const exceeds = after < 0
     return {
       exceeds,
@@ -23262,8 +23334,9 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   function askEvidence(ctx, label) {
-    const txCount = Calc.getMonthlyTransactions?.(ctx.txs, ctx.range.month)?.length || 0
-    return `<br><span style="font-size:12px;color:var(--muted)">อิงจาก ${esc(label || mlbl(ctx.range.month))} · ${txCount} รายการที่บันทึกแล้ว</span>`
+    const months = ctx.range.kind === 'window' ? ctx.range.months || [] : [ctx.range.month]
+    const txCount = months.reduce((n, m) => n + (Calc.getMonthlyTransactions?.(ctx.txs, m)?.length || 0), 0)
+    return `<br><span style="font-size:12px;color:var(--muted)">อิงจาก ${esc(label || (ctx.range.kind === 'window' ? ctx.range.label : mlbl(ctx.range.month)))} · ${txCount} รายการที่บันทึกแล้ว</span>`
   }
 
   function askFindCategory(q, cats) {
@@ -23372,7 +23445,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const ctx = buildAskContext(query)
     const { q, cats, gls, txs, wals, expCats, range, payload } = ctx
     const mo      = range.month || now()
-    const ml      = mlbl(mo)
+    const windowed = range.kind === 'window'
+    // What every answer calls the period it added up: one month, or "3 เดือนล่าสุด".
+    const per     = windowed ? range.label : 'เดือน' + mlbl(mo)
+    const inPer   = windowed ? 'ใน ' + per : 'ใน' + per
     const income  = Number(ctx.current.income)  || 0
     const expense = Number(ctx.current.expense) || 0
     const net     = income - expense
@@ -23436,7 +23512,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       return ans('health', 'สุขภาพการเงิน',
         `คะแนนรวม <strong>${Math.round(h.total)}/100 · ${esc(h.level.label)}</strong><br>`
         + `สภาพคล่อง ${h.components.liquidity.toFixed(0)} · การออม ${h.components.savings.toFixed(0)} · หนี้ ${h.components.debt.toFixed(0)}<br>`
-        + `วินัยงบ ${h.components.discipline.toFixed(0)} · เป้าหมาย ${h.components.goals.toFixed(0)} · ความยืดหยุ่น ${h.components.resilience.toFixed(0)}`)
+        + `วินัยงบ ${h.components.discipline.toFixed(0)} · เป้าหมาย ${h.components.goals.toFixed(0)} · ความยืดหยุ่น ${h.components.resilience.toFixed(0)}`
+        + (App._healthBasisText?.(h) ? `<br>${esc(App._healthBasisText(h))}` : ''))
     }
 
     if (intent === 'behavior') {
@@ -23588,10 +23665,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           `${mlbl(now())}: ${fmt(cur)}<br>${mlbl(prevM(now()))}: ${fmt(prev)}<br>`
           + `${d>=0?'เพิ่ม':'ลด'} ${fmt(d)}${prev > 0 ? ` (${Math.abs(d/prev*100).toFixed(0)}%)` : ''}`)
       }
-      const d = expense - Number(ctx.previous.expense || 0)
+      const thisMonth = Number(Calc.getMonthlyIncomeExpense(txs, now(), S.loans, S.wallets)?.expense || 0)
+      const lastMonth = Number(Calc.getMonthlyIncomeExpense(txs, prevM(now()), S.loans, S.wallets)?.expense || 0)
+      const d = thisMonth - lastMonth
       return ans('review', 'เทียบเดือนก่อน',
-        `รายจ่ายเดือน${mlbl(now())} ${fmt(expense)} เทียบกับ ${fmt(ctx.previous.expense || 0)} ในเดือน${mlbl(prevM(now()))}<br>`
-        + `${d>=0?'เพิ่ม':'ลด'} ${fmt(d)}${ctx.previous.expense > 0 ? ` (${Math.abs(d/ctx.previous.expense*100).toFixed(0)}%)` : ''}`)
+        `รายจ่ายเดือน${mlbl(now())} ${fmt(thisMonth)} เทียบกับ ${fmt(lastMonth)} ในเดือน${mlbl(prevM(now()))}<br>`
+        + `${d>=0?'เพิ่ม':'ลด'} ${fmt(d)}${lastMonth > 0 ? ` (${Math.abs(d/lastMonth*100).toFixed(0)}%)` : ''}`)
     }
 
     if (intent === 'budget_forecast') {
@@ -23623,8 +23702,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     // ── Expense ──────────────────────────────────────────────────
     if (intent === 'expense') {
       const top = expCats[0]
-      return ans('cash', 'รายจ่ายเดือน'+ml,
-        `ใช้จ่ายไป <strong>${fmt(expense)}</strong> ในเดือน${ml}`
+      return ans('cash', 'รายจ่าย'+(windowed ? ' ' : '')+per,
+        `ใช้จ่ายไป <strong>${fmt(expense)}</strong> ${inPer}`
         + (top ? `<br>หมวดสูงสุด: ${esc(top.label)} ${fmt(top.amount)}` : '')
         + (income > 0 ? `<br>คิดเป็น ${(expense/income*100).toFixed(0)}% ของรายรับ` : '')
         + askEvidence(ctx))
@@ -23632,8 +23711,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     // ── Income ───────────────────────────────────────────────────
     if (intent === 'income') {
-      return ans('salary', 'รายรับเดือน'+ml,
-        `รายรับทั้งหมด <strong>${fmt(income)}</strong> ในเดือน${ml}`
+      return ans('salary', 'รายรับ'+(windowed ? ' ' : '')+per,
+        `รายรับทั้งหมด <strong>${fmt(income)}</strong> ${inPer}`
         + (net >= 0 ? `<br>หักรายจ่ายแล้วเหลือ ${fmt(net)}` : `<br>รายจ่ายเกินรายรับ ${fmt(Math.abs(net))}`))
     }
 
@@ -23669,8 +23748,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           + (net < 0 ? '<br>รายจ่ายเกินรายรับ ควรทบทวนรายจ่าย'
             : (sr||0) >= 20 ? '<br>อัตราออมอยู่ในเกณฑ์ดี'
             : '<br>เป้าหมายออม 20%+ ต่อเดือน')
-        : 'ยังไม่มีรายรับในเดือนนี้'
-      return ans('wallet', 'การออมเดือน'+ml, msg)
+        : `ยังไม่มีรายรับ${inPer}`
+      return ans('wallet', 'การออม'+(windowed ? ' ' : '')+per, msg)
     }
 
     // ── Budget ───────────────────────────────────────────────────
@@ -23679,7 +23758,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const totS = ctx.budget.reduce((s,b) => s+(b.spent||0), 0)
       const over = ctx.budget.filter(b => (b.monthlyLimit||0)>0 && (b.spent||0)>(b.monthlyLimit||0))
       if (!totL) return ans('budget', 'งบประมาณ', 'ยังไม่ได้ตั้งงบประมาณ — ไปตั้งได้ที่เมนูงบประมาณ')
-      return ans('budget', 'งบประมาณเดือน'+ml,
+      return ans('budget', 'งบประมาณเดือน'+mlbl(now()),
         `ใช้ไป <strong>${fmt(totS)}</strong> / ${fmt(totL)}<br>เหลือ ${fmt(Math.max(0,totL-totS))}`
         + (over.length ? `<br>เกินงบ: ${over.map(b=>esc(b.label)).join(', ')}` : '<br>ทุกหมวดอยู่ในงบ'))
     }
@@ -23698,9 +23777,17 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     // ── Top merchant ─────────────────────────────────────────────
     if (intent === 'merchant') {
       let ms = []
-      try { ms = Calc.getMerchantBreakdown?.(txs, mo) || [] } catch(_) {}
-      if (!ms.length) return ans('store', 'ร้านค้า', 'ยังไม่มีข้อมูลร้านค้าในเดือนนี้')
-      return ans('store', 'ร้านค้าที่ใช้เงินมากสุด',
+      try {
+        const byName = new Map()
+        ;(windowed ? range.months || [] : [mo]).forEach(m => (Calc.getMerchantBreakdown?.(txs, m) || []).forEach(row => {
+          const cur = byName.get(row.merchant) || { merchant: row.merchant, amount: 0 }
+          cur.amount = Math.round((cur.amount + Number(row.amount || 0)) * 100) / 100
+          byName.set(row.merchant, cur)
+        }))
+        ms = [...byName.values()].sort((a, b) => b.amount - a.amount)
+      } catch(_) {}
+      if (!ms.length) return ans('store', 'ร้านค้า', `ยังไม่มีข้อมูลร้านค้า${inPer}`)
+      return ans('store', 'ร้านค้าที่ใช้เงินมากสุด'+(windowed ? ' '+per : ''),
         ms.slice(0,5).map((m,i) => `${i+1}. ${esc(m.merchant||m.name||'')}: <strong>${fmt(m.amount||0)}</strong>`).join('<br>'))
     }
 
@@ -23713,13 +23800,13 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         const prevHit = (ctx.prevExpCats || []).find(c => c.id === ctx.category.id)
         const prevAmt = Number(prevHit?.amount || 0)
         const diffLine = prevAmt > 0 ? `<br>เดือนก่อน ${fmt(prevAmt)} (${amt >= prevAmt ? '+' : '−'}${fmt(Math.abs(amt - prevAmt))})` : ''
-        return ans('other', `หมวด${ctx.category.label} · ${ml}`,
+        return ans('other', `หมวด${ctx.category.label} · ${windowed ? per : mlbl(mo)}`,
           amt > 0
-            ? `ใช้ไป <strong>${fmt(amt)}</strong> ในเดือน${ml} (${share}% ของรายจ่ายทั้งหมด)${diffLine}${askEvidence(ctx)}`
-            : `ยังไม่มีรายจ่ายหมวด${esc(ctx.category.label)} ในเดือน${ml}${diffLine}`)
+            ? `ใช้ไป <strong>${fmt(amt)}</strong> ${inPer} (${share}% ของรายจ่ายทั้งหมด)${diffLine}${askEvidence(ctx)}`
+            : `ยังไม่มีรายจ่ายหมวด${esc(ctx.category.label)} ${inPer}${diffLine}`)
       }
-      if (!expCats.length) return ans('other', 'หมวดรายจ่าย', 'ยังไม่มีข้อมูลในเดือนนี้')
-      return ans('other', 'หมวดรายจ่ายสูงสุดเดือน'+ml,
+      if (!expCats.length) return ans('other', 'หมวดรายจ่าย', `ยังไม่มีข้อมูล${inPer}`)
+      return ans('other', 'หมวดรายจ่ายสูงสุด'+(windowed ? ' ' : '')+per,
         expCats.slice(0,5).map((c,i) => `${i+1}. ${esc(c.label)}: <strong>${fmt(c.amount)}</strong>`).join('<br>'))
     }
 
@@ -23743,10 +23830,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const g = income > 0 || expense > 0
       const h = App._healthNow()
       const emergencyMonths = h?.liquidMonths ?? (ctx.avgExpense > 0 ? ctx.liquid / ctx.avgExpense : null)
-      const fixedRatio = income > 0 ? Number(payload?.monthlyRecurringTotal || 0) / income * 100 : null
+      const fixedRatio = income > 0 ? Number(payload?.monthlyRecurringTotal || 0) * (windowed ? (range.months || []).length || 1 : 1) / income * 100 : null
       const obligationCover = Number(payload?.upcomingCommitted || 0) > 0 ? ctx.liquid / Number(payload.upcomingCommitted || 1) : null
       const memories = FinanceIntelligence.memoryForMonth(now())
-      return ans('invest', 'ภาพรวมเดือน'+ml,
+      return ans('invest', 'ภาพรวม'+(windowed ? ' ' : '')+per,
         g ? (h ? `สุขภาพการเงินตอนนี้ <strong class="ask-grade ${h.level.tone}">${Math.round(h.total)}/100 · ${esc(h.level.label)}</strong><br>` : '')
             + `รายรับ ${fmt(income)} · รายจ่าย ${fmt(expense)}<br>`
             + `สุทธิ ${signedMoneyFmt(Math.round(net), { plus: true })}`
@@ -23756,7 +23843,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
             + ` · รายจ่ายประจำ ${fixedRatio === null ? 'ยังไม่มีข้อมูล' : fixedRatio.toFixed(0)+'%'}`
             + (memories.length ? `<br>บริบทเดือนนี้: ${esc(memories[0].title)}` : '')
             + (ctx.topInsights.length ? `<br>ประเด็นเด่น: ${esc(ctx.topInsights[0].title)}` : '')
-          : 'ยังไม่มีข้อมูลในเดือนนี้')
+          : `ยังไม่มีข้อมูล${inPer}`)
     }
 
     const chatIcon = 'chat'
@@ -25302,21 +25389,42 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     hero?.classList.add('is-syncing')
     const A = window.MTAuthSync
     const st = A?.state || {}
-    const jobs = [Promise.resolve().then(() => App.refreshMarketPrices?.())]
-    if (st.session?.access_token && !st.locked && st.dataKey && typeof A.syncNow === 'function') {
-      jobs.push(A.syncNow({ direction: st.dirty ? 'push' : 'pull', silent: true }))
+    const wait = ms => new Promise(r => setTimeout(r, ms))
+    const canSync = Boolean(st.session?.access_token && !st.locked && st.dataKey && typeof A.syncNow === 'function')
+    // Each answer is true, false or an error: only a sync that really reached
+    // the cloud may say the data is up to date.
+    const cloud = async () => {
+      if (!canSync) return null
+      // A background sync may hold the lock; wait for it, then ask again.
+      for (let i = 0; i < 40 && st.syncing; i++) await wait(200)
+      return (await A.syncNow({ direction: st.dirty ? 'push' : 'pull', silent: true })) !== false
     }
-    // The ring spins for at least a moment, so a fast sync still reads as one.
-    const results = await Promise.allSettled([...jobs, new Promise(r => setTimeout(r, 700))])
-    hero?.classList.remove('is-syncing')
-    setPull(hero, 0, 'idle')
-    await new Promise(r => setTimeout(r, 380))
-    _syncing = false
+    // Prices come from public sources and may be slow; they stop holding the
+    // ring after 9 seconds and finish in the background.
+    const prices = async () => {
+      const result = await Promise.race([Promise.resolve(App.refreshMarketPrices?.({ silent: true })), wait(9000)])
+      return Boolean(result && result.ok !== false && !result.offline)
+    }
+    let synced = null
+    let priced = false
+    try {
+      // The ring spins for at least a moment, so a fast sync still reads as one.
+      const [c, m] = await Promise.allSettled([cloud(), prices(), wait(700)])
+      synced = c.status === 'fulfilled' ? c.value : false
+      priced = m.status === 'fulfilled' && m.value
+      hero?.classList.remove('is-syncing')
+      setPull(hero, 0, 'idle')
+      await wait(380)
+    } finally {
+      _syncing = false
+    }
     try { App.recalculateWalletBalances?.({ save: false, recordSnapshot: true }) } catch (_) {}
     if (S.page === 'dashboard') App.renderDashboard?.()
-    const failed = results.some(r => r.status === 'rejected')
-    toast(failed ? 'ซิงก์ไม่สำเร็จ ลองอีกครั้ง' : 'ข้อมูลล่าสุดแล้ว', failed ? 'error' : 'success')
-    return !failed
+    const ok = synced === null ? priced : synced
+    if (synced === false) toast(navigator.onLine === false ? 'ออฟไลน์อยู่ ยังซิงก์ไม่ได้' : 'ซิงก์ไม่สำเร็จ ลองอีกครั้ง', 'error')
+    else if (synced === null) toast(priced ? 'อัปเดตราคาแล้ว' : 'อัปเดตราคาไม่สำเร็จ ใช้ราคาเดิม', priced ? 'success' : 'warn')
+    else toast(priced ? 'ข้อมูลล่าสุดแล้ว' : 'ข้อมูลล่าสุดแล้ว แต่ราคาตลาดยังเป็นราคาเดิม', 'success')
+    return ok
   }
 
   // Before render: what the hero said and which "ต้องจัดการ" rows were there.
@@ -26150,12 +26258,13 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     let anyNew = false
     progress.forEach(b => {
       const sent = S.settings.budgetAlertSent[month][b.categoryId] || []
-      if (b.pct >= 100 && !sent.includes(100)) {
-        toast(`${b.label} เกินงบแล้ว (${Math.round(b.pct)}%)`, 'error')
+      const used = Number(b.rawPct ?? b.pct) || 0   // b.pct stops at 100 for the bar
+      if (used >= 100 && !sent.includes(100)) {
+        toast(b.over === false ? `${b.label} ใช้งบครบแล้ว` : `${b.label} เกินงบแล้ว (ใช้ไป ${Math.round(used)}%)`, b.over === false ? 'warn' : 'error')
         S.settings.budgetAlertSent[month][b.categoryId] = [...sent, 100]
         anyNew = true
-      } else if (b.pct >= 80 && !sent.includes(80)) {
-        toast(`${b.label} ใช้งบไปแล้ว ${Math.round(b.pct)}%`, 'warn')
+      } else if (used >= 80 && used < 100 && !sent.includes(80)) {
+        toast(`${b.label} ใช้งบไปแล้ว ${Math.round(used)}%`, 'warn')
         S.settings.budgetAlertSent[month][b.categoryId] = [...sent, 80]
         anyNew = true
       }
@@ -26883,8 +26992,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       if (tx.type === 'expense' && tx.splitBillId) {
         const share = Number(tx.splitBillOwnerShare ?? tx.ledgerAmount)
         if (Number.isFinite(share) && Math.abs(Number(tx.ledgerAmount || 0) - share) > 0.005) {
-          tx.splitBillMismatch = true
-          changed++
+          // Marked once: counting it again would save and sync on every open.
+          if (tx.splitBillMismatch !== true) { tx.splitBillMismatch = true; changed++ }
         }
       }
       if (tx.type === 'income' && tx.reimbursesSharedExpenseTxId) {
@@ -27145,14 +27254,38 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     return round8(Math.max(0, held + back))
   }
 
-  App._validateInvestTrade = function ({ side, units, amount, cashWalletId, maxSell }) {
+  // The least a bought row may shrink to: units already sold out of it.
+  App._investTradeMinBuy = function (w, editingTx) {
+    if (editingTx?.type !== 'investment_buy') return 0
+    return round8(Math.max(0, Math.abs(Number(editingTx.units || 0)) - Number(w?.units || 0)))
+  }
+
+  const unitsText = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 4 })
+
+  App._validateInvestTrade = function ({ side, units, amount, cashWalletId, maxSell, minBuy = 0 }) {
     const errors = {}
     if (!(units > 0)) errors.units = 'ใส่จำนวนมากกว่า 0'
+    else if (side === 'buy' && units < minBuy - 1e-9) errors.units = `ใส่ได้ไม่ต่ำกว่า ${unitsText(minBuy)} เพราะขายออกไปแล้ว`
+    else if (side === 'sell' && minBuy > 0) errors.units = 'เปลี่ยนเป็นการขายไม่ได้ เพราะหน่วยที่ซื้อครั้งนี้ขายออกไปแล้ว'
     else if (side === 'sell' && units > maxSell + 1e-9) errors.units = `ขายได้ไม่เกิน ${Number(maxSell).toLocaleString('en-US', { maximumFractionDigits: 4 })}`
     if (!(amount > 0)) errors.amount = 'ใส่ยอดเงินมากกว่า 0'
     if (!cashWalletId) errors.cash = 'เลือกกระเป๋าที่ใช้จ่ายหรือรับเงิน'
     return errors
   }
+
+  // Deleting a buy whose units were sold later would leave a negative holding.
+  function guardBoughtUnits(id) {
+    const tx = (S.transactions || []).find(t => t.id === id)
+    if (tx?.type !== 'investment_buy') return true
+    const w = (S.wallets || []).find(x => x.id === tx.walletId)
+    if (!w || Number(w.units || 0) - Math.abs(Number(tx.units || 0)) >= -1e-9) return true
+    S.deleteConfirm = false
+    App._renderTxDetail?.()
+    toast(`ลบไม่ได้ หน่วยที่ซื้อครั้งนี้ขายออกไปแล้ว ลบรายการขาย${w.name || ''}ก่อน`, 'warn')
+    return false
+  }
+  App.registerDeleteTxMiddleware?.('confirm', 'invest.units', context => guardBoughtUnits(S.selectedTxId) ? context.next() : undefined, { priority: 90 })
+  App.registerDeleteTxMiddleware?.('sub', 'invest.units', context => guardBoughtUnits(context.args[0]) ? context.next() : undefined, { priority: 90 })
 
   function cashWallets() {
     return (S.wallets || []).filter(w => w && !w.archived && CASH_TYPES.has(String(w.type || '').toLowerCase()))
@@ -27256,7 +27389,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const units = round8(num(state.units))
     const amount = round2(num(state.amount))
     const price = num(state.price)
-    state.errors = App._validateInvestTrade({ side: state.side, units, amount, cashWalletId: state.cashWalletId, maxSell: App._investTradeMaxSell(w, editingTx) })
+    state.errors = App._validateInvestTrade({ side: state.side, units, amount, cashWalletId: state.cashWalletId, maxSell: App._investTradeMaxSell(w, editingTx), minBuy: App._investTradeMinBuy(w, editingTx) })
     if (Object.keys(state.errors).length) { markErrors(); return false }
     const type = state.side === 'sell' ? 'investment_sell' : 'investment_buy'
     const unit = unitLabel(w)

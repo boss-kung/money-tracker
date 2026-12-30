@@ -1,46 +1,9 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 
-// ── Extract helpers from bnpl.js via regex ────────────────────────────────────
 const fs = require('fs')
 const src = fs.readFileSync(require('path').join(__dirname, '../bnpl.js'), 'utf8')
-
-// Extract pad2 and addMonths helpers
-const pad2 = n => String(n).padStart(2, '0')
-
-function addMonths(dateStr, months) {
-  const [y, m, d] = String(dateStr || '').slice(0, 10).split('-').map(Number)
-  if (!y || !m || !d) return dateStr
-  let newM = (m - 1) + months
-  let newY = y + Math.floor(newM / 12)
-  newM = ((newM % 12) + 12) % 12
-  const maxDay = new Date(newY, newM + 1, 0).getDate()
-  return `${newY}-${pad2(newM + 1)}-${pad2(Math.min(d, maxDay))}`
-}
-
-// Inline buildSchedule (must match bnpl.js exactly)
-function buildSchedule(totalAmount, installments, purchaseDate, payDay) {
-  const total = Number(totalAmount)
-  const n = Number(installments)
-  const unitAmt = Math.floor((total / n) * 100) / 100
-  const lastAmt = Math.round((total - unitAmt * (n - 1)) * 100) / 100
-  return Array.from({ length: n }, (_, i) => {
-    let dueDate = addMonths(purchaseDate, i + 1)
-    if (payDay && payDay >= 1 && payDay <= 28) {
-      dueDate = dueDate.slice(0, 8) + String(payDay).padStart(2, '0')
-    }
-    return { no: i + 1, dueDate, amount: i === n - 1 ? lastAmt : unitAmt, paidTxId: null }
-  })
-}
-
-// Verify buildSchedule source in bnpl.js matches this test's inline copy
-test('buildSchedule source matches test inline copy (guard against drift)', () => {
-  const m = src.match(/buildSchedule\(totalAmount, installments, purchaseDate, payDay\)\s*\{([\s\S]+?)\n    \},/)
-  assert.ok(m, 'buildSchedule function not found in bnpl.js')
-  // Spot-check: key line about payDay replacement
-  assert.ok(m[1].includes("dueDate.slice(0, 8) + String(payDay).padStart(2, '0')"),
-    'payDay day-replacement logic not found in buildSchedule')
-})
+const { buildSchedule } = require('../bnpl.js').calc
 
 // ── Core schedule tests ───────────────────────────────────────────────────────
 

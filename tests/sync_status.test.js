@@ -108,3 +108,21 @@ test('the device name is sealed inside the payload and an import drops it', asyn
   const storage = fs.readFileSync(path.join(root, 'storage_v2.js'), 'utf8')
   assert.doesNotMatch(storage, /savedOn/)
 })
+
+test('an edit syncs without a success toast; asking for a sync still answers', async () => {
+  const run = async start => {
+    const h = boot(); const toasts = [], timers = []
+    Object.assign(h.state, { dirty: true, dirtyRevision: 1, vaultMeta: { ...ROW } })
+    h.context.localStorage.setItem('mt_auth_sync_state', JSON.stringify({ userId: 'u', lastAppliedVaultVersion: 3 }))
+    h.context.App.showToast = h.context.toast = m => toasts.push(m)
+    h.context.setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length }
+    await start(h, timers)
+    for (let i = 0; i < 50 && h.state.dirty; i++) await new Promise(r => setImmediate(r))
+    await new Promise(r => setImmediate(r))
+    assert.equal(h.sealed.length, 1, 'the data went up')
+    assert.equal(h.state.dirty, false)
+    return toasts
+  }
+  assert.deepEqual(await run((h, timers) => { h.api.markDirty(); timers.find(t => t.ms === 2500).fn() }), [])
+  assert.deepEqual(await run(h => h.api.syncNow({ direction: 'push' })), ['บันทึกข้อมูลแล้ว'])
+})

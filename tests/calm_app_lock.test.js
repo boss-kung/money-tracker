@@ -51,8 +51,8 @@ test('setup and change PIN use the keypad in two steps', () => {
   const next = slice(api, '    setupNext() {', '    setupBack() {')
   assert.match(next, /if \(enteredPin !== setupFirst\) \{\s*enteredPin = ''\s*return renderSetupCalm\(\{ error: true \}\)/)
   assert.match(next, /return savePin\(pin, \{ kind: setupKind \}\)/)
-  assert.match(api, /changePin\(\) \{\s*if \(readConfig\(\)\?\.enabled\) return renderCurrentPinCalm\(\)/, 'current PIN first')
-  assert.match(fn('verifyCurrentPin'), /if \(safeEqual\(hash, config\.hash\)\) \{\s*startSetupCalm\('change'\)/)
+  assert.match(api, /changePin\(\) \{\s*if \(readConfig\(\)\?\.enabled\) return renderCurrentPinCalm\(\{ purpose: 'change' \}\)/, 'current PIN first')
+  assert.match(fn('verifyCurrentPin'), /if \(safeEqual\(hash, config\.hash\)\) \{\s*if \(currentFor === 'disable'\) \{ turnOff\(\); return true \}\s*startSetupCalm\('change'\)/)
   assert.match(fn('savePin'), /pinLength: pin\.length/)
 })
 

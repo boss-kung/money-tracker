@@ -358,7 +358,7 @@
     return { personResults, transfers, finalTotal, calcTotal, warnings }
   }
 
-  window.SplitBillCalc = { calcResult, runPipeline, itemSubtotal, calcShares, validateDraft }
+  window.SplitBillCalc = { calcResult, runPipeline, itemSubtotal, calcShares, validateDraft, sharedLedger: () => sharedLedgerCalm() }
   window.SbStore = SbStore
 
   function findTx(id) {
@@ -1166,6 +1166,21 @@
   // ══════════════════════════════════════════════════════════════
   //  WIZARD ENTRY
   // ══════════════════════════════════════════════════════════════
+  function _askEditDraft(bill) {
+    const drop = next => () => {
+      if (!_clearDraft()) return notify('ทิ้งการแก้ไขไม่สำเร็จ กรุณาลองใหม่', 'error')
+      next()
+    }
+    App.openActionSheet({
+      title: `ยังแก้ “${bill.title || 'บิลไม่มีชื่อ'}” ไม่เสร็จ`,
+      actions: [
+        { label: 'แก้ต่อจากที่ค้างไว้', icon: 'edit', run: () => App.openSplitBillForm('', { resume: true }) },
+        { label: 'เริ่มบิลใหม่', sub: 'ทิ้งการแก้ไขที่ค้าง บิลเดิมไม่เปลี่ยน', icon: 'plus', run: drop(() => App.openSplitBillForm('', { fresh: true })) },
+        { label: 'ทิ้งการแก้ไขที่ค้าง', icon: 'trash', tone: 'text danger', run: drop(() => { notify('ทิ้งการแก้ไขแล้ว', 'success'); App.openSplitBillScreen() }) },
+      ],
+    })
+  }
+
   App.openSplitBillForm = function (billId = '', opts = {}) {
     const existing = billId ? SbStore.getBill(billId) : null
     if (existing) {
@@ -1175,7 +1190,11 @@
       _draft = newDraft(opts.draftData)
       _step  = 1
     } else {
-      const saved = _loadDraft()
+      const saved = opts?.fresh ? null : _loadDraft()
+      // A draft that started from "แก้ไขบิล" keeps the id of that bill, so
+      // saving it as a new bill would replace the old one. Ask first.
+      const editing = saved?.id && !opts?.resume ? SbStore.getBill(saved.id) : null
+      if (editing) return _askEditDraft(editing)
       if (saved) {
         const { _step: savedStep, ...draftData } = saved
         _draft = newDraft(draftData)
@@ -1893,8 +1912,25 @@
     if (_step === 3) _sbPipeSaveAll()
     else if (_step === 4) _sbSavePayments()
     if (_step <= 1) {
-      if (!_clearDraft()) return notify('ยกเลิกไม่สำเร็จ กรุณาลองใหม่', 'error')
-      return App.openSplitBillScreen()
+      const leave = () => {
+        if (!_clearDraft()) return notify('ยกเลิกไม่สำเร็จ กรุณาลองใหม่', 'error')
+        App.openSplitBillScreen()
+      }
+      // Nothing past step 1 has been filled in yet: there is nothing to lose,
+      // and a draft of another bill stays where it is.
+      if (_loadDraft()?.id !== _draft?.id) return App.openSplitBillScreen()
+      return App.showConfirm({
+        title: 'ทิ้งบิลที่ทำค้างไว้?',
+        body: SbStore.getBill(_draft?.id) ? 'การแก้ไขที่ยังไม่บันทึกจะหาย บิลเดิมไม่เปลี่ยน' : 'รายการและยอดที่กรอกไว้จะหาย',
+        confirmLabel: 'ทิ้ง', danger: true, cancelLabel: 'ทำต่อ',
+        extraLabel: 'ออกแล้วเก็บแบบร่างไว้',
+        onExtra: () => {
+          _sbKeepStep1Fields()
+          if (!_saveDraft()) return notify('เก็บแบบร่างไม่สำเร็จ กรุณาลองใหม่', 'error')
+          App.openSplitBillScreen()
+        },
+        onConfirm: leave,
+      })
     }
     _step--; _sbRender()
   }

@@ -43,6 +43,8 @@ export type RawCaptureBatch = {
   found: number
   captures: Array<{ item: number; capture: ValidatedCaptureV1 }>
   failures: RawCaptureFailure[]
+  // Text of the failed items, for the ones that can be reviewed by hand.
+  unreadable?: Array<{ item: number; text: string }>
 }
 
 function invalid(code = 'invalid_capture'): never {
@@ -308,14 +310,16 @@ export async function parseRawShortcutCaptures(input: unknown, now = new Date().
 
   const captures: RawCaptureBatch['captures'] = []
   const failures: RawCaptureFailure[] = []
+  const unreadable: Array<{ item: number; text: string }> = []
   for (const [index, candidate] of logical.entries()) {
     const item = index + 1
     if (!candidate.complete || !candidate.amount) {
       failures.push({ item, code: 'unreadable_capture' })
+      unreadable.push({ item, text: candidate.text })
       continue
     }
     captures.push({ item, capture: await finalizeCapture(candidate, capturedAt, captureMethod) })
   }
   if (!captures.length && logical.length === 1) invalid()
-  return { found: logical.length, captures, failures }
+  return { found: logical.length, captures, failures, unreadable }
 }

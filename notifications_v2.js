@@ -515,7 +515,10 @@
     const result = await snapshotQueue.flush({force})
     return isCurrentNotificationScope(scope) && result
   }
-  getStateCommit()?.addAfterCommit(() => snapshotQueue.markDirty())
+  getStateCommit()?.addAfterCommit(() => {
+    // The snapshot walks every card's cycles: only for people who get reminders.
+    if (S.settings?.notifications?.enabled === true) snapshotQueue.markDirty()
+  })
 
   function normalizeCustomRule(raw = {}) {
     const triggerType = [
@@ -1087,6 +1090,10 @@
       updatedAt: new Date().toISOString(),
     })
     if (!rule.title) return notify('กรุณากรอกหัวข้อการแจ้งเตือน', 'error')
+    if (triggerType === 'one_time') {
+      const at = new Date(`${rule.triggerConfig.date}T${rule.triggerConfig.time}:00`).getTime()
+      if (!(at > Date.now())) return notify('วันและเวลานี้ผ่านไปแล้ว เลือกเวลาที่ยังไม่ถึง', 'error')
+    }
     const idx = rules.findIndex(item => item.id === rule.id)
     if (idx >= 0) rules[idx] = rule
     else rules.unshift(rule)

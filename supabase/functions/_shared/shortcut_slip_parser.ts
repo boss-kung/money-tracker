@@ -7,6 +7,7 @@
 // line first and then the next lines.
 
 import { normalizeCaptureText } from './shortcut_capture.ts'
+import { gregorianYear } from './shortcut_date.ts'
 import { looksFailed } from './shortcut_notification_gate.ts'
 
 export type SlipSource = 'scb_easy_slip' | 'truemoney_slip' | 'bank_slip'
@@ -98,14 +99,6 @@ function thaiOrEnglishMonth(value: string): number | null {
   return english >= 0 ? english + 1 : null
 }
 
-function gregorianYear(value: string): number | null {
-  const numeric = Number(value)
-  if (!Number.isInteger(numeric)) return null
-  if (value.length === 4) return numeric >= 2400 ? numeric - 543 : numeric
-  if (value.length === 2) return numeric >= 43 ? 2500 + numeric - 543 : 2000 + numeric
-  return null
-}
-
 function validDate(year: number, month: number, day: number): boolean {
   const probe = new Date(Date.UTC(year, month - 1, day))
   return year >= 2000 && year <= 2200 && probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day
@@ -172,7 +165,18 @@ function findAfterLabel(all: string[], label: RegExp): { name: string | null; ac
   return { name: null, account: null }
 }
 
-function slipSource(text: string): { source: SlipSource; bank: string | null } {
+// The slip names two banks: the one that paid and the one that received. Only
+// what comes before "ไปยัง" can say which app the slip is from, plus a brand
+// line that stands alone (some apps print theirs at the bottom).
+const BRAND_LINE = /^(?:scb(?:\s*easy)?|truemoney(?:\s*wallet)?|true\s*money(?:\s*wallet)?)$/iu
+function slipSource(all: string[]): { source: SlipSource; bank: string | null } {
+  const payee = all.findIndex(line => PAYEE_LABEL.test(line))
+  const amount = all.findIndex((line, index) => index > payee && AMOUNT_LABEL.test(line))
+  const text = payee < 0 ? all.join('\n') : [
+    ...all.slice(0, payee),
+    // Below the payee block, i.e. after the amount: a footer, not the receiver.
+    ...(amount < 0 ? [] : all.slice(amount).filter(line => BRAND_LINE.test(line.trim()))),
+  ].join('\n')
   if (/truemoney|true\s*money|ทรูมันนี่|ทรูมันนี/iu.test(text)) return { source: 'truemoney_slip', bank: 'TrueMoney' }
   if (/\bSCB\b|scb\s*easy|ไทยพาณิชย์/iu.test(text)) return { source: 'scb_easy_slip', bank: 'SCB' }
   return { source: 'bank_slip', bank: null }
@@ -186,7 +190,7 @@ export function parseSlipText(rawText: string): ParsedSlip | null {
   if (!SUCCESS.test(text) || looksFailed(text)) return null
   const amount = findAmount(all)
   if (!amount) return null
-  const { source, bank } = slipSource(text)
+  const { source, bank } = slipSource(all)
   const reference = findReference(all)
   const { date, dateTime } = findDate(all)
   const payee = findAfterLabel(all, PAYEE_LABEL)

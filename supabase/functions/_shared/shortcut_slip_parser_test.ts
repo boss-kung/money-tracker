@@ -88,3 +88,11 @@ Deno.test('OCR that splits Thai SARA AM still matches labels', () => {
 Deno.test('a failed transfer screen is not a slip', () => {
   for (const text of ['โอนเงินไม่สำเร็จ\nจำนวนเงิน 500.00 บาท\nรหัสอ้างอิง ABC123456', 'Transfer unsuccessful\nAmount 300.50 THB\nRef No. TXN99887766']) equal(parseSlipText(text), null, text)
 })
+
+Deno.test('the slip belongs to the bank that paid, not the one that received', () => {
+  const slip = (from: string, to: string) => parseSlipText(['โอนเงินสำเร็จ', '30 ธ.ค. 69 10:15', 'จาก', 'นาย ทดสอบ', from, 'xxx-x-x1234-x', 'ไปยัง', 'นางสาว ผู้รับ', to, 'xxx-x-x5678-x', 'จำนวนเงิน', '100.00 บาท', 'เลขที่รายการ 0123456789'].join('\n'))?.source
+  equal(slip('ธ.กสิกรไทย', 'ธ.ไทยพาณิชย์'), 'bank_slip')
+  equal(slip('ธ.กสิกรไทย', 'TrueMoney Wallet'), 'bank_slip')
+  equal(slip('ธ.ไทยพาณิชย์', 'ธ.กสิกรไทย'), 'scb_easy_slip')
+  equal(slip('TrueMoney', 'ธ.ไทยพาณิชย์'), 'truemoney_slip')
+})

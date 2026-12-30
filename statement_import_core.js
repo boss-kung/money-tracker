@@ -580,6 +580,8 @@
   const OWN_HINTS = /debit_[a-z]+|top ?up|เติมเงิน/i
   const TRANSFER_WORDS = /โอน|transfer|PROMPTPAY|พร้อมเพย์/i
   const normKey = s => String(s || '').toLowerCase().replace(/[^a-z0-9ก-๙]+/g, ' ').trim()
+  // Paying a shop: never one leg of a move between the user's own accounts.
+  const PURCHASE_WORDS = /ชำระค่าสินค้า|ค่าสินค้า|ซื้อสินค้า|ชำระบิล|จ่ายบิล|bill payment|purchase|\bPOS\b|\bEDC\b/i
   const PAYMENT_WORDS = /PAYMENT|ชำระ|ชำาระ|Payment received/i
   const daysBetween = (a, b) => Math.abs((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000)
 
@@ -592,6 +594,7 @@
    * @param {Array} p.transactions existing app transactions
    * @param {(text:string, type:string)=>string} [p.inferCategory]
    * @param {Array<string>} [p.ownerNames]  account holder first names
+   * @param {Array<string>} [p.notTransfers]  import keys of outflows the user said are not transfers
    */
   // Flags that keep a row unticked until the user decides.
   const BLOCKING = ['imported', 'duplicate', 'own_account', 'unsure', 'no_wallet', 'payment_source', 'installment_plan']
@@ -599,6 +602,7 @@
     imported: 'นำเข้าแล้ว',
     duplicate: 'อาจซ้ำกับที่บันทึกไว้',
     own_account: 'อาจเป็นบัญชีของคุณเอง',
+    maybe_transfer: 'อาจเป็นการโอน',
     unsure: 'อ่านไม่ชัด',
     no_wallet: 'ยังไม่ได้เลือกกระเป๋า',
     payment_source: 'เลือกบัญชีที่ใช้จ่าย',
@@ -614,13 +618,13 @@
     return m ? m[1] : ''
   }
 
-  function buildPlan({ statements = [], mapping = {}, wallets = [], transactions = [], inferCategory = null, ownerNames = [], accountHints = {} } = {}) {
+  function buildPlan({ statements = [], mapping = {}, wallets = [], transactions = [], inferCategory = null, ownerNames = [], accountHints = {}, notTransfers = [] } = {}) {
     const walletById = new Map((wallets || []).map(w => [w.id, w]))
     const rows = []
     for (const st of statements) {
       for (const acc of st.accounts || []) {
         const walletId = mapping[acc.key] || ''
-        acc.rows.forEach((r, i) => rows.push({ ...r, idx: i, accountKey: acc.key, accountKind: acc.kind, source: String(acc.key).split(':')[0], walletId }))
+        acc.rows.forEach((r, i) => rows.push({ ...r, idx: i, accountKey: acc.key, accountKind: acc.kind, source: String(acc.key).split(':')[0], last4: acc.last4 || '', walletId }))
       }
     }
     // Stable import keys: the same row imported twice is recognised.
@@ -635,17 +639,30 @@
     const used = new Set()
     const items = []
 
+    const ownerRe = ownerNames.length ? new RegExp(ownerNames.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i') : null
+    // Does the text itself say both rows are one move between the user's accounts?
+    const names = (row, other) => {
+      const ref = accountRef(row.desc)
+      return !!ref && (ref === other.last4 || accountHints[ref] === other.walletId)
+    }
+    const provenPair = (o, i) => names(o, i) || names(i, o) ||
+      [o, i].some(r => (ownerRe && ownerRe.test(r.desc)) || OWN_HINTS.test(r.desc)) ||
+      (o.date === i.date && TRANSFER_WORDS.test(o.desc))
+    const split = new Set(notTransfers)
+
     // 8a. One outflow <-> one inflow on another wallet: same amount, within 3 days.
+    // Two deposit accounts with the same amount can be a coincidence: a shop
+    // payment is never paired, and a pair the text does not prove is flagged.
     const outs = live.filter(r => r.flow < 0 && r.accountKind === 'deposit').sort((a, b) => a.date.localeCompare(b.date))
     const ins = live.filter(r => r.flow > 0 && (r.accountKind === 'deposit' || PAYMENT_WORDS.test(r.desc)))
     for (const o of outs) {
       const match = ins
-        .filter(i => !used.has(i) && i.walletId !== o.walletId && Math.abs(i.amount - o.amount) < EPS && daysBetween(i.date, o.date) <= 3)
-        .sort((a, b) => daysBetween(a.date, o.date) - daysBetween(b.date, o.date) || (b.accountKind === 'card') - (a.accountKind === 'card'))[0]
+        .filter(i => !used.has(i) && i.walletId !== o.walletId && !(i.accountKind === 'deposit' && (split.has(o.importKey) || PURCHASE_WORDS.test(o.desc))) && Math.abs(i.amount - o.amount) < EPS && daysBetween(i.date, o.date) <= 3)
+        .sort((a, b) => provenPair(o, b) - provenPair(o, a) || daysBetween(a.date, o.date) - daysBetween(b.date, o.date) || (b.accountKind === 'card') - (a.accountKind === 'card'))[0]
       if (!match) continue
       used.add(o); used.add(match)
       const toCard = walletById.get(match.walletId)?.type === 'credit'
-      items.push({ type: toCard ? 'cc_payment' : 'transfer', rows: [o, match], walletId: o.walletId, toWalletId: match.walletId, amount: match.amount, date: o.date, desc: o.desc })
+      items.push({ type: toCard ? 'cc_payment' : 'transfer', rows: [o, match], walletId: o.walletId, toWalletId: match.walletId, amount: match.amount, date: o.date, desc: o.desc, flags: match.accountKind === 'deposit' && !provenPair(o, match) ? ['maybe_transfer'] : [] })
     }
     // 8b. One bank payment covering several cards of one issuer (AEON).
     const cardCredits = live.filter(r => !used.has(r) && r.accountKind === 'card' && r.flow > 0 && PAYMENT_WORDS.test(r.desc))
@@ -671,7 +688,6 @@
       })
     }
     // 8c. Everything else stands on its own.
-    const ownerRe = ownerNames.length ? new RegExp(ownerNames.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'i') : null
     const ownLast4 = new Set(statements.flatMap(s => (s.accounts || []).map(a => a.last4)).filter(Boolean))
     for (const r of rows) {
       if (used.has(r)) continue

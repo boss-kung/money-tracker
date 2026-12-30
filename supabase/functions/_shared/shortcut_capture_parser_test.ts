@@ -1,4 +1,8 @@
-import { parseRawShortcutCaptures } from './shortcut_capture_parser.ts'
+import { parseRawShortcutCaptures as parseRawAt } from './shortcut_capture_parser.ts'
+
+// The fixtures carry fixed dates and captures older than a week are refused, so
+// the clock is fixed too; with the real one these tests expire.
+const parseRawShortcutCaptures = (input: unknown, now = '2026-10-25T17:00:00+07:00') => parseRawAt(input, now)
 
 function equal(actual: unknown, expected: unknown, message = '') {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${message} ${JSON.stringify(actual)} !== ${JSON.stringify(expected)}`)

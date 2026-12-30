@@ -1,5 +1,7 @@
 # Money Tracker Notifications Setup
 
+> **Outdated:** the app sends standard Web Push with VAPID keys (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`; see `supabase/functions/_shared/webpush.ts` and `notification_config.js`). It no longer uses Firebase, so skip every Firebase/FCM step below.
+
 This repo is wired for Firebase Cloud Messaging + Supabase Edge Functions.
 
 ## Already deployed

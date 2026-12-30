@@ -278,7 +278,7 @@ def make_slip_workflow(name: str) -> dict:
         {
             "WFWorkflowActionIdentifier": "is.workflow.actions.notification",
             "WFWorkflowActionParameters": {
-                "WFNotificationActionTitle": text_field("Money Tracker"),
+                "WFNotificationActionTitle": text_field("Financial Tracker"),
                 "WFNotificationActionBody": text_field("ส่งสลิปล่าสุดเข้า Inbox แล้ว เปิดแอปเพื่อตรวจและบันทึก"),
                 "WFNotificationActionSound": False,
             },
@@ -357,7 +357,7 @@ def make_workflow(name: str, capture_method: str, manual: bool) -> dict:
             request_action(request_uuid, text_uuid, capture_method, formatted_date_uuid),
             conditional_action(uid(), grouping_uuid, 1),
             show_result_action(
-                "Money Tracker: ไม่ได้รับข้อความจาก Notification Automation\n"
+                "Financial Tracker: ไม่ได้รับข้อความจาก Notification Automation\n"
                 "ตรวจว่า Run Shortcut ส่ง Magic Variable: Notification หรือ Text แล้วลองใหม่"
             ),
             conditional_action(uid(), grouping_uuid, 2),

@@ -63,6 +63,9 @@ export async function sendWebPush(subscription: WebPushSubscription, payload: Pu
     const code = (err as { statusCode?: number }).statusCode
     // Status code only: the response body comes from a third party and is
     // stored in mt_notification_logs, which the user can read.
-    throw new Error(`WebPush ${code ?? 'network error'}`)
+    const failure = new Error(`WebPush ${code ?? 'network error'}`) as Error & { gone?: boolean }
+    // 404/410: the subscription no longer exists and never will again.
+    failure.gone = code === 404 || code === 410
+    throw failure
   }
 }

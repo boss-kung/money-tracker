@@ -15,6 +15,7 @@
   let activeDateFallback = null
   let loaded = false
   let pendingCount = 0
+  let unreadableCount = 0
   let inboxView = 'pending'
   let inboxError = ''
   let tokenResult = null
@@ -37,7 +38,8 @@
     return { userId: String(state.user?.id || ''), accessToken: String(state.session?.access_token || '') }
   }
 
-  function sameScope(left, right) { return left.userId === right.userId && left.accessToken === right.accessToken }
+  // The account, not the token: a token renewed while a request is out is still the same person.
+  function sameScope(left, right) { return left.userId === right.userId && !!left.accessToken === !!right.accessToken }
   function requireAuth(scope = authSnapshot()) {
     if (!scope.userId || !scope.accessToken) throw new TransportError('AUTH_REQUIRED')
     return scope
@@ -67,6 +69,13 @@
       let payload = null
       try { payload = await response.json() } catch (_) {}
       ensureScope(scope)
+      // Coming back to the app the token has often expired: renew it and ask once more.
+      if (response.status === 401 && !options.renewed && root.MTAuthSync?.ensureFreshSession) {
+        try { await root.MTAuthSync.ensureFreshSession({ force: authSnapshot().accessToken === scope.accessToken }) } catch (_) {}
+        ensureScope(scope)
+        const fresh = authSnapshot()
+        if (fresh.accessToken !== scope.accessToken) return await request(functionName, path, { ...options, renewed: true }, fresh)
+      }
       if (!response.ok) {
         const code = String(payload?.code || payload?.error || `HTTP_${response.status}`)
         throw new TransportError(code, code, response.status, response.status >= 500 || response.status === 408 || response.status === 429)
@@ -133,6 +142,7 @@
       const serverCount = Number.isFinite(Number(result.count)) ? Number(result.count) : summaries.size
       pendingCount = Math.max(serverCount, summaries.size)
     }
+    unreadableCount = Math.max(0, Number(result.unreadable) || 0)
     loaded = true
     summariesView = selectedView
     inboxError = ''
@@ -185,7 +195,7 @@
       claims.delete(capture.captureId); removeSummary(capture.captureId); pendingCount = Math.max(0, pendingCount - 1); updateInboxBadge(); if (activeCaptureId === capture.captureId) { activeCaptureId = ''; activeDateFallback = null }
       return result
     } catch (error) {
-      if (error.retryable || error.code === 'capture_claimed') {
+      if (error.retryable || error.status === 401 || error.code === 'capture_claimed') {
         ensureScope(scope)
         enqueue(core.makeAckJob(capture.captureId, transactionId, capture.capture?.dedupe_version, capture.capture?.dedupe_key, new Date().toISOString()), scope.userId)
       }
@@ -203,7 +213,7 @@
         await request('shortcut-inbox', '/ack', { method: 'POST', body: { capture_id: job.captureId } }, scope)
         queue = queue.filter(item => item.captureId !== job.captureId)
       } catch (error) {
-        if (!error.retryable && error.code !== 'capture_claimed') queue = queue.filter(item => item.captureId !== job.captureId)
+        if (!error.retryable && error.status !== 401 && error.code !== 'capture_claimed') queue = queue.filter(item => item.captureId !== job.captureId)
         else queue = core.mergeAckJob(queue, { ...job, attempts: Number(job.attempts || 0) + 1, nextAttemptAt: new Date().toISOString() })
       }
     }
@@ -223,7 +233,7 @@
       const merchant = root.MTQuickCapture?.matchMerchant?.(payload.merchant, state.merchants || [])
       const mapped = core.mapCaptureToDraft({ ...payload, merchant: merchant?.name || payload.merchant, capture_id: String(id) }, {
         wallets: state.wallets || [],
-        suggestCategory: (value, type) => root.MTQuickCapture?.inferCategoryId?.(`${value.merchant || ''} ${value.description || ''}`, type) || '',
+        suggestCategory: (value, type) => root.MTQuickCapture?.suggestCategoryId?.(value, type) || '',
         suggestWallet: value => root.App?._suggestWalletForMerchant?.(value.merchant, value.direction === 'credit' ? 'income' : 'expense') || '',
       })
       const pair = core.inboxFlags ? core.inboxFlags([...summaries.values()], state.transactions || [], state.wallets || []).get(String(id)) : null
@@ -376,7 +386,7 @@
 
   function snapshot() {
     const scope = authSnapshot()
-    return Object.freeze({ loaded, userId: scope.userId, summaries: Object.freeze([...summaries.values()].map(item => safeSummary(item))), activeCaptureId, ackQueue: Object.freeze(readQueue(scope.userId).map(job => ({ ...job }))) })
+    return Object.freeze({ loaded, unreadable: unreadableCount, userId: scope.userId, summaries: Object.freeze([...summaries.values()].map(item => safeSummary(item))), activeCaptureId, ackQueue: Object.freeze(readQueue(scope.userId).map(job => ({ ...job }))) })
   }
 
   function dateLabel(value) {
@@ -697,6 +707,7 @@
           <button type="button" aria-pressed="${!dismissed}"${dismissed ? ' data-shortcut-inbox-action="toggle-view"' : ''}>รอตรวจ${count ? ` ${count}` : ''}</button>
           <button type="button" aria-pressed="${dismissed}"${dismissed ? '' : ' data-shortcut-inbox-action="toggle-view"'}>ที่ซ่อน</button>
         </div>
+        ${!error && ownRows && Number(state.unreadable) > 0 ? `<div class="cm-banner warn sc-banner" role="status">${I.glyph('warn', 18)}<span>มี ${Number(state.unreadable)} รายการที่ส่งมาแล้วแต่เปิดอ่านไม่ได้ เปิดแอปธนาคารเพื่อดูแล้วจดเอง</span></div>` : ''}
         <div class="shortcut-inbox-list sc-groups" aria-live="polite">${body}</div>
         <p class="cm-caption sc-note">${I.glyph('lock', 14)}<span>ข้อความต้นฉบับเปิดดูได้ในหน้าตรวจเท่านั้น และไม่มีรายการใดถูกบันทึกจนกว่าคุณจะกดบันทึก</span></p>
       </div>
@@ -955,7 +966,7 @@
   root.MTScreenHooks?.register?.('dashboard', 'shortcut-capture.home-needs', injectHomeInboxRow, { priority: 300 })
   root.MTScreenHooks?.register?.('addTransactionDetail', 'shortcut-capture.date-warning', injectDateFallbackWarning, { priority: 200 })
   root.MTScreenHooks?.register?.('addTransactionDetail', 'shortcut-capture.review-disclosure', injectReviewDisclosure, { priority: 200 })
-  root.addEventListener?.('mt:auth-state-changed', () => { summaries.clear(); claims.clear(); activeCaptureId = ''; activeDateFallback = null; pendingCount = 0; tokenResult = null; tokenList = null; loaded = false; summariesView = '' })
+  root.addEventListener?.('mt:auth-state-changed', () => { summaries.clear(); claims.clear(); activeCaptureId = ''; activeDateFallback = null; pendingCount = 0; unreadableCount = 0; tokenResult = null; tokenList = null; loaded = false; summariesView = '' })
   root.addEventListener?.('online', () => { retryAcknowledgements().catch(() => {}) })
   root.addEventListener?.('pageshow', () => { refresh().catch(() => {}); retryAcknowledgements().catch(() => {}) })
   root.document?.addEventListener?.('visibilitychange', () => { if (root.document.visibilityState === 'visible') { refresh().catch(() => {}); retryAcknowledgements().catch(() => {}) } })

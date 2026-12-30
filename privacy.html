@@ -92,10 +92,10 @@
   <a class="back" href="./index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>กลับแอป</a>
 
   <h1>นโยบายความเป็นส่วนตัว</h1>
-  <p class="meta">Privacy Policy &nbsp;·&nbsp; อัปเดตล่าสุด: 25 ตุลาคม 2026</p>
+  <p class="meta">Privacy Policy &nbsp;·&nbsp; อัปเดตล่าสุด: 30 ธันวาคม 2026</p>
 
   <div class="highlight">
-    <strong>สรุปสั้น ๆ:</strong> ข้อมูล Vault ยังคงเข้ารหัสบนอุปกรณ์แบบ end-to-end แต่ข้อความแจ้งเตือนจาก Shortcut เป็นคนละเส้นทาง: ส่งผ่าน HTTPS ไปยัง Supabase Edge Function เพื่อ parse ในหน่วยความจำ แล้วเข้ารหัสก่อนเก็บใน Shortcut Inbox/profile staging ให้เจ้าของรีวิว
+    <strong>สรุปสั้น ๆ:</strong> ข้อมูลการเงินทั้งหมดถูกเข้ารหัสบนอุปกรณ์ก่อนขึ้น cloud เซิร์ฟเวอร์จึงอ่านไม่ได้ มี 2 อย่างที่เซิร์ฟเวอร์อ่านได้ และเกิดขึ้นเฉพาะเมื่อคุณเปิดใช้: (1) สัญญาณและข้อความของการแจ้งเตือน (2) ข้อความหรือสลิปที่ส่งเข้ามาจาก Shortcut ซึ่งอ่านเพื่อแยกรายการ แล้วเข้ารหัสก่อนเก็บให้คุณตรวจ
   </div>
 
   <h2>1. ข้อมูลที่เก็บรวบรวม</h2>
@@ -118,6 +118,7 @@
     <li>Push subscription token และ device ID (ไม่มีชื่อหรือข้อมูลส่วนตัว)</li>
     <li>Platform, browser name, timezone — เพื่อส่งการแจ้งเตือนถูกเวลา</li>
     <li>สัญญาณตัวเลขเท่านั้น เช่น "มีบิล X วัน" หรือ "ใช้งบถึง Y%" — <strong>ไม่มีชื่อรายการ จำนวนเงิน หรือร้านค้า</strong></li>
+    <li>ถ้าคุณสร้างกฎแจ้งเตือนเอง: ชื่อกฎ ข้อความ และเวลาที่ตั้ง เซิร์ฟเวอร์อ่านได้เพราะต้องใช้ส่ง จึงไม่ควรใส่ข้อมูลลับในข้อความ</li>
     <li>App version และวันที่ export ล่าสุด</li>
   </ul>
 
@@ -146,11 +147,15 @@
     <tr><th>บริการ</th><th>วัตถุประสงค์</th><th>ข้อมูลที่แชร์</th></tr>
     <tr><td><a href="https://supabase.com/privacy" target="_blank" rel="noopener">Supabase</a></td><td>Authentication, Edge Function processing, encrypted cloud storage</td><td>Email, encrypted vault blob, encrypted Shortcut Inbox/profile staging</td></tr>
     <tr><td><a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google OAuth</a></td><td>Sign-in</td><td>Email, Google ID</td></tr>
-    <tr><td><a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener">Firebase / FCM</a></td><td>Push notifications</td><td>Push subscription token</td></tr>
+    <tr><td>บริการ Push ของระบบ (Apple, Google หรือ Mozilla ตามเบราว์เซอร์)</td><td>ส่งการแจ้งเตือนถึงเครื่อง ถ้าเปิดใช้</td><td>ที่อยู่ Push ของเครื่อง และข้อความแจ้งเตือนที่เข้ารหัสระหว่างทาง</td></tr>
     <tr><td>CoinGecko / CoinCap</td><td>ราคาสินทรัพย์ดิจิทัล</td><td>รหัสสินทรัพย์ (ไม่มีข้อมูลส่วนตัว)</td></tr>
     <tr><td>Frankfurter API</td><td>อัตราแลกเปลี่ยนเงิน</td><td>รหัสสกุลเงิน (ไม่มีข้อมูลส่วนตัว)</td></tr>
-    <tr><td>Anthropic Claude API</td><td>ค้นหาโปรโมชันบัตรเครดิต</td><td>ชื่อธนาคาร, เดือนที่ค้นหา (ไม่มีข้อมูลส่วนตัว)</td></tr>
+    <tr><td>api.chnwt.dev, goldtraders.or.th, aurora.co.th</td><td>ราคาทอง</td><td>ไม่มี (ขอราคาสาธารณะ)</td></tr>
+    <tr><td>r.jina.ai, api.allorigins.win, corsproxy.io</td><td>ตัวกลางอ่านหน้าเว็บสาธารณะ: ราคาทองเมื่อแหล่งหลักไม่ตอบ และหน้าโปรโมชันบัตรที่คุณวางลิงก์</td><td>ที่อยู่หน้าเว็บนั้น (ลิงก์ที่คุณวาง)</td></tr>
+    <tr><td>CardX (cardx.co.th)</td><td>อ่านรายละเอียดโปรโมชัน เมื่อคุณวางลิงก์ของ CardX</td><td>ชื่อหน้าโปรโมชัน</td></tr>
+    <tr><td>Google Apps Script</td><td>ราคาทองผ่าน proxy ของคุณเอง ถ้าตั้งค่าไว้</td><td>ไม่มี (ขอราคาสาธารณะ)</td></tr>
   </table></div>
+  <p>ทุกบริการที่แอปติดต่อโดยตรงจะเห็น IP address และชนิดเบราว์เซอร์ของคุณตามปกติของการเปิดเว็บ แต่ไม่ได้รับข้อมูลการเงินจากแอป</p>
 
   <h2>4. การเก็บรักษาข้อมูล</h2>
   <ul>
@@ -183,7 +188,7 @@
   </ul>
 
   <h2>7. คุกกี้และ Local Storage</h2>
-  <p>แอปนี้ไม่ใช้คุกกี้ แต่ใช้ <code>localStorage</code> และ <code>sessionStorage</code> ของเบราว์เซอร์เพื่อบันทึกข้อมูลการเงินและการตั้งค่าบนอุปกรณ์ของคุณ ข้อมูลเหล่านี้ไม่ถูกส่งไปยังเซิร์ฟเวอร์ยกเว้นในรูปแบบที่เข้ารหัสแล้ว</p>
+  <p>แอปนี้ไม่ใช้คุกกี้ แต่ใช้ <code>localStorage</code> และ <code>sessionStorage</code> ของเบราว์เซอร์เพื่อบันทึกข้อมูลการเงินและการตั้งค่าบนอุปกรณ์ของคุณ ข้อมูลเหล่านี้ขึ้น cloud ในรูปแบบที่เข้ารหัสแล้วเท่านั้น ยกเว้นสัญญาณและข้อความของการแจ้งเตือนตามข้อ 1 และข้อความจาก Shortcut ตามข้อ 2.1 เมื่อคุณเปิดใช้</p>
 
   <h2>8. ข้อมูลเด็กและผู้เยาว์</h2>
   <p>แอปนี้ไม่ได้ออกแบบมาสำหรับเด็กอายุต่ำกว่า 13 ปี เราไม่เก็บข้อมูลของเด็กโดยตั้งใจ</p>
@@ -192,7 +197,7 @@
   <p>หากมีการเปลี่ยนแปลงสำคัญ เราจะแสดงการแจ้งเตือนในแอปและอัปเดตวันที่ด้านบน</p>
 
   <h2>10. ติดต่อเรา</h2>
-  <p>หากมีคำถามเกี่ยวกับข้อมูลส่วนตัวหรือต้องการใช้สิทธิ์ข้างต้น กรุณาเปิด Issue ที่ GitHub repository ของโปรเจคนี้</p>
+  <p>หากมีคำถามเกี่ยวกับข้อมูลส่วนตัวหรือต้องการใช้สิทธิ์ข้างต้น กรุณาเปิด Issue ที่ GitHub repository ของโปรเจคนี้ หน้านั้นเป็นสาธารณะ จึงไม่ควรใส่ข้อมูลการเงินหรือข้อมูลส่วนตัวในข้อความ</p>
 
   <div class="footer">
     <p>Financial Tracker &nbsp;·&nbsp; <a href="./index.html">กลับแอป</a></p>

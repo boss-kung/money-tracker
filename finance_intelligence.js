@@ -47,6 +47,8 @@ const FinanceIntelligence = (() => {
     return Calc.getPreviousMonth ? Calc.getPreviousMonth(month) : ''
   }
 
+  const USER_KEYS = new Set([MEMORY_KEY, LIFE_PLAN_KEY, PROFILE_KEY, FEEDBACK_KEY, ACTION_LOG_KEY])
+
   function loadJson(key, fallback) {
     try {
       if (globalThis.MTStorage?.loadCollection) return globalThis.MTStorage.loadCollection(key, fallback)
@@ -56,10 +58,16 @@ const FinanceIntelligence = (() => {
 
   function saveJson(key, value) {
     try {
-      if (globalThis.MTStorage?.saveCollection) return globalThis.MTStorage.saveCollection(key, value)
-      localStorage.setItem(key, JSON.stringify(value))
-      // Special events change the average the health score is built on.
-      if (key === MEMORY_KEY && typeof App !== 'undefined') App.invalidateDerivedState?.('finance-memory')
+      if (globalThis.MTStorage?.saveCollection) {
+        if (globalThis.MTStorage.saveCollection(key, value) !== true) return false
+      } else localStorage.setItem(key, JSON.stringify(value))
+      if (USER_KEYS.has(key)) {
+        // Special events change the average the health score is built on.
+        if (typeof App !== 'undefined') App.invalidateDerivedState?.('finance-memory')
+        // These rows do not go through persist(), so the cloud copy has to be
+        // told. The rebuilt feature rows are left out: they change on their own.
+        globalThis.MTAuthSync?.markDirty?.()
+      }
       return true
     } catch(_) { return false }
   }
@@ -254,12 +262,22 @@ const FinanceIntelligence = (() => {
     return drainBackground(contextSteps(S, { prewarmBilling:true }), opts)
   }
 
+  // Before payday this month's income says nothing about how much is saved or
+  // how heavy the debt is. Until half of the usual income is in, the score uses
+  // last month, or the average when last month had none.
+  function incomeBasis(ctx) {
+    const income = Number(ctx.monthly.income || 0)
+    const usual = Number(ctx.avgIncome || 0)
+    const own = { basis:'month', income, savingsRate:Number(ctx.monthly.savingsRate ?? 0) }
+    if (usual <= 0 || income >= usual * 0.5) return own
+    const last = ctx.previous || {}
+    if (Number(last.income || 0) > 0) return { basis:'previous', income:Number(last.income), savingsRate:Number(last.savingsRate ?? 0) }
+    return { basis:'average', income:usual, savingsRate:Number(ctx.avgNet || 0) / usual * 100 }
+  }
+
   function healthScore(ctx) {
     const liquidMonths = ctx.avgExpense > 0 ? ctx.usable.liquid / ctx.avgExpense : null
-    const savingsRate = Number(ctx.monthly.savingsRate ?? 0)
-    const normalizedIncome = Number(ctx.monthly.income || 0) > 0
-      ? Number(ctx.monthly.income)
-      : Number(ctx.avgIncome || ctx.prevMonthly?.income || 0)
+    const { basis, income: normalizedIncome, savingsRate } = incomeBasis(ctx)
     const bnplDebt = (ctx.wallets || [])
       .filter(w => w && w.type === 'bnpl' && !w.excludeFromNetWorth && Number(w.balance || 0) < 0)
       .reduce((s, w) => s + Math.abs(Number(w.balance || 0)), 0)
@@ -285,7 +303,7 @@ const FinanceIntelligence = (() => {
     }
     const total = avg(Object.values(components))
     const level = total >= 70 ? { label:'ดี', tone:'income' } : total >= 40 ? { label:'ควรปรับ', tone:'amber' } : { label:'ต้องระวัง', tone:'expense' }
-    return { total:round2(total), level, components, liquidMonths, debtRatio, budgetOverruns, goalsOnTrack }
+    return { total:round2(total), level, components, liquidMonths, debtRatio, budgetOverruns, goalsOnTrack, incomeBasis:basis }
   }
 
   // The one score every screen shows. null until there is something to score.
@@ -550,7 +568,8 @@ const FinanceIntelligence = (() => {
     const weekendAvg = weekend / 2 || 0
     const merchantCounts = {}
     postedExpenses.forEach(t => {
-      const key = String(t.merchant || '').trim() || 'ไม่ระบุร้านค้า'
+      const key = String(t.merchant || '').trim()
+      if (!key) return
       merchantCounts[key] = (merchantCounts[key] || 0) + 1
     })
     const microSpend = monthlyExpenses.filter(t => Calc.getExpenseLedgerAmount(t) <= 200)
@@ -609,9 +628,7 @@ const FinanceIntelligence = (() => {
   function inferredArchetype(ctx) {
     const h = healthScore(ctx)
     const b = behaviorProfile(ctx)
-    const normalizedIncome = Number(ctx.monthly.income || 0) > 0
-      ? Number(ctx.monthly.income)
-      : Number(ctx.avgIncome || ctx.prevMonthly?.income || 0)
+    const normalizedIncome = incomeBasis(ctx).income
     if (h.components.liquidity < 45) return { id:'stabilizer', label:'สายตั้งหลัก', focus:'resilience' }
     if (normalizedIncome > 0 && (ctx.credit?.totals?.totalLiability || 0) > normalizedIncome * 0.5) return { id:'debt_clearer', label:'สายเคลียร์หนี้', focus:'debt' }
     if ((ctx.goals || []).length >= 2) return { id:'goal_builder', label:'สายพิชิตเป้าหมาย', focus:'goals' }
@@ -659,7 +676,7 @@ const FinanceIntelligence = (() => {
   }
 
   function sharedFinance(state = {}) {
-    const bills = state.splitBills || []
+    const bills = (state.splitBills || []).filter(bill => bill && !bill.archived)
     const peopleList = state.splitPeople || []
     const people = new Map(peopleList.map(p => [p.id, p]))
     const defaultSelfId = String(peopleList.find(p => p && (p.isSelf || p.isOwner))?.id || '')
@@ -692,6 +709,19 @@ const FinanceIntelligence = (() => {
       if (v > 0.005) receivable += v
       if (v < -0.005) payable += Math.abs(v)
     })
+    // For the app's own data the shared-bill screen's ledger is the one formula:
+    // it also takes off refunds and pay-backs that are already recorded.
+    const ledger = typeof S !== 'undefined' && state === S && typeof SplitBillCalc !== 'undefined' ? SplitBillCalc.sharedLedger?.() : null
+    if (ledger) {
+      return {
+        billCount:ledger.billCount,
+        receivable:round2(ledger.waiting),
+        payable:round2(ledger.owe),
+        netSettlement:round2(ledger.net),
+        sharedExpense:round2(sharedExpense),
+        balances:ledger.people.filter(p => Math.abs(p.net) > 0.005).map(p => ({ id:p.id, name:p.name, net:round2(p.net) })),
+      }
+    }
     const rows = Object.entries(balances).map(([id, net]) => ({
       id, name:people.get(id)?.name || 'ไม่ทราบชื่อ', net:round2(net),
     })).sort((a,b)=>Math.abs(b.net)-Math.abs(a.net))
@@ -1047,7 +1077,7 @@ const FinanceIntelligence = (() => {
   function actionProposals(ctx) {
     const rows = []
     const recurringNames = new Set((ctx.recurring || []).map(r => String(r.merchant || r.name || '').toLowerCase()))
-    const repeatedMerchant = ctx.merchantBreakdown?.find(m => Number(m.count || 0) >= 2 && !recurringNames.has(String(m.merchant || '').toLowerCase()))
+    const repeatedMerchant = ctx.merchantBreakdown?.find(m => Number(m.count || 0) >= 2 && m.merchant !== 'ไม่ระบุร้านค้า' && !recurringNames.has(String(m.merchant || '').toLowerCase()))
     if (repeatedMerchant) {
       rows.push({
         id:'create-recurring-from-merchant',
@@ -1335,7 +1365,9 @@ const FinanceIntelligence = (() => {
       events:memoryForMonth(month),
       health:isCurrent ? healthScore(ctx) : (previousRow?.health || null),
       forecast:{
-        predictedExpense:isCurrent ? forecasts(ctx).spendForecast : (previousRow?.forecast?.predictedExpense ?? null),
+        // Kept from mid-month on: a forecast redone on the last day would always
+        // look right when it is scored against the month.
+        predictedExpense:isCurrent && !(ctx.day > 15 && Number.isFinite(previousRow?.forecast?.predictedExpense)) ? forecasts(ctx).spendForecast : (previousRow?.forecast?.predictedExpense ?? null),
         actualExpense:round2(Math.max(0, monthly.expense - excludedAmountForMonth(month, 'expense'))),
       },
     }
