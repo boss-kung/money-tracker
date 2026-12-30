@@ -180,9 +180,26 @@ function candidates() {
 }
 // The restore writes storage directly, so tell cloud sync about it: this device
 // now has changes the cloud does not (it asks instead of overwriting them), and
-// rows that came back are no longer "deleted".
-function noteRestoreForSync(payload) {
-  localStorage.setItem('mt_deleted_rows', JSON.stringify(payload.deletedRows || {}))
+// rows that came back are no longer "deleted". Same shape as tombstones.js:
+// `restored` keeps the time of the deletion each row undoes, so merging with a
+// cloud copy that still has the old deletion does not remove the row again.
+function noteRestoreForSync(payload, partial = false) {
+  const before = readJSON('mt_deleted_rows', {}) || {}
+  const next = JSON.parse(JSON.stringify((partial ? before : payload.deletedRows) || {}))
+  next.restored = { ...(before.restored || {}), ...(next.restored || {}) }
+  Object.keys(before).forEach(key => {
+    if (key === 'restored') return
+    const rows = key === 'categories'
+      ? [...(payload.categories?.expense || []), ...(payload.categories?.income || [])]
+      : Array.isArray(payload[key]) ? payload[key] : []
+    rows.forEach(row => {
+      const at = before[key]?.[row?.id]
+      if (!at) return
+      next.restored[key] = { ...(next.restored[key] || {}), [row.id]: at }
+      if (next[key]) delete next[key][row.id]
+    })
+  })
+  localStorage.setItem('mt_deleted_rows', JSON.stringify(next))
   const sync = readJSON('mt_auth_sync_state')
   if (!sync?.userId) return
   const revision = Math.max(Number(sync.localRevision || 0), Number(sync.syncedRevision || 0)) + 1
@@ -226,7 +243,7 @@ function restore(candidateId) {
         if (row.payload[field] !== undefined) localStorage.setItem(key, JSON.stringify(row.payload[field]))
       })
     }
-    noteRestoreForSync(row.payload)
+    noteRestoreForSync(row.payload, row.partial)
     localStorage.setItem('mt_rescue_restored_at', new Date().toISOString())
   } catch (_) {
     // A half-written restore is worse than none: put every key back.

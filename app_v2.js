@@ -19882,6 +19882,7 @@ App._pickMerchant = function(name, opts = {}) {
     let saved = false
     let failure = null
     try {
+      const deletedBefore = S.deletedRows
       BACKUP_SCHEMA_KEYS.forEach(key => {
         if (key === 'settings') S.settings = { ...(S.settings || {}), ...(normalized.settings || {}) }
         else if (!Storage.isStateCollection?.(key)) {
@@ -19891,8 +19892,9 @@ App._pickMerchant = function(name, opts = {}) {
         }
       })
       // A restore replaces the data: rows that are not in the backup were not
-      // deleted by the user, so they get no tombstone.
-      S.deletedRows = window.MTTombstones?.clean?.(normalized.deletedRows) || {}
+      // deleted by the user, so they get no tombstone. Rows it brings back stay
+      // back even when merged with a copy that still has their old deletion.
+      S.deletedRows = window.MTTombstones?.restore?.(deletedBefore, normalized.deletedRows, S) || {}
       resetDeletionBaseline()
       App.ensurePrivilegesState?.()
       S.cryptoSyncMeta ||= {}

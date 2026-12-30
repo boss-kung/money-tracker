@@ -155,13 +155,17 @@ test('C-30: a saved life plan is marked for the cloud, rebuilt rows are not', ()
 
 test('P-01: a rescue restore counts as a local change for sync', () => {
   const html = read('rescue.html')
-  const store = new Map([['mt_auth_sync_state', JSON.stringify({ userId: 'u1', localRevision: 4, syncedRevision: 4 })], ['mt_deleted_rows', '{"transactions":{"t1":"2026-12-01"}}']])
-  const ctx = vm.createContext({ JSON, Math, Number, readJSON: k => JSON.parse(store.get(k) || 'null'), localStorage: { setItem: (k, v) => store.set(k, v) } })
-  vm.runInContext(between(html, 'function noteRestoreForSync(payload) {', 'function showRestoreError') + ';noteRestoreForSync({})', ctx)
+  const store = new Map([['mt_auth_sync_state', JSON.stringify({ userId: 'u1', localRevision: 4, syncedRevision: 4 })], ['mt_deleted_rows', '{"transactions":{"t1":"2026-12-01","t2":"2026-12-02"},"goals":{"g1":"2026-12-03"}}']])
+  const ctx = vm.createContext({ JSON, Math, Number, readJSON: k => JSON.parse(store.get(k) || 'null'), Array, Object, localStorage: { setItem: (k, v) => store.set(k, v) } })
+  vm.runInContext(between(html, 'function noteRestoreForSync(payload, partial = false) {', 'function showRestoreError') + ';noteRestoreForSync({ transactions: [{ id: "t1" }] })', ctx)
   const sync = JSON.parse(store.get('mt_auth_sync_state'))
   assert.equal(sync.localRevision, 5)
   assert.equal(sync.syncedRevision, 4)
-  assert.equal(store.get('mt_deleted_rows'), '{}')
+  assert.deepEqual(JSON.parse(store.get('mt_deleted_rows')), { restored: { transactions: { t1: '2026-12-01' } } })
+  // The copy taken before an upgrade holds only some collections: the rest keep their deletions.
+  store.set('mt_deleted_rows', '{"transactions":{"t1":"2026-12-01"},"goals":{"g1":"2026-12-03"}}')
+  vm.runInContext('noteRestoreForSync({ transactions: [{ id: "t1" }] }, true)', ctx)
+  assert.deepEqual(JSON.parse(store.get('mt_deleted_rows')), { transactions: {}, goals: { g1: '2026-12-03' }, restored: { transactions: { t1: '2026-12-01' } } })
 })
 
 test('C-42: the privacy page names every service the app calls', () => {

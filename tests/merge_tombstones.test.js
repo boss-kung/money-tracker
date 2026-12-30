@@ -34,6 +34,28 @@ test('merge drops rows deleted on either side and keeps the later time', () => {
   assert.equal(local.dropped, 2)
 })
 
+test('a restored row survives a merge with a copy that still has its old deletion', () => {
+  const at = '2026-12-05T00:00:00Z'
+  const cloud = { transactions: { x: at, y: at } }
+  // An undo, a restored backup, and a backup made on an older version.
+  const undone = T.record(cloud, T.idSets({ transactions: rows('a') }), { transactions: rows('a', 'x') }, now)
+  const backup = T.restore(cloud, {}, { transactions: rows('a', 'x') }, now)
+  assert.deepEqual(backup, { restored: { transactions: { x: at } } })
+  for (const mine of [undone, backup]) {
+    for (const merged of [T.merge(mine, cloud, now), T.merge(cloud, mine, now)]) {
+      assert.deepEqual(T.filterRows('transactions', rows('x', 'y'), merged).rows.map(r => r.id), ['x'])
+    }
+  }
+  // Deleted again later, on either device: that deletion wins.
+  const later = T.merge(backup, { transactions: { x: '2026-12-06T00:00:00Z' } }, now)
+  assert.equal(later.transactions.x, '2026-12-06T00:00:00Z')
+  const again = T.record(backup, T.idSets({ transactions: rows('a', 'x') }), { transactions: rows('a') }, now)
+  assert.equal(T.merge(again, cloud, now).transactions.x, now.toISOString())
+  // The note survives storage and expires like a tombstone.
+  assert.deepEqual(T.clean(JSON.parse(JSON.stringify(backup))), backup)
+  assert.deepEqual(T.merge(backup, {}, new Date('2028-12-08T00:00:00Z')), {})
+})
+
 test('tombstones expire and junk is ignored', () => {
   const map = T.merge({ transactions: { old: '2020-01-01T00:00:00Z', bad: 'nope' }, __proto__x: 1 }, null, now)
   assert.deepEqual(map, {})
@@ -46,6 +68,8 @@ test('tombstones are stored, loaded, recorded on commit and used by merge', () =
   assert.match(app, /S\.deletedRows = window\.MTTombstones\?\.clean\?\.\(data\.deletedRows\) \|\| \{\}\n  MT_STORAGE_HYDRATED = true\n  resetDeletionBaseline\(\)/)
   assert.match(app, /try \{ recordDeletions\(\) \} catch \(_\) \{\}\n    \}\],\n    afterCommit: \[\(\) => \{\n      try \{ resetDeletionBaseline\(\) \} catch \(_\) \{\}/)
   const restore = app.slice(app.indexOf('App._applyBackupPayload = function'), app.indexOf('App._cloudApplyPayload = function'))
+  // The old map is read before the backup's rows (deletedRows included) replace it.
+  assert.match(restore, /const deletedBefore = S\.deletedRows\n\s+BACKUP_SCHEMA_KEYS[\s\S]*MTTombstones\?\.restore\?\.\(deletedBefore, normalized\.deletedRows, S\)/)
   assert.match(restore, /resetDeletionBaseline\(\)[\s\S]*saved = persist\(\)/)
   const merge = app.slice(app.indexOf('App._applyImportMergePayload = function'), app.indexOf('const IMPORT_ROWS_CALM'))
   assert.match(merge, /MTTombstones\.merge\(S\.deletedRows, payload\.deletedRows\)/)

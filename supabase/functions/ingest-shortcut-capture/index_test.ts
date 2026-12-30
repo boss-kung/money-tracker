@@ -440,7 +440,9 @@ Deno.test('returns a partial result for one duplicate and one unreadable group',
 Deno.test('a notification part that cannot be read goes to review next to its readable sibling', async () => {
   const db = fakeDatabase({ tokenRow })
   const handler = createIngestShortcutCaptureHandler(deps(db))
-  const response = await handler(request({ raw_text: twoScbTransactions('incomplete'), capture_method: 'line_notification', captured_at: '2026-10-24T16:20:00+07:00' }))
+  // No amount: the one thing a notification cannot be queued without.
+  const text = twoScbTransactions('incomplete').replace('รายการเงินออก -80.00 บาท', 'รายการเงินออก')
+  const response = await handler(request({ raw_text: text, capture_method: 'line_notification', captured_at: '2026-10-24T16:20:00+07:00' }))
   equal(response.status, 202)
   const payload = await body(response)
   equal([payload.found, payload.queued, payload.failed], [2, 2, 0])

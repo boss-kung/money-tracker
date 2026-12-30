@@ -83,6 +83,14 @@ Deno.test('auth precedes privileged access and lists owner-scoped preview fields
   equal(result.next_cursor, null)
 })
 
+Deno.test('a row that cannot be decrypted is counted, not dropped in silence', async () => {
+  let reads = 0
+  const db = database({ rows: [captureRow(), captureRow({ id: '33333333-3333-4333-8333-333333333333' })] })
+  const handler = createShortcutInboxHandler(deps(db, { decrypt: async () => { if (reads++) throw new Error('wrong key'); return payload } }))
+  const result = await body(await handler(req('GET', '/shortcut-inbox?view=pending')))
+  equal([(result.items as unknown[]).length, result.unreadable], [1, 1])
+})
+
 Deno.test('count clamps the page and cursor uses accepted_at plus id', async () => {
   const db = database({ rows: [captureRow()] })
   const handler = createShortcutInboxHandler(deps(db))
