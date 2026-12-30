@@ -1,5 +1,7 @@
 # SDD ตอนที่ 4 — Components / Code Structure / Sequence / Known Issues / Improvements
 
+> **เอกสารเก่า (ก่อน Calm Minimal, ธ.ค. 2569):** หน้าจอ เลขบรรทัด และชื่อฟังก์ชันหลายจุดไม่ตรงกับโค้ดแล้ว ใช้ดูที่มาเท่านั้น สถานะปัจจุบันอยู่ใน [CLAUDE.md](../../CLAUDE.md), [UI_DESIGN_SPEC.md](../UI_DESIGN_SPEC.md) และ [project-audit](../project-audit/)
+
 ต่อจากตอนที่ 3 (SECTION 7–11)
 
 ---

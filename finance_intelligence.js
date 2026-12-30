@@ -568,7 +568,8 @@ const FinanceIntelligence = (() => {
     const weekendAvg = weekend / 2 || 0
     const merchantCounts = {}
     postedExpenses.forEach(t => {
-      const key = String(t.merchant || '').trim() || 'ไม่ระบุร้านค้า'
+      const key = String(t.merchant || '').trim()
+      if (!key) return
       merchantCounts[key] = (merchantCounts[key] || 0) + 1
     })
     const microSpend = monthlyExpenses.filter(t => Calc.getExpenseLedgerAmount(t) <= 200)
@@ -1076,7 +1077,7 @@ const FinanceIntelligence = (() => {
   function actionProposals(ctx) {
     const rows = []
     const recurringNames = new Set((ctx.recurring || []).map(r => String(r.merchant || r.name || '').toLowerCase()))
-    const repeatedMerchant = ctx.merchantBreakdown?.find(m => Number(m.count || 0) >= 2 && !recurringNames.has(String(m.merchant || '').toLowerCase()))
+    const repeatedMerchant = ctx.merchantBreakdown?.find(m => Number(m.count || 0) >= 2 && m.merchant !== 'ไม่ระบุร้านค้า' && !recurringNames.has(String(m.merchant || '').toLowerCase()))
     if (repeatedMerchant) {
       rows.push({
         id:'create-recurring-from-merchant',
@@ -1364,7 +1365,9 @@ const FinanceIntelligence = (() => {
       events:memoryForMonth(month),
       health:isCurrent ? healthScore(ctx) : (previousRow?.health || null),
       forecast:{
-        predictedExpense:isCurrent ? forecasts(ctx).spendForecast : (previousRow?.forecast?.predictedExpense ?? null),
+        // Kept from mid-month on: a forecast redone on the last day would always
+        // look right when it is scored against the month.
+        predictedExpense:isCurrent && !(ctx.day > 15 && Number.isFinite(previousRow?.forecast?.predictedExpense)) ? forecasts(ctx).spendForecast : (previousRow?.forecast?.predictedExpense ?? null),
         actualExpense:round2(Math.max(0, monthly.expense - excludedAmountForMonth(month, 'expense'))),
       },
     }

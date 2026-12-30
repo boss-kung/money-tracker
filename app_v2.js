@@ -2366,9 +2366,6 @@ Object.assign(App, {
 
 })
 
-Object.assign(App, {
-})
-
 /* ============================================================
    App Bootstrap
    Initial storage load / theme / nav binding / first render
@@ -4849,7 +4846,10 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     S.settings.customChannels ||= []
     if (S.settings.customChannels.some(c => c.label === label)) { toast('ช่องทางนี้มีอยู่แล้ว', 'warn'); return }
     const slug = label.toLowerCase().replace(/[^a-z0-9ก-๙]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '').slice(0, 28)
-    const value = 'custom_' + (slug || Date.now())
+    // "A+" and "A-" make the same slug: number the later one.
+    const base = 'custom_' + (slug || Date.now())
+    let value = base
+    for (let n = 2; S.settings.customChannels.some(c => c.value === value); n++) value = `${base}_${n}`
     S.settings.customChannels.push({ value, label })
     persist()
     App.openChannelScreen()
@@ -5787,20 +5787,10 @@ Calc.getUsableMoney = function(wallets, state = null) {
       return `<span class="daily-budget-chip${remaining < 0 ? ' over' : ''}">${FMT(daily)}/วัน</span>`
     }
 
-    // Month nav (last 6 months, newest first)
-    const months = Calc.getMonths ? Calc.getMonths(6) : [thisMonth]
-
     const v2hour = new Date().getHours()
     const v2greet = v2hour < 12 ? 'สวัสดีตอนเช้า' : v2hour < 17 ? 'สวัสดีตอนบ่าย' : 'สวัสดีตอนค่ำ'
 
     const health = App._healthNow()
-
-    const sparkValues = (() => {
-      const values = (typeof Calc.getWeeklyNetSeries === 'function'
-        ? Calc.getWeeklyNetSeries(S.transactions, { weeks: 8 }).map(row => Number(row.netCashflow || 0))
-        : [])
-      return values.some(v => Math.abs(v) > 0) ? values : []
-    })()
 
     const debtTotal = Number(currentNetWorth.liabilities || usable.creditDebt || 0)
     const prevMonth = Calc.getPreviousMonth?.(dm) || Calc.getMonths?.(2)?.[1] || ''
@@ -5821,7 +5811,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
 
     const budgets = expBudgets.filter(b => Number(b.monthlyLimit || 0) > 0).sort((a, b) => Number(b.pct || 0) - Number(a.pct || 0))
     const calmHtml = renderDashboardCalm({
-      dm, months, stats, greet: v2greet, netWorth: dashboardNetWorth,
+      dm, stats, greet: v2greet, netWorth: dashboardNetWorth,
       usable: { net: Number(usable.net || 0), creditDebt: Number(usable.creditDebt || 0), upcomingReserved: Number(usable.upcomingReserved || 0) },
       hasWallet: S.wallets.some(w => !w.hiddenFromWalletList),
       incomeSub: incomeCompareSub, expenseSub: expenseCompareSub,
@@ -6168,7 +6158,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
       body: 'ล้าง Baseline ที่บันทึกไว้และตั้งใหม่จากยอดปัจจุบัน ยืนยัน?',
       confirmLabel: 'รีเซ็ต',
       onConfirm() {
-        S.wallets.forEach(w => delete w.openingBalance)
+        S.wallets.forEach(w => { delete w.openingBalance; delete w.openingUnits })
         App._snapshotOpeningBalances()
         App.openBalanceRepairScreen()
         toast('รีเซ็ต Baseline แล้ว', 'success')
@@ -17826,7 +17816,8 @@ App._pickMerchant = function(name, opts = {}) {
     const cycleHint = validity.statementCycleHint === 'calendar_month'
       || rule.cycleMode === 'calendar_month'
       || limits.cycleMode === 'calendar_month'
-      || /(เดือนปฏิทิน|ต่อเดือน|\/เดือน|รอบเดือน|calendar month|per month|monthly)/i.test(cycleHintText)
+      // The name only stands in for a choice nobody made.
+      || (!hasExistingCycleHint && /(เดือนปฏิทิน|ต่อเดือน|\/เดือน|รอบเดือน|calendar month|per month|monthly)/i.test(cycleHintText))
       || (!hasExistingCycleHint && hasCycleRewardCap && rule.isBaseRule !== true && rule.source !== 'legacy')
       ? 'calendar_month'
       : 'statement_cycle'
@@ -18945,6 +18936,8 @@ App._pickMerchant = function(name, opts = {}) {
     const currentTxContribution = channelMatchesAny(trackChannels, String(txDraft.channel || '').trim()) ? amount : 0
     const cycleSpendAfter = Math.round((cycleSpendBefore + currentTxContribution) * 100) / 100
     let triggerCount = 0
+    // A once-per-cycle reward already given has nothing left to wait for.
+    const alreadyGranted = triggerMode === 'cycle_spend_threshold' && trigger.grantMode !== 'every_threshold' && thresholdAmount > 0 && cycleSpendBefore >= thresholdAmount
     if (triggerMode === 'cycle_spend_threshold') {
       if (trigger.grantMode === 'every_threshold') {
         triggerCount = Math.max(0, Math.floor(cycleSpendAfter / thresholdAmount) - Math.floor(cycleSpendBefore / thresholdAmount))
@@ -19150,7 +19143,7 @@ App._pickMerchant = function(name, opts = {}) {
       potentialDiscount,
       potentialPoints,
       potentialReward: rewardTotalForRuleResult({ cashback: potentialCashback, discount: potentialDiscount, points: potentialPoints }, rule),
-      rewardPending: triggerMode === 'cycle_spend_threshold' && triggerCount <= 0 && rewardTotalForRuleResult({ cashback: potentialCashback, discount: potentialDiscount, points: potentialPoints }, rule) > 0,
+      rewardPending: triggerMode === 'cycle_spend_threshold' && !alreadyGranted && triggerCount <= 0 && rewardTotalForRuleResult({ cashback: potentialCashback, discount: potentialDiscount, points: potentialPoints }, rule) > 0,
       capApplied,
       capReason,
       effectiveDate: resolveBenefitTxDate(txDraft) || today(),
@@ -21756,6 +21749,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     ['used', 'ใช้แล้ว'],
     ['expired', 'หมดอายุ'],
     ['all', 'ทั้งหมด'],
+    ['archived', 'เก็บถาวร'],
   ]
 
   function daysUntilDate(dateISO, refDate = todayLocalISO()) {
@@ -21926,7 +21920,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   function getPrivilegeRows(filter = S.privilegesFilter || 'active', query = S.privilegeSearch || '', opts = {}) {
     ensurePrivilegesState()
-    const includeArchived = !!opts.includeArchived
+    const includeArchived = !!opts.includeArchived || filter === 'archived'
     const q = String(query || '').trim().toLowerCase()
     const rows = (S.privileges || []).filter(privilege => includeArchived || privilege.status !== 'archived')
       .filter(privilege => {
@@ -21936,6 +21930,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         if (filter === 'expiring') return meta.key === 'expiring' || meta.key === 'expiring_today'
         if (filter === 'expired') return meta.key === 'expired'
         if (filter === 'used') return meta.key === 'used'
+        if (filter === 'archived') return privilege.status === 'archived'
         return true
       })
       .filter(privilege => {
@@ -22251,7 +22246,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   function privListCalm(rows) {
     const I = window.MTIcons
     if (rows.length) return `<div class="cm-card priv-list">${rows.map(privRowCalm).join('')}</div>`
-    if (!(S.privileges || []).some(row => row.status !== 'archived')) {
+    if (S.privilegesFilter !== 'archived' && !(S.privileges || []).some(row => row.status !== 'archived')) {
       return `<div class="cm-empty">${I.tile('ticket', { size: 'xl' })}<b>ยังไม่มีสิทธิพิเศษ</b><p>เก็บโค้ดส่วนลดหรือคูปองไว้ที่นี่ แอปจะเตือนก่อนหมดอายุ</p><button type="button" class="cm-btn sm" onclick="App.openPrivilegeForm()">${I.glyph('plus', 18)}เพิ่มสิทธิพิเศษ</button></div>`
     }
     return S.privilegeSearch
@@ -22263,8 +22258,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const I = window.MTIcons
     const summary = getPrivilegesSummary()
     const filter = S.privilegesFilter || 'active'
-    const counts = { active: summary.activeCount, expiring: summary.expiringCount, used: summary.usedCount, expired: summary.expiredCount }
-    const seg = PRIVILEGE_FILTERS.map(([key, label]) => `<button type="button" aria-pressed="${filter === key}" onclick="App.openPrivilegesScreen('${key}', document.getElementById('privilege-search')?.value || '', false)">${label}${counts[key] ? ` ${counts[key].toLocaleString('th-TH')}` : ''}</button>`).join('')
+    const counts = { active: summary.activeCount, expiring: summary.expiringCount, used: summary.usedCount, expired: summary.expiredCount, archived: (S.privileges || []).filter(p => p.status === 'archived').length }
+    const seg = PRIVILEGE_FILTERS.filter(([key]) => key !== 'archived' || counts.archived || filter === 'archived').map(([key, label]) => `<button type="button" aria-pressed="${filter === key}" onclick="App.openPrivilegesScreen('${key}', document.getElementById('privilege-search')?.value || '', false)">${label}${counts[key] ? ` ${counts[key].toLocaleString('th-TH')}` : ''}</button>`).join('')
     const q = S.privilegeSearch || ''
     App.openSubScreen(`<div class="sub-header cm-subhead">
         <button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button>
@@ -22357,6 +22352,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         { label: 'ทำสำเนา', icon: 'list', run: () => App.duplicatePrivilege(id) },
         url ? { label: 'เปิดลิงก์ในโน้ต', icon: 'link', run: () => openPrivilegeNoteUrl(null, url) } : null,
         privilege.status === 'active' ? { label: 'เก็บถาวร', icon: 'inbox', run: () => { closePrivDetail(); App.archivePrivilege(id) } } : null,
+        privilege.status === 'archived' ? { label: 'นำกลับมาแสดง', icon: 'refresh', run: () => { closePrivDetail(); App.restorePrivilege(id) } } : null,
         { label: 'ลบสิทธิ์', icon: 'trash', tone: 'text danger', run: () => App.deletePrivilege(id) },
       ].filter(Boolean),
     })
@@ -22561,6 +22557,18 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         toast('เก็บถาวรสิทธิพิเศษแล้ว', 'success')
       },
     })
+  }
+
+  App.restorePrivilege = function(privilegeId) {
+    ensurePrivilegesState()
+    const privilege = (S.privileges || []).find(row => row.id === privilegeId && row.status === 'archived')
+    if (!privilege) return
+    privilege.status = 'active'
+    privilege.updatedAt = nowISO()
+    // Leave the archived tab once it is empty.
+    if (!(S.privileges || []).some(row => row.status === 'archived')) S.privilegesFilter = 'active'
+    persistPrivilegesAndRefresh(true)
+    toast(isPrivilegeExpired(privilege) ? 'นำกลับมาแล้ว อยู่ในกลุ่มหมดอายุ' : 'นำสิทธิพิเศษกลับมาแล้ว', 'success')
   }
 
   App.archiveExpiredPrivileges = function() {
@@ -26981,8 +26989,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       if (tx.type === 'expense' && tx.splitBillId) {
         const share = Number(tx.splitBillOwnerShare ?? tx.ledgerAmount)
         if (Number.isFinite(share) && Math.abs(Number(tx.ledgerAmount || 0) - share) > 0.005) {
-          tx.splitBillMismatch = true
-          changed++
+          // Marked once: counting it again would save and sync on every open.
+          if (tx.splitBillMismatch !== true) { tx.splitBillMismatch = true; changed++ }
         }
       }
       if (tx.type === 'income' && tx.reimbursesSharedExpenseTxId) {

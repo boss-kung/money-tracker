@@ -822,8 +822,22 @@
     location.href = url.toString()
   }
 
+  // Ends this device's session on the server too, so its refresh token stops
+  // working. Best effort: signing out here must not wait for the network.
+  function revokeSession() {
+    const cfg = getConfig()
+    const token = state.session?.access_token
+    if (!cfg.supabaseUrl || !token) return
+    try {
+      Promise.resolve(fetch(`${cfg.supabaseUrl}/auth/v1/logout?scope=local`, {
+        method: 'POST', keepalive: true, headers: { apikey: cfg.anonKey, Authorization: `Bearer ${token}` },
+      })).catch(() => {})
+    } catch (_) {}
+  }
+
   async function signOut({ clearLocalData = true } = {}) {
     authGeneration++
+    revokeSession()
     clearTimeout(state.debounceTimer)
     clearRetry()
     connecting = false

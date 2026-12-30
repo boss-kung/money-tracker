@@ -8,15 +8,6 @@
    overlays like #ffffff1f are the only allowed exception).
    ============================================================================ */
 
-/* ── Icon font: Tabler subset (95 glyphs, self-hosted, 17.7KB) ────────────── */
-@font-face {
-  font-family: "tabler-icons";
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  src: url("./assets/fonts/tabler-icons-subset.woff2") format("woff2");
-}
-
 /* ── Archetype shells (sub-screen / sheet) restyle when v2 is on ──────────── */
 .ui-v2 .sub-header { padding: calc(12px + var(--safe-t)) var(--app-gutter) 12px; }
 .ui-v2 .sub-header h2 { font-size: 18px; font-weight: 400; }

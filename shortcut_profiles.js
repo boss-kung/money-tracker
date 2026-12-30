@@ -246,7 +246,7 @@
         ? `<div class="cm-card shortcut-profile-state is-error is-calm" role="alert">${root.MTIcons.tile('warn', { size: 'lg' })}<strong>โหลดโปรไฟล์เดิมไม่สำเร็จ</strong><p>${escape(errorMessage(error))} เพิ่มแอปธนาคารใหม่ได้เลย</p><button type="button" class="cm-btn outline sm" data-profile-action="retry">ลองอีกครั้ง</button></div>`
         : profiles.length
           ? profileGroups(profiles)
-          : `<div class="shortcut-profile-empty"><div aria-hidden="true">${bankIcon('xl')}</div><strong>ยังไม่มีแอปธนาคาร</strong><p>เพิ่มตัวอย่างแจ้งเตือน 2 รายการ แล้วให้ Money Tracker เรียนรู้รูปแบบ</p></div>`
+          : `<div class="shortcut-profile-empty"><div aria-hidden="true">${bankIcon('xl')}</div><strong>ยังไม่มีแอปธนาคาร</strong><p>เพิ่มตัวอย่างแจ้งเตือน 2 รายการ แล้วให้ Financial Tracker เรียนรู้รูปแบบ</p></div>`
     return `<section class="shortcut-profile-shell shortcut-profile-screen"><div class="sub-header shortcut-profile-header${calmHead()}"><button type="button" class="btn-icon" data-profile-action="close" aria-label="ย้อนกลับ">${backIcon()}</button><h2>รูปแบบแจ้งเตือนธนาคาร</h2><div></div></div><div class="sub-scroll shortcut-profile-scroll"><div class="shortcut-profile-intro"><h3>เพิ่มการตรวจจับแอปธนาคาร</h3><p>คัดลอกตัวอย่างแจ้งเตือน 2 รายการจากแอปเดียวกัน ตัวอย่างจะอยู่ในเครื่องนี้เท่านั้น</p></div>${body}</div>${!result.loading ? '<div class="shortcut-profile-footer"><button type="button" class="cm-btn" data-profile-action="new">เพิ่มแอปธนาคาร</button></div>' : ''}</section>`
   }
 

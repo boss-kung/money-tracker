@@ -315,7 +315,7 @@ Deno.test('returns the existing id for every duplicate terminal status', async (
     const handler = createIngestShortcutCaptureHandler(deps(db, { encrypt: async () => { encrypted = true; return { ciphertext: new Uint8Array([1]), iv: new Uint8Array(12), keyVersion: 1 } } }))
     const response = await handler(await validRequest())
     equal(response.status, 200, status)
-    equal(await body(response), { status: 'queued', capture_id: `capture-${status}`, duplicate: true }, status)
+    equal(await body(response), { status: 'duplicate', capture_id: `capture-${status}`, duplicate: true }, status)
     equal(encrypted, true, `${status} is resolved by the atomic store after encryption`)
   }
 })
@@ -329,7 +329,7 @@ Deno.test('maps a uniqueness race to the winner and leaves no duplicate row', as
   const handler = createIngestShortcutCaptureHandler(deps(db))
   const response = await handler(await validRequest())
   equal(response.status, 200)
-  equal(await body(response), { status: 'queued', capture_id: 'capture-winner', duplicate: true })
+  equal(await body(response), { status: 'duplicate', capture_id: 'capture-winner', duplicate: true })
 })
 
 Deno.test('queues two parsed UOB transactions as independent encrypted rows', async () => {
@@ -559,7 +559,7 @@ Deno.test('dedupes adjacent timeless buckets but queues a later same-shape event
   const adjacent = await handler(request({ raw_text: raw, capture_method: 'line_notification', captured_at: '2026-10-25T16:25:01+07:00' }))
   const later = await handler(request({ raw_text: raw, capture_method: 'line_notification', captured_at: '2026-10-25T16:30:01+07:00' }))
   equal(await body(first), { status: 'queued', capture_id: 'first-timeless', duplicate: false })
-  equal(await body(adjacent), { status: 'queued', capture_id: 'first-timeless', duplicate: true })
+  equal(await body(adjacent), { status: 'duplicate', capture_id: 'first-timeless', duplicate: true })
   equal(await body(later), { status: 'queued', capture_id: 'third-timeless', duplicate: false })
 })
 
@@ -571,7 +571,7 @@ Deno.test('dedupes strong transaction dates beyond the timeless five-minute wind
   const first = await handler(request({ raw_text: raw, capture_method: 'line_notification', captured_at: '2026-10-25T16:20:00+07:00' }))
   const retry = await handler(request({ raw_text: raw, capture_method: 'line_notification', captured_at: '2026-10-25T16:30:00+07:00' }))
   equal(await body(first), { status: 'queued', capture_id: 'first-strong', duplicate: false })
-  equal(await body(retry), { status: 'queued', capture_id: 'first-strong', duplicate: true })
+  equal(await body(retry), { status: 'duplicate', capture_id: 'first-strong', duplicate: true })
 })
 
 Deno.test('matches nearby v1 timeless rollout receipts but not older same-day receipts', async () => {
@@ -583,7 +583,7 @@ Deno.test('matches nearby v1 timeless rollout receipts but not older same-day re
   const nearby = await handler(await validRequest({ ...base, captured_at: '2026-10-25T16:24:59+07:00' }))
   const older = await handler(await validRequest({ ...base, captured_at: '2026-10-25T16:26:01+07:00' }))
   equal(await body(first), { status: 'queued', capture_id: 'legacy-first', duplicate: false })
-  equal(await body(nearby), { status: 'queued', capture_id: 'legacy-first', duplicate: true })
+  equal(await body(nearby), { status: 'duplicate', capture_id: 'legacy-first', duplicate: true })
   equal(await body(older), { status: 'queued', capture_id: 'legacy-second', duplicate: false })
 })
 
@@ -669,7 +669,7 @@ Deno.test('a repeated unrecognized notification within the window is a duplicate
   const first = await handler(request({ raw_text: unknownBankText, capture_method: 'line_notification', captured_at: '2026-10-25T16:19:00+07:00' }))
   const second = await handler(request({ raw_text: unknownBankText, capture_method: 'line_notification', captured_at: '2026-10-25T16:19:30+07:00' }))
   equal([first.status, second.status], [202, 200])
-  equal(await body(second), { status: 'queued', capture_id: '33333333-3333-4333-8333-000000000001', duplicate: true })
+  equal(await body(second), { status: 'duplicate', capture_id: '33333333-3333-4333-8333-000000000001', duplicate: true })
   equal(outcomes(db), ['needs_review', 'duplicate'])
 })
 

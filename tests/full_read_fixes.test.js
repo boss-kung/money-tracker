@@ -270,3 +270,24 @@ test('P-02: an expired token is renewed and asked again; a second 401 keeps the 
   const stuck = await run('')
   assert.equal(stuck.out.remaining, 1)
 })
+
+test('C-45: 2027 has all 18 bank holidays, later years stay marked incomplete', () => {
+  require('../thai_bank_holidays.js')
+  const api = globalThis.ThaiBankHolidays
+  assert.equal(Object.keys(api.holidays).filter(d => d.startsWith('2027')).length, 18)
+  for (const d of ['2027-02-22', '2027-05-20', '2027-07-19']) assert.ok(api.has(d), d)
+  assert.equal(api.isLunarCovered(2027), true)
+  assert.equal(api.isLunarCovered(2028), false)
+})
+
+test('C-31: the health score does not fall just because payday has not come', () => {
+  const src = fs.readFileSync(require('node:path').join(__dirname, '../finance_intelligence.js'), 'utf8')
+  const body = src.slice(src.indexOf('  function incomeBasis(ctx) {'), src.indexOf('  function healthScore(ctx) {'))
+  const basis = new Function(`${body}; return incomeBasis`)()
+  const ctx = (income, more = {}) => ({ monthly: { income, savingsRate: income ? 30 : null }, avgIncome: 50000, avgNet: 10000, previous: { income: 50000, savingsRate: 25 }, ...more })
+  assert.deepEqual(basis(ctx(50000)), { basis: 'month', income: 50000, savingsRate: 30 })
+  assert.deepEqual(basis(ctx(0)), { basis: 'previous', income: 50000, savingsRate: 25 })
+  assert.equal(basis(ctx(12)).basis, 'previous', 'a little interest is not the salary')
+  assert.deepEqual(basis(ctx(0, { previous: { income: 0 } })), { basis: 'average', income: 50000, savingsRate: 20 })
+  assert.equal(basis(ctx(100, { avgIncome: 0 })).basis, 'month')
+})

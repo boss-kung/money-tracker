@@ -26,6 +26,8 @@ node --test tests/*.test.js
 node --test tests/credit_card_cycles.test.js
 ```
 
+The Supabase Edge Function tests run with `deno test --allow-all supabase/functions`, and the database tests with `supabase db start && supabase test db`. CI runs all three (`.github/workflows/test.yml`).
+
 Tests use Node.js built-in `node:test` + `node:assert/strict`. No Jest, no Vitest. Tests are static analysis checks (regex over source strings) or unit tests against pure JS modules — they do NOT require a browser or server.
 
 ## Bumping Script Versions
@@ -51,9 +53,9 @@ window.location.reload(true)
 
 ### Global State: `S`
 
-`S` is a single mutable state object defined at line ~970 in `app_v2.js`. Everything lives here: `S.wallets`, `S.transactions`, `S.bnplPlans`, `S.categories`, `S.settings`, etc.
+`S` is a single mutable state object defined near the top of `app_v2.js` (`let S = {`). Everything lives here: `S.wallets`, `S.transactions`, `S.bnplPlans`, `S.categories`, `S.settings`, etc.
 
-`persist()` (app_v2.js ~line 1018) calls `Storage.saveAll(S)` — it guards against saves before storage is hydrated (`MT_STORAGE_HYDRATED` flag set at line ~1877 after `Storage.init()`).
+`persist()` (`function persist(`) calls `Storage.saveAll(S)` — it guards against saves before storage is hydrated (`MT_STORAGE_HYDRATED` flag set after `Storage.init()`).
 
 ### Storage Layer (`storage_v2.js`)
 
@@ -63,23 +65,24 @@ To add a collection, add its descriptor (`key`, `state`, `defaultValue`, and opt
 
 ### `app_v2.js` Structure
 
-The file is ~25,700 lines of vanilla JS organised as sequential IIFE blocks separated by `/* === ... === */` banners. Each block monkey-patches or extends `window.App`. **There is no module system** — everything is global.
+The file is ~27,800 lines of vanilla JS organised as sequential IIFE blocks separated by `/* === ... === */` banners. Each block monkey-patches or extends `window.App`. **There is no module system** — everything is global.
 
-Key sections (by line):
-- **~1–940**: Boot fixes, zoom lock, upcoming bills, UX wrappers
-- **~943**: Core App Shell — `S` state, `persist()`, theme, toast, nav
-- **~2274**: Shared UI — `txAmountStr`, `txVisual`, wallet type labels
-- **~2742**: Add-Tx flow — `openAddTx`, `_renderAddTxDetail`, `saveTx`
-- **~5244**: Ledger engine — `App._ledgerFlows`, `recalculateWalletBalances`
-- **~5860**: `saveTx` — creates tx, triggers BNPL plan creation, calls `persist()`
-- **~10216**: Wallet Form — `openWalletForm`, `_syncWalletFormSections`, `saveWallet`
-- **~13708**: `renderWallets` — groups wallets into sections and renders cards
+Line numbers move with every release, so find a section by name:
+
+| Section | Search for |
+|---|---|
+| State, `persist()`, theme, toast, nav | `let S = {`, `function persist(` |
+| Add/edit transaction | `App.openAddTx = `, `App.saveTx = ` (the last definition wins) |
+| Ledger engine | `App._ledgerFlows = `, `App.recalculateWalletBalances` |
+| Wallet form | `App.openWalletForm = `, `App.saveWallet` |
+| Wallet list | `App.renderWallets = ` (the last definition wins) |
+| Home | `function renderDashboardCalm` |
 
 ### Balance / Ledger System
 
-`App._ledgerFlows()` (line ~5377) is the **source of truth** for wallet balances. It scans all transactions and accumulates `{ cash: { walletId: amount }, units: { walletId: units } }`. `recalculateWalletBalances` calls this and sets `wallet.balance = wallet.openingBalance + cashFlow`.
+`App._ledgerFlows()` is the **source of truth** for wallet balances. It scans all transactions and accumulates `{ cash: { walletId: amount }, units: { walletId: units } }`. `recalculateWalletBalances` calls this and sets `wallet.balance = wallet.openingBalance + cashFlow`.
 
-**Critical**: `App._computeWalletFlows` (line ~5043) immediately delegates to `App._ledgerFlows` — they are NOT the same function. Always add new tx type handling to `App._ledgerFlows`.
+**Critical**: `App._computeWalletFlows` immediately delegates to `App._ledgerFlows` — they are NOT the same function. Always add new tx type handling to `App._ledgerFlows`.
 
 `MTLedger.compute()` receives `S.transactions`, `S.wallets`, and `S.loans` directly, including BNPL payments and Loan repayments. Satellite modules must not wrap `_ledgerFlows` to add those flows again. One reconciliation shares the same ephemeral flows with baseline initialization; future reconciliations recompute them for date changes and edits.
 
@@ -113,7 +116,7 @@ Specifically check:
 2. `_selectWalletType` — hard-coded allowlist Set
 3. `walletFormTypes` Set in `saveWallet`
 4. `primaryWallet()` filter (exclude debt wallets)
-5. `renderWallets` — filter into section group + `content.innerHTML` sections + tab bar
+5. `renderWallets` — filter into section group + `content.innerHTML` sections
 6. `_walletGroup()` — drag-reorder group mapping
 7. `getAssetBreakdown()` in `calculations.js` — liabilities vs assets
 8. `_validateImportPayload` — `validTypes` Set for transactions
@@ -131,14 +134,6 @@ When adding a new tx type (e.g. `bnpl_payment`), check all of these:
 4. `_validateImportPayload` `validTypes` Set — **import will silently drop unknown types**
 5. `hideMoney` display branch — bidirectional `↔` pattern
 6. CSV export (`App.exportCSV`) — amount sign rule; the `type` column exports the raw type
-
-### Wallet Tab Bar (once-injection guard)
-
-`renderWallets` injects the tab bar **once** using:
-```js
-if (walletPageHeader && !walletPageHeader.querySelector('.wallet-tab-bar')) { ... }
-```
-After deploy, existing sessions won't see new tabs until they hard-reload. When adding a tab, also remove the old injected tab bar so it re-renders: `walletPageHeader.querySelector('.wallet-tab-bar')?.remove()` before the guard check, or version the tab bar class name.
 
 ### Wallet Colors
 

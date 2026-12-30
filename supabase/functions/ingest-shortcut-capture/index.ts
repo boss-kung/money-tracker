@@ -141,7 +141,8 @@ async function tokenRow(supabase: AdminClientLike, tokenId: string) {
 }
 
 function duplicateResponse(capture: { id: string }) {
-  return { status: 'queued', capture_id: capture.id, duplicate: true }
+  // Its own status: the slip Shortcut notifies on 'queued' only.
+  return { status: 'duplicate', capture_id: capture.id, duplicate: true }
 }
 
 type IngestItemResult =

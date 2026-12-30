@@ -188,7 +188,7 @@ const InsightEngine = (() => {
         const bd = Calc.getMerchantBreakdown ? Calc.getMerchantBreakdown(txs, m) : []
         bd.slice(0, 10).forEach(item => {
           const key = (item.merchant || item.name || '').toLowerCase().trim()
-          if (!key || key === 'อื่นๆ' || key === 'other' || recurringMerchants.has(key)) return
+          if (!key || key === 'อื่นๆ' || key === 'ไม่ระบุร้านค้า' || key === 'other' || recurringMerchants.has(key)) return
           if (!merchantCounts[key]) merchantCounts[key] = { name: item.merchant || item.name, count: 0, total: 0 }
           merchantCounts[key].count++
           merchantCounts[key].total += Number(item.amount || item.total || 0)
@@ -385,7 +385,8 @@ const InsightEngine = (() => {
 
     // ── INS-07: Spending Concentration ────────────────────────
     try {
-      const top = (payload.merchantBreakdown || [])[0]
+      // Rows without a shop name are many shops, not one.
+      const top = (payload.merchantBreakdown || []).filter(row => (row.merchant || row.name) !== 'ไม่ระบุร้านค้า')[0]
       if (top && payload.monthly.expense > 0) {
         const topKey = (top.merchant || top.name || '').toLowerCase().trim()
         const topAmount = Number(top.amount || top.total || 0)
@@ -594,15 +595,21 @@ const InsightEngine = (() => {
     // ── INS-15: Fixed Cost Ratio ──────────────────────────────
     try {
       const { monthlyRecurringTotal, monthly } = payload
-      if (monthly.income > 0 && monthlyRecurringTotal > 0) {
-        const ratio = monthlyRecurringTotal / monthly.income
+      // Before payday the income so far is only part of the month: compare with
+      // the usual month until half of it is in.
+      const past = (payload.history || []).filter(h => h.month !== payload.month && h.income > 0).map(h => h.income)
+      const usual = past.length ? past.reduce((s, v) => s + v, 0) / past.length : 0
+      const useUsual = usual > 0 && monthly.income < usual * 0.5
+      const income = useUsual ? usual : monthly.income
+      if (income > 0 && monthlyRecurringTotal > 0) {
+        const ratio = monthlyRecurringTotal / income
         if (ratio > 0.55) {
           add('15', 'fixed-cost-ratio', {
             title: 'ค่าใช้จ่ายคงที่สูง',
-            body: `รายจ่ายประจำ ฿${Math.round(monthlyRecurringTotal).toLocaleString('en-US')}/เดือน คิดเป็น ${(ratio*100).toFixed(0)}% ของรายรับ — เหลือ ความยืดหยุ่นน้อย ลองทบทวนค่าสมาชิกรายเดือนหรือรายจ่ายที่ตัดออกได้`,
+            body: `รายจ่ายประจำ ฿${Math.round(monthlyRecurringTotal).toLocaleString('en-US')}/เดือน คิดเป็น ${(ratio*100).toFixed(0)}% ของรายรับ${useUsual ? 'เฉลี่ย' : ''} — เหลือ ความยืดหยุ่นน้อย ลองทบทวนค่าสมาชิกรายเดือนหรือรายจ่ายที่ตัดออกได้`,
             severity: ratio > 0.7 ? 'warning' : 'info', urgency: 3, impact: 7,
             action: { label: 'ดูรายการประจำ', fn: "App.openRecurringScreen()" },
-            evidence: { ratio, monthlyFixed: monthlyRecurringTotal, income: monthly.income },
+            evidence: { ratio, monthlyFixed: monthlyRecurringTotal, income },
           })
         }
       }
@@ -610,7 +617,8 @@ const InsightEngine = (() => {
 
     // ── INS-16: Income Irregularity ──────────────────────────
     try {
-      if (payload.dayOfMonth >= 15) {
+      // Salaries land between the 25th and the end of the month.
+      if (payload.dayOfMonth >= 25) {
         const pastInc = payload.history
           .filter(h => h.month !== payload.month && h.income > 0)
           .map(h => h.income)

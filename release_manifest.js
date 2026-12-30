@@ -5,7 +5,7 @@
   if (root) root.MT_RELEASE = manifest
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict'
-  const version = '2026.12.30-calm-r274'
+  const version = '2026.12.30-calm-r275'
   // Filled with a hash of the published files by scripts/build-site.js, so a
   // deploy that forgot to change the version still reaches installed apps.
   const build = ''
@@ -64,7 +64,6 @@
     './assets/fonts/LINESeedSansTH_Rg.ttf',
     './assets/fonts/LINESeedSansTH_Bd.ttf',
     './assets/fonts/LINESeedSansTH_XBd.ttf',
-    './assets/fonts/tabler-icons-subset.woff2',
   ])
   const deferredAssets = Object.freeze([
     './notification_snapshot.js',
