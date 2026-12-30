@@ -45,3 +45,22 @@ test('C-26: hidden wallets leave the list and pickers but can be shown again', (
   assert.match(del, /App\.unhideWallet = function/)
   assert.match(app, /กระเป๋าที่ซ่อน · \$\{hiddenRows\.length\}/)
 })
+
+test('C-27: a gold source that never answers is given up on', async () => {
+  const gold = require('../gold_market.js')
+  const store = new Map()
+  const started = Date.now()
+  const out = await gold.fetchThaiGoldViaSource({
+    fetchImpl: () => new Promise(() => {}),
+    storage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+    tryMs: 20, totalMs: 120,
+  })
+  assert.equal(out, null)
+  assert.ok(Date.now() - started < 1500)
+})
+
+test('C-27, C-38: a pull asks for the revision first and reports failures to its caller', () => {
+  const sync = read('auth_sync.js')
+  assert.match(sync, /VAULT_HEAD_COLUMNS = 'user_id,data_version,iv,checksum,updated_at'/)
+  assert.match(sync, /pullRemoteVault\(\{ silent: true, throwOnError: true, quiet: true, light: true \}\)/)
+})

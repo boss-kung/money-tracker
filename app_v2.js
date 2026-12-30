@@ -15578,11 +15578,21 @@ App._pickMerchant = function(name, opts = {}) {
     return (Date.now() - latest) >= CRYPTO_SYNC_STALE_MS
   }
 
+  // Same rule as gold_market.js: a source that never answers counts as failed.
+  function marketFetch(url, options = {}, timeoutMs = 8000) {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null
+    // The timer keeps running after the headers arrive, so a body that stalls is cut too.
+    const deadline = new Promise((_, reject) => {
+      setTimeout(() => { reject(new Error('ดึงราคาไม่ทันเวลา')); controller?.abort() }, timeoutMs)
+    })
+    return Promise.race([fetch(url, controller ? { ...options, signal: controller.signal } : options), deadline])
+  }
+
   async function fetchCoinGeckoSearch(query = '') {
     const q = String(query || '').trim()
     if (!q) return []
     const url = `https://api.coingecko.com/api/v3/search?query=${encodeURIComponent(q)}`
-    const res = await fetch(url, { cache: 'no-store' })
+    const res = await marketFetch(url, { cache: 'no-store' })
     if (!res.ok) throw new Error(`CoinGecko search HTTP ${res.status}`)
     const json = await res.json()
     return (json?.coins || []).slice(0, 10).map(row => buildCryptoSearchResult({
@@ -15606,7 +15616,7 @@ App._pickMerchant = function(name, opts = {}) {
       include_24hr_change: 'true',
       include_last_updated_at: 'true',
     })
-    const res = await fetch(`https://api.coingecko.com/api/v3/simple/price?${params.toString()}`, { cache: 'no-store' })
+    const res = await marketFetch(`https://api.coingecko.com/api/v3/simple/price?${params.toString()}`, { cache: 'no-store' })
     if (!res.ok) throw new Error(`CoinGecko price HTTP ${res.status}`)
     const json = await res.json()
     const fetchedAt = nowISO()
@@ -15630,7 +15640,7 @@ App._pickMerchant = function(name, opts = {}) {
   async function fetchUsdThbRate() {
     const existing = getCryptoFxRateTHB()
     if (existing > 0) return existing
-    const res = await fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=THB', { cache: 'no-store' })
+    const res = await marketFetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=THB', { cache: 'no-store' })
     if (!res.ok) throw new Error(`FX HTTP ${res.status}`)
     const json = await res.json()
     const rate = Number(json?.rates?.THB || 0)
@@ -15647,7 +15657,7 @@ App._pickMerchant = function(name, opts = {}) {
     if (coinCapCache.rows.length && (now - Number(coinCapCache.fetchedAt || 0)) < 10 * 60 * 1000) {
       return coinCapCache.rows
     }
-    const res = await fetch('https://api.coincap.io/v2/assets?limit=2000', { cache: 'no-store' })
+    const res = await marketFetch('https://api.coincap.io/v2/assets?limit=2000', { cache: 'no-store' })
     if (!res.ok) throw new Error(`CoinCap HTTP ${res.status}`)
     const json = await res.json()
     const rows = Array.isArray(json?.data) ? json.data : []
@@ -16076,7 +16086,7 @@ App._pickMerchant = function(name, opts = {}) {
 
     if (!cryptoOnly) {
       try {
-        const res = await fetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=THB,EUR,JPY,GBP,CNY,SGD,HKD,AUD,NZD,CAD,CHF', { cache: 'no-store' })
+        const res = await marketFetch('https://api.frankfurter.dev/v1/latest?base=USD&symbols=THB,EUR,JPY,GBP,CNY,SGD,HKD,AUD,NZD,CAD,CHF', { cache: 'no-store' })
         if (res.ok) { next.fx = await res.json(); fxOk = true }
       } catch (_) {}
       try {
@@ -16087,7 +16097,7 @@ App._pickMerchant = function(name, opts = {}) {
 
     next.crypto = { ...(S.marketPrices?.crypto || {}), ...(next.crypto || {}) }
     const marketDataChanged = comparableMarketData(next) !== marketBefore
-    if (!marketDataChanged) return { syncedIds: cryptoResult?.syncedIds || [], failedIds: cryptoResult?.failedIds || [], changed: false }
+    if (!marketDataChanged) return { syncedIds: cryptoResult?.syncedIds || [], failedIds: cryptoResult?.failedIds || [], changed: false, ok: cryptoOk || fxOk || goldOk }
     next.updatedAt = nowISO()
     S.marketPrices = next
     persist('market-sync', { dirtyKeys: ['marketPrices', 'cryptoSyncMeta'] })
@@ -16106,7 +16116,7 @@ App._pickMerchant = function(name, opts = {}) {
       if (cryptoOk || fxOk || goldOk) notify(goldOk ? 'Sync ราคาทอง, Crypto และ FX สำเร็จ' : 'อัปเดตราคาแล้ว', 'success')
       else notify('Sync ราคาไม่ได้ ใช้ราคาสำรองแทน', 'error')
     }
-    return { syncedIds: cryptoResult?.syncedIds || [], failedIds: cryptoResult?.failedIds || [], changed: true }
+    return { syncedIds: cryptoResult?.syncedIds || [], failedIds: cryptoResult?.failedIds || [], changed: true, ok: cryptoOk || fxOk || goldOk }
   }
 
   App.refreshCryptoPrices = function() {
@@ -16118,8 +16128,8 @@ App._pickMerchant = function(name, opts = {}) {
     })
   }
 
-  App.refreshMarketPrices = function() {
-    return syncMarketSuite({ cryptoOnly: false })
+  App.refreshMarketPrices = function({ silent = false } = {}) {
+    return syncMarketSuite({ cryptoOnly: false, silent })
   }
 
   const MARKET_AUTO_SYNC_STALE_MS = 15 * 60 * 1000
@@ -25336,21 +25346,42 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     hero?.classList.add('is-syncing')
     const A = window.MTAuthSync
     const st = A?.state || {}
-    const jobs = [Promise.resolve().then(() => App.refreshMarketPrices?.())]
-    if (st.session?.access_token && !st.locked && st.dataKey && typeof A.syncNow === 'function') {
-      jobs.push(A.syncNow({ direction: st.dirty ? 'push' : 'pull', silent: true }))
+    const wait = ms => new Promise(r => setTimeout(r, ms))
+    const canSync = Boolean(st.session?.access_token && !st.locked && st.dataKey && typeof A.syncNow === 'function')
+    // Each answer is true, false or an error: only a sync that really reached
+    // the cloud may say the data is up to date.
+    const cloud = async () => {
+      if (!canSync) return null
+      // A background sync may hold the lock; wait for it, then ask again.
+      for (let i = 0; i < 40 && st.syncing; i++) await wait(200)
+      return (await A.syncNow({ direction: st.dirty ? 'push' : 'pull', silent: true })) !== false
     }
-    // The ring spins for at least a moment, so a fast sync still reads as one.
-    const results = await Promise.allSettled([...jobs, new Promise(r => setTimeout(r, 700))])
-    hero?.classList.remove('is-syncing')
-    setPull(hero, 0, 'idle')
-    await new Promise(r => setTimeout(r, 380))
-    _syncing = false
+    // Prices come from public sources and may be slow; they stop holding the
+    // ring after 9 seconds and finish in the background.
+    const prices = async () => {
+      const result = await Promise.race([Promise.resolve(App.refreshMarketPrices?.({ silent: true })), wait(9000)])
+      return Boolean(result && result.ok !== false && !result.offline)
+    }
+    let synced = null
+    let priced = false
+    try {
+      // The ring spins for at least a moment, so a fast sync still reads as one.
+      const [c, m] = await Promise.allSettled([cloud(), prices(), wait(700)])
+      synced = c.status === 'fulfilled' ? c.value : false
+      priced = m.status === 'fulfilled' && m.value
+      hero?.classList.remove('is-syncing')
+      setPull(hero, 0, 'idle')
+      await wait(380)
+    } finally {
+      _syncing = false
+    }
     try { App.recalculateWalletBalances?.({ save: false, recordSnapshot: true }) } catch (_) {}
     if (S.page === 'dashboard') App.renderDashboard?.()
-    const failed = results.some(r => r.status === 'rejected')
-    toast(failed ? 'ซิงก์ไม่สำเร็จ ลองอีกครั้ง' : 'ข้อมูลล่าสุดแล้ว', failed ? 'error' : 'success')
-    return !failed
+    const ok = synced === null ? priced : synced
+    if (synced === false) toast(navigator.onLine === false ? 'ออฟไลน์อยู่ ยังซิงก์ไม่ได้' : 'ซิงก์ไม่สำเร็จ ลองอีกครั้ง', 'error')
+    else if (synced === null) toast(priced ? 'อัปเดตราคาแล้ว' : 'อัปเดตราคาไม่สำเร็จ ใช้ราคาเดิม', priced ? 'success' : 'warn')
+    else toast(priced ? 'ข้อมูลล่าสุดแล้ว' : 'ข้อมูลล่าสุดแล้ว แต่ราคาตลาดยังเป็นราคาเดิม', 'success')
+    return ok
   }
 
   // Before render: what the hero said and which "ต้องจัดการ" rows were there.

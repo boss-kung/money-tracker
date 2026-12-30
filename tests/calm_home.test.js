@@ -197,7 +197,9 @@ test('home: pull the net-worth card down to sync, from the top only', () => {
   assert.match(app, /if \(!hero \|\| scrollTopOf\(hero\) > 0\) return/)
   assert.match(app, /target\.closest\('button, a, input, select, textarea'\)/)
   assert.match(app, /A\.syncNow\(\{ direction: st\.dirty \? 'push' : 'pull', silent: true \}\)/)
-  assert.match(app, /toast\(failed \? 'ซิงก์ไม่สำเร็จ ลองอีกครั้ง' : 'ข้อมูลล่าสุดแล้ว', failed \? 'error' : 'success'\)/)
+  // C-27: "up to date" needs a sync that reached the cloud; a failure says so once.
+  assert.match(app, /if \(synced === false\) toast\(/)
+  assert.match(app, /App\.refreshMarketPrices\?\.\(\{ silent: true \}\)/)
 })
 
 test('home: ต้องจัดการ rows tick off when paid or recorded, then fold away', () => {
