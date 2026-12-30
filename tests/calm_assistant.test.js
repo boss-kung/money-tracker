@@ -53,12 +53,13 @@ test('overview: hero, alerts route to their screen, recommendation has one menu 
   assert.match(menu, /\]\.filter\(Boolean\)/)
 })
 
-test('coaching hub: same profile fields, tools, actions undo with a confirm and stay put', () => {
+test('coaching hub: same profile fields, actions undo with a confirm and stay put', () => {
   const view = slice(calm, 'App.openCoachingHub = function(animate = true) {', 'App.openActionAuditLog = function(')
   assert.match(view, /<select id="coach-focus" class="form-input">/)
   assert.match(view, /<input type="hidden" id="coach-style" value="\$\{current\}">/)
   assert.match(view, /onclick="App\.saveFinanceCoachProfile\(\)"/)
-  for (const go of ['App.openFinanceSummary()', 'App.openMonthlyReview()', 'App.openFinancialMemory()', 'App.openActionAuditLog()']) assert.ok(view.includes(go), go)
+  assert.ok(view.includes('App.openActionAuditLog()'))
+  assert.doesNotMatch(view, /App\.open(FinanceSummary|MonthlyReview|FinancialMemory)\(/, 'these sit beside the hub in รายงาน › สุขภาพ')
   const row = slice(calm, 'function finActionRowCalm(r, from) {', 'App._undoFinanceActionCalm = ')
   assert.equal((row.match(/<button/g) || []).length, 1)
   const undoCalm = slice(calm, 'App._undoFinanceActionCalm = function(logId, from = \'log\') {', 'App._coachStyleCalm = ')

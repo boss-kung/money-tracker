@@ -19,7 +19,7 @@ function slice (src, startMarker, endMarker) {
 
 const calmBlock = slice(app, '// ── Calm Minimal reports (spec §4.7)', '  App._reportViewExtensions ||= {}\n  App.renderReports = function() {')
 const calmRender = slice(calmBlock, 'function renderReportsCalm(d) {', '\n  }\n')
-const renderReports = slice(app, '  App.renderReports = function() {', '  App.setRptView = function(v) { S.rptView = v; App.renderReports() }')
+const renderReports = slice(app, '  App.renderReports = function() {', '  App.setRptView = function(v) {')
 const view = name => slice(calmRender, `view === '${name}'`, '} else if (view === ')
 
 test('the reports render the Calm views only', () => {
@@ -32,10 +32,10 @@ test('the reports render the Calm views only', () => {
 })
 
 test('head: large title, month seg, view seg; handlers unchanged', () => {
-  assert.match(calmBlock, /<h1 class="cm-title">รายงาน<\/h1>/)
+  assert.match(calmBlock, /<h1 class="cm-title">\$\{esc\(title\)\}<\/h1>/)
   assert.match(calmBlock, /class="cm-seg scroll rpt-month-seg"[\s\S]*?onclick="App\.setRptMonth\(\$\{MTSafeRender\.jsArg\(m\)\}\)"/)
-  assert.match(calmBlock, /class="cm-seg scroll rpt-view-seg"[\s\S]*?onclick="App\.setRptView\(\$\{MTSafeRender\.jsArg\(v\)\}\)"/)
-  assert.match(calmBlock, /const RPT_CURRENT_STATE = new Set\(\['assets', 'credit'\]\)/, 'no month seg where the view shows current balances')
+  assert.match(calmBlock, /class="cm-seg rpt-view-seg"[\s\S]*?onclick="App\.setRptView\('\$\{g\.views\[0\]\}'\)"/)
+  assert.match(calmBlock, /const RPT_CURRENT_STATE = new Set\(\['assets', 'credit', 'health'\]\)/, 'no month seg where the view shows current balances')
   assert.match(calmBlock, /App\._headerB\?\.\('page-reports', \{ title: 'รายงาน', figure \}\)/)
   assert.match(onboarding, /calmHead\.insertAdjacentElement\('afterend', hint\)/, 'empty-reports hint sits under the head')
 })

@@ -213,11 +213,11 @@
   const AI_ROW_ACTIONS = ['openFinanceSummary']
   function removeAiSurfaces() {
     document.querySelectorAll('.ai-advisor-card').forEach(el => el.remove())
-    document.querySelectorAll('#more-content .more-row, #plan-content .more-row').forEach(el => {
+    document.querySelectorAll('#more-content .more-row, #reports-content .more-row').forEach(el => {
       const action = el.getAttribute('onclick') || ''
       if (AI_ROW_ACTIONS.some(name => action.includes(`App.${name}(`))) el.remove()
     })
-    document.querySelectorAll('#more-content .more-card, #plan-content .more-card').forEach(card => {
+    document.querySelectorAll('#more-content .more-card, #reports-content .more-card').forEach(card => {
       if (card.querySelector('.more-row')) return
       const label = card.previousElementSibling
       if (label?.matches('.more-sec-label')) label.remove()

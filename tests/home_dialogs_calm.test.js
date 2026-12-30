@@ -68,8 +68,10 @@ test('monthly summary deficit and empty categories', () => {
   assert.doesNotMatch(html, /ms-over|ms-vs/)
 })
 
-test('wiring: the health score opens in a sheet; monthly summary uses the Calm body; dialog supports hideCancel', () => {
-  assert.match(app, /App\.openDynamicSheet\('home-health-sheet', 'สุขภาพการเงิน', `\$\{health \? App\._healthBreakdownCalmHtml\(health\)/)
+test('wiring: the health score has one place, the reports; monthly summary uses the Calm body; dialog supports hideCancel', () => {
+  assert.match(app, /App\.openHomeHealth = function \(\) \{ App\.setRptView\('health'\); App\.showPage\('reports'\) \}/)
+  assert.match(app, /App\._reportViewExtensions\.health = \{[\s\S]{0,900}App\._healthBreakdownCalmHtml\(health\)/)
+  assert.doesNotMatch(app, /home-health-sheet/)
   assert.match(app, /body: calmBody,\n/)
   assert.doesNotMatch(app, /body: calmBody \|\|/, 'no legacy fallback body')
   assert.match(app, /\$\{hideCancel \? '' : `<button type="button" class="cm-btn ghost v23-cancel-btn">/)

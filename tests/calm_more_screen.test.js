@@ -26,7 +26,7 @@ const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 
 // Every row of the old "เพิ่มเติม" tab, by the name people know it by. The
 // account row is the card on top; Rescue shows only with demo data.
-const OLD_ROWS = ['สิทธิพิเศษ', 'บัญชีคะแนนบัตรเครดิต', 'รวมสิทธิประโยชน์บัตรเครดิต', 'กลุ่มวงเงินร่วม', 'ศูนย์ผ่อนชำระ', 'ภาพรวมการเงิน', 'งบประมาณรายรับ/รายจ่าย', 'รายการรอจ่าย', 'รายการประจำ', 'ปฏิทินบิล / รายการที่จะถึง', 'เป้าหมายการเงิน', 'แผนอนาคตของคุณ', 'ลองและเทียบแผน', 'ถามได้เลย', 'ประวัติย้อนหลัง', 'หารบิล', 'เงินที่แชร์กับคนอื่น', 'ให้ยืมเงิน', 'ผู้ช่วยส่วนตัว', 'รูปลักษณ์', 'เสียงตอบสนอง', 'ล็อกแอป', 'รายการจาก Shortcut', 'เชื่อมต่อ iOS Shortcut', 'รูปแบบแจ้งเตือนธนาคาร', 'จัดการหมวดหมู่', 'ร้านค้า / Platform', 'ช่องทางการใช้จ่าย', 'ปรับยอดตามยอดจริง', 'ตรวจสอบยอดคงเหลือ', 'ตรวจสอบความถูกต้องของข้อมูล', 'Rescue / กู้ข้อมูลจริง', 'ส่งออกข้อมูล (JSON)', 'ส่งออก CSV', 'นำเข้า statement ธนาคารและบัตร', 'นำเข้าข้อมูล (JSON)', 'กู้คืน Backup ก่อน Import', 'พื้นที่จัดเก็บ', 'ล้างแคชแอป']
+const OLD_ROWS = ['รีวิวรายเดือน', 'ความจำการเงิน', 'สิทธิพิเศษ', 'บัญชีคะแนนบัตรเครดิต', 'รวมสิทธิประโยชน์บัตรเครดิต', 'กลุ่มวงเงินร่วม', 'ศูนย์ผ่อนชำระ', 'ภาพรวมการเงิน', 'งบประมาณรายรับ/รายจ่าย', 'รายการรอจ่าย', 'รายการประจำ', 'ปฏิทินบิล / รายการที่จะถึง', 'เป้าหมายการเงิน', 'แผนอนาคตของคุณ', 'ลองและเทียบแผน', 'ถามได้เลย', 'ประวัติย้อนหลัง', 'หารบิล', 'เงินที่แชร์กับคนอื่น', 'ให้ยืมเงิน', 'ผู้ช่วยส่วนตัว', 'รูปลักษณ์', 'เสียงตอบสนอง', 'ล็อกแอป', 'รายการจาก Shortcut', 'เชื่อมต่อ iOS Shortcut', 'รูปแบบแจ้งเตือนธนาคาร', 'จัดการหมวดหมู่', 'ร้านค้า / Platform', 'ช่องทางการใช้จ่าย', 'ปรับยอดตามยอดจริง', 'ตรวจสอบยอดคงเหลือ', 'ตรวจสอบความถูกต้องของข้อมูล', 'Rescue / กู้ข้อมูลจริง', 'ส่งออกข้อมูล (JSON)', 'ส่งออก CSV', 'นำเข้า statement ธนาคารและบัตร', 'นำเข้าข้อมูล (JSON)', 'กู้คืน Backup ก่อน Import', 'พื้นที่จัดเก็บ', 'ล้างแคชแอป']
 
 function appWith (over = {}) {
   const S = { settings: {}, wallets: [], transactions: [], budgets: [], categories: {}, goals: [], recurring: [], upcomingBills: [], ...over.S }
@@ -41,7 +41,7 @@ function appWith (over = {}) {
   const content = { innerHTML: '', querySelector: () => null }
   const ctx = vm.createContext({
     App, S, esc, window: { MTIcons: icons, MT_APP_VERSION: 'v-test', MTAuthSync: { accountCardHtml: () => '<button class="more-row">บัญชีและการกู้ข้อมูล</button>' } }, MTIcons: icons,
-    document: { getElementById: () => content, activeElement: null }, FinanceIntelligence: { loadLifePlans: () => [], loadActionLog: () => [] }, SbStore: { loadBills: () => [] },
+    document: { getElementById: () => content, activeElement: null }, FinanceIntelligence: { loadLifePlans: () => [], loadActionLog: () => [], loadMemory: () => [] }, SbStore: { loadBills: () => [] },
     Calc: { fmt: fmt, getBudgetProgress: () => over.budgets || [] }, MTSafeRender: { jsArg: v => `'${v}'` }, THEME_LABELS: {}, themeMode: () => 'light', APP_VERSION: 'v',
     today: () => '2026-12-30', dateDiffDays: (a, b) => Math.round((new Date(a) - new Date(b)) / 864e5), fmtHidden: fmt, ensureGoalsState () {},
     goalMonthYear: d => d, goalTileCalm: () => '', TH_MON_SHORT: ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'], UPCOMING_KIND_LABEL: { recurring: 'รายการประจำ' }, UPCOMING_KIND_TILE: { recurring: 'recurring' },
@@ -54,7 +54,7 @@ const count = (html, text) => html.split(text).length - 1
 
 test('every old menu row keeps its name and its action, in exactly one place', () => {
   const { App } = appWith()
-  const rows = [...App._moreCardSections(), ...App._morePlanSections(), ...App._moreSettingsSections()].flatMap(sec => sec.rows || [])
+  const rows = [...App._moreCardSections(), ...App._morePlanSections(), ...App._moreInsightSections(), ...App._moreSettingsSections()].flatMap(sec => sec.rows || [])
   assert.deepEqual(rows.map(r => r.label).sort(), [...OLD_ROWS].sort())
   for (const row of rows) {
     assert.ok(row.onclick, row.label)
@@ -67,8 +67,8 @@ test('settings: search holds the rows that moved, hidden until one matches', () 
   App._renderMoreCalm(content)
   for (const label of [...OLD_ROWS, 'บัญชีและการกู้ข้อมูล']) assert.equal(count(content.innerHTML, `>${label}<`), 1, label)
   const elsewhere = content.innerHTML.slice(content.innerHTML.indexOf('<div class="more-elsewhere">'))
-  assert.ok(elsewhere.includes('ในแท็บกระเป๋า') && elsewhere.includes('ในแท็บวางแผน'))
-  assert.doesNotMatch(elsewhere, /id="finance-summary-row"/, 'the id stays on the plan page only')
+  assert.ok(elsewhere.includes('ในแท็บกระเป๋า') && elsewhere.includes('ในแท็บวางแผน') && elsewhere.includes('ในแท็บรายงาน › สุขภาพ'))
+  assert.doesNotMatch(elsewhere, /id="finance-summary-row"/, 'the id stays on the reports page only')
   assert.match(content.innerHTML, /onclick="App\.closeSettings\(\)"/)
   assert.match(content.innerHTML, /data-more-slot="notifications"/)
   assert.match(content.innerHTML, /App\.resetData\(\)/)
