@@ -115,7 +115,8 @@ const APP_KEYS = [
   'mt_credit_card_promo_searches','mt_credit_card_promotions','mt_split_bills','mt_split_people',
   'mt_split_bill_draft','mt_loans','mt_bnpl_plans','mt_migrations',
   'mt_ai_insight_store','mt_financial_profile','mt_financial_memory','mt_monthly_financial_features',
-  'mt_finance_feature_store_meta','mt_financial_recommendation_feedback','mt_financial_action_log','mt_financial_life_plans'
+  'mt_finance_feature_store_meta','mt_financial_recommendation_feedback','mt_financial_action_log','mt_financial_life_plans',
+  'mt_deleted_rows','mt_auth_sync_state'
 ]
 const FIELD_MAP = {
   transactions:'mt_transactions', wallets:'mt_wallets', categories:'mt_categories', budgets:'mt_budgets',
@@ -177,6 +178,16 @@ function candidates() {
   }
   return rows
 }
+// The restore writes storage directly, so tell cloud sync about it: this device
+// now has changes the cloud does not (it asks instead of overwriting them), and
+// rows that came back are no longer "deleted".
+function noteRestoreForSync(payload) {
+  localStorage.setItem('mt_deleted_rows', JSON.stringify(payload.deletedRows || {}))
+  const sync = readJSON('mt_auth_sync_state')
+  if (!sync?.userId) return
+  const revision = Math.max(Number(sync.localRevision || 0), Number(sync.syncedRevision || 0)) + 1
+  localStorage.setItem('mt_auth_sync_state', JSON.stringify({ ...sync, dirtyUserId: sync.userId, localRevision: revision, pendingPushes: [] }))
+}
 function showRestoreError(message) {
   const done = document.getElementById('restore-done')
   done.textContent = message
@@ -215,6 +226,7 @@ function restore(candidateId) {
         if (row.payload[field] !== undefined) localStorage.setItem(key, JSON.stringify(row.payload[field]))
       })
     }
+    noteRestoreForSync(row.payload)
     localStorage.setItem('mt_rescue_restored_at', new Date().toISOString())
   } catch (_) {
     // A half-written restore is worse than none: put every key back.

@@ -93,3 +93,79 @@ test('C-37: behind the app lock only the lock itself may show a message', () => 
   assert.match(read('toast_v2.js'), /if \(locked && !opts\.lock\) \{ opts\.onDone\?\.\('lock', null\); return null \}/)
   assert.match(read('app_lock.js'), /MTToast\?\.clear\?\.\(\)/)
 })
+
+test('C-32: a bought row cannot shrink below what was already sold', () => {
+  const App = {}
+  vm.runInNewContext(`${between(app, '  App._investTradeMinBuy = function', '  // Deleting a buy whose units')}`, {
+    App, Math, Number, round8: n => Math.round((Number(n) || 0) * 1e8) / 1e8,
+  })
+  // 2 at the start, bought 5, sold 6: 1 left, so the buy must stay at 4 or more.
+  const minBuy = App._investTradeMinBuy({ units: 1 }, { type: 'investment_buy', units: 5 })
+  assert.equal(minBuy, 4)
+  const check = units => App._validateInvestTrade({ side: 'buy', units, amount: 1, cashWalletId: 'c', maxSell: 0, minBuy }).units
+  assert.match(check(1), /ไม่ต่ำกว่า 4/)
+  assert.equal(check(4), undefined)
+  assert.match(app, /registerDeleteTxMiddleware\?\.\('sub', 'invest\.units'/)
+})
+
+test('C-41: a full device frees its copies and saves, or names the real reason', () => {
+  const src = read('storage_v2.js')
+  const make = limit => {
+    const map = new Map()
+    const used = () => [...map].reduce((n, [k, v]) => n + k.length + v.length, 0)
+    const localStorage = {
+      get length() { return map.size },
+      key: i => [...map.keys()][i] ?? null,
+      getItem: k => map.has(k) ? map.get(k) : null,
+      removeItem: k => { map.delete(k) },
+      setItem: (k, v) => {
+        const before = map.get(k)
+        map.set(k, String(v))
+        if (used() > limit.bytes) {
+          before === undefined ? map.delete(k) : map.set(k, before)
+          throw Object.assign(new Error('exceeded the quota'), { name: 'QuotaExceededError' })
+        }
+      },
+    }
+    const ctx = vm.createContext({ localStorage, console, setTimeout: () => 0, Date, JSON, Math })
+    vm.runInContext(src + ';globalThis.St = Storage', ctx)
+    return { St: ctx.St, localStorage, used }
+  }
+  const limit = { bytes: 1e9 }
+  const a = make(limit)
+  a.St.init?.()
+  const state = { transactions: [], wallets: [], settings: {}, upcomingBills: [] }
+  assert.equal(a.St.saveAll(state), true)
+  a.localStorage.setItem('mt_boot_last_log', 'x'.repeat(5000))
+  limit.bytes = a.used()
+  state.transactions = [{ id: 't1', type: 'expense', amount: 1 }]
+  assert.equal(a.St.saveAll(state), true, 'the old log made room')
+  limit.bytes = a.used()
+  state.transactions = [...state.transactions, { id: 't2', type: 'expense', amount: 1 }]
+  assert.equal(a.St.saveAll(state), false)
+  assert.equal(a.St.lastSaveError.quota, true)
+  assert.match(app, /Storage\.lastSaveError\?\.quota/)
+})
+
+test('C-30: a saved life plan is marked for the cloud, rebuilt rows are not', () => {
+  const src = read('finance_intelligence.js')
+  assert.match(src, /USER_KEYS = new Set\(\[MEMORY_KEY, LIFE_PLAN_KEY, PROFILE_KEY, FEEDBACK_KEY, ACTION_LOG_KEY\]\)/)
+  assert.match(src, /MTAuthSync\?\.markDirty\?\.\(\)/)
+})
+
+test('P-01: a rescue restore counts as a local change for sync', () => {
+  const html = read('rescue.html')
+  const store = new Map([['mt_auth_sync_state', JSON.stringify({ userId: 'u1', localRevision: 4, syncedRevision: 4 })], ['mt_deleted_rows', '{"transactions":{"t1":"2026-12-01"}}']])
+  const ctx = vm.createContext({ JSON, Math, Number, readJSON: k => JSON.parse(store.get(k) || 'null'), localStorage: { setItem: (k, v) => store.set(k, v) } })
+  vm.runInContext(between(html, 'function noteRestoreForSync(payload) {', 'function showRestoreError') + ';noteRestoreForSync({})', ctx)
+  const sync = JSON.parse(store.get('mt_auth_sync_state'))
+  assert.equal(sync.localRevision, 5)
+  assert.equal(sync.syncedRevision, 4)
+  assert.equal(store.get('mt_deleted_rows'), '{}')
+})
+
+test('C-42: the privacy page names every service the app calls', () => {
+  const page = read('privacy.html')
+  for (const host of ['api.chnwt.dev', 'r.jina.ai', 'api.allorigins.win', 'corsproxy.io', 'CoinGecko', 'CoinCap', 'Frankfurter', 'cardx', 'Supabase']) assert.ok(page.includes(host), host)
+  assert.doesNotMatch(page, /Claude API/)
+})

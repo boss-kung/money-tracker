@@ -140,6 +140,7 @@ const Storage = {
   _acquireStateLock() {
     if (!Storage.isLocalStorageReadable() || typeof localStorage.setItem !== 'function') return null
     const now = Date.now()
+    Storage._lockQuotaError = false
     const owner = Storage._writerId
     const lock = { owner, expiresAt: now + LOCAL_STATE_LOCK_TTL_MS }
     try {
@@ -152,9 +153,24 @@ const Storage = {
       localStorage.setItem(LOCAL_STATE_LOCK_KEY, JSON.stringify(lock))
       const written = JSON.parse(localStorage.getItem(LOCAL_STATE_LOCK_KEY) || '{}')
       return written.owner === owner ? lock : null
-    } catch (_) {
+    } catch (e) {
+      Storage._lockQuotaError = Storage._isQuotaError(e)
       return null
     }
+  },
+
+  _isQuotaError(e) {
+    return e?.name === 'QuotaExceededError' || e?.name === 'NS_ERROR_DOM_QUOTA_REACHED'
+  },
+
+  // Room for the save that is being made: only copies and logs go, never live
+  // data. Keeps the newest local backup. Returns true when something was freed.
+  _freeSpaceForSave() {
+    let freed = false
+    ;['mt_boot_last_log', 'mt_pre_import_backup'].forEach(key => {
+      try { if (localStorage.getItem(key) !== null) { localStorage.removeItem(key); freed = true } } catch (_) {}
+    })
+    return Boolean(Storage.pruneLocalBackups(1)) || freed
   },
 
   _releaseStateLock(lock) {
@@ -327,8 +343,10 @@ const Storage = {
       localStorage.setItem(probeKey, '1')
       const ok = localStorage.getItem(probeKey) === '1'
       localStorage.removeItem(probeKey)
+      Storage._probeQuotaError = false
       return ok
-    } catch (_) {
+    } catch (e) {
+      Storage._probeQuotaError = Storage._isQuotaError(e)
       return false
     }
   },
@@ -427,7 +445,14 @@ const Storage = {
         return Storage._rejectStaleSave(baselineRevision, currentMeta.revision)
       }
     }
-    if (!Storage.isLocalStorageWritable()) {
+    let writable = Storage.isLocalStorageWritable()
+    if (!writable && Storage._probeQuotaError && Storage._freeSpaceForSave()) writable = Storage.isLocalStorageWritable()
+    if (!writable && Storage._probeQuotaError) {
+      Storage.lastSaveError = { key, message: 'storage quota exceeded', quota: true, at: new Date().toISOString() }
+      setTimeout(() => { if (typeof toast === 'function') toast('พื้นที่จัดเก็บเต็ม กรุณาส่งออกข้อมูลก่อนเพิ่มรายการใหม่', 'error') }, 0)
+      return false
+    }
+    if (!writable) {
       Storage.lastSaveError = { key, message: 'localStorage unavailable', at: new Date().toISOString() }
       setTimeout(() => {
         if (typeof toast === 'function') toast('อุปกรณ์นี้ไม่พร้อมบันทึก local storage กรุณาส่งออกข้อมูลสำรองไว้ก่อน', 'error')
@@ -446,16 +471,14 @@ const Storage = {
       if (Storage.lastVerifyError?.key === key) Storage.lastVerifyError = null
       return true
     } catch (e) {
-      const isQuotaError = e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED'
+      const isQuotaError = Storage._isQuotaError(e)
       // Local backup snapshots + the standalone pre-import backup each embed a full
       // dataset copy — they're the most likely reason routine saves start hitting
       // the quota. Free them once and retry before surfacing failure to the user.
       if (isQuotaError && !_retried && key !== LOCAL_BACKUP_KEY) {
-        try { localStorage.removeItem('mt_pre_import_backup') } catch (_) {}
-        const freed = Storage.pruneLocalBackups(1)
-        if (freed) return Storage.save(key, data, true)
+        if (Storage._freeSpaceForSave()) return Storage.save(key, data, true)
       }
-      Storage.lastSaveError = { key, message: e?.message || 'save failed', at: new Date().toISOString() }
+      Storage.lastSaveError = { key, message: e?.message || 'save failed', quota: isQuotaError, at: new Date().toISOString() }
       const canToast = Date.now() - Number(Storage._lastStorageToastAt || 0) > 1200
       if (isQuotaError) {
         // Defer toast call — Storage may be loaded before App
@@ -589,7 +612,13 @@ const Storage = {
       return Storage._rejectStaleSave(baselineRevision, currentMeta.revision)
     }
     if (currentMeta.revision !== baselineRevision) return Storage._rejectStaleSave(baselineRevision, currentMeta.revision)
-    const lock = Storage._acquireStateLock()
+    let lock = Storage._acquireStateLock()
+    // A full device fails here first, on the small lock row.
+    if (!lock && Storage._lockQuotaError && Storage._freeSpaceForSave()) lock = Storage._acquireStateLock()
+    if (!lock && Storage._lockQuotaError) {
+      Storage.lastSaveError = { key: LOCAL_STATE_LOCK_KEY, message: 'storage quota exceeded', quota: true, at: new Date().toISOString() }
+      return false
+    }
     if (!lock) {
       Storage.lastSaveError = { key: LOCAL_STATE_LOCK_KEY, message: 'another tab is saving state', at: new Date().toISOString() }
       return false
@@ -686,18 +715,9 @@ const Storage = {
       return true
     }
 
-    const isQuotaError = saveError?.name === 'QuotaExceededError'
-      || saveError?.name === 'NS_ERROR_DOM_QUOTA_REACHED'
+    const isQuotaError = Storage._isQuotaError(saveError)
     if (isQuotaError && !_quotaRetried) {
-      let freedSpace = false
-      try {
-        if (localStorage.getItem('mt_pre_import_backup') !== null) {
-          localStorage.removeItem('mt_pre_import_backup')
-          freedSpace = true
-        }
-      } catch (_) {}
-      if (Storage.pruneLocalBackups(1)) freedSpace = true
-      if (freedSpace) {
+      if (Storage._freeSpaceForSave()) {
         return Storage.saveAll(state, {
           dirtyKeys,
           _quotaRetried: true,
@@ -706,7 +726,7 @@ const Storage = {
       }
     }
 
-    Storage.lastSaveError = { key: '*', message: saveError?.message || 'save failed', at: new Date().toISOString() }
+    Storage.lastSaveError = { key: '*', message: saveError?.message || 'save failed', quota: isQuotaError, at: new Date().toISOString() }
     return false
   },
 

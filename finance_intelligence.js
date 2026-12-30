@@ -47,6 +47,8 @@ const FinanceIntelligence = (() => {
     return Calc.getPreviousMonth ? Calc.getPreviousMonth(month) : ''
   }
 
+  const USER_KEYS = new Set([MEMORY_KEY, LIFE_PLAN_KEY, PROFILE_KEY, FEEDBACK_KEY, ACTION_LOG_KEY])
+
   function loadJson(key, fallback) {
     try {
       if (globalThis.MTStorage?.loadCollection) return globalThis.MTStorage.loadCollection(key, fallback)
@@ -56,10 +58,16 @@ const FinanceIntelligence = (() => {
 
   function saveJson(key, value) {
     try {
-      if (globalThis.MTStorage?.saveCollection) return globalThis.MTStorage.saveCollection(key, value)
-      localStorage.setItem(key, JSON.stringify(value))
-      // Special events change the average the health score is built on.
-      if (key === MEMORY_KEY && typeof App !== 'undefined') App.invalidateDerivedState?.('finance-memory')
+      if (globalThis.MTStorage?.saveCollection) {
+        if (globalThis.MTStorage.saveCollection(key, value) !== true) return false
+      } else localStorage.setItem(key, JSON.stringify(value))
+      if (USER_KEYS.has(key)) {
+        // Special events change the average the health score is built on.
+        if (typeof App !== 'undefined') App.invalidateDerivedState?.('finance-memory')
+        // These rows do not go through persist(), so the cloud copy has to be
+        // told. The rebuilt feature rows are left out: they change on their own.
+        globalThis.MTAuthSync?.markDirty?.()
+      }
       return true
     } catch(_) { return false }
   }

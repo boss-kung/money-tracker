@@ -1309,6 +1309,8 @@ function persist(reason = 'app', options = {}) {
     try {
       toast(conflict
         ? 'ข้อมูลถูกแก้ไขจากแท็บอื่น กรุณารีโหลดก่อนบันทึกซ้ำ'
+        : Storage.lastSaveError?.quota
+        ? 'พื้นที่เก็บข้อมูลในเครื่องเต็ม ยังไม่ได้บันทึก ส่งออกข้อมูลสำรองไว้ก่อน แล้วเพิ่มพื้นที่'
         : 'บันทึกไม่สำเร็จ — แนะนำสำรองข้อมูลก่อนลองใหม่', 'error')
     } catch (_) {}
     markPersistFailedTick()
@@ -27233,14 +27235,38 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     return round8(Math.max(0, held + back))
   }
 
-  App._validateInvestTrade = function ({ side, units, amount, cashWalletId, maxSell }) {
+  // The least a bought row may shrink to: units already sold out of it.
+  App._investTradeMinBuy = function (w, editingTx) {
+    if (editingTx?.type !== 'investment_buy') return 0
+    return round8(Math.max(0, Math.abs(Number(editingTx.units || 0)) - Number(w?.units || 0)))
+  }
+
+  const unitsText = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 4 })
+
+  App._validateInvestTrade = function ({ side, units, amount, cashWalletId, maxSell, minBuy = 0 }) {
     const errors = {}
     if (!(units > 0)) errors.units = 'ใส่จำนวนมากกว่า 0'
+    else if (side === 'buy' && units < minBuy - 1e-9) errors.units = `ใส่ได้ไม่ต่ำกว่า ${unitsText(minBuy)} เพราะขายออกไปแล้ว`
+    else if (side === 'sell' && minBuy > 0) errors.units = 'เปลี่ยนเป็นการขายไม่ได้ เพราะหน่วยที่ซื้อครั้งนี้ขายออกไปแล้ว'
     else if (side === 'sell' && units > maxSell + 1e-9) errors.units = `ขายได้ไม่เกิน ${Number(maxSell).toLocaleString('en-US', { maximumFractionDigits: 4 })}`
     if (!(amount > 0)) errors.amount = 'ใส่ยอดเงินมากกว่า 0'
     if (!cashWalletId) errors.cash = 'เลือกกระเป๋าที่ใช้จ่ายหรือรับเงิน'
     return errors
   }
+
+  // Deleting a buy whose units were sold later would leave a negative holding.
+  function guardBoughtUnits(id) {
+    const tx = (S.transactions || []).find(t => t.id === id)
+    if (tx?.type !== 'investment_buy') return true
+    const w = (S.wallets || []).find(x => x.id === tx.walletId)
+    if (!w || Number(w.units || 0) - Math.abs(Number(tx.units || 0)) >= -1e-9) return true
+    S.deleteConfirm = false
+    App._renderTxDetail?.()
+    toast(`ลบไม่ได้ หน่วยที่ซื้อครั้งนี้ขายออกไปแล้ว ลบรายการขาย${w.name || ''}ก่อน`, 'warn')
+    return false
+  }
+  App.registerDeleteTxMiddleware?.('confirm', 'invest.units', context => guardBoughtUnits(S.selectedTxId) ? context.next() : undefined, { priority: 90 })
+  App.registerDeleteTxMiddleware?.('sub', 'invest.units', context => guardBoughtUnits(context.args[0]) ? context.next() : undefined, { priority: 90 })
 
   function cashWallets() {
     return (S.wallets || []).filter(w => w && !w.archived && CASH_TYPES.has(String(w.type || '').toLowerCase()))
@@ -27344,7 +27370,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const units = round8(num(state.units))
     const amount = round2(num(state.amount))
     const price = num(state.price)
-    state.errors = App._validateInvestTrade({ side: state.side, units, amount, cashWalletId: state.cashWalletId, maxSell: App._investTradeMaxSell(w, editingTx) })
+    state.errors = App._validateInvestTrade({ side: state.side, units, amount, cashWalletId: state.cashWalletId, maxSell: App._investTradeMaxSell(w, editingTx), minBuy: App._investTradeMinBuy(w, editingTx) })
     if (Object.keys(state.errors).length) { markErrors(); return false }
     const type = state.side === 'sell' ? 'investment_sell' : 'investment_buy'
     const unit = unitLabel(w)
