@@ -878,6 +878,7 @@
       const review = [...summaries.values()].filter(item => item.parse_status === 'needs_review').length
       const row = root.document.createElement('div')
       row.className = 'cm-row home-need-row shortcut-home-row'
+      row.dataset.due = '0.5'
       row.setAttribute('role', 'button')
       row.tabIndex = 0
       row.innerHTML = `${I.tile('shortcut', { size: 'sm' })}<div class="cm-row-main"><div class="cm-row-title">รายการจาก Shortcut</div><div class="cm-row-sub">${review ? `<span class="cm-badge amber">ต้องตรวจเอง ${review}</span> ` : ''}รอตรวจ ${pendingCount > 99 ? '99+' : pendingCount}</div></div><button type="button" class="cm-btn sm home-need-pay">ตรวจ</button>`
@@ -887,6 +888,7 @@
       list.prepend(row)
     }
     needs.hidden = !list.querySelector('.home-need-row')
+    root.App?._arrangeHomeNeeds?.()
   }
 
   // Review sheet (C3 add-tx form): where it came from on top, the source text with

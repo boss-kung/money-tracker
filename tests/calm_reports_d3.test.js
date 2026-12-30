@@ -22,7 +22,7 @@ const trend = slice(app, '  function renderTrendCalm(RC) {', '  App._reportViewE
 const trendRender = slice(app, '  App._reportViewExtensions.trend = {', '\n  }\n')
 const calendar = slice(app, '    const RC = App._rptCalm\n', '\n  }\n\n  // ── Day bottom sheet')
 const coach = slice(app, '    const CI = window.MTIcons\n    overlay.innerHTML = `', '    document.body.appendChild(overlay)\n    overlay.classList.add(\'open\')\n  }')
-const card = slice(app, '  function insightCardCalmHtml(ins) {', '  // ── Dashboard: inject insight section')
+const card = slice(app, '  function insightCardCalmHtml(ins) {', '  // ── Home: insights sit behind')
 
 test('trend and calendar share the Calm report helpers', () => {
   for (const key of ['chart: rptChart', 'summary: rptSummary', 'section: rptSection', 'empty: rptEmpty', 'prevMonth: rptPrevMonth']) assert.ok(shared.includes(key), key)
@@ -61,7 +61,7 @@ test('one Calm insight card serves home and the coach sheet', () => {
   assert.match(card, /I\.tile\(SEV_TILE\[ins\.severity\] \|\| 'sparkle'/)
   noEmoji(card, 'Calm insight card')
   assert.doesNotMatch(app, /function insightCardHtml\(/, 'the wrapper is gone')
-  assert.match(app, /วันนี้ต้องรู้<\/h3><\/div>` \+ insights\.map\(insightCardCalmHtml\)/, 'home uses the shared card')
+  assert.match(app, /วันนี้ต้องรู้<\/h3>\$\{list\.map\(insightCardCalmHtml\)/, 'home uses the shared card')
 })
 
 test('AI Coach sheet: Calm header, primary card, other insights; actions kept', () => {

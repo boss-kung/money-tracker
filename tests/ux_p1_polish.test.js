@@ -224,13 +224,10 @@ test('P1-22 the reminder decision', () => {
 })
 
 test('P1-23 "วันนี้ต้องรู้": no repeat of ต้องจัดการ, snooze in a sheet, no "!", plain bold figures', () => {
-  const card = slice(app, '  function insightCardCalmHtml(ins) {', '  // ── Dashboard: inject insight section')
+  const card = slice(app, '  function insightCardCalmHtml(ins) {', '  // ── Home: insights sit behind')
   assert.doesNotMatch(card, /<select/)
   assert.match(card, /App\.openInsightSnooze\(/)
   assert.match(card, /data-bill-id=|ev\.billId/)
-  const dedupe = slice(app, '  App._dedupeHomeInsights = function() {', '  // Snooze choices')
-  assert.match(dedupe, /card\.dataset\.billId && billIds\.has\(card\.dataset\.billId\)/)
-  assert.match(dedupe, /card\.dataset\.cardId && cardIds\.has\(card\.dataset\.cardId\)/)
   assert.match(app, /data-card-id="\$\{ESC\(card\.id\)\}" onclick="\$\{open\}"/)
   assert.match(app, /data-bill-id="\$\{esc\(bill\.id\)\}" onclick="App\.openUpcomingBillsScreen\(\)"/)
   const snooze = slice(app, '  App.openInsightSnooze = function(id) {', '\n  }\n')
@@ -242,24 +239,12 @@ test('P1-23 "วันนี้ต้องรู้": no repeat of ต้อง
   assert.doesNotMatch(insights, /เลยกำหนดแล้ว!|ครบกำหนดวันนี้!/)
 })
 
-test('P1-23 duplicates of ต้องจัดการ are dropped and two insights stay visible', () => {
-  const fn = slice(app, '  App._dedupeHomeInsights = function() {', '  // Snooze choices')
-  const mkCard = (data) => ({ dataset: data, hidden: false, removed: false, remove () { this.removed = true } })
-  const cards = [mkCard({ billId: 'b1' }), mkCard({ cardId: 'c9' }), mkCard({}), mkCard({})]
-  const section = {
-    removed: false,
-    remove () { this.removed = true },
-    querySelectorAll: () => cards.filter(c => !c.removed),
-    querySelector: () => cards.find(c => !c.removed && !c.hidden) || null,
-  }
+test('P1-23 insights already in ต้องจัดการ are left out, at most three stay', () => {
+  const fn = slice(app, '  function homeInsightList() {', '  App._refreshHomeInsights')
   const needs = { querySelectorAll: sel => (sel === '[data-bill-id]' ? [{ dataset: { billId: 'b1' } }] : [{ dataset: { cardId: 'c1' } }]) }
-  const content = { querySelector: sel => (sel === '.ins-dashboard-section' ? section : sel === '#home-needs' ? needs : null) }
-  const App = {}
-  vm.runInNewContext(`${fn}`, { App, document: { getElementById: () => content }, Set })
-  App._dedupeHomeInsights()
-  assert.equal(cards[0].removed, true, 'the bill already in ต้องจัดการ goes')
-  assert.equal(cards[1].removed, false, 'another card stays')
-  assert.deepEqual(cards.filter(c => !c.removed).map(c => c.hidden), [false, false, true])
+  const list = [{ id: 1, evidence: { billId: 'b1' } }, { id: 2, evidence: { cardId: 'c1' } }, { id: 3, evidence: { cardId: 'c9' } }, { id: 4 }, { id: 5 }, { id: 6 }]
+  const out = vm.runInNewContext(`${fn}\nhomeInsightList()`, { _homeInsights: list, document: { querySelector: () => needs }, Set })
+  assert.deepEqual([...out].map(ins => ins.id), [3, 4, 5])
 })
 
 test('P1-24 privileges: "ใช้สิทธิ์", copy from the row, value from the title, value and remaining apart', () => {
