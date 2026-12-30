@@ -1901,7 +1901,8 @@
     state.debounceTimer = setTimeout(() => {
       if (autoPushOnHold() || (!state.dirty && !isDemo)) return
       const firstTry = state.retryCount === 0
-      syncNow({ direction: 'push' }).catch(error => { if (firstTry) toastSafe(syncFailureMessage(error, 'บันทึกข้อมูลล้มเหลว'), 'warn') })
+      // Quiet when it works: the save already spoke, and the avatar dot shows the sync.
+      syncNow({ direction: 'push', silent: true }).catch(error => { if (firstTry) toastSafe(syncFailureMessage(error, 'บันทึกข้อมูลล้มเหลว'), 'warn') })
     }, DIRTY_DEBOUNCE_MS)
     render()
   }
