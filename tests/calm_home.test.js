@@ -31,7 +31,7 @@ const helpers = slice(app, "  const homeLink = (cls, title", '  // ต้อง�
 // Runs the real renderer with stand-ins for formatting only.
 function home (over = {}) {
   const S = { settings: {}, transactions: [], categories: {}, ...over.S }
-  const App = { _txRow: t => `<div class="tx-row">${t.id}</div>`, _emptyState: () => 'EMPTY' }
+  const App = { _txRow: t => `<div class="tx-row">${t.id}</div>`, _emptyState: () => 'EMPTY', _avatarSlot: () => '<i class="avatar"></i>' }
   const d = { dm: '2026-12', greet: 'สวัสดี', netWorth: 900, usable: { net: 700, creditDebt: 200, upcomingReserved: 100 }, hasWallet: true, stats: { income: 10, expense: 5 }, incomeSub: '', expenseSub: '', alertCards: [], recurringDue: [], health: { total: 71, level: { label: 'ดี' } }, debtTotal: 300, netDelta: null, summary: null, budgets: [], dailyChip: () => '', recent: [{ id: 't1' }], ...over.d }
   const esc = v => String(v).replace(/</g, '&lt;')
   const ctx = vm.createContext({ App, S, d, window: { MTIcons: icons }, Date, FMT: n => S.settings.hideMoney ? '฿***' : `฿${n}`, ESC: esc, mlabel: m => m, MTSafeRender: { jsArg: v => `'${v}'` }, getTODAY: () => '2026-12-30', getTHISMONTH: () => '2026-12', Calc: { monthLabel: m => m } })

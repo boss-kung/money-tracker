@@ -65,7 +65,7 @@ function setup() {
     },
   }
   const window = { addEventListener(type, fn) { if (type === 'popstate') popListeners.push(fn) } }
-  const ctx = { App, window, document, history, location: { href: 'http://x/' }, queueMicrotask, setTimeout }
+  const ctx = { App, window, document, history, location: { href: 'http://x/' }, queueMicrotask, setTimeout, S: { page: 'dashboard' }, writeAppHashRoute() {}, parseAppHashRoute: () => ({ page: 'dashboard' }) }
   vm.runInNewContext(extractBlock(), ctx)
   const browserBack = () => history.back()
   return { App, state, hist, browserBack }

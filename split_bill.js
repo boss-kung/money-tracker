@@ -1931,5 +1931,5 @@
   }
 
   // ── Init ──────────────────────────────────────────────────────
-  try { if (typeof S !== 'undefined' && S.page === 'more') App.renderMore?.() } catch(_) {}
+  try { if (typeof S !== 'undefined' && S.page === 'plan') App.renderPlan?.() } catch(_) {}
 })()

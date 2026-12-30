@@ -176,7 +176,7 @@
   }, { priority: 100 })
 
   // ════════════════════════════════════════════════════════════
-  // PRIORITY 5: More Tab — One-time Context Hint
+  // PRIORITY 5: Plan Tab — One-time Context Hint
   // Nudges user toward Recurring after first transaction exists
   // but no advanced features are set up yet. Dismissable.
   // ════════════════════════════════════════════════════════════
@@ -186,7 +186,7 @@
     document.querySelector('.ob-more-hint')?.remove()
   }
 
-  MTScreenHooks.register('more', 'onboarding.recurring-hint', function () {
+  MTScreenHooks.register('plan', 'onboarding.recurring-hint', function () {
     if (_obGet().moreHintSeen) return
 
     const hasTx        = (S.transactions || []).length > 0
@@ -194,13 +194,9 @@
     const hasBudget    = ((S.budgets || []).length + (S.incomeBudgets || []).length) > 0
     if (!hasTx || hasRecurring || hasBudget) return
 
-    const content = document.getElementById('more-content')
-    if (!content || content.querySelector('.ob-more-hint')) return
-
-    // Find "ควบคุมเงินเดือนนี้" section title to inject before it
-    const secTitles  = content.querySelectorAll('.sec-title, .more-sec-label')
-    const targetSec  = Array.from(secTitles).find(el => el.textContent.includes('ควบคุมเงินเดือนนี้'))
-    if (!targetSec) return
+    const content = document.getElementById('plan-content')
+    const targetSec = content?.querySelector('[data-plan-sec="upcoming"]')
+    if (!targetSec || content.querySelector('.ob-more-hint')) return
 
     const hint = document.createElement('div')
     hint.className = 'ob-more-hint'

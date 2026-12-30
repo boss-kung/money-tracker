@@ -213,12 +213,11 @@
   const AI_ROW_ACTIONS = ['openFinanceSummary']
   function removeAiSurfaces() {
     document.querySelectorAll('.ai-advisor-card').forEach(el => el.remove())
-    document.querySelectorAll('#more-content .more-row, #more-content .more-sec-label').forEach(el => {
-      if (!el.matches('.more-row')) return
+    document.querySelectorAll('#more-content .more-row, #plan-content .more-row').forEach(el => {
       const action = el.getAttribute('onclick') || ''
       if (AI_ROW_ACTIONS.some(name => action.includes(`App.${name}(`))) el.remove()
     })
-    document.querySelectorAll('#more-content .more-card').forEach(card => {
+    document.querySelectorAll('#more-content .more-card, #plan-content .more-card').forEach(card => {
       if (card.querySelector('.more-row')) return
       const label = card.previousElementSibling
       if (label?.matches('.more-sec-label')) label.remove()
@@ -235,10 +234,7 @@
     wrap.className = 'demo-controls'
     wrap.innerHTML = `<div class="cm-label more-sec-label"><span>Demo App</span></div>
       <div class="cm-card more-card">${row('database', 'รีเซ็ตข้อมูล Demo', 'โหลดข้อมูล mock กลับมาใหม่', 'App.resetDemoData()')}${row('home', 'กลับแอปจริง', '', "location.href='../index.html'")}</div>`
-    const pane = content.querySelector('[data-pane="settings"]')
-    const footer = pane?.querySelector('.more-calm-footer')
-    if (footer) footer.before(wrap)
-    else pane?.appendChild(wrap)
+    content.querySelector('.more-calm-footer')?.before(wrap)
   }
 
   App.resetDemoData = function () {
@@ -253,6 +249,13 @@
   const prevRenderReports = App.renderReports?.bind(App)
   App.renderReports = function (...args) {
     const result = prevRenderReports?.(...args)
+    removeAiSurfaces()
+    return result
+  }
+
+  const prevRenderPlan = App.renderPlan?.bind(App)
+  App.renderPlan = function (...args) {
+    const result = prevRenderPlan?.(...args)
     removeAiSurfaces()
     return result
   }

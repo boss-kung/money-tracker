@@ -39,7 +39,7 @@ test('auth sync module enforces google-only sessions and does not store plaintex
   assert.doesNotMatch(source, /\.from\('mt_user_vaults'\)[\s\S]{0,500}(transactions|wallets|amount|merchant)/i)
 })
 
-test('auth sync gates app data before sign in and moves account controls into the more-page account menu', () => {
+test('auth sync gates app data before sign in and moves account controls behind the avatar', () => {
   const source = fs.readFileSync(path.join(root, 'auth_sync.js'), 'utf8')
   const appSource = fs.readFileSync(path.join(root, 'app_v2.js'), 'utf8')
   const css = fs.readFileSync(path.join(root, 'style_v2.css'), 'utf8')
@@ -56,7 +56,7 @@ test('auth sync gates app data before sign in and moves account controls into th
   assert.match(source, /data-mt-auth-action="open-sync"/)
   assert.match(source, /if \(action === 'sync'\)/)
   assert.match(source, /showSavedRecoveryKeySheet/)
-  assert.match(appSource, /MTAuthSync\?\.accountMenuHtml\?\.\(\)/)
+  assert.match(appSource, /window\.MTAuthSync\.accountMenuHtml\(\)/)
   assert.doesNotMatch(appSource, /MTAuthSync\?\.settingsHtml\?\.\(\)/)
   assert.match(css, /\.more-title-row/)
   assert.match(css, /\.mt-auth-gated #app/)

@@ -103,13 +103,13 @@ test('P2-11 report chart: a finger scrubs only sideways; picks stay; no forecast
 })
 
 test('P2-14/P2-17/P2-18 More: account row, Thai import wording, recovery notice', () => {
-  assert.match(app, /label: 'บัญชีและการกู้ข้อมูล'[^\n]*onclick: 'MTAuthSync\.showAccountScreen\(\)'/)
+  assert.match(app, /MTAuthSync\.accountCardHtml\(\)/)
   assert.match(read('auth_sync.js'), /\n    showAccountScreen,\n/)
   assert.match(app, /confirmLabel: replace \? 'แทนที่ทั้งหมด' : 'รวมกับข้อมูลเดิม'/)
   assert.doesNotMatch(app, /'Replace ข้อมูล|'Merge ข้อมูล|ข้าม conflict/)
   assert.match(app, /accept="application\/json,\.json"/)
   assert.match(app, /margin:calc\(var\(--safe-t, 0px\) \+ 12px\) 16px 12px/)
-  assert.match(app, /S\.moreTab = 'settings'; App\.showPage\?\.\('more'\)/)
+  assert.match(app, /makeButton\('ไปกู้คืน backup', 'cm-btn ghost sm', \(\) => App\.showPage\?\.\('more'\)\)/)
 })
 
 test('P2-19 notification rules: overdue hides days-before; numbers and weekdays are checked', () => {

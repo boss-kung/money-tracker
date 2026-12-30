@@ -1436,7 +1436,7 @@ try {
   }).observe(document.documentElement, { childList:true, subtree:true })
 } catch (_) {}
 
-const APP_ROUTE_PAGES = new Set(['dashboard', 'transactions', 'wallets', 'reports', 'more'])
+const APP_ROUTE_PAGES = new Set(['dashboard', 'transactions', 'wallets', 'plan', 'reports', 'more'])
 function parseAppHashRoute() {
   const raw = String(location.hash || '').replace(/^#/, '')
   if (!raw) return { page: '', params: new URLSearchParams() }
@@ -1585,7 +1585,7 @@ const App = {
     }
     actions.append(
       makeButton('ส่งออกข้อมูล', 'cm-btn sm', () => App.exportData?.()),
-      makeButton('ไปกู้คืน backup', 'cm-btn ghost sm', () => { S.moreTab = 'settings'; App.showPage?.('more') }),
+      makeButton('ไปกู้คืน backup', 'cm-btn ghost sm', () => App.showPage?.('more')),
       makeButton('รีเซ็ตชุดข้อมูล', 'cm-btn danger-soft sm', () => App.resetData?.()),
     )
     notice.append(title, detail, actions)
@@ -1714,7 +1714,7 @@ const App = {
     const current = APP_ROUTE_PAGES.has(page) ? page : 'dashboard'
     const isDashboard = current === 'dashboard'
     const isTransactions = current === 'transactions'
-    // The + button is part of the tab bar: the same on all five tabs, so
+    // The + button is part of the tab bar: the same on every page, so
     // nothing here (or anywhere else) shows or hides it.
     document.body.classList.toggle('is-dashboard', isDashboard)
     document.body.classList.toggle('is-transactions', isTransactions)
@@ -1771,17 +1771,43 @@ const App = {
         : []
     return `${page}|${App._renderRevision}|${JSON.stringify(filters)}`
   },
+  // Settings (route "more") sits behind the avatar, not in the tab bar. It
+  // remembers the tab it was opened from: that tab stays lit, and Back (the
+  // button or the browser gesture) returns to it.
+  _settingsFrom: 'dashboard',
+  _navTab(page = S.page) { return page === 'more' ? App._settingsFrom : page },
+  _trackSettingsPage(from, to) {
+    if (to === 'more' && from !== 'more') {
+      App._settingsFrom = from
+      App._settingsLayer = !!App._backLayers
+      App._backLayers?.push()
+      const box = document.getElementById('more-content')
+      if (box) box.scrollTop = 0
+    } else if (to !== 'more' && App._settingsLayer) {
+      App._settingsLayer = false
+      App._backLayers?.pop()
+    }
+  },
+  closeSettings() { App.showPage(App._settingsFrom) },
+  // The avatar in every tab header. The demo has no account, so it gets a plain button.
+  _avatarSlot() {
+    return window.MTAuthSync?.accountMenuHtml
+      ? `<span class="mt-account-slot">${window.MTAuthSync.accountMenuHtml()}</span>`
+      : `<button type="button" class="wallet-head-btn" aria-label="บัญชีและตั้งค่า" onclick="App.showPage('more')">${window.MTIcons?.glyph('menu', 22) || ''}</button>`
+  },
   showPage(page) {
     page = APP_ROUTE_PAGES.has(page) ? page : 'dashboard'
     // Leaving the page settles a pending undo; its bar would follow otherwise (P1-14).
     if (page !== S.page) App._commitPendingUndo?.()
+    App._trackSettingsPage(S.page, page)
     S.page = page
-    try { localStorage.setItem('mt_last_page', page) } catch (_) {}
+    // The app never reopens on the settings page.
+    try { if (page !== 'more') localStorage.setItem('mt_last_page', page) } catch (_) {}
     if (!App._suppressHashRoute) writeAppHashRoute(page)
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'))
     document.getElementById('page-' + page)?.classList.add('active')
     document.querySelectorAll('.nav-btn[data-tab]').forEach(b => {
-      b.classList.toggle('active', b.dataset.tab === page)
+      b.classList.toggle('active', b.dataset.tab === App._navTab(page))
       if (b.dataset.tab === page) b.setAttribute('aria-current', 'page')
       else b.removeAttribute('aria-current')
     })
@@ -1799,6 +1825,7 @@ const App = {
       dashboard:    App.renderDashboard,
       transactions: App.renderTransactions,
       wallets:      App.renderWallets,
+      plan:         App.renderPlan,
       reports:      App.renderReports,
       more:         App.renderMore,
     }
@@ -1807,7 +1834,7 @@ const App = {
   },
 
   // Page renderers are defined in the feature blocks below:
-  // dashboard / transactions / wallets / reports / more
+  // dashboard / transactions / wallets / plan / reports / more (settings)
 
   toggleDark() {
     App.setThemeMode(effectiveDarkMode() ? 'light' : 'dark')
@@ -2328,12 +2355,13 @@ function setupServiceWorkerUpdates() {
       wallets: 'wallets',
       creditCards: 'wallets',
       reports: 'reports',
+      plan: 'plan',
       more: 'more',
-      upcomingBills: 'more',
-      goals: 'more',
-      recurring: 'more',
-      budgets: 'more',
-      privileges: 'more',
+      upcomingBills: 'plan',
+      goals: 'plan',
+      recurring: 'plan',
+      budgets: 'plan',
+      privileges: 'wallets',
       open: 'dashboard',
     }
     const page = pageMap[route] || 'dashboard'
@@ -2533,7 +2561,7 @@ function init() {
   } else {
     try {
       const lastPage = localStorage.getItem('mt_last_page')
-      if (APP_ROUTE_PAGES.has(lastPage)) S.page = lastPage
+      if (lastPage !== 'more' && APP_ROUTE_PAGES.has(lastPage)) S.page = lastPage
     } catch (_) {}
   }
 
@@ -2647,20 +2675,16 @@ function init() {
     btn.dataset.bound = '1'
     btn.addEventListener('click', () => {
       const tab = btn.dataset.tab
-      if (tab === 'more') {
-        const now = Date.now()
-        const prev = App._moreNavTapMeta || { count: 0, at: 0 }
-        const count = now - Number(prev.at || 0) < 2500 ? Number(prev.count || 0) + 1 : 1
-        App._moreNavTapMeta = { count, at: now }
-        // Five quick taps (not three) and a confirm before the cache goes (P2-6).
-        if (count >= 5) {
-          App._moreNavTapMeta = { count: 0, at: 0 }
-          try { navigator.vibrate?.(20) } catch (_) {}
-          App.resetAppCache?.()
-          return
-        }
-      } else {
-        App._moreNavTapMeta = { count: 0, at: 0 }
+      const now = Date.now()
+      const prev = App._navTapMeta || { tab: '', count: 0, at: 0 }
+      const count = prev.tab === tab && now - prev.at < 2500 ? prev.count + 1 : 1
+      App._navTapMeta = { tab, count, at: now }
+      // Five quick taps on one tab (not three) and a confirm before the cache goes (P2-6).
+      if (count >= 5) {
+        App._navTapMeta = null
+        try { navigator.vibrate?.(20) } catch (_) {}
+        App.resetAppCache?.()
+        return
       }
       App.showPage(tab)
     })
@@ -4089,7 +4113,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     if (nav) {
       nav.querySelectorAll('.nav-fab-space').forEach(el => el.remove())
       nav.querySelectorAll('.nav-btn[data-tab]').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.tab === S.page)
+        btn.classList.toggle('active', btn.dataset.tab === App._navTab())
       })
     }
   }
@@ -5615,8 +5639,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         <div class="home-greet"><div class="home-hi">${ESC(d.greet)}${window.MTAuthSync ? '' : `<span id="mt-offline-dot" class="mt-offline-dot home-offline"${S._isOffline ? '' : ' hidden'}>ออฟไลน์</span>`}</div><div class="cm-caption">${ESC(dateText)}</div></div>
         <div class="home-head-actions">
           <button type="button" class="home-head-btn" onclick="App.openAskMyMoney&&App.openAskMyMoney()" aria-label="ถามเรื่องเงิน">${I.glyph('sparkle', 22)}</button>
-          <button type="button" class="home-head-btn" onclick="App.openUpcomingScreen()" aria-label="รายการที่จะถึง">${I.glyph('bell', 22)}</button>
-          ${window.MTAuthSync ? `<span class="mt-account-slot">${window.MTAuthSync.accountMenuHtml()}</span>` : ''}
+          ${App._avatarSlot()}
         </div>
       </header>
       ${window.MTAuthSync ? `<div id="mt-sync-strip" role="status">${window.MTAuthSync.syncStripHtml()}</div>` : ''}
@@ -7919,7 +7942,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const view = S.rptView
     const monthSeg = RPT_CURRENT_STATE.has(view) ? '' : `<div class="cm-seg scroll rpt-month-seg" role="group" aria-label="เลือกเดือน">${Calc.getMonths(36).map(m => `<button type="button" aria-pressed="${m === S.rptMonth}" onclick="App.setRptMonth(${MTSafeRender.jsArg(m)})">${esc(Calc.monthLabel(m))}</button>`).join('')}</div>`
     return `<header class="rpt-head">
-      <h1 class="cm-title">รายงาน</h1>
+      <div class="page-title-row"><h1 class="cm-title">รายงาน</h1>${App._avatarSlot()}</div>
       ${monthSeg}
       <div class="cm-seg scroll rpt-view-seg" role="group" aria-label="มุมมองรายงาน">${views.map(([v, l]) => `<button type="button" data-view="${esc(v)}" aria-pressed="${v === view}" onclick="App.setRptView(${MTSafeRender.jsArg(v)})">${esc(String(l).replace(/\p{Extended_Pictographic}️?\s*/gu, ''))}</button>`).join('')}</div>
     </header>`
@@ -9063,8 +9086,8 @@ App._pickMerchant = function(name, opts = {}) {
     const I = window.MTIcons
     // Seek search (spec §4.2): a round button beside the filter grows into the field over the title.
     const seeking = Boolean(S.txSeekOpen || S.txSearch)
-    header.innerHTML = `<div class="tx-calm-head"><div class="tx-calm-titlebar tx-seek${seeking ? ' is-open' : ''}"><h1 class="cm-title">รายการ</h1>
-        <div class="search-field-wrap cm-search tx-compact-search"><button type="button" class="tx-seek-btn" aria-label="ค้นหารายการ" aria-expanded="${seeking}" aria-controls="tx-search" onclick="App.openTxSeek()">${I.glyph('search', 20)}</button><input class="cm-input" id="tx-search" type="search" autocomplete="off" enterkeyhint="search" placeholder="ค้นหารายการ ร้านค้า หมวด จำนวนเงิน" aria-label="ค้นหารายการ ร้านค้า หมวด จำนวนเงิน" value="${esc(S.txSearch || '')}"${seeking ? '' : ' tabindex="-1"'}><button type="button" class="search-clear-btn mt-search-clear" aria-label="ปิดการค้นหา"${seeking ? '' : ' hidden'}>${I.glyph('x', 18)}</button></div><button type="button" class="tx-head-btn tx-filter-toggle${S.txFilterOpen ? ' is-on' : ''}" aria-expanded="${Boolean(S.txFilterOpen)}" aria-label="ตัวกรอง${activeCount ? ` ${activeCount} รายการ` : ''}" onclick="App.toggleTxFilterPanel()">${I.glyph('filter', 20)}<span class="tx-filter-count"${activeCount ? '' : ' hidden'}>${activeCount || ''}</span></button></div></div>`
+    header.innerHTML = `<div class="tx-calm-head"><div class="tx-title-row"><div class="tx-calm-titlebar tx-seek${seeking ? ' is-open' : ''}"><h1 class="cm-title">รายการ</h1>
+        <div class="search-field-wrap cm-search tx-compact-search"><button type="button" class="tx-seek-btn" aria-label="ค้นหารายการ" aria-expanded="${seeking}" aria-controls="tx-search" onclick="App.openTxSeek()">${I.glyph('search', 20)}</button><input class="cm-input" id="tx-search" type="search" autocomplete="off" enterkeyhint="search" placeholder="ค้นหารายการ ร้านค้า หมวด จำนวนเงิน" aria-label="ค้นหารายการ ร้านค้า หมวด จำนวนเงิน" value="${esc(S.txSearch || '')}"${seeking ? '' : ' tabindex="-1"'}><button type="button" class="search-clear-btn mt-search-clear" aria-label="ปิดการค้นหา"${seeking ? '' : ' hidden'}>${I.glyph('x', 18)}</button></div><button type="button" class="tx-head-btn tx-filter-toggle${S.txFilterOpen ? ' is-on' : ''}" aria-expanded="${Boolean(S.txFilterOpen)}" aria-label="ตัวกรอง${activeCount ? ` ${activeCount} รายการ` : ''}" onclick="App.toggleTxFilterPanel()">${I.glyph('filter', 20)}<span class="tx-filter-count"${activeCount ? '' : ' hidden'}>${activeCount || ''}</span></button></div>${App._avatarSlot()}</div></div>`
     const search = document.getElementById('tx-search')
     const searchClear = header.querySelector('.mt-search-clear')
     if (search) search.oninput = e => {
@@ -16780,6 +16803,9 @@ App._pickMerchant = function(name, opts = {}) {
         + (invests.length ? '' : '<p class="cm-caption wallet-invest-hint">เพิ่มทองหรือเงินฝากต่างประเทศเพื่อดูราคาอ้างอิง</p>') + goldNote)
     }
 
+    // What belongs to the cards but is not a wallet: points, benefits, shared limits, installments.
+    if (!reorder && (seg === 'all' || seg === 'card')) groups.push(App._moreCardSections().map(App._moreSectionHtml).join(''))
+
     // Asset/liability bar: one segment per positive wallet in its dot colour,
     // then liabilities. Values are hidden with the rest of the money.
     const valued = [...assets, ...invests].map(w => ({ w, v: Math.max(0, Number(App._walletValueTHB ? App._walletValueTHB(w) : w.balance) || 0) })).filter(x => x.v > 0)
@@ -16792,7 +16818,8 @@ App._pickMerchant = function(name, opts = {}) {
     const actions = reorder
       ? `<button type="button" class="cm-btn sm" onclick="App._toggleWalletReorder()">เสร็จ</button>`
       : `<button type="button" class="wallet-head-btn" aria-label="เพิ่มกระเป๋า" onclick="App.openWalletForm(null)">${I.glyph('plus', 20)}</button>
-         <button type="button" class="wallet-head-btn" aria-label="ตัวเลือกกระเป๋าเงิน" aria-haspopup="dialog" onclick="App.openWalletsMenu()">${I.glyph('dots', 20)}</button>`
+         <button type="button" class="wallet-head-btn" aria-label="ตัวเลือกกระเป๋าเงิน" aria-haspopup="dialog" onclick="App.openWalletsMenu()">${I.glyph('dots', 20)}</button>
+         ${App._avatarSlot()}`
 
     content.innerHTML = `<div class="wallets-calm${reorder ? ' is-reordering' : ''}">
       <div class="wallets-calm-head">
@@ -20527,7 +20554,7 @@ App._pickMerchant = function(name, opts = {}) {
     return diff <= 3 ? 'soon' : 'planned'
   }
 
-  function upcomingRowCalm(row) {
+  function upcomingRowCalm(row, { showDate = false } = {}) {
     const I = window.MTIcons
     const tile = row.type === 'recurring' || row.type === 'goal'
       ? I.iconFor({ icon: row.icon }, UPCOMING_KIND_TILE[row.type])
@@ -20536,7 +20563,10 @@ App._pickMerchant = function(name, opts = {}) {
     const wallet = (S.wallets || []).find(w => w.id === (row.walletId || row.toWalletId))
     const kind = upcomingDotKind(row)
     const badge = kind === 'overdue' ? '<span class="cm-badge expense">เลยกำหนด</span>' : ''
-    const sub = [UPCOMING_KIND_LABEL[row.type] || '', wallet?.name || ''].filter(Boolean).join(' · ')
+    const about = showDate
+      ? [upcomingDayText(row.date), String(row.title).includes(wallet?.name) ? '' : wallet?.name]
+      : [UPCOMING_KIND_LABEL[row.type], wallet?.name]
+    const sub = about.filter(Boolean).join(' · ')
     const openCycle = row.type === 'credit_due' && row.openCycle ? '<div class="cm-row-sub">รอบนี้ยังไม่ปิด ยอดอาจเพิ่มขึ้น</div>' : ''
     const credit = openCycle + (row.type === 'credit_due' && row.plannedAmount > 0
       ? `<div class="cm-row-sub">ตั้งชำระแล้ว ${fmtHidden(row.plannedAmount)}${row.plannedAfterDue ? ' (หลังครบกำหนด)' : ''} · ยังไม่ได้ตั้ง ${fmtHidden(row.unplannedAmount)}</div>` : '')
@@ -20618,14 +20648,14 @@ App._pickMerchant = function(name, opts = {}) {
     const todayBtn = isTodayView ? '' : '<button type="button" class="cm-chip upcoming-cal-today" onclick="App._upcomingCalToday()">วันนี้</button>'
     const monthDays = Object.keys(byDay).filter(key => key.slice(0, 7) === month && !(key < t && byDay[key].every(row => upcomingDotKind(row) === 'overdue'))).sort()
     const listBody = monthDays.length
-      ? monthDays.map(key => `<div class="cm-label"><span>${esc(dayLabelOf(key))}</span><span>${byDay[key].length} รายการ</span></div><div class="cm-card">${byDay[key].map(upcomingRowCalm).join('')}</div>`).join('')
+      ? monthDays.map(key => `<div class="cm-label"><span>${esc(dayLabelOf(key))}</span><span>${byDay[key].length} รายการ</span></div><div class="cm-card">${byDay[key].map(row => upcomingRowCalm(row)).join('')}</div>`).join('')
       : '<p class="cm-caption upcoming-day-empty">ไม่มีรายการในเดือนนี้</p>'
     const overdueAll = rows.filter(row => upcomingDotKind(row) === 'overdue')
     const calendarBody = `<div class="upcoming-cal-grid" role="group" aria-label="${esc(`${TH_MONTHS[m - 1]} ${y + 543}`)}">${dow}${cells.join('')}</div>
         <div class="upcoming-cal-legend">${legend}</div>
-        ${overdue.length ? `<div class="cm-label"><span>เลยกำหนด</span><span>${overdue.length} รายการ</span></div><div class="cm-card">${overdue.map(upcomingRowCalm).join('')}</div>` : ''}
+        ${overdue.length ? `<div class="cm-label"><span>เลยกำหนด</span><span>${overdue.length} รายการ</span></div><div class="cm-card">${overdue.map(row => upcomingRowCalm(row)).join('')}</div>` : ''}
         <div class="cm-label"><span>${esc(dayLabel)}</span></div>
-        ${dayRows.length ? `<div class="cm-card">${dayRows.map(upcomingRowCalm).join('')}</div>` : '<p class="cm-caption upcoming-day-empty">ไม่มีรายการในวันนี้</p>'}`
+        ${dayRows.length ? `<div class="cm-card">${dayRows.map(row => upcomingRowCalm(row)).join('')}</div>` : '<p class="cm-caption upcoming-day-empty">ไม่มีรายการในวันนี้</p>'}`
     App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>ปฏิทินบิล</h2></div>
       <div class="sub-scroll upcoming-calm">
         <div class="cm-seg upcoming-cal-view" role="group" aria-label="มุมมอง">${seg}</div>
@@ -20636,7 +20666,7 @@ App._pickMerchant = function(name, opts = {}) {
           <button type="button" class="upcoming-cal-nav" aria-label="เดือนถัดไป" onclick="App._upcomingCalShift(1)">${I.glyph('chevR', 20)}</button>
         </div>
         ${view === 'list'
-          ? `${overdueAll.length ? `<div class="cm-label"><span>เลยกำหนด</span><span>${overdueAll.length} รายการ</span></div><div class="cm-card">${overdueAll.map(upcomingRowCalm).join('')}</div>` : ''}${listBody}`
+          ? `${overdueAll.length ? `<div class="cm-label"><span>เลยกำหนด</span><span>${overdueAll.length} รายการ</span></div><div class="cm-card">${overdueAll.map(row => upcomingRowCalm(row)).join('')}</div>` : ''}${listBody}`
           : calendarBody}
         <p class="cm-caption upcoming-cal-total">เงินที่ต้องเตรียมใน 90 วัน ${fmtHidden(App.getUpcomingCashRequirement(next90))}</p>
       </div>`, { animate })
@@ -20648,6 +20678,94 @@ App._pickMerchant = function(name, opts = {}) {
     S.upcomingCalDay = today()
     return openUpcomingCalm()
   }
+  function upcomingDayText(date) {
+    const diff = dateDiffDays(date, today())
+    if (diff === 0) return 'วันนี้'
+    if (diff === 1) return 'พรุ่งนี้'
+    const d = new Date(`${date}T00:00:00`)
+    return `${d.getDate()} ${TH_MON_SHORT[d.getMonth()]}`
+  }
+
+  // ── วางแผน tab (docs/UI_DESIGN_SPEC.md §4.8) ─────────────────────────
+  // What has to be paid, then budgets, goals and the other planning tools.
+  // The figure is the sum of the same rows the bill calendar lists.
+  const PLAN_ROWS = 4
+  const planSection = (key, title, body, action = '', onclick = '') => `<section class="plan-sec" data-plan-sec="${key}">
+      <div class="home-sec-head"><h3>${esc(title)}</h3>${action ? `<button type="button" class="cm-btn text sm" onclick="${onclick}">${esc(action)}</button>` : ''}</div>
+      ${body}</section>`
+  const planEmpty = (text, action, onclick) => `<div class="cm-card pad plan-empty"><span class="cm-row-sub">${esc(text)}</span><button type="button" class="cm-btn ghost sm" onclick="${onclick}">${esc(action)}</button></div>`
+
+  function planDueParts() {
+    const t = today()
+    const rows = App.getUpcomingItems(30, { includeOpen: true })
+    const need = App.getUpcomingCashRequirement(rows)
+    const late = App.getUpcomingCashRequirement(rows.filter(row => String(row.date) < t))
+    const income = rows.filter(row => row.cashflowKind === 'income').reduce((sum, row) => sum + Number(row.amount || 0), 0)
+    // Goals have their own section; a daily item shows once, not four times.
+    const seen = new Set()
+    const list = rows.filter(row => {
+      if (row.type === 'goal') return false
+      if (!row.recurringId) return true
+      return !seen.has(row.recurringId) && seen.add(row.recurringId)
+    })
+    const note = [late > 0 ? `รวมที่เลยกำหนด ${fmtHidden(late)}` : '', income > 0 ? `รายรับที่จะเข้า ${fmtHidden(income)}` : ''].filter(Boolean).join(' · ')
+    // Several late rows fold into one, so what is coming still shows.
+    const overdue = list.filter(row => upcomingDotKind(row) === 'overdue')
+    const fold = overdue.length > 1 ? { count: overdue.length, amount: late } : null
+    return { need, note: note || (need > 0 ? 'รวมบิล รายการประจำ และยอดบัตร' : 'ไม่มียอดที่ต้องเตรียม'), fold, list: fold ? list.filter(row => !overdue.includes(row)) : list }
+  }
+
+  function planUpcoming({ fold, list }) {
+    if (!fold && !list.length) return '<p class="cm-caption plan-none">ไม่มีรายการใน 30 วันข้างหน้า</p>'
+    const late = fold ? `<button type="button" class="cm-row plan-late" onclick="App.openUpcomingScreen()">${window.MTIcons.tile('warn')}<span class="cm-row-main"><span class="cm-row-title">เลยกำหนด ${fold.count} รายการ</span><span class="cm-row-sub">แตะเพื่อดูและจ่ายทีละรายการ</span></span><span class="cm-row-value cm-out">${fmtHidden(fold.amount)}</span><span class="cm-chev">${window.MTIcons.glyph('chevR', 18)}</span></button>` : ''
+    return `<div class="cm-card">${late}${list.slice(0, PLAN_ROWS).map(row => upcomingRowCalm(row, { showDate: true })).join('')}</div>`
+  }
+
+  function planBudgets() {
+    const rows = Calc.getBudgetProgress(S.transactions, S.budgets, S.categories, today().slice(0, 7))
+      .filter(b => Number(b.monthlyLimit) > 0)
+      .sort((a, b) => Number(b.rawPct) - Number(a.rawPct))
+    if (!rows.length) return planEmpty('ตั้งวงเงินต่อหมวดเพื่อดูว่าเหลือใช้เท่าไร', 'ตั้งงบ', 'App.openBudgetScreen()')
+    return `<div class="cm-card pad plan-budgets">${rows.slice(0, 3).map(b => {
+      const pct = Math.round(Number(b.rawPct) || 0)
+      const left = Number(b.monthlyLimit) - Number(b.spent)
+      return `<div class="plan-budget"><span>${esc(b.label)}</span><b class="cm-num${b.over ? ' cm-out' : ''}">${b.over ? 'เกิน' : 'เหลือ'} ${fmtHidden(Math.abs(left))}</b>
+        <div class="cm-meter ${b.over ? 'over' : pct > 80 ? 'warn' : 'ok'}" role="progressbar" aria-label="${esc(b.label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, pct)}" aria-valuetext="ใช้ไป ${pct}% ของงบ"><i style="--v:${Math.min(100, pct)}%"></i></div></div>`
+    }).join('')}</div>`
+  }
+
+  function planGoals(goals) {
+    if (!goals.length) return planEmpty('ตั้งเป้าแล้วแอปจะบอกว่าต้องออมเดือนละเท่าไร', 'ตั้งเป้าหมาย', 'App.openGoalsScreen()')
+    return `<div class="cm-card">${goals.slice(0, 3).map(g => {
+      const p = App.getGoalProgress(g)
+      const pct = Math.max(0, Math.min(100, p.pct))
+      const by = g.targetDate ? `ภายใน ${goalMonthYear(g.targetDate)}` : `เหลือ ${fmtHidden(p.remaining)}`
+      return `<button type="button" class="cm-row plan-goal" onclick="App.openGoalsScreen()">${goalTileCalm(g)}<span class="cm-row-main"><span class="cm-row-title">${esc(g.name)}</span><span class="cm-meter ink" aria-hidden="true"><i style="--v:${pct}%"></i></span><span class="cm-row-sub">${esc(by)}</span></span><span class="cm-row-value">${Math.round(pct)}%</span></button>`
+    }).join('')}</div>`
+  }
+
+  App.renderPlan = function() {
+    const content = document.getElementById('plan-content')
+    if (!content) return
+    ensureGoalsState()
+    const due = planDueParts()
+    const goals = (S.goals || []).filter(g => g.status === 'active')
+    const tools = App._morePlanSections()
+    const rowsCard = list => `<div class="cm-card more-card">${list.map(App._moreRowHtml).join('')}</div>`
+    const dueTools = tools.find(sec => sec.key === 'due')
+    content.innerHTML = `<div class="plan-calm">
+      <div class="page-title-row"><h1 class="cm-title">วางแผน</h1>${App._avatarSlot()}</div>
+      <div class="plan-due"><span class="cm-caption">ต้องจ่ายใน 30 วัน</span>
+        <div class="cm-hero md">${fmtHidden(due.need).replace('฿', '<span class="cm-baht">฿</span>')}</div>
+        <span class="cm-caption">${esc(due.note)}</span></div>
+      ${planSection('upcoming', 'ที่กำลังจะถึง', `${planUpcoming(due)}${rowsCard(dueTools.rows.filter(r => !r.onPlan))}`, 'ปฏิทิน', 'App.openUpcomingScreen()')}
+      ${planSection('budget', 'งบเดือนนี้', planBudgets(), 'จัดการงบ', 'App.openBudgetScreen()')}
+      ${planSection('goals', 'เป้าหมาย', planGoals(goals), 'ดูทั้งหมด', 'App.openGoalsScreen()')}
+      ${tools.filter(sec => sec.key !== 'due').map(sec => planSection(sec.key, sec.title, rowsCard(sec.rows))).join('')}
+    </div>`
+    App._headerB('page-plan', { title: 'วางแผน', figure: () => fmtHidden(planDueParts().need) })
+  }
+
   // Repaint in place: same month, same picked day, no slide-in.
   App._refreshUpcomingScreen = function() { return openUpcomingCalm(false) }
 
@@ -21804,7 +21922,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   function persistPrivilegesAndRefresh(keepScreen = true) {
     persist()
     if (S.page === 'dashboard') App.renderDashboard?.()
-    if (S.page === 'more') App.renderMore?.()
+    if (['wallets', 'more'].includes(S.page)) App.render()
     if (keepScreen) App.openPrivilegesScreen(S.privilegesFilter || 'active', S.privilegeSearch || '', false)
   }
 
@@ -25585,32 +25703,27 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     App.openDemoApp()
   }
 
-  // ── 2. More tab: 3-tab strip ─────────────────────────────────────────
-
-  App._setMoreTab = function (tab) {
-    S.moreTab = tab
-    const content = document.getElementById('more-content')
-    if (!content) return
-    content.querySelectorAll('.more-tab-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.tab === tab)
-      btn.setAttribute('aria-pressed', btn.dataset.tab === tab ? 'true' : 'false')
-    })
-    content.querySelectorAll('.more-tab-pane').forEach(pane => {
-      pane.style.display = pane.dataset.pane === tab ? '' : 'none'
-    })
+  // ── Settings behind the avatar (docs/UI_DESIGN_SPEC.md §4.8) ──────────
+  // The old "เพิ่มเติม" tab had 41 rows. Each one now lives where it is used:
+  // card rows under กระเป๋า, planning rows in the วางแผน tab, the rest here.
+  // Search on this page still finds every one of them by its old name.
+  App._moreCardSections = function () {
+    const activePrivCount = App.getPrivilegesSummary().activeCount
+    return [{ key: 'cards', title: 'คะแนนและสิทธิ์บัตร', rows: [
+      { icon: 'star', label: 'บัญชีคะแนนบัตรเครดิต', onclick: 'App.openRewardLedgerScreen()' },
+      { icon: 'cashback', label: 'รวมสิทธิประโยชน์บัตรเครดิต', value: `${(S.ccBenefitRules || []).filter(r => r.active !== false).length} สิทธิ์`, onclick: 'App.openCCBenefitOverviewScreen()' },
+      { icon: 'privilege', label: 'สิทธิพิเศษ', value: `${activePrivCount} สิทธิ์`, onclick: "App.openPrivilegesScreen('active')" },
+      { icon: 'installment', label: 'ศูนย์ผ่อนชำระ', onclick: 'App.openInstallmentCenter()' },
+      { icon: 'layers', label: 'กลุ่มวงเงินร่วม', value: `${(S.creditLimitGroups || []).length} กลุ่ม`, onclick: 'App.openCreditLimitGroupScreen()' }
+    ] }]
   }
 
-  // ── More tab · Calm Minimal (docs/UI_DESIGN_SPEC.md §4.8) ─────────────
-  // Rendered instead of the legacy markup while the `.ui-v2` flag is on.
-  // Every entry of the legacy screen is kept with the same action; only the
-  // presentation changes (cm- rows, 2.5D icons, no emoji). The accent picker
-  // is left out because Calm Minimal uses a single --primary.
-  App._moreCalmSections = function () {
+  // `onPlan` rows already have a section of their own on the plan page
+  // (App.renderPlan); they are listed here so search still finds them.
+  App._morePlanSections = function () {
     const budgetCount = (S.budgets || []).length + (S.incomeBudgets || []).length
-    const activePrivCount = App.getPrivilegesSummary().activeCount
-    const lockStatus = window.MTAppLock?.status?.() || { supported: false, enabled: false, lockOnBackground: true }
     const brief = App.getCachedFinanceBrief?.()
-    if (!brief) App.scheduleFinanceBriefRefresh?.('more-render')
+    if (!brief) App.scheduleFinanceBriefRefresh?.('plan-render')
     const lifePlanCount = FinanceIntelligence.loadLifePlans().length
     const actionCount = FinanceIntelligence.loadActionLog().length
     const splitBillCount = (() => { try { return SbStore.loadBills().length } catch (_) { return 0 } })()
@@ -25620,81 +25733,68 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const fmtLoan = typeof moneyFmt === 'function' ? moneyFmt(total) : Calc.fmt(total)
       return list.length ? `${list.length} ราย · ${fmtLoan}` : ''
     })()
-    const channels = (S.settings?.customChannels || []).length
+    return [
+      { key: 'due', title: 'บิลและงบ', rows: [
+        { icon: 'clipboard', label: 'รายการรอจ่าย', value: `${(S.upcomingBills || []).filter(b => b.status === 'pending').length} รอจ่าย`, onclick: 'App.openUpcomingBillsScreen()' },
+        { icon: 'recurring', label: 'รายการประจำ', value: `${(S.recurring || []).length} รายการ`, onclick: 'App.openRecurringScreen()' },
+        { icon: 'calendar', label: 'ปฏิทินบิล / รายการที่จะถึง', onPlan: true, onclick: 'App.openUpcomingScreen()' },
+        { icon: 'budget', label: 'งบประมาณรายรับ/รายจ่าย', value: budgetCount ? `${budgetCount} หมวด` : 'ยังไม่ตั้ง', onPlan: true, onclick: 'App.openBudgetScreen()' },
+        { icon: 'target', label: 'เป้าหมายการเงิน', value: `${(S.goals || []).filter(g => g.status !== 'archived').length} เป้าหมาย`, onPlan: true, onclick: 'App.openGoalsScreen()' }
+      ] },
+      { key: 'future', title: 'วางแผนอนาคต', rows: [
+        { icon: 'compass', label: 'แผนอนาคตของคุณ', value: `${lifePlanCount} แผน`, onclick: 'App.openLifePlanning()' },
+        { icon: 'flask', label: 'ลองและเทียบแผน', desc: 'ลองดู · เทียบกัน · แนะให้ · เป้าหมาย', onclick: 'App.openPlanningLab()' }
+      ] },
+      { key: 'people', title: 'เงินกับคนอื่น', rows: [
+        { icon: 'split', label: 'หารบิล', value: splitBillCount ? `${splitBillCount} บิล` : '', onclick: "App.ensureFeatureAndCall('advanced','openSplitBillScreen')" },
+        { icon: 'loan', label: 'ให้ยืมเงิน', value: loans, onclick: "App.ensureFeatureAndCall('advanced','openLoansScreen')" },
+        { icon: 'people', label: 'เงินที่แชร์กับคนอื่น', onclick: 'App.openSharedFinanceDashboard()' }
+      ] },
+      { key: 'insight', title: 'สรุปและผู้ช่วย', rows: [
+        { id: 'finance-summary-row', icon: 'summary', label: 'ภาพรวมการเงิน', desc: brief?.headline || 'กำลังอัปเดต', value: brief?.alerts?.length ? `${brief.alerts.length} เรื่อง` : '', keepValue: true, onclick: 'App.openFinanceSummary()' },
+        { icon: 'chat', label: 'ถามได้เลย', desc: 'ถามเรื่องการเงินของคุณ', onclick: 'App.openAskMyMoney()' },
+        { icon: 'memory', label: 'ประวัติย้อนหลัง', desc: 'เทรนด์รายจ่ายรายเดือน', onclick: 'App.openFeatureHistory()' },
+        { icon: 'sparkle', label: 'ผู้ช่วยส่วนตัว', desc: 'ปรับสไตล์ผู้ช่วย + ดูประวัติที่ทำ', value: actionCount ? `${actionCount}` : '', onclick: 'App.openCoachingHub()' }
+      ] }
+    ]
+  }
 
-    return {
-      card: [
-        { title: 'บัตรและสิทธิ์', rows: [
-          { icon: 'privilege', label: 'สิทธิพิเศษ', value: `${activePrivCount} สิทธิ์`, onclick: "App.openPrivilegesScreen('active')" },
-          { icon: 'star', label: 'บัญชีคะแนนบัตรเครดิต', onclick: 'App.openRewardLedgerScreen()' },
-          { icon: 'cashback', label: 'รวมสิทธิประโยชน์บัตรเครดิต', value: `${(S.ccBenefitRules || []).filter(r => r.active !== false).length} สิทธิ์`, onclick: 'App.openCCBenefitOverviewScreen()' },
-          { icon: 'layers', label: 'กลุ่มวงเงินร่วม', value: `${(S.creditLimitGroups || []).length} กลุ่ม`, onclick: 'App.openCreditLimitGroupScreen()' },
-          { icon: 'installment', label: 'ศูนย์ผ่อนชำระ', onclick: 'App.openInstallmentCenter()' }
-        ] }
-      ],
-      plan: [
-        { title: 'สรุปของฉัน', rows: [
-          { id: 'finance-summary-row', icon: 'summary', label: 'ภาพรวมการเงิน', desc: brief?.headline || 'กำลังอัปเดต', value: brief?.alerts?.length ? `${brief.alerts.length} เรื่อง` : '', keepValue: true, onclick: 'App.openFinanceSummary()' }
-        ] },
-        { title: 'ควบคุมเงินเดือนนี้', rows: [
-          { icon: 'budget', label: 'งบประมาณรายรับ/รายจ่าย', value: budgetCount ? `${budgetCount} หมวด` : 'ยังไม่ตั้ง', onclick: 'App.openBudgetScreen()' },
-          { icon: 'clipboard', label: 'รายการรอจ่าย', value: `${(S.upcomingBills || []).filter(b => b.status === 'pending').length} รอจ่าย`, onclick: 'App.openUpcomingBillsScreen()' },
-          { icon: 'recurring', label: 'รายการประจำ', value: `${(S.recurring || []).length} รายการ`, onclick: 'App.openRecurringScreen()' },
-          { icon: 'calendar', label: 'ปฏิทินบิล / รายการที่จะถึง', onclick: 'App.openUpcomingScreen()' }
-        ] },
-        { title: 'วางแผนอนาคต', rows: [
-          { icon: 'target', label: 'เป้าหมายการเงิน', value: `${(S.goals || []).filter(g => g.status !== 'archived').length} เป้าหมาย`, onclick: 'App.openGoalsScreen()' },
-          { icon: 'compass', label: 'แผนอนาคตของคุณ', value: `${lifePlanCount} แผน`, onclick: 'App.openLifePlanning()' },
-          { icon: 'flask', label: 'ลองและเทียบแผน', desc: 'ลองดู · เทียบกัน · แนะให้ · เป้าหมาย', onclick: 'App.openPlanningLab()' }
-        ] },
-        { title: 'เข้าใจพฤติกรรม', rows: [
-          { icon: 'chat', label: 'ถามได้เลย', desc: 'ถามเรื่องการเงินของคุณ', onclick: 'App.openAskMyMoney()' },
-          { icon: 'memory', label: 'ประวัติย้อนหลัง', desc: 'เทรนด์รายจ่ายรายเดือน', onclick: 'App.openFeatureHistory()' }
-        ] },
-        { title: 'เงินร่วมกัน', rows: [
-          { icon: 'split', label: 'หารบิล', value: splitBillCount ? `${splitBillCount} บิล` : '', onclick: "App.ensureFeatureAndCall('advanced','openSplitBillScreen')" },
-          { icon: 'people', label: 'เงินที่แชร์กับคนอื่น', onclick: 'App.openSharedFinanceDashboard()' },
-          { icon: 'loan', label: 'ให้ยืมเงิน', value: loans, onclick: "App.ensureFeatureAndCall('advanced','openLoansScreen')" }
-        ] },
-        { title: 'ผู้ช่วยส่วนตัว', rows: [
-          { icon: 'sparkle', label: 'ผู้ช่วยส่วนตัว', desc: 'ปรับสไตล์ผู้ช่วย + ดูประวัติที่ทำ', value: actionCount ? `${actionCount}` : '', onclick: 'App.openCoachingHub()' }
-        ] }
-      ],
-      settings: [
-        { title: 'ทั่วไป', rows: [
-          { icon: 'moon', label: 'รูปลักษณ์', keywords: 'appearance theme dark mode โหมดมืด ธีม การแสดงผล', value: App._themeModeLabel(themeMode()), onclick: 'App.openAppearanceScreen()' },
-          { icon: 'bell', label: 'เสียงตอบสนอง', keywords: 'sound sounds เสียง feedback haptic', value: App._soundSummary(), onclick: 'App.openSoundSettings()' },
-          // Spec §4.8: the account screen is reachable (and searchable) from More too (P2-14).
-          window.MTAuthSync?.showAccountScreen ? { icon: 'shield', label: 'บัญชีและการกู้ข้อมูล', keywords: 'account recovery key sync บัญชี กู้ข้อมูล ซิงก์ ออกจากระบบ ลบบัญชี', onclick: 'MTAuthSync.showAccountScreen()' } : null,
-          { icon: 'lock', label: 'ล็อกแอป', keywords: 'app lock ความปลอดภัย', desc: lockStatus.supported ? '' : 'ต้องใช้ HTTPS/PWA ที่รองรับ Web Crypto', value: lockStatus.enabled ? 'เปิดอยู่' : 'ปิดอยู่', onclick: 'MTAppLock.openSettings()' }
-        ].filter(Boolean), after: lockStatus.enabled ? `<button type="button" class="cm-btn ghost more-lock-now" onclick="MTAppLock.lockNow()">${MTIcons.glyph('lock', 20)}ล็อกแอปตอนนี้</button>` : '' },
-        { title: 'เชื่อมต่อ', wrapId: 'shortcut-token-settings', rows: [
-          { icon: 'review', label: 'รายการจาก Shortcut', keywords: 'inbox shortcut รอตรวจ แจ้งเตือนธนาคาร สลิป', desc: 'ตรวจรายการจากแจ้งเตือนและสลิปก่อนบันทึก', onclick: "App.ensureFeatureAndCall('capture','openShortcutInbox')" },
-          { icon: 'shortcut', label: 'เชื่อมต่อ iOS Shortcut', desc: 'จัดการ Token สำหรับแจ้งเตือน', onclick: "App.ensureFeatureAndCall('capture','openShortcutTokenSettings')" },
-          { icon: 'envelope', label: 'รูปแบบแจ้งเตือนธนาคาร', desc: 'เพิ่ม UCHOOSE หรือแอปอื่นจากตัวอย่าง 2 รายการ', onclick: "App.ensureFeatureAndCall('capture','openShortcutProfileSettings')" }
-        ] },
-        { title: 'จัดการ', rows: [
-          { icon: 'tag', label: 'จัดการหมวดหมู่', value: 'รายรับ/รายจ่าย', onclick: "App.openCategoryScreen('expense')" },
-          { icon: 'store', label: 'ร้านค้า / Platform', value: `${(S.merchants || []).length} ร้าน`, onclick: 'App.openMerchantScreen()' },
-          { icon: 'transfer', label: 'ช่องทางการใช้จ่าย', value: channels ? `+${channels} ที่กำหนดเอง` : '7 ช่องทาง', onclick: 'App.openChannelScreen()' },
-          { icon: 'sliders', label: 'ปรับยอดตามยอดจริง', keywords: 'reconcile ปรับยอด ยอดจริง แก้ยอด หลายกระเป๋า', desc: 'กรอกยอดจริงของหลายกระเป๋าในหน้าเดียว', onclick: 'App.openBalanceReconcileScreen()' },
-          { icon: 'wallet', label: 'ตรวจสอบยอดคงเหลือ', onclick: 'App.openBalanceRepairScreen()' },
-          { icon: 'review', label: 'ตรวจสอบความถูกต้องของข้อมูล', onclick: 'App.runDataHealthCheck()' }
-        ] },
-        { title: 'ข้อมูล', rows: [
-          App._looksLikeDemoData?.() ? { icon: 'lifebuoy', label: 'Rescue / กู้ข้อมูลจริง', desc: 'ใช้เมื่อข้อมูล Demo ปนเข้าแอปจริง', value: 'ฉุกเฉิน', danger: true, onclick: 'App.openRescue()' } : null,
-          { icon: 'cloud', label: 'ส่งออกข้อมูล (JSON)', onclick: 'App.exportData()' },
-          { icon: 'sheet', label: 'ส่งออก CSV', onclick: 'App.exportCSV()' },
-          { icon: 'clipboard', label: 'นำเข้า statement ธนาคารและบัตร', keywords: 'statement e-statement pdf ใบแจ้งยอด นำเข้า บัตรเครดิต ธนาคาร', desc: 'อ่านไฟล์ PDF ในเครื่อง แล้วให้ตรวจก่อนบันทึก', onclick: 'App.openStatementImport()' },
-          { icon: 'import', label: 'นำเข้าข้อมูล (JSON)', value: 'ดูตัวอย่างก่อนนำเข้า', onclick: "document.getElementById('import-file-v5b').click()" },
-          { icon: 'cloudok', label: 'กู้คืน Backup ก่อน Import', onclick: 'App.restorePreImportBackup?.()' }
-        ].filter(Boolean), footer: 'data' },
-        { title: 'ระบบ', rows: [
-          { icon: 'database', label: 'พื้นที่จัดเก็บ', desc: 'ดูว่าอะไรใช้พื้นที่ + คืนพื้นที่เมื่อเต็ม', onclick: 'App.openStorageDiagnostics?.()' },
-          { icon: 'wrench', label: 'ล้างแคชแอป', desc: 'ไม่ลบข้อมูลการเงิน', onclick: 'App.resetAppCache?.()' }
-        ], after: '<button type="button" class="cm-btn text danger more-reset-all" onclick="App.resetData()">รีเซ็ตข้อมูลทั้งหมด</button>' }
-      ]
-    }
+  App._moreSettingsSections = function () {
+    const lockStatus = window.MTAppLock?.status?.() || { supported: false, enabled: false, lockOnBackground: true }
+    const channels = (S.settings?.customChannels || []).length
+    return [
+      { title: 'ใช้งานทุกวัน', rows: [
+        { icon: 'review', label: 'รายการจาก Shortcut', keywords: 'inbox shortcut รอตรวจ แจ้งเตือนธนาคาร สลิป', desc: 'ตรวจรายการจากแจ้งเตือนและสลิปก่อนบันทึก', onclick: "App.ensureFeatureAndCall('capture','openShortcutInbox')" },
+        { icon: 'shortcut', label: 'เชื่อมต่อ iOS Shortcut', desc: 'จัดการ Token สำหรับแจ้งเตือน', onclick: "App.ensureFeatureAndCall('capture','openShortcutTokenSettings')" },
+        { icon: 'envelope', label: 'รูปแบบแจ้งเตือนธนาคาร', desc: 'เพิ่ม UCHOOSE หรือแอปอื่นจากตัวอย่าง 2 รายการ', onclick: "App.ensureFeatureAndCall('capture','openShortcutProfileSettings')" },
+        { icon: 'lock', label: 'ล็อกแอป', keywords: 'app lock ความปลอดภัย', desc: lockStatus.supported ? '' : 'ต้องใช้ HTTPS/PWA ที่รองรับ Web Crypto', value: lockStatus.enabled ? 'เปิดอยู่' : 'ปิดอยู่', onclick: 'MTAppLock.openSettings()' }
+      ], after: lockStatus.enabled ? `<button type="button" class="cm-btn ghost more-lock-now" onclick="MTAppLock.lockNow()">${MTIcons.glyph('lock', 20)}ล็อกแอปตอนนี้</button>` : '' },
+      { slot: 'notifications' },
+      { title: 'หน้าตาและเสียง', rows: [
+        { icon: 'moon', label: 'รูปลักษณ์', keywords: 'appearance theme dark mode โหมดมืด ธีม การแสดงผล', value: App._themeModeLabel(themeMode()), onclick: 'App.openAppearanceScreen()' },
+        { icon: 'bell', label: 'เสียงตอบสนอง', keywords: 'sound sounds เสียง feedback haptic', value: App._soundSummary(), onclick: 'App.openSoundSettings()' }
+      ] },
+      { title: 'ตัวเลือกตอนจด', rows: [
+        { icon: 'tag', label: 'จัดการหมวดหมู่', value: 'รายรับ/รายจ่าย', onclick: "App.openCategoryScreen('expense')" },
+        { icon: 'store', label: 'ร้านค้า / Platform', value: `${(S.merchants || []).length} ร้าน`, onclick: 'App.openMerchantScreen()' },
+        { icon: 'transfer', label: 'ช่องทางการใช้จ่าย', value: channels ? `+${channels} ที่กำหนดเอง` : '7 ช่องทาง', onclick: 'App.openChannelScreen()' }
+      ] },
+      { title: 'ข้อมูลของฉัน', rows: [
+        App._looksLikeDemoData?.() ? { icon: 'lifebuoy', label: 'Rescue / กู้ข้อมูลจริง', desc: 'ใช้เมื่อข้อมูล Demo ปนเข้าแอปจริง', value: 'ฉุกเฉิน', danger: true, onclick: 'App.openRescue()' } : null,
+        { icon: 'clipboard', label: 'นำเข้า statement ธนาคารและบัตร', keywords: 'statement e-statement pdf ใบแจ้งยอด นำเข้า บัตรเครดิต ธนาคาร', desc: 'อ่านไฟล์ PDF ในเครื่อง แล้วให้ตรวจก่อนบันทึก', onclick: 'App.openStatementImport()' },
+        { icon: 'cloud', label: 'ส่งออกข้อมูล (JSON)', onclick: 'App.exportData()' },
+        { icon: 'sheet', label: 'ส่งออก CSV', onclick: 'App.exportCSV()' },
+        { icon: 'import', label: 'นำเข้าข้อมูล (JSON)', value: 'ดูตัวอย่างก่อนนำเข้า', onclick: "document.getElementById('import-file-v5b').click()" },
+        { icon: 'cloudok', label: 'กู้คืน Backup ก่อน Import', onclick: 'App.restorePreImportBackup?.()' }
+      ].filter(Boolean), footer: 'data' },
+      { title: 'ตรวจและซ่อม', rows: [
+        { icon: 'sliders', label: 'ปรับยอดตามยอดจริง', keywords: 'reconcile ปรับยอด ยอดจริง แก้ยอด หลายกระเป๋า', desc: 'กรอกยอดจริงของหลายกระเป๋าในหน้าเดียว', onclick: 'App.openBalanceReconcileScreen()' },
+        { icon: 'wallet', label: 'ตรวจสอบยอดคงเหลือ', onclick: 'App.openBalanceRepairScreen()' },
+        { icon: 'review', label: 'ตรวจสอบความถูกต้องของข้อมูล', onclick: 'App.runDataHealthCheck()' },
+        { icon: 'database', label: 'พื้นที่จัดเก็บ', desc: 'ดูว่าอะไรใช้พื้นที่ + คืนพื้นที่เมื่อเต็ม', onclick: 'App.openStorageDiagnostics?.()' },
+        { icon: 'wrench', label: 'ล้างแคชแอป', desc: 'ไม่ลบข้อมูลการเงิน', onclick: 'App.resetAppCache?.()' }
+      ], after: '<button type="button" class="cm-btn text danger more-reset-all" onclick="App.resetData()">รีเซ็ตข้อมูลทั้งหมด</button>' }
+    ]
   }
 
   // ── Appearance · Calm Minimal (docs/UI_DESIGN_SPEC.md §4.10) ─────────
@@ -25795,53 +25895,64 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     setTimeout(() => wave.classList.remove('is-playing'), key === 'tick' ? 160 : 420)
   }
 
+  App._moreRowHtml = function (r) {
+    const I = window.MTIcons
+    const lead = I.tile(r.icon)
+    const attrs = `${r.id ? ` id="${r.id}"` : ''}${r.keywords ? ` data-keywords="${esc(r.keywords)}"` : ''}`
+    const main = `<span class="cm-row-main"><span class="cm-row-title${r.danger ? ' cm-out' : ''}">${esc(r.label)}</span>${r.desc || r.keepValue ? `<span class="cm-row-sub">${esc(r.desc || '')}</span>` : ''}</span>`
+    if (r.toggle) {
+      return `<div class="cm-row more-row"${attrs}>${lead}${main}<button type="button" class="cm-toggle" role="switch" aria-checked="${r.toggle.on ? 'true' : 'false'}" aria-label="${esc(r.toggle.label)}" onclick="${r.toggle.onclick}"></button></div>`
+    }
+    const value = r.value || r.keepValue ? `<span class="cm-row-value meta">${esc(r.value || '')}</span>` : ''
+    return `<button type="button" class="cm-row more-row"${attrs} onclick="${r.onclick}">${lead}${main}${value}<span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
+  }
+
+  App._moreSectionHtml = function (sec) {
+    if (sec.slot) return `<div data-more-slot="${sec.slot}"></div>`
+    const data = sec.footer === 'data' ? `<p class="cm-caption more-data-status">${esc(App._moreDataStatus())}</p><input type="file" id="import-file-v5b" accept="application/json,.json" hidden onchange="App.importData(this)">` : ''
+    return `<div class="cm-label more-sec-label"><span>${esc(sec.title)}</span></div><div class="cm-card more-card">${sec.rows.map(App._moreRowHtml).join('')}</div>${data}${sec.after || ''}`
+  }
+
+  App._moreDataStatus = function () {
+    const meta = S.settings?.storageMeta || {}
+    const when = (at, none) => at ? new Date(at).toLocaleString('th-TH') : none
+    return `บันทึกเมื่อ ${when(meta.lastSavedAt, 'ยังไม่บันทึก')} · ส่งออกล่าสุด ${when(meta.lastExportedAt, 'ยังไม่เคยส่งออก')}`
+  }
+
   App._renderMoreCalm = function (content) {
     const I = window.MTIcons
-    const activeTab = S.moreTab || 'card'
-    const meta = S.settings?.storageMeta || {}
-    const lastSaved = meta.lastSavedAt ? new Date(meta.lastSavedAt).toLocaleString('th-TH') : 'ยังไม่บันทึก'
-    const lastExport = meta.lastExportedAt ? new Date(meta.lastExportedAt).toLocaleString('th-TH') : 'ยังไม่เคยส่งออก'
-    const sections = App._moreCalmSections()
-
-    const rowHtml = r => {
-      const lead = I.tile(r.icon)
-      const attrs = `${r.id ? ` id="${r.id}"` : ''}${r.keywords ? ` data-keywords="${esc(r.keywords)}"` : ''}`
-      const main = `<span class="cm-row-main"><span class="cm-row-title${r.danger ? ' cm-out' : ''}">${esc(r.label)}</span>${r.desc || r.keepValue ? `<span class="cm-row-sub">${esc(r.desc || '')}</span>` : ''}</span>`
-      if (r.toggle) {
-        return `<div class="cm-row more-row"${attrs}>${lead}${main}<button type="button" class="cm-toggle" role="switch" aria-checked="${r.toggle.on ? 'true' : 'false'}" aria-label="${esc(r.toggle.label)}" onclick="${r.toggle.onclick}"></button></div>`
-      }
-      const value = r.value || r.keepValue ? `<span class="cm-row-value meta">${esc(r.value || '')}</span>` : ''
-      return `<button type="button" class="cm-row more-row"${attrs} onclick="${r.onclick}">${lead}${main}${value}<span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
-    }
-    const sectionHtml = sec => {
-      const inner = `<div class="cm-label more-sec-label"><span>${esc(sec.title)}</span></div><div class="cm-card more-card">${sec.rows.map(rowHtml).join('')}</div>${sec.footer === 'data' ? `<p class="cm-caption more-data-status">บันทึกเมื่อ ${esc(lastSaved)} · ส่งออกล่าสุด ${esc(lastExport)}</p><input type="file" id="import-file-v5b" accept="application/json,.json" hidden onchange="App.importData(this)">` : ''}${sec.after || ''}`
-      return sec.wrapId ? `<div id="${sec.wrapId}">${inner}</div>` : inner
-    }
-    const pane = (id, list, extra = '') => `<div class="more-tab-pane" data-pane="${id}"${activeTab === id ? '' : ' style="display:none"'}>${list.map(sectionHtml).join('')}${extra}</div>`
-    const tabs = [['card', 'บัตร'], ['plan', 'วางแผน'], ['settings', 'ตั้งค่า']]
     const version = esc(window.MT_APP_VERSION || (typeof APP_VERSION !== 'undefined' ? APP_VERSION : ''))
     const footer = `<div class="more-calm-footer">${I.tile('wallet', { size: 'lg' })}<b>Financial Tracker</b><span class="cm-caption" onclick="App._tapDemoEntry?.()" title="เวอร์ชัน">${version}</span><a class="cm-caption" href="${window.MT_DEMO_MODE ? '../privacy.html' : './privacy.html'}">นโยบายความเป็นส่วนตัว</a></div>`
 
+    // Rows that moved to other tabs: hidden here until a search matches one.
+    // They carry no id, so a value update only ever finds the row on its own page.
+    const elsewhere = [...App._moreCardSections().map(sec => ({ ...sec, title: 'ในแท็บกระเป๋า' })), { title: 'ในแท็บวางแผน', rows: App._morePlanSections().flatMap(sec => sec.rows) }]
+      .map(sec => App._moreSectionHtml({ ...sec, rows: sec.rows.map(r => ({ ...r, id: '' })) })).join('')
+    // A sync in the background repaints this page: keep what is being typed.
+    const typed = content.querySelector('#more-search')
+    const query = typed?.value || ''
+    const focused = !!typed && document.activeElement === typed
+
     content.innerHTML = `<div class="more-calm">
-      <div class="more-sticky-header more-calm-header">
+      <div class="more-calm-header">
         <div class="more-title-row">
-          <h1 class="cm-title more-title">เพิ่มเติม</h1>
-          <span class="mt-account-slot">${window.MTAuthSync?.accountMenuHtml?.() || ''}</span>
+          <button type="button" class="wallet-head-btn more-back" aria-label="กลับ" onclick="App.closeSettings()">${I.glyph('chevL', 22)}</button>
+          <h1 class="cm-title more-title">บัญชีและตั้งค่า</h1>
         </div>
+        ${window.MTAuthSync?.accountCardHtml ? `<div class="cm-card more-card mt-account-card">${window.MTAuthSync.accountCardHtml()}</div>` : ''}
         <div class="search-field-wrap cm-search">
           ${I.glyph('search', 18)}
-          <input class="cm-input more-search-input" id="more-search" type="search" placeholder="ค้นหาฟีเจอร์…" aria-label="ค้นหาฟีเจอร์" autocomplete="off" oninput="App._syncSearchClear(this); App._filterMoreContent(this.value)">
-          <button type="button" class="search-clear-btn" aria-label="ล้างการค้นหา" hidden onclick="const input=this.parentElement.querySelector('input'); input.value=''; App._syncSearchClear(input); App._filterMoreContent(''); input.focus()">${I.glyph('x', 18)}</button>
+          <input class="cm-input more-search-input" id="more-search" type="search" placeholder="ค้นหาการตั้งค่าและเครื่องมือ" aria-label="ค้นหาการตั้งค่าและเครื่องมือ" autocomplete="off" value="${esc(query)}" oninput="App._syncSearchClear(this); App._filterMoreContent(this.value)">
+          <button type="button" class="search-clear-btn" aria-label="ล้างการค้นหา"${query ? '' : ' hidden'} onclick="const input=this.parentElement.querySelector('input'); input.value=''; App._syncSearchClear(input); App._filterMoreContent(''); input.focus()">${I.glyph('x', 18)}</button>
         </div>
       </div>
-      <div class="cm-seg more-tab-strip" role="group" aria-label="หมวดของหน้าเพิ่มเติม">
-        ${tabs.map(([id, label]) => `<button type="button" class="more-tab-btn${activeTab === id ? ' active' : ''}" data-tab="${id}" aria-pressed="${activeTab === id ? 'true' : 'false'}" onclick="App._setMoreTab('${id}')">${label}</button>`).join('')}
-      </div>
-      ${pane('card', sections.card)}
-      ${pane('plan', sections.plan)}
-      ${pane('settings', sections.settings, footer)}
-      <p class="cm-empty more-search-empty" hidden><b>ไม่พบฟีเจอร์ที่ค้นหา</b></p>
+      ${App._moreSettingsSections().map(App._moreSectionHtml).join('')}
+      <div class="more-elsewhere">${elsewhere}</div>
+      ${footer}
+      <p class="cm-empty more-search-empty" hidden><b>ไม่พบสิ่งที่ค้นหา</b></p>
     </div>`
+    if (query) App._filterMoreContent(query)
+    if (focused) content.querySelector('#more-search').focus({ preventScroll: true })
   }
 
   App.renderMore = function () {
@@ -25850,7 +25961,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const content = document.getElementById('more-content')
     if (!content) return
     App._renderMoreCalm(content)
-    App._headerB('page-more', { title: 'เพิ่มเติม' })
+    App._headerB('page-more', { title: 'บัญชีและตั้งค่า' })
     window.MTBoot?.mark?.('app.renderMore.done', { duration: Math.round((performance.now() - moreRenderStart) * 10) / 10 })
   }
 
@@ -25858,52 +25969,20 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     q = (q || '').toLowerCase().trim()
     const content = document.getElementById('more-content')
     if (!content) return
-    const strip = content.querySelector('.more-tab-strip')
-    // Legacy rows are .settings-row inside .card.card-pad under .sec-title;
-    // Calm Minimal rows are .more-row inside .more-card under .more-sec-label.
-    const ROW = '.settings-row, .more-row'
-    const CARD = '.card.card-pad, .more-card'
-    const TITLE = '.sec-title, .more-sec-label'
-    const calm = content.querySelector('.more-calm')
-    calm?.classList.toggle('is-searching', Boolean(q))
-
-    if (!q) {
-      content.querySelectorAll(`${ROW}, ${CARD}, ${TITLE}`).forEach(el => { el.style.display = '' })
-      const activeTab = S.moreTab || 'card'
-      content.querySelectorAll('.more-tab-pane').forEach(pane => {
-        pane.style.display = pane.dataset.pane === activeTab ? '' : 'none'
-      })
-      if (strip) strip.style.display = ''
-      const empty = content.querySelector('.more-search-empty')
-      if (empty) empty.hidden = true
-      return
-    }
-
-    // Show all panes while searching
-    content.querySelectorAll('.more-tab-pane').forEach(pane => { pane.style.display = '' })
-    if (strip) strip.style.display = 'none'
-
-    content.querySelectorAll(ROW).forEach(row => {
-      const label = [
-        row.querySelector('.s-label, .cm-row-title')?.textContent,
-        row.matches('.more-row') ? row.querySelector('.cm-row-sub')?.textContent : '',
-        row.dataset.keywords
-      ].filter(Boolean).join(' ').toLowerCase()
-      row.style.display = label.includes(q) ? '' : 'none'
-    })
-    content.querySelectorAll(CARD).forEach(card => {
-      const rows = card.querySelectorAll(ROW)
-      if (!rows.length) return
-      const hasVisible = [...rows].some(r => r.style.display !== 'none')
-      card.style.display = hasVisible ? '' : 'none'
-    })
-    content.querySelectorAll(TITLE).forEach(title => {
-      let next = title.nextElementSibling
-      while (next && !next.matches(CARD)) next = next.nextElementSibling
-      title.style.display = (next && next.style.display !== 'none') ? '' : 'none'
+    content.querySelector('.more-calm')?.classList.toggle('is-searching', Boolean(q))
+    const rows = [...content.querySelectorAll('.more-row')]
+    const matches = row => [row.querySelector('.cm-row-title')?.textContent, row.querySelector('.cm-row-sub')?.textContent, row.dataset.keywords]
+      .filter(Boolean).join(' ').toLowerCase().includes(q)
+    rows.forEach(row => { row.style.display = !q || matches(row) ? '' : 'none' })
+    content.querySelectorAll('.more-card').forEach(card => {
+      const show = !q || [...card.querySelectorAll('.more-row')].some(row => row.style.display !== 'none')
+      card.style.display = show ? '' : 'none'
+      // The heading goes with its card.
+      const label = card.previousElementSibling
+      if (label?.matches('.more-sec-label')) label.style.display = show ? '' : 'none'
     })
     const empty = content.querySelector('.more-search-empty')
-    if (empty) empty.hidden = [...content.querySelectorAll(ROW)].some(r => r.style.display !== 'none')
+    if (empty) empty.hidden = !q || rows.some(row => row.style.display !== 'none')
   }
 
   // ── 4. Alert dedup ────────────────────────────────────────────────────
@@ -26827,7 +26906,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const backBtn = ss.querySelector('.sub-header .btn-icon')
       if (backBtn) backBtn.click()
       else App.closeSubScreen?.()
+      return
     }
+    // A link to another page also arrives here; its own hash decides where to go.
+    if (S.page === 'more' && ['', 'more'].includes(parseAppHashRoute().page)) App.closeSettings()
   }
 
   // Shared with the modal manager below: layers that are not overlays or the
@@ -26835,10 +26917,13 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   App._backLayers = { push: pushLayer, pop: popLayer, closeTop: () => closeTopLayer() }
 
   window.addEventListener('popstate', () => {
-    if (expectedSelfPops > 0) { expectedSelfPops--; return } // echo of our own back()
+    // The entry under a layer can still carry an older page's hash (settings is
+    // left by picking a tab); keep the address on the page that is showing.
+    if (expectedSelfPops > 0) { expectedSelfPops--; writeAppHashRoute(S.page); return } // echo of our own back()
     if (depth <= 0) return // nothing of ours was open — let default back navigation proceed
     poppingOurs = true
     try { closeTopLayer() } finally { poppingOurs = false }
+    if (S.page !== 'more' && parseAppHashRoute().page === 'more') writeAppHashRoute(S.page)
   })
 
   const _openOverlay = App.openOverlay.bind(App)
@@ -27077,6 +27162,7 @@ window.MTScreenHooks?.install?.(App, {
   transactionList: 'renderTransactionsList',
   transactionSave: 'saveTx',
   transactionClose: 'closeAddTx',
+  plan: 'renderPlan',
   more: 'renderMore',
   addTransactionDetail: '_renderAddTxDetail',
 })
