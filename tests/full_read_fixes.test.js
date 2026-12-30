@@ -169,3 +169,14 @@ test('C-42: the privacy page names every service the app calls', () => {
   for (const host of ['api.chnwt.dev', 'r.jina.ai', 'api.allorigins.win', 'corsproxy.io', 'CoinGecko', 'CoinCap', 'Frankfurter', 'cardx', 'Supabase']) assert.ok(page.includes(host), host)
   assert.doesNotMatch(page, /Claude API/)
 })
+
+test('C-35: the app reads the dates the server reads', () => {
+  const core = require('../shortcut_profile_core.js')
+  const rule = { format_version: 1, variants: [{ id: 'v', direction: 'debit', mustContain: ['kbank'], mustNotContain: [],
+  amount: { before: 'จำนวน ', after: ' บาท', occurrence: 1, valueType: 'thb_amount', maxLength: 32 },
+  date: { before: 'วันที่ ', after: ' จำนวน', occurrence: 1, valueType: 'date', maxLength: 16 } }] }
+  for (const item of require('./fixtures/shortcut_date_cases.json')) {
+    const out = core.matchProfileRule(rule, `KBank วันที่ ${item.text} จำนวน 50.00 บาท`, '2026-12-30T12:00:00+07:00')
+    assert.equal(out.value?.transactionDate, item.date, item.text)
+  }
+})

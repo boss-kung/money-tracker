@@ -13,6 +13,15 @@ type CustomRule = {
   triggerConfig?: Record<string, unknown>
 }
 
+const MAX_RULES = 100
+const MAX_CONFIG_BYTES = 2048
+
+// The trigger settings are a few short fields; anything bigger is not ours.
+function cleanConfig(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  return JSON.stringify(value).length <= MAX_CONFIG_BYTES ? value as Record<string, unknown> : {}
+}
+
 const VALID_ROUTES = new Set([
   'dashboard',
   'addTx',
@@ -92,7 +101,7 @@ function normalizeRule(rule: CustomRule, installId: string, userId: string, appV
     route: resolvedRoute,
     action_label: cleanText(rule.actionLabel, 40) || 'เปิดแอป',
     trigger_type: triggerType,
-    trigger_config: {...(rule.triggerConfig && typeof rule.triggerConfig === 'object' ? rule.triggerConfig : {}), mode:rule.triggerConfig?.mode === 'overdue' ? 'overdue' : 'due'},
+    trigger_config: {...cleanConfig(rule.triggerConfig), mode:rule.triggerConfig?.mode === 'overdue' ? 'overdue' : 'due'},
     app_version: appVersion || null,
     source: 'custom',
   }
@@ -114,9 +123,13 @@ Deno.serve(async req => {
       .map((rule: CustomRule) => normalizeRule(rule, installId, userId, cleanText(body.appVersion, 80)))
       .filter((row: ReturnType<typeof normalizeRule>): row is NonNullable<ReturnType<typeof normalizeRule>> => Boolean(row))
 
+    // One id twice would break the whole replacement: the last one wins.
+    const unique = [...new Map(rows.map(row => [row.rule_id, row])).values()]
+    if (unique.length > MAX_RULES) return jsonResponse({ error: `ตั้งกฎแจ้งเตือนได้ไม่เกิน ${MAX_RULES} ข้อ` }, 400, req)
+
     const supabase = adminClient()
     await requireInstallOwnership(supabase, installId, userId)
-    const result = await replaceNotificationRules(supabase, { installId, userId, rows })
+    const result = await replaceNotificationRules(supabase, { installId, userId, rows: unique })
 
     return jsonResponse({ ok: true, synced: result.synced }, 200, req)
   } catch (error) {

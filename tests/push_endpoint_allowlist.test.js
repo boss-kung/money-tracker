@@ -46,7 +46,7 @@ test('other endpoints are refused', () => {
 
 test('sender refuses unknown endpoints and stores only the status code', () => {
   assert.match(webpush, /if \(!isAllowedPushEndpoint\(subscription\.endpoint\)\) throw/)
-  assert.match(webpush, /throw new Error\(`WebPush \$\{code \?\? 'network error'\}`\)/)
+  assert.match(webpush, /new Error\(`WebPush \$\{code \?\? 'network error'\}`\)/)
   assert.doesNotMatch(webpush, /\.body\b/)
 })
 

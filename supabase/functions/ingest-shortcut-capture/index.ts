@@ -468,6 +468,16 @@ export function createIngestShortcutCaptureHandler(deps: IngestShortcutCaptureDe
         pending.push({ item: parsedCapture.item, capture, identity, captureId: deps.randomUUID() })
       }
 
+      // A notification arrives unattended: the part of it that could not be read
+      // goes to the Inbox for review instead of vanishing with its siblings.
+      if (isRawCaptureEnvelope(input) && input.capture_method === 'line_notification' && batch.captures.length) {
+        const capturedAt = normalizeShortcutCapturedAt(input.captured_at, receivedAt.toISOString())
+        for (const part of batch.unreadable || []) {
+          const review = await prepareUnrecognized(part.text, capturedAt, 'incomplete_fields', { amountHint: null, directionHint: null }, receivedAt)
+          if (review.kind === 'review') pending.push({ item: part.item, capture: review.capture, identity: review.identity, captureId: deps.randomUUID() })
+        }
+      }
+
       if (pending.length) {
         const keyring = await deps.loadKeyring()
         for (const item of pending) {

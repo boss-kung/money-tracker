@@ -2,6 +2,7 @@ import { deliverClaimedNotification } from '../_shared/notification_delivery.ts'
 import { calendarDaysBetween, effectiveDaysLeft, evaluateNotificationRule } from '../_shared/notification_rules.ts'
 import { adminClient, requestErrorStatus, requireCronSecret } from '../_shared/supabase.ts'
 import { sendWebPush } from '../_shared/webpush.ts'
+import { disableDeadEndpoint, isGoneError } from '../_shared/notification_dead_endpoint.ts'
 import type { WebPushSubscription } from '../_shared/webpush.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 
@@ -227,7 +228,11 @@ Deno.serve(async req => {
         continue
       }
 
-      const devicesForInstall = devicesByInstallId.get(rule.install_id) || []
+      const devicesForInstall = (devicesByInstallId.get(rule.install_id) || []).filter(device => device.push_subscription)
+      if (!devicesForInstall.length) {
+        skipped++
+        continue
+      }
       let sentForRule = 0
 
       const delivery = await deliverClaimedNotification({
@@ -272,6 +277,11 @@ Deno.serve(async req => {
           })
           sentForRule++
         } catch (sendError) {
+          if (isGoneError(sendError)) {
+            await disableDeadEndpoint(supabase, device.install_id, device.push_subscription.endpoint)
+            // The rest of this run skips it too.
+            device.push_subscription = null
+          }
           failures.push({
             installId: rule.install_id,
             ruleId: rule.rule_id,

@@ -82,6 +82,14 @@ export function bangkokCalendarDate(value: string): string {
   return result
 }
 
+/** 2026, 2569, 26 or 69 as printed by banks -> 2026. Same rule as parseProfileDate in shortcut_profile_core.js. */
+export function gregorianYear(value: string): number | null {
+  if (!/^(?:\d{2}|\d{4})$/.test(value)) return null
+  const numeric = Number(value)
+  if (value.length === 4) return numeric >= 2400 ? numeric - 543 : numeric
+  return numeric >= 43 ? 2500 + numeric - 543 : 2000 + numeric
+}
+
 function canonicalYear(yearText: string | undefined): number | null {
   if (!yearText) return null
   if (!/^\d{4}$/.test(yearText)) invalid()

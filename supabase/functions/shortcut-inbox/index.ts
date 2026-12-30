@@ -183,14 +183,15 @@ export function createShortcutInboxHandler(deps: ShortcutInboxDeps): (req: Reque
         if (view === 'count') return jsonResponse({ count: Number(result.count ?? (Array.isArray(result.data) ? result.data.length : 0)) }, 200, req)
         const rows = Array.isArray(result.data) ? result.data as CaptureRow[] : []
         const items: Record<string, unknown>[] = []
+        let unreadable = 0
         for (const row of rows) {
           try { items.push(preview(row, await decryptRow(row, userId, deps))) } catch (error) {
-            if (error instanceof InboxRequestError && error.code === 'capture_unavailable') continue
+            if (error instanceof InboxRequestError && error.code === 'capture_unavailable') { unreadable += 1; continue }
             throw error
           }
         }
         const last = rows.length === limit ? rows[rows.length - 1] : null
-        return jsonResponse({ items, next_cursor: last ? `${last.accepted_at},${last.id}` : null }, 200, req)
+        return jsonResponse({ items, unreadable, next_cursor: last ? `${last.accepted_at},${last.id}` : null }, 200, req)
       }
       if (req.method !== 'POST' || parts.length !== 2) return jsonResponse({ error: 'Method not allowed' }, 405, req)
       const operation = parts[1]

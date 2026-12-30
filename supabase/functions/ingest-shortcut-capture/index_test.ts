@@ -1,6 +1,10 @@
 import { canonicalDedupeMaterial, sha256Hex } from '../_shared/shortcut_capture.ts'
-import { parseRawShortcutCaptures } from '../_shared/shortcut_capture_parser.ts'
+import { parseRawShortcutCaptures as parseRawAt } from '../_shared/shortcut_capture_parser.ts'
 import { createIngestShortcutCaptureHandler, type IngestShortcutCaptureDeps } from './index.ts'
+
+// The fixtures carry fixed dates and captures older than a week are refused, so
+// the clock is fixed too; with the real one these tests expire.
+const parseRawShortcutCaptures = (input: unknown, now = '2026-10-25T17:00:00+07:00') => parseRawAt(input, now)
 
 function equal(actual: unknown, expected: unknown, message = '') {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${message} ${JSON.stringify(actual)} !== ${JSON.stringify(expected)}`)
@@ -431,6 +435,15 @@ Deno.test('returns a partial result for one duplicate and one unreadable group',
       { item: 2, status: 'failed', code: 'unreadable_capture' },
     ],
   })
+})
+
+Deno.test('a notification part that cannot be read goes to review next to its readable sibling', async () => {
+  const db = fakeDatabase({ tokenRow })
+  const handler = createIngestShortcutCaptureHandler(deps(db))
+  const response = await handler(request({ raw_text: twoScbTransactions('incomplete'), capture_method: 'line_notification', captured_at: '2026-10-24T16:20:00+07:00' }))
+  equal(response.status, 202)
+  const payload = await body(response)
+  equal([payload.found, payload.queued, payload.failed], [2, 2, 0])
 })
 
 Deno.test('returns only safe failure ordinals when every group is unreadable', async () => {

@@ -15,6 +15,7 @@
   let activeDateFallback = null
   let loaded = false
   let pendingCount = 0
+  let unreadableCount = 0
   let inboxView = 'pending'
   let inboxError = ''
   let tokenResult = null
@@ -133,6 +134,7 @@
       const serverCount = Number.isFinite(Number(result.count)) ? Number(result.count) : summaries.size
       pendingCount = Math.max(serverCount, summaries.size)
     }
+    unreadableCount = Math.max(0, Number(result.unreadable) || 0)
     loaded = true
     summariesView = selectedView
     inboxError = ''
@@ -376,7 +378,7 @@
 
   function snapshot() {
     const scope = authSnapshot()
-    return Object.freeze({ loaded, userId: scope.userId, summaries: Object.freeze([...summaries.values()].map(item => safeSummary(item))), activeCaptureId, ackQueue: Object.freeze(readQueue(scope.userId).map(job => ({ ...job }))) })
+    return Object.freeze({ loaded, unreadable: unreadableCount, userId: scope.userId, summaries: Object.freeze([...summaries.values()].map(item => safeSummary(item))), activeCaptureId, ackQueue: Object.freeze(readQueue(scope.userId).map(job => ({ ...job }))) })
   }
 
   function dateLabel(value) {
@@ -697,6 +699,7 @@
           <button type="button" aria-pressed="${!dismissed}"${dismissed ? ' data-shortcut-inbox-action="toggle-view"' : ''}>รอตรวจ${count ? ` ${count}` : ''}</button>
           <button type="button" aria-pressed="${dismissed}"${dismissed ? '' : ' data-shortcut-inbox-action="toggle-view"'}>ที่ซ่อน</button>
         </div>
+        ${!error && ownRows && Number(state.unreadable) > 0 ? `<div class="cm-banner warn sc-banner" role="status">${I.glyph('warn', 18)}<span>มี ${Number(state.unreadable)} รายการที่ส่งมาแล้วแต่เปิดอ่านไม่ได้ เปิดแอปธนาคารเพื่อดูแล้วจดเอง</span></div>` : ''}
         <div class="shortcut-inbox-list sc-groups" aria-live="polite">${body}</div>
         <p class="cm-caption sc-note">${I.glyph('lock', 14)}<span>ข้อความต้นฉบับเปิดดูได้ในหน้าตรวจเท่านั้น และไม่มีรายการใดถูกบันทึกจนกว่าคุณจะกดบันทึก</span></p>
       </div>
@@ -955,7 +958,7 @@
   root.MTScreenHooks?.register?.('dashboard', 'shortcut-capture.home-needs', injectHomeInboxRow, { priority: 300 })
   root.MTScreenHooks?.register?.('addTransactionDetail', 'shortcut-capture.date-warning', injectDateFallbackWarning, { priority: 200 })
   root.MTScreenHooks?.register?.('addTransactionDetail', 'shortcut-capture.review-disclosure', injectReviewDisclosure, { priority: 200 })
-  root.addEventListener?.('mt:auth-state-changed', () => { summaries.clear(); claims.clear(); activeCaptureId = ''; activeDateFallback = null; pendingCount = 0; tokenResult = null; tokenList = null; loaded = false; summariesView = '' })
+  root.addEventListener?.('mt:auth-state-changed', () => { summaries.clear(); claims.clear(); activeCaptureId = ''; activeDateFallback = null; pendingCount = 0; unreadableCount = 0; tokenResult = null; tokenList = null; loaded = false; summariesView = '' })
   root.addEventListener?.('online', () => { retryAcknowledgements().catch(() => {}) })
   root.addEventListener?.('pageshow', () => { refresh().catch(() => {}); retryAcknowledgements().catch(() => {}) })
   root.document?.addEventListener?.('visibilitychange', () => { if (root.document.visibilityState === 'visible') { refresh().catch(() => {}); retryAcknowledgements().catch(() => {}) } })

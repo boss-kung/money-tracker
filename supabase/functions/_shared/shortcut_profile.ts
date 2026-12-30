@@ -1,4 +1,4 @@
-import { validateShortcutTransactionDate } from './shortcut_date.ts'
+import { gregorianYear, validateShortcutTransactionDate } from './shortcut_date.ts'
 
 const MAX_RULE_BYTES = 16 * 1024
 const MAX_VARIANTS = 5
@@ -177,9 +177,10 @@ function amount(value: string): { value: string; unsupported: boolean } | null {
 function typed(value: string, field: BoundedFieldExtractor): { value: string | null; unsupported: boolean } {
   if (field.valueType === 'thb_amount') return amount(value) || { value: null, unsupported: false }
   if (field.valueType === 'date') {
-    const match = value.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})|([0-3]?\d)[/-]([0-1]?\d)[/-](\d{4})/)
+    const match = value.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})|([0-3]?\d)[/-]([0-1]?\d)[/-](\d{4}|\d{2})(?!\d)/)
     if (!match) return { value: null, unsupported: false }
-    const normalized = match[1] ? `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}` : `${match[6]}-${match[5].padStart(2, '0')}-${match[4].padStart(2, '0')}`
+    const year = String(gregorianYear(match[1] || match[6]) ?? '').padStart(4, '0')
+    const normalized = match[1] ? `${year}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}` : `${year}-${match[5].padStart(2, '0')}-${match[4].padStart(2, '0')}`
     try { return { value: validateShortcutTransactionDate(normalized), unsupported: false } } catch { return { value: null, unsupported: false } }
   }
   if (field.valueType === 'time') {

@@ -2,6 +2,7 @@ import { adminClient, requestErrorStatus, requireCronSecret } from '../_shared/s
 import { claimDailyNotification } from '../_shared/notification_daily_claim.ts'
 import { deliverClaimedNotification } from '../_shared/notification_delivery.ts'
 import { sendWebPush } from '../_shared/webpush.ts'
+import { disableDeadEndpoint, isGoneError } from '../_shared/notification_dead_endpoint.ts'
 import type { WebPushSubscription } from '../_shared/webpush.ts'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 
@@ -112,6 +113,9 @@ Deno.serve(async req => {
             { action: 'addTx', title: 'เพิ่มรายจ่าย' },
             { action: 'open', title: 'เปิดแอป' },
           ],
+        }).catch(async error => {
+          if (isGoneError(error)) await disableDeadEndpoint(supabase, installId, pushSubscription.endpoint)
+          throw error
         }),
         isStillCurrent: async () => true,
       })
