@@ -22276,6 +22276,9 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         ${filter === 'expired' && rows.length ? `<div class="priv-archive-all"><button type="button" class="cm-btn text sm" onclick="App.archiveExpiredPrivileges()">เก็บถาวรทั้งหมด (${rows.length})</button></div>` : ''}
         <div id="privilege-list-items">${privListCalm(rows)}</div>
       </div>`, { animate })
+    // The filter bar scrolls sideways: keep the chosen group in sight.
+    const chosen = document.querySelector('.priv-seg [aria-pressed="true"]')
+    if (chosen) chosen.parentElement.scrollLeft = Math.max(0, chosen.offsetLeft + chosen.offsetWidth - chosen.parentElement.clientWidth + 8)
   }
 
   // Note text with links shown as their domain plus an "opens outside" glyph.
