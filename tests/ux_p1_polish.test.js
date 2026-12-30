@@ -118,10 +118,10 @@ test('P1-15/16/17 card detail: debt explained, week strip only near the due day,
   assert.match(cc, /const strip = paid \|\| !\(days >= 0 && days <= 6\) \? '' :/)
   assert.match(cc, /const overLimit = limit > 0 \? r2\(owed - limit\) : 0/)
   assert.match(cc, /<span class="cm-badge expense cc-over-limit">เกินวงเงิน \$\{money\(overLimit\)\}<\/span>/)
-  assert.match(cc, /<details class="cm-card cc-debt">/)
+  assert.match(cc, /<details class="\$\{limit \? '' : 'cm-card '\}cc-debt">/)
   for (const label of ['หนี้บัตรทั้งหมด', 'ใบแจ้งยอดที่ยังค้าง', 'ใช้จ่ายรอบนี้', 'ผ่อนที่ยังไม่เรียกเก็บ']) assert.ok(cc.includes(label), label)
   assert.match(cc, /const totalDebt = r2\(Math\.max\(0, postedOwed\) \+ committedInstallments\)/)
-  assert.match(cc, /\$\{usage\}\n\s+\$\{debtBreakdown\}/)
+  assert.match(cc, /<div class="cm-card cc-limit">\$\{usage\}\$\{debtBreakdown\}<\/div>` : debtBreakdown/, 'limit and debt share one card')
   const row = slice(app, '  App._calmWalletRow = function (w) {', '    } else if (w.type === \'bnpl\') {')
   assert.match(row, /small = over > 0 && !hide \? `เกินวงเงิน \$\{money\(over\)\}` : `เหลือ \$\{money\(avail\)\}`/)
   assert.match(css, /\.ui-v2 \.cm-row-value small\.cm-out \{ color: var\(--expense\); \}/)
@@ -141,7 +141,7 @@ test('P1-19 the net worth line is backfilled from posted income and expense, dra
   const line = slice(app, '    const netLine = (rows, label) => {', '    const snapLine = ')
   assert.match(line, /rptLine\(\{ points: realPts, ref: estPts,/)
   assert.match(line, /rptLegend\(\[\['rpt-key-main', 'บันทึกจริง'\], \['rpt-key-ref', 'ประมาณการจากรายการย้อนหลัง'\]\]\)/)
-  assert.match(app, /snapshots\.length \? netLine\(rows, 'กราฟมูลค่าสุทธิ'\)/)
+  assert.match(app, /snapshots\.length \? netLine\(rows, 'กราฟสินทรัพย์สุทธิ'\)/)
 })
 
 test('P1-19 the estimate walks back from the first snapshot to month ends', () => {

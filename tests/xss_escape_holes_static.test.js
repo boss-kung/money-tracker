@@ -12,7 +12,8 @@ test('openCCPay escapes wallet name/icon before interpolating into <option> and 
   const fnBody = app.slice(fnStart, app.indexOf('\n  },', fnStart))
   assert.equal(/\$\{w\.name\}/.test(fnBody), false, 'wallet name must not be interpolated raw — wallet names are user-controlled (including via JSON import) and this renders via innerHTML')
   assert.match(fnBody, /\$\{esc\(w\.name\)\}/, 'wallet name in the source-wallet <option> must be escaped')
-  assert.match(fnBody, /\$\{esc\(card\.name\)\}/, 'card name in the header must be escaped')
+  assert.match(fnBody, /heading\.textContent = `[^`]*\$\{card\.name\}`/, 'card name goes in the header as text')
+  assert.doesNotMatch(fnBody.slice(fnBody.indexOf('const calmHtml'), fnBody.indexOf('.innerHTML = calmHtml')), /card\.name/)
 })
 
 test('App._withUndo never parses its label as HTML — closes off every call site at once', () => {
