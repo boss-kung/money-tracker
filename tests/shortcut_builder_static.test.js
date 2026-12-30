@@ -97,6 +97,7 @@ test('notification workflow reads the automation input, never an earlier action 
     WFSerializationType: 'WFTextTokenAttachment',
   })
   assert.equal(notification.WFWorkflowHasShortcutInputVariables, true)
+  for (const workflow of [notification, manual]) assert.equal(workflow.WFWorkflowActions.find(action => action.WFWorkflowActionIdentifier === 'is.workflow.actions.downloadurl').WFWorkflowActionParameters.WFTimeout, 15)
   const textUuid = detect.WFWorkflowActionParameters.UUID
   const request = notificationActions.find(action => action.WFWorkflowActionIdentifier === 'is.workflow.actions.downloadurl')
   const rawText = request.WFWorkflowActionParameters.WFJSONValues.Value.WFDictionaryFieldValueItems.find(item => item.WFKey.Value.string === 'raw_text')

@@ -139,7 +139,7 @@ def request_action(action_uuid: str, raw_text_uuid: str, capture_method: str, ca
             "WFAllowsCellularAccess": 1,
             "WFAllowsRedirects": 1,
             "WFIgnoreCookies": 0,
-            "WFTimeout": 60,
+            "WFTimeout": 15,
         },
     }
 

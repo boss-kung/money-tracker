@@ -380,15 +380,20 @@ Deno.test('SCB debit direction is not changed by merchant text', async () => {
   equal(result.captures[0].capture.direction, 'debit')
 })
 
-Deno.test('whats_on_screen UOB requires the THB available-credit suffix', async () => {
-  await rejectsCode(
-    () => parseRawShortcutCaptures({
-      raw_text: 'มีการใช้บัตร UOB-1111 @SHOP 12.34 THB วงเงินคงเหลือใช้ได้ 100.00',
-      capture_method: 'whats_on_screen',
-      captured_at: '2026-10-24T16:20:00+07:00',
-    }),
-    'invalid_capture',
-  )
+Deno.test('a screen capture reads a short preview like a notification does', async () => {
+  const captured_at = '2026-10-24T16:20:00+07:00'
+  for (const [raw_text, amount] of [
+    ['LINE Wallet\nLINE Pay Purchase ฿ 49.00 Payment complete. Merchant:\nMcDonald', '49.00'],
+    ['มีการใช้บัตร UOB-1111 @SHOP 12.34 THB วงเงินคงเหลือใช้ได้ 100.00', '12.34'],
+    ['You have spent THB 12.34 on your card ending UOB-1111 at SHOP', '12.34'],
+    ['รายการเงินออก -20.00 บาท\nเข้าบัญชี SHOP', '20.00'],
+  ]) {
+    const screen = await parseRawShortcutCaptures({ raw_text, capture_method: 'whats_on_screen', captured_at })
+    const notification = await parseRawShortcutCaptures({ raw_text, capture_method: 'line_notification', captured_at })
+    equal(screen.captures.map(row => row.capture.amount), [amount], raw_text)
+    equal(screen.captures[0].capture.dedupe_key, notification.captures[0].capture.dedupe_key, 'the same purchase seen both ways is one item')
+  }
+  await rejectsCode(() => parseRawShortcutCaptures({ raw_text: 'LINE Pay Purchase\nMerchant: SHOP', capture_method: 'whats_on_screen', captured_at }), 'invalid_capture')
 })
 
 Deno.test('complete UOB partner absorbs its matching incomplete translation', async () => {
@@ -410,7 +415,7 @@ Deno.test('parser reports unreadable groups without dropping readable groups', a
       'จากบัญชี SAMPLE X-1111',
       'เข้าบัญชี FIRST SHOP',
       'ยอดเงินที่ใช้ได้ 2,000.00 บาท',
-      'รายการเงินออก -80.00 บาท',
+      'รายการเงินออก',
       'จากบัญชี SAMPLE X-1111',
       'เข้าบัญชี SECOND SHOP',
     ].join('\n'),

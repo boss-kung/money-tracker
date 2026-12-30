@@ -188,7 +188,8 @@ function twoScbTransactions(second = 'complete') {
     'จากบัญชี SAMPLE X-1111',
     'เข้าบัญชี FIRST SHOP',
     'ยอดเงินที่ใช้ได้ 2,000.00 บาท',
-    'รายการเงินออก -80.00 บาท',
+    // Without an amount there is nothing to queue.
+    second === 'complete' ? 'รายการเงินออก -80.00 บาท' : 'รายการเงินออก',
     'จากบัญชี SAMPLE X-1111',
     'เข้าบัญชี SECOND SHOP',
     ...(second === 'complete' ? ['ยอดเงินที่ใช้ได้ 1,920.00 บาท'] : []),
@@ -440,9 +441,7 @@ Deno.test('returns a partial result for one duplicate and one unreadable group',
 Deno.test('a notification part that cannot be read goes to review next to its readable sibling', async () => {
   const db = fakeDatabase({ tokenRow })
   const handler = createIngestShortcutCaptureHandler(deps(db))
-  // No amount: the one thing a notification cannot be queued without.
-  const text = twoScbTransactions('incomplete').replace('รายการเงินออก -80.00 บาท', 'รายการเงินออก')
-  const response = await handler(request({ raw_text: text, capture_method: 'line_notification', captured_at: '2026-10-24T16:20:00+07:00' }))
+  const response = await handler(request({ raw_text: twoScbTransactions('incomplete'), capture_method: 'line_notification', captured_at: '2026-10-24T16:20:00+07:00' }))
   equal(response.status, 202)
   const payload = await body(response)
   equal([payload.found, payload.queued, payload.failed], [2, 2, 0])
@@ -451,7 +450,7 @@ Deno.test('a notification part that cannot be read goes to review next to its re
 Deno.test('returns only safe failure ordinals when every group is unreadable', async () => {
   const db = fakeDatabase({ tokenRow })
   const handler = createIngestShortcutCaptureHandler(deps(db))
-  const response = await handler(request({ raw_text: twoScbTransactions('incomplete').replace('ยอดเงินที่ใช้ได้ 2,000.00 บาท', ''), capture_method: 'whats_on_screen', captured_at: '2026-10-24T16:20:00+07:00' }))
+  const response = await handler(request({ raw_text: twoScbTransactions('incomplete').replace('รายการเงินออก -20.00 บาท', 'รายการเงินออก'), capture_method: 'whats_on_screen', captured_at: '2026-10-24T16:20:00+07:00' }))
   equal(response.status, 400)
   equal(await body(response), {
     error: 'invalid_capture',
