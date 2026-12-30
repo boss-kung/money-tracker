@@ -6,7 +6,11 @@
    drops them on both sides instead of bringing them back.
 
    Shape (stored as the `deletedRows` collection):
-     { transactions: { "<id>": "<ISO time>" }, wallets: { ... }, ... }
+     { transactions: { "<id>": "<ISO time>" }, wallets: { ... }, ...,
+       restored: { transactions: { "<id>": "<ISO time>" }, ... } }
+   `restored` holds rows that came back (undo, restored backup) with the time of
+   the deletion they undo. Without it another copy that still has that old
+   tombstone would delete the row again in a merge. A later deletion still wins.
    ============================================================ */
 'use strict'
 
@@ -49,7 +53,7 @@
     return sets
   }
 
-  function clean(map) {
+  function cleanRows(map) {
     const out = {}
     if (!map || typeof map !== 'object' || Array.isArray(map)) return out
     TRACKED.forEach(key => {
@@ -65,19 +69,46 @@
     return out
   }
 
+  function clean(map) {
+    const out = cleanRows(map)
+    const restored = cleanRows(map?.restored)
+    if (Object.keys(restored).length) out.restored = restored
+    return out
+  }
+
+  // The row is back: drop its tombstone and remember which deletion that undoes.
+  function revive(map, key, id, at = map[key]?.[id]) {
+    if (!at) return
+    if (map[key]) delete map[key][id]
+    if (map[key] && !Object.keys(map[key]).length) delete map[key]
+    map.restored ||= {}
+    map.restored[key] ||= {}
+    const known = map.restored[key][id]
+    if (!known || Date.parse(at) > Date.parse(known)) map.restored[key][id] = at
+  }
+
   function prune(map, now = new Date()) {
+    pruneRows(map, now)
+    if (map.restored) {
+      pruneRows(map.restored, now)
+      if (!Object.keys(map.restored).length) delete map.restored
+    }
+    return map
+  }
+
+  function pruneRows(map, now) {
     const cutoff = now.getTime() - KEEP_DAYS * 86400000
     Object.keys(map).forEach(key => {
+      if (key === 'restored') return
       Object.keys(map[key]).forEach(id => { if (Date.parse(map[key][id]) < cutoff) delete map[key][id] })
       if (!Object.keys(map[key]).length) delete map[key]
     })
-    return map
   }
 
   /**
    * Compare the ids of the last committed state with the state about to be
    * committed. Ids that vanished get a tombstone; ids that are present again
-   * (undo, re-import) lose theirs. Returns the new tombstone map.
+   * (undo, re-import) lose theirs and are noted as restored. Returns the new tombstone map.
    */
   function record(current, baseline, state, now = new Date()) {
     const map = clean(current)
@@ -95,23 +126,44 @@
           gone.forEach(id => { map[key][id] = at })
         }
       }
-      if (map[key]) {
-        Object.keys(map[key]).forEach(id => { if (ids.has(id)) delete map[key][id] })
-        if (!Object.keys(map[key]).length) delete map[key]
-      }
+      Object.keys(map[key] || {}).forEach(id => { if (ids.has(id)) revive(map, key, id) })
     })
     return prune(map, now)
   }
 
-  /** Union of two tombstone maps; the later time wins. */
+  /**
+   * The map after a backup replaced the data: the backup's own tombstones, plus
+   * a note for every row it brought back that this device had deleted.
+   */
+  function restore(previous, incoming, state, now = new Date()) {
+    const map = clean(incoming)
+    const before = clean(previous)
+    const present = idSets(state)
+    TRACKED.forEach(key => {
+      ;[before[key], before.restored?.[key], map[key]].forEach(rows => {
+        Object.keys(rows || {}).forEach(id => { if (present[key].has(id)) revive(map, key, id, rows[id]) })
+      })
+    })
+    return prune(map, now)
+  }
+
+  /** Union of two tombstone maps; the later time wins, a restored row stays. */
   function merge(a, b, now = new Date()) {
     const out = clean(a)
     const other = clean(b)
-    Object.keys(other).forEach(key => {
-      out[key] ||= {}
-      Object.keys(other[key]).forEach(id => {
-        const at = other[key][id]
-        if (!out[key][id] || Date.parse(at) > Date.parse(out[key][id])) out[key][id] = at
+    const union = (into, from) => TRACKED.forEach(key => {
+      Object.keys(from?.[key] || {}).forEach(id => {
+        into[key] ||= {}
+        const at = from[key][id]
+        if (!into[key][id] || Date.parse(at) > Date.parse(into[key][id])) into[key][id] = at
+      })
+    })
+    union(out, other)
+    if (other.restored) union(out.restored ||= {}, other.restored)
+    TRACKED.forEach(key => {
+      Object.keys(out.restored?.[key] || {}).forEach(id => {
+        const at = out[key]?.[id]
+        if (at && Date.parse(at) <= Date.parse(out.restored[key][id])) delete out[key][id]
       })
     })
     return prune(out, now)
@@ -126,5 +178,5 @@
     return { rows: kept, dropped: list.length - kept.length }
   }
 
-  return Object.freeze({ TRACKED, KEEP_DAYS, idSets, clean, record, merge, filterRows })
+  return Object.freeze({ TRACKED, KEEP_DAYS, idSets, clean, record, restore, merge, filterRows })
 })
