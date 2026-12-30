@@ -79,16 +79,16 @@ select is((select duplicate from public.mt_shortcut_store_capture(
   'money-tracker.capture.v1', 2, repeat('6', 64), repeat('5', 64), null, false,
   '2026-10-25T12:05:00+07:00', decode('55', 'hex'), decode('000102030405060708090a0b', 'hex'), 1,
   '2026-10-25T12:05:01+07:00')), true, 'exactly five minutes is duplicate');
-select is((select capture_id::text from public.mt_shortcut_store_capture(
+-- Assert both columns of the same call: a second call with the same inputs
+-- would correctly match the row this call inserts (same base key, 0 ms apart).
+create temp table beyond_five_minutes on commit drop as
+select * from public.mt_shortcut_store_capture(
   '66666666-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', null,
   'money-tracker.capture.v1', 2, repeat('7', 64), repeat('5', 64), null, false,
   '2026-10-25T12:05:00.001+07:00', decode('66', 'hex'), decode('000102030405060708090a0b', 'hex'), 1,
-  '2026-10-25T12:05:01+07:00')), '66666666-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'one millisecond beyond five minutes inserts');
-select is((select duplicate from public.mt_shortcut_store_capture(
-  '77777777-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', null,
-  'money-tracker.capture.v1', 2, repeat('7', 64), repeat('5', 64), null, false,
-  '2026-10-25T12:05:00.001+07:00', decode('77', 'hex'), decode('000102030405060708090a0b', 'hex'), 1,
-  '2026-10-25T12:05:01+07:00')), false, 'one millisecond beyond five minutes is not duplicate');
+  '2026-10-25T12:05:01+07:00');
+select is((select capture_id::text from beyond_five_minutes), '66666666-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'one millisecond beyond five minutes inserts');
+select is((select duplicate from beyond_five_minutes), false, 'one millisecond beyond five minutes is not duplicate');
 
 select is((select capture_id::text from public.mt_shortcut_store_capture(
   '88888888-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', null,
@@ -107,7 +107,7 @@ select is((select duplicate from public.mt_shortcut_store_capture(
   '2026-10-25T13:04:01+07:00')), true, 'nearby legacy timeless receipt is duplicate');
 select is((select capture_id::text from public.mt_shortcut_store_capture(
   'aaaaaaa2-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', null,
-  'money-tracker.capture.v1', 2, repeat('b', 64), repeat('c', 64), repeat('8', 64), false,
+  'money-tracker.capture.v1', 2, repeat('e', 64), repeat('c', 64), repeat('8', 64), false,
   '2026-10-25T13:06:00+07:00', decode('ab', 'hex'), decode('000102030405060708090a0b', 'hex'), 1,
   '2026-10-25T13:06:01+07:00')), 'aaaaaaa2-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'older same-day legacy receipt inserts');
 select is((select duplicate from public.mt_shortcut_store_capture(
