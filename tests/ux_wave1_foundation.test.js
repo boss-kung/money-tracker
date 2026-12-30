@@ -45,7 +45,7 @@ test('Wave 1: Inputs stay >= 16px (prevent iOS Safari auto-zoom) and global 15px
   assert.doesNotMatch(styleCss, /\.sub-scroll,\s*\nbutton,\s*\ninput,\s*\nselect,\s*\ntextarea\s*\{\s*\n\s*font-size:\s*var\(--body-fs\)\s*!important;/)
   assert.match(uiCss, /\.ui-v2 input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\),\s*\n\.ui-v2 select,\s*\n\.ui-v2 textarea \{\s*\n\s*font-size: max\(16px, 1em\);/)
   assert.match(uiCss, /\.ui-v2 \.sb-wiz-calm \.sb-message-text \{[^}]*font-size: 16px;/)
-  assert.match(uiCss, /\.ui-v2 #cc-pay-content \.cc-pay-select \{[^}]*font-size: 16px;/)
+  assert.match(uiCss, /\.ui-v2 #cc-pay-content \.cc-pay-cover \{[^}]*font-size: 16px;/)
   assert.match(uiCss, /\.ui-v2 \.bnpl-pay-calm \.bnpl-select \{[^}]*font-size: 16px;/)
   assert.doesNotMatch(indexHtml, /id="tx-search"[^>]*font-size:14px/)
   assert.doesNotMatch(demoHtml, /id="tx-search"[^>]*font-size:14px/)

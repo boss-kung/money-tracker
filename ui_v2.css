@@ -1185,6 +1185,8 @@ html.ui-v2.dark {
 .ui-v2 .wallets-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0 10px; }
 .ui-v2 .wallets-head-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .ui-v2 .wallet-head-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--text); }
+.ui-v2 .wallet-negative { width: 100%; min-height: 48px; margin-top: 10px; border: 0; font: inherit; font-size: 14px; text-align: left; }
+.ui-v2 .wallet-negative > svg { flex: none; }
 .ui-v2 .wallet-head-btn:active { background: var(--elevated); }
 .ui-v2 .wallet-head-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .ui-v2 .wallets-net { display: grid; gap: 6px; padding: 4px 0 18px; }
@@ -1273,16 +1275,20 @@ html.ui-v2.dark {
 .ui-v2 .cc-day.is-due { background: var(--on-card-ink); color: var(--card-ink); }
 .ui-v2 .cc-day.is-due > span { opacity: .8; }
 .ui-v2 .cc-ink .cc-ink-pay { margin-top: 6px; background: var(--on-card-ink); color: var(--card-ink); }
-.ui-v2 .cc-usage { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 16px; margin-bottom: 12px; padding: 16px; }
+.ui-v2 .cc-limit { margin-bottom: 12px; overflow: hidden; }
+.ui-v2 .cc-usage { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px 16px; padding: 16px; }
 .ui-v2 .cc-usage-head { display: grid; justify-items: center; gap: 4px; }
 .ui-v2 .cc-usage .cm-ring-label { font-size: 13px; }
 .ui-v2 .cc-usage-head .cc-over-limit { white-space: nowrap; }
 /* Card debt explained (P1-15): one total, its parts on tap. */
 .ui-v2 .cc-debt { margin-bottom: 12px; padding: 0; overflow: hidden; }
+.ui-v2 .cc-limit > .cc-debt { margin: 0; border-top: 1px solid var(--border); }
+.ui-v2 .cc-limit > .cc-debt > summary { min-height: 48px; }
 .ui-v2 .cc-debt > summary { list-style: none; cursor: pointer; flex-wrap: nowrap; }
 .ui-v2 .cc-debt > summary::-webkit-details-marker { display: none; }
 .ui-v2 .cc-debt > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: 18px; }
-.ui-v2 .cc-debt .cc-debt-hint { flex: none; font-size: 13px; color: var(--muted); }
+.ui-v2 .cc-debt .cc-debt-hint { font-size: 14px; color: var(--muted); }
+.ui-v2 .cc-debt .cc-debt-hint > b { color: var(--text); }
 .ui-v2 .cc-debt .cc-debt-chev { transition: transform var(--dur-med) var(--ease); }
 .ui-v2 .cc-debt[open] .cc-debt-chev { transform: rotate(180deg); }
 .ui-v2 .cc-debt .cc-debt-body { display: grid; gap: 10px; padding: 12px 16px 14px; border-top: 1px solid var(--border); }
@@ -1296,7 +1302,7 @@ html.ui-v2.dark {
 .ui-v2 .tx-detail-flow { margin: 0 0 16px; }
 .ui-v2 .cc-detail-calm .cm-label .cm-btn { width: auto; min-height: 32px; }
 .ui-v2 .cc-inst { padding: 0 16px; }
-.ui-v2 .cc-inst-empty { margin: 0; padding: 18px 0; text-align: center; }
+.ui-v2 .cc-detail-calm > .cc-inst-none { width: 100%; margin: 20px 0 0; border: 1px solid var(--border); background: var(--surface); text-align: left; }
 .ui-v2 .cc-inst-row { display: flex; align-items: center; gap: 12px; min-height: 60px; }
 /* Cycle section: pager in the summary card's head, stat row, detail lines,
    one "จัดการรอบนี้" row; benefits as rows (App._renderCCCycleCalm) */
@@ -1722,12 +1728,6 @@ html.ui-v2.dark {
 /* ════════════════════════════════════════════════════════════════════════════
    Calm Minimal — CC payment sheet + day sheet
    ════════════════════════════════════════════════════════════════════════════ */
-.ui-v2 #cc-pay-content .cc-pay-hero { display: grid; justify-items: center; gap: 4px; margin: 4px 0 20px; text-align: center; }
-.ui-v2 #cc-pay-content .cc-pay-owed { color: var(--expense); font-weight: 700; overflow-wrap: anywhere; }
-.ui-v2 #cc-pay-content .cc-pay-clear-btn { display: inline-grid; place-items: center; color: var(--muted); }
-.ui-v2 #cc-pay-content .amount-summary-card { display: block; padding: 14px 16px !important; margin-bottom: 16px !important; border: 0 !important; border-radius: 16px; background: var(--elevated) !important; box-shadow: none !important; color: var(--text); }
-.ui-v2 #cc-pay-content .amount-summary-card small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
-.ui-v2 #cc-pay-content .amount-summary-card strong { display: inline; margin: 0; font-size: 15px !important; font-weight: 700; color: var(--text); }
 .ui-v2 #cc-pay-content .chip { min-height: 36px; }
 .ui-v2 .day-sheet-calm .day-sheet-stats { margin: 0 0 12px; padding: 10px 0; border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-xs); }
 .ui-v2 .day-sheet-calm .day-sheet-stats b { font-size: 17px; font-weight: 700; }
@@ -3388,20 +3388,35 @@ html.ui-v2.dark {
 .ui-v2 .cm-action-text > small { font-size: 12.5px; font-weight: 400; line-height: 1.35; color: var(--muted-2); }
 .ui-v2 .cm-action-list .cm-btn.danger-soft .cm-action-text > small { color: var(--expense); opacity: .8; }
 
-/* Calm Minimal — CC pay sheet (r215): pick rows over native selects, the
-   amount with its quick chips, a switch row and the summary as lines. */
+/* Calm Minimal — CC pay sheet (r272): the amount is the field, then the
+   account and the date. Native pickers cover their row, invisible. */
+.ui-v2 #cc-pay-content .cc-pay-hero { display: grid; justify-items: center; gap: 2px; margin: 0 0 12px; text-align: center; }
+.ui-v2 #cc-pay-content .cc-pay-round { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px; border-radius: 10px; font-size: 14px; color: var(--muted); }
+.ui-v2 #cc-pay-content .cc-pay-round > svg { flex: none; }
+.ui-v2 #cc-pay-content .cc-pay-round:focus-within { outline: 2px solid var(--primary); }
+.ui-v2 #cc-pay-content .cc-pay-cover { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; cursor: pointer; }
+.ui-v2 #cc-pay-content .cc-pay-owed { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; max-width: 100%; color: var(--expense); font-weight: 700; }
+.ui-v2 #cc-pay-content .cc-pay-grow { display: inline-grid; min-width: 1ch; }
+.ui-v2 #cc-pay-content .cc-pay-grow::after { content: attr(data-value); visibility: hidden; grid-area: 1 / 1; white-space: pre; padding-right: 2px; }
+.ui-v2 #cc-pay-content #cc-pay-amount { grid-area: 1 / 1; width: 0; min-width: 100%; margin: 0; padding: 0; border: 0; border-radius: 0; outline: none; background: none; box-shadow: none; color: inherit; font: inherit; letter-spacing: inherit; }
+.ui-v2 #cc-pay-content #cc-pay-amount.is-masked:not(:focus) { -webkit-text-security: disc; }
+.ui-v2 #cc-pay-content .cc-pay-owed:focus-within { box-shadow: 0 2px 0 var(--primary); }
+.ui-v2 #cc-pay-content .cc-pay-owed > .cc-pay-clear-btn { position: absolute; top: 50%; right: auto; left: calc(100% + 8px); display: none; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--elevated); color: var(--muted); transform: translateY(-50%); }
+.ui-v2 #cc-pay-content .cc-pay-owed:focus-within > .cc-pay-clear-btn { display: grid; }
+.ui-v2 #cc-pay-content .cc-pay-owed:has(.field-error-msg) { margin-bottom: 26px; }
+.ui-v2 #cc-pay-content .cc-pay-owed .field-error-msg { position: absolute; top: calc(100% + 4px); left: 50%; margin: 0; white-space: nowrap; transform: translateX(-50%); }
+.ui-v2 #cc-pay-content .cm-row-sub.cm-out { color: var(--expense); }
+.ui-v2 #cc-pay-content [hidden] { display: none; }
+.ui-v2 #cc-pay-content .field-error-msg { font-size: 13.5px; font-weight: 400; line-height: 1.4; letter-spacing: 0; }
+.ui-v2 #cc-pay-content .cc-pay-chips { justify-content: center; margin: 0 0 12px; }
 .ui-v2 #cc-pay-content .cc-pay-card { margin-bottom: 12px; overflow: hidden; }
 .ui-v2 #cc-pay-content .cc-pay-pick { flex-wrap: nowrap; position: relative; cursor: pointer; }
-.ui-v2 #cc-pay-content .cc-pay-select { width: 100%; min-width: 0; height: auto; margin: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; text-overflow: ellipsis; cursor: pointer; }
-.ui-v2 #cc-pay-content .cc-pay-select:focus-visible { outline: none; }
-.ui-v2 #cc-pay-content .cc-pay-date { display: block; min-height: 22px; text-align: left; }
+.ui-v2 #cc-pay-content .cc-pay-pick:has(.field-error-msg) { flex-wrap: wrap; }
+.ui-v2 #cc-pay-content .cc-pay-pick > .field-error-msg { flex: 1 0 100%; margin: 0; }
 .ui-v2 #cc-pay-content .cc-pay-pick:focus-within { box-shadow: inset 0 0 0 2px var(--primary); border-radius: 18px; }
-.ui-v2 #cc-pay-content .cc-pay-amount { display: grid; gap: 8px; }
-.ui-v2 #cc-pay-content .cc-pay-amount .form-label { margin: 0; }
-.ui-v2 #cc-pay-content .cc-pay-chips { margin-top: 2px; }
-.ui-v2 #cc-pay-content .cc-pay-discount-row { flex-wrap: nowrap; min-height: 56px; }
-.ui-v2 #cc-pay-content .cc-pay-discount-fields { padding: 0 16px 4px; border-top: 1px solid var(--border); }
-.ui-v2 #cc-pay-content .cc-pay-discount-fields .form-group:first-child { margin-top: 12px; }
+.ui-v2 #cc-pay-content .cc-pay-discount-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.ui-v2 #cc-pay-content .cc-pay-discount-fields .form-group { margin: 0; }
+.ui-v2 #cc-pay-content .cc-pay-summary:empty { display: none; }
 .ui-v2 #cc-pay-content .cc-pay-summary { display: grid; gap: 4px; margin: 4px 4px 16px; }
 .ui-v2 #cc-pay-content .cc-pay-line { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--muted); }
 .ui-v2 #cc-pay-content .cc-pay-line > b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -3411,7 +3426,7 @@ html.ui-v2.dark {
 .ui-v2 #cc-pay-content .cc-pay-slide { position: relative; height: 60px; margin: 4px 0 0; border-radius: 999px; background: var(--elevated); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; --x: 0px; --p: 0; }
 .ui-v2 #cc-pay-content .cc-pay-slide-fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--x) + 60px); border-radius: 999px; background: var(--primary-soft); transition: width 500ms var(--ease-spring), background var(--dur-med) var(--ease); }
 .ui-v2 #cc-pay-content .cc-pay-slide-mark { position: absolute; top: 16px; bottom: 16px; left: calc(6px + (100% - 60px) * .72 + 48px); border-left: 2px dashed var(--border-strong); transition: opacity var(--dur-fast) var(--ease); }
-.ui-v2 #cc-pay-content .cc-pay-slide-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 16px 0 64px; color: var(--muted); font-size: 15px; font-weight: 700; text-align: center; opacity: calc(1 - var(--p) * 1.6); transition: opacity var(--dur-fast) var(--ease), color var(--dur-med) var(--ease); }
+.ui-v2 #cc-pay-content .cc-pay-slide-label { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 calc((100% - 60px) * .28 + 10px) 0 62px; color: var(--muted); font-size: 15px; font-weight: 700; text-align: center; opacity: calc(1 - var(--p) * 1.6); transition: opacity var(--dur-fast) var(--ease), color var(--dur-med) var(--ease); }
 .ui-v2 #cc-pay-content .cc-pay-slide-knob { position: absolute; top: 6px; left: 6px; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 999px; background: var(--primary); color: var(--on-primary); box-shadow: var(--shadow-xs); cursor: grab; transform: translateX(var(--x)); transition: transform 500ms var(--ease-spring), background var(--dur-med) var(--ease), color var(--dur-med) var(--ease); }
 .ui-v2 #cc-pay-content .cc-pay-slide-knob > svg { grid-area: 1 / 1; }
 .ui-v2 #cc-pay-content .cc-pay-slide-knob:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }

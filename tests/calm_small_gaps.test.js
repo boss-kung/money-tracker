@@ -15,10 +15,10 @@ test('CC pay (Calm): pick rows keep the select ids, amount chips sit under the a
   for (const id of ['cc-pay-statement', 'cc-pay-wallet', 'cc-pay-amount', 'cc-pay-has-discount', 'cc-pay-discount', 'cc-pay-cash-amount', 'cc-pay-preview', 'cc-pay-submit']) {
     assert.match(calmPay, new RegExp(`id="${id}"`), id)
   }
-  assert.match(calmPay, /<label class="cm-row cc-pay-pick">\$\{I\.tile\('calendar', \{ size: 'sm' \}\)\}<span class="cm-row-main"><span class="cm-row-sub">รอบที่ชำระ<\/span><select class="cc-pay-select" id="cc-pay-statement"/)
+  for (const id of ['cc-pay-statement', 'cc-pay-wallet', 'cc-pay-date']) assert.match(calmPay, new RegExp(`class="cc-pay-cover"[^>]*id="${id}"|id="${id}"[^>]*class="cc-pay-cover"`), `${id} covers its row`)
   assert.match(calmPay, /App\._ccRangeLabel\(st\.start, st\.end\)|calmStatementOptions/)
   assert.ok(calmPay.indexOf('id="cc-pay-amount"') < calmPay.indexOf('cc-pay-chips') && calmPay.indexOf('cc-pay-chips') < calmPay.indexOf('cc-pay-has-discount'), 'chips between amount and discount')
-  assert.match(calmPay, /class="cm-toggle\$\{hasDiscount \? ' on' : ''\}" role="switch" aria-checked=/)
+  assert.match(calmPay, /id="cc-pay-has-discount" aria-pressed=/)
   assert.doesNotMatch(calmPay, /s-label|settings-row|amount-summary-card|class="chip"|btn-primary|I\.tile\('tag'/)
 })
 
@@ -26,7 +26,6 @@ test('CC pay (Calm): summary renders as lines and the button names the amount', 
   assert.match(app, /if \(submit && !submit\.dataset\.editing && !submit\.dataset\.slide\) submit\.textContent = cashAmount > 0 \? `ชำระ \$\{payMoney\(cashAmount\)\}` : 'ชำระบัตรเครดิต'/)
   assert.match(app, /App\._syncCCPaySlide\?\.\(cashAmount\)/, 'with the slide, the slide names the amount')
   assert.match(app, /if \(preview\) \{\n\s*const line = \(label, value, cls = ''\) => `<div class="cc-pay-line/)
-  assert.match(app, /btn\.setAttribute\(btn\.classList\.contains\('cm-toggle'\) \? 'aria-checked' : 'aria-pressed'/)
 })
 
 test('Shortcut profiles (Calm): load error is the app empty state with an outline retry', () => {

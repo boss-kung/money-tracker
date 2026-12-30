@@ -26,7 +26,7 @@ const AskMyMoneyCore = (() => {
     if (/เงินสำรอง|ฉุกเฉิน/.test(q)) return 'emergency_fund'
     if (/รายจ่ายประจำ|fixed cost|subscription|ค่าใช้จ่ายคงที่/.test(q)) return 'fixed_cost'
     if (/เป้าหมาย.*ตามทัน|ตามไม่ทัน|ต้องออมเพิ่ม|เป้าหมายไหน/.test(q)) return 'goal_feasibility'
-    if (/ทรัพย์สินสุทธิ|มูลค่าสุทธิ|net worth/.test(q)) return 'net_worth'
+    if (/ทรัพย์สินสุทธิ|สินทรัพย์สุทธิ|มูลค่าสุทธิ|net worth/.test(q)) return 'net_worth'
     if (/ผิดปกติ|เงินหายเร็ว|ทำไม.*หาย|โตเร็วสุด/.test(q)) return 'anomaly'
     if (/เปรียบเทียบ|เทียบ|มากกว่าเดือนก่อน|น้อยกว่าเดือนก่อน/.test(q) || (lastIntent && /แล้ว.*ล่ะ|เทียบเดือนก่อน/.test(q))) return 'comparison'
     if (/หมวดไหน.*(เสี่ยง|ใช้เกิน|เกินงบ)|เสี่ยงเกินงบ|ใกล้เกินงบ/.test(q)) return 'budget_risk'

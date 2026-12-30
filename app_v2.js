@@ -1968,40 +1968,32 @@ const App = {
     const hasDiscount = !!editingTx && Number(editingTx.discountAmount || 0) > 0
     const cashAmount = editingTx ? Number(editingTx.cashAmount ?? editingTx.amount ?? 0) : owed
     const discountAmount = editingTx ? Number(editingTx.discountAmount || 0) : 0
-    const title = editingTx ? 'แก้ไขการชำระบัตร' : 'ชำระบัตรเครดิต'
-    // Calm Minimal (spec §3): same ids and handlers; no emoji, glyph icons, Calm hero.
+    const title = editingTx ? 'บันทึกการแก้ไข' : 'ชำระบัตรเครดิต'
     const I = window.MTIcons
 
     const payMoney = n => (typeof moneyFmt === 'function' ? moneyFmt(Number(n) || 0) : Calc.fmt(Number(n) || 0))
     const signedPayMoney = n => `${Number(n || 0) < 0 && !S.settings?.hideMoney ? '−' : ''}${payMoney(n)}`
     const calmStatementOptions = (billing?.statements || []).filter(st=>st.balanceDue>0 || st.id===selected?.id).map(st=>`<option value="${esc(st.id)}"${st.id===selected?.id?' selected':''}>${App._ccRangeLabel ? App._ccRangeLabel(st.start, st.end) : `${esc(st.start)} – ${esc(st.end)}`} · ${payMoney(st.balanceDue)}</option>`).join('')
-    const quickAmounts = [owed, Math.min(owed, 1000), Math.min(owed, 500)].filter((v,i,a) => a.indexOf(v)===i && v > 0)
-    // Calm (r215): pick rows, amount with its quick chips, a plain switch row,
-    // the summary as lines, and a button that names the amount. Same ids.
+    // One sheet, half the screen (r272): the amount is the field itself, then the
+    // account and the date. Native pickers lie invisible over their rows.
+    // Calm (r215) ids and handlers are unchanged.
+    App._ccPayOwed = owed
+    const pick = `onclick="try{this.showPicker?.()}catch(_){}"`
+    const parts = editingTx ? '' : [[1, 'เต็มยอด'], [0.5, 'ครึ่งหนึ่ง']].map(([part, label]) => `<button type="button" class="cm-chip" data-part="${part}" aria-pressed="false" onclick="App.setCCPayPart(${part})">${label}</button>`).join('')
     const calmHtml = `
       <div class="cc-pay-hero">
-        <div class="cm-caption">${esc(card.name)} · ยอดค้างชำระ</div>
-        <div class="cm-hero md cc-pay-owed">${payMoney(owed)}</div>
+        <label class="cc-pay-round"${calmStatementOptions ? '' : ' hidden'}><span id="cc-pay-round-text"></span>${I.glyph('chevD', 16)}<select id="cc-pay-statement" class="cc-pay-cover" aria-label="รอบที่ชำระ" onchange="App.selectCCPayStatement(this.value)">${calmStatementOptions}</select></label>
+        <div class="cm-hero md cc-pay-owed"><span class="cm-baht" aria-hidden="true">฿</span><span class="cc-pay-grow" id="cc-pay-grow"><input type="text" inputmode="decimal" autocomplete="off" id="cc-pay-amount" class="${S.settings?.hideMoney ? 'is-masked' : ''}" aria-label="ยอดที่ชำระ" placeholder="0" value="${owed > 0 ? owed.toLocaleString('en-US', { maximumFractionDigits: 2 }) : ''}" oninput="App.updateCCPayPreview()" onfocus="this.select()" onblur="this.value=App._ccPayFormat(this.value);App.updateCCPayPreview()"></span><button type="button" class="cc-pay-clear-btn" aria-label="ล้างยอดที่ชำระ" onclick="App.clearCCPayAmount()">${I.glyph('x', 16)}</button></div>
+        <span class="cm-badge" id="cc-pay-due" hidden></span>
+      </div>
+      <div class="cm-chips cc-pay-chips" role="group" aria-label="ยอดที่ชำระ">${parts}<button type="button" class="cm-chip${hasDiscount ? ' on' : ''}" id="cc-pay-has-discount" aria-pressed="${hasDiscount ? 'true' : 'false'}" onclick="App.toggleCCPayDiscount()">มีส่วนลด</button></div>
+      <div id="cc-pay-discount-fields" class="cc-pay-discount-fields" style="display:${hasDiscount ? '' : 'none'}">
+        <div class="form-group"><label class="form-label" for="cc-pay-discount">ส่วนลด (฿)</label><input class="form-input" type="text" inputmode="decimal" id="cc-pay-discount" placeholder="0" value="${discountAmount}" oninput="App.updateCCPayPreview()"></div>
+        <div class="form-group"><label class="form-label" for="cc-pay-cash-amount">เงินที่จ่ายจริง (฿)</label><input class="form-input" type="text" inputmode="decimal" id="cc-pay-cash-amount" placeholder="0" value="${cashAmount}" oninput="App.updateCCPayPreview('cash')"></div>
       </div>
       <div class="cm-card cc-pay-card">
-        <label class="cm-row cc-pay-pick">${I.tile('calendar', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-sub">รอบที่ชำระ</span><select class="cc-pay-select" id="cc-pay-statement" onchange="App.selectCCPayStatement(this.value)">${calmStatementOptions}</select></span><span class="cm-chev">${I.glyph('chevR', 20)}</span></label>
-        <label class="cm-row cc-pay-pick">${I.tile('wallet', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-sub">จ่ายจาก</span><select class="cc-pay-select" id="cc-pay-wallet"><option value="">เลือกกระเป๋า</option>${sources.map(w => `<option value="${esc(w.id)}"${preselectId === w.id ? ' selected' : ''}>${esc(w.name)} (${signedPayMoney(w.balance)})</option>`).join('')}</select></span><span class="cm-chev">${I.glyph('chevR', 20)}</span></label>
-        <label class="cm-row cc-pay-pick">${I.tile('calendar', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-sub">วันที่ชำระ</span><input class="cc-pay-select cc-pay-date" type="date" id="cc-pay-date" value="${esc(editingTx?.date || getTODAY())}"></span></label>
-      </div>
-      <div class="cm-card pad cc-pay-card cc-pay-amount">
-        <label class="form-label" for="cc-pay-amount">ยอดที่ชำระ</label>
-        <div class="cc-pay-clearable-input">
-          <input class="form-input" type="text" inputmode="decimal" id="cc-pay-amount" placeholder="0" value="${owed}" oninput="App.updateCCPayPreview()">
-          <button type="button" class="cc-pay-clear-btn" aria-label="ล้างยอดที่ต้องการตัดจากบัตร" onclick="App.clearCCPayAmount()">${I.glyph('x', 16)}</button>
-        </div>
-        ${quickAmounts.length ? `<div class="cm-chips cc-pay-chips">${quickAmounts.map(v => `<button type="button" class="cm-chip" onclick="document.getElementById('cc-pay-amount').value='${v}';App.updateCCPayPreview()">${v===owed?'เต็มยอดรอบนี้':payMoney(v)}</button>`).join('')}</div>` : ''}
-      </div>
-      <div class="cm-card cc-pay-card">
-        <div class="cm-row cc-pay-discount-row"><span class="cm-row-main"><span class="cm-row-title" id="cc-pay-discount-label">มีส่วนลดตอนชำระ</span></span><button type="button" id="cc-pay-has-discount" class="cm-toggle${hasDiscount ? ' on' : ''}" role="switch" aria-checked="${hasDiscount ? 'true' : 'false'}" aria-labelledby="cc-pay-discount-label" onclick="App.toggleCCPayDiscount()"></button></div>
-        <div id="cc-pay-discount-fields" class="cc-pay-discount-fields" style="display:${hasDiscount ? '' : 'none'}">
-          <div class="form-group"><label class="form-label" for="cc-pay-discount">ส่วนลด (฿)</label><input class="form-input" type="text" inputmode="decimal" id="cc-pay-discount" placeholder="0" value="${discountAmount}" oninput="App.updateCCPayPreview()"></div>
-          <div class="form-group"><label class="form-label" for="cc-pay-cash-amount">เงินที่จ่ายจริง (฿)</label><input class="form-input" type="text" inputmode="decimal" id="cc-pay-cash-amount" placeholder="0" value="${cashAmount}" oninput="App.updateCCPayPreview('cash')"></div>
-        </div>
+        <label class="cm-row cc-pay-pick">${I.tile('wallet', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title" id="cc-pay-wallet-name"></span><span class="cm-row-sub" id="cc-pay-wallet-after"></span></span><span class="cm-chev">${I.glyph('chevD', 18)}</span><select class="cc-pay-cover" id="cc-pay-wallet" aria-label="จ่ายจาก" onchange="App.updateCCPayPreview()"><option value="">เลือกกระเป๋า</option>${sources.map(w => `<option value="${esc(w.id)}"${preselectId === w.id ? ' selected' : ''}>${esc(w.name)} (${signedPayMoney(w.balance)})</option>`).join('')}</select></label>
+        <label class="cm-row cc-pay-pick">${I.tile('calendar', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title" id="cc-pay-date-text"></span><span class="cm-row-sub">วันที่ชำระ</span></span><span class="cm-chev">${I.glyph('chevD', 18)}</span><input class="cc-pay-cover" type="date" id="cc-pay-date" value="${esc(editingTx?.date || getTODAY())}" aria-label="วันที่ชำระ" ${pick} onchange="App.updateCCPayPreview()"></label>
       </div>
       <div class="cc-pay-summary" id="cc-pay-preview" aria-live="polite"></div>
       ${editingTx ? '' : `<div class="cc-pay-slide" id="cc-pay-slide" data-state="idle">
@@ -2013,6 +2005,8 @@ const App = {
       <button type="button" class="cm-btn cc-pay-submit${editingTx ? '' : ' is-fallback'}" id="cc-pay-submit" data-editing="${editingTx ? '1' : ''}" data-slide="${editingTx ? '' : '1'}" onclick="App.saveCCPay()">${editingTx ? title : 'ยืนยันด้วยปุ่มแทน'}</button>`
 
     document.getElementById('cc-pay-content').innerHTML = calmHtml
+    const heading = document.querySelector('#overlay-cc-pay .sheet-header h2')
+    if (heading) heading.textContent = `${editingTx ? 'แก้การชำระ' : 'ชำระ'} ${card.name}`
 
     App.updateCCPayPreview()
     App.openOverlay('overlay-cc-pay')
@@ -2023,8 +2017,64 @@ const App = {
     S.payingStatementId = statementId
     const card = S.wallets.find(w=>w.id===S.payingCardId)
     const st = App.getCreditCardBillingState(card).statements.find(st=>st.id===statementId)
-    if (st) document.getElementById('cc-pay-amount').value = st.balanceDue
+    if (st) document.getElementById('cc-pay-amount').value = App._ccPayFormat(st.balanceDue)
     App.updateCCPayPreview()
+  },
+
+  _ccPayFormat(value) {
+    const n = Number(String(value ?? '').replace(/,/g, ''))
+    return n > 0 ? n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(value || '')
+  },
+
+  _ccPayStatement() {
+    const card = S.wallets.find(w => w.id === S.payingCardId)
+    return App.getCreditCardBillingState?.(card)?.statements.find(st => st.id === S.payingStatementId) || null
+  },
+
+  _ccPayRoundOwed() {
+    return Math.max(0, Number(App._ccPayStatement()?.balanceDue ?? App._ccPayOwed ?? 0) || 0)
+  },
+
+  // The whole balance of the chosen round, or a part of it.
+  setCCPayPart(part) {
+    const field = document.getElementById('cc-pay-amount')
+    if (!field) return
+    field.value = App._ccPayFormat(Math.round(App._ccPayRoundOwed() * part * 100) / 100)
+    // Clears an earlier error message the same way typing does.
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+  },
+
+  // The words on top of the pickers: which round, which account, which day.
+  _syncCCPayLabels(amount, cashAmount) {
+    const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; return el }
+    const payMoney = n => (typeof moneyFmt === 'function' ? moneyFmt(Number(n) || 0) : Calc.fmt(Number(n) || 0))
+    const st = App._ccPayStatement()
+    set('cc-pay-round-text', st ? `รอบ ${App._ccRangeLabel ? App._ccRangeLabel(st.start, st.end) : `${st.start} – ${st.end}`}` : 'ยอดบัตร')
+    const due = document.getElementById('cc-pay-due')
+    if (due) {
+      const days = Number(st?.daysLeft)
+      due.hidden = !(st?.balanceDue > 0) || !Number.isFinite(days) || days > 7
+      due.className = `cm-badge ${days < 0 ? 'expense' : 'amber'}`
+      due.textContent = days < 0 ? `เลยกำหนด ${-days} วัน` : days === 0 ? 'ครบกำหนดวันนี้' : `อีก ${days} วัน`
+    }
+    const grow = document.getElementById('cc-pay-grow')
+    if (grow) grow.dataset.value = document.getElementById('cc-pay-amount')?.value || '0'
+    document.querySelectorAll('#cc-pay-content [data-part]').forEach(chip => {
+      const want = Math.round(App._ccPayRoundOwed() * Number(chip.dataset.part) * 100) / 100
+      chip.hidden = !(want > 0)
+      chip.setAttribute('aria-pressed', String(want > 0 && Math.abs(want - amount) < 0.005))
+    })
+    const walletId = document.getElementById('cc-pay-wallet')?.value
+    const wallet = S.wallets.find(w => w.id === walletId)
+    set('cc-pay-wallet-name', wallet ? wallet.name : 'เลือกกระเป๋า')
+    // Same balance rule as saveCCPay, so the warning and the refusal agree.
+    const left = wallet ? Math.round((Number(App.getAvailableCashBalance?.(walletId, { excludeTxId: S.editingCCPaymentId || '' }) ?? wallet.balance) - cashAmount) * 100) / 100 : 0
+    const after = set('cc-pay-wallet-after', !wallet ? 'จ่ายจาก' : left < 0 ? `ยอดไม่พอ ขาด ${payMoney(-left)}` : `หลังจ่ายเหลือ ${payMoney(left)}`)
+    after?.classList.toggle('cm-out', !!wallet && left < 0)
+    const date = document.getElementById('cc-pay-date')?.value || ''
+    const [y, m, d] = date.split('-').map(Number)
+    const shown = d ? new Date(y, m - 1, d).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' }) : 'เลือกวันที่'
+    set('cc-pay-date-text', date === getTODAY() ? `วันนี้ · ${shown}` : shown)
   },
 
   clearCCPayAmount() {
@@ -2068,11 +2118,13 @@ const App = {
     const submit = document.getElementById('cc-pay-submit')
     if (submit && !submit.dataset.editing && !submit.dataset.slide) submit.textContent = cashAmount > 0 ? `ชำระ ${payMoney(cashAmount)}` : 'ชำระบัตรเครดิต'
     App._syncCCPaySlide?.(cashAmount)
+    App._syncCCPayLabels(amount, cashAmount)
+    const roundLeft = old ? 0 : Math.max(0, Math.round((App._ccPayRoundOwed() - amount) * 100) / 100)
     if (preview) {
       const line = (label, value, cls = '') => `<div class="cc-pay-line${cls}"><span>${label}</span><b>${value}</b></div>`
-      preview.innerHTML = line('บัตรเครดิตลดลง', payMoney(amount))
-        + line('เงินออกจากกระเป๋า', payMoney(cashAmount))
-        + (finalDiscount > 0 ? line('ประหยัดจากโปร', payMoney(finalDiscount), ' is-income') : '')
+      // Only what the amount above does not already say.
+      preview.innerHTML = (finalDiscount > 0 ? line('เงินออกจากกระเป๋า', payMoney(cashAmount)) + line('ประหยัดจากโปร', payMoney(finalDiscount), ' is-income') : '')
+        + (amount > 0 && roundLeft > 0 ? line('รอบนี้ยังค้าง', payMoney(roundLeft)) : '')
         + (carryCredit > 0 ? line('เครดิตล่วงหน้า', payMoney(carryCredit), ' is-note') : '')
     }
   },
@@ -2082,7 +2134,7 @@ const App = {
     if (!btn) return
     const on = !btn.classList.contains('on')
     btn.classList.toggle('on', on)
-    btn.setAttribute(btn.classList.contains('cm-toggle') ? 'aria-checked' : 'aria-pressed', on ? 'true' : 'false')
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false')
     App.updateCCPayPreview()
   },
 
@@ -6355,7 +6407,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
     const n = plan.changes.length
     if (plan.invalid.length) total.textContent = `แก้ตัวเลขที่ไม่ถูกต้อง ${plan.invalid.length} ช่องก่อนบันทึก`
     else if (!n) total.textContent = 'ยังไม่มีกระเป๋าที่ยอดต่างจากในแอป'
-    else total.textContent = `ปรับ ${n} กระเป๋า · มูลค่าสุทธิ ${signedMoney(plan.net)}`
+    else total.textContent = `ปรับ ${n} กระเป๋า · สินทรัพย์สุทธิ ${signedMoney(plan.net)}`
     total.classList.toggle('is-error', plan.invalid.length > 0)
     btn.disabled = !n || plan.invalid.length > 0
   }
@@ -7506,7 +7558,12 @@ Calc.getUsableMoney = function(wallets, state = null) {
     if (S.page === 'dashboard') App.renderDashboard?.()
     else if (S.page === 'wallets') App.renderWallets?.()
     else App.render()
-    toast(`${existingTx ? 'แก้ไขการชำระ' : 'ชำระ'} ${money(amount)} สำเร็จ${discountAmount > 0 ? ` · จ่ายจริง ${money(cashAmount)}` : ''}`, 'success')
+    toast(`${existingTx ? 'แก้ไขการชำระ' : 'ชำระ'} ${money(amount)} สำเร็จ${discountAmount > 0 ? ` · จ่ายจริง ${money(cashAmount)}` : ''}`, 'success', existingTx ? undefined : { action: { label: 'เลิกทำ', run: () => {
+      App._undoSavedTx(tx.id)
+      App._unmarkNeedDone?.(card.id)
+      App._lastCCPay = null
+      if (document.querySelector('#sub-screen.open .cc-detail-screen')?.dataset.cardId === card.id) App.openCCDetail(card.id)
+    } } })
   }
 
   // ── Installment center + recurring due schedule ─────────────
@@ -8333,11 +8390,11 @@ Calc.getUsableMoney = function(wallets, state = null) {
       const rangeMonths = { '1M': 1, '3M': 3, '6M': 6, '1Y': 12, all: null }
       const rows = netRowsSince(Object.prototype.hasOwnProperty.call(rangeMonths, range) ? rangeMonths[range] : 3)
       const rangeSeg = `<div class="cm-seg scroll rpt-range-seg" role="group" aria-label="ช่วงเวลา">${[['1M', '1 เดือน'], ['3M', '3 เดือน'], ['6M', '6 เดือน'], ['1Y', '1 ปี'], ['all', 'ทั้งหมด']].map(([v, l]) => `<button type="button" aria-pressed="${range === v}" onclick="App._setNWRange('${v}')">${l}</button>`).join('')}</div>`
-      html += rptChart('มูลค่าสุทธิ', snapshots.length ? netLine(rows, 'กราฟมูลค่าสุทธิ') : '<p class="cm-caption rpt-chart-note">ยังไม่มีข้อมูลความมั่งคั่ง · เพิ่มกระเป๋าเงินและรายการเพื่อเริ่มติดตาม</p>', '', rangeSeg)
+      html += rptChart('สินทรัพย์สุทธิ', snapshots.length ? netLine(rows, 'กราฟสินทรัพย์สุทธิ') : '<p class="cm-caption rpt-chart-note">ยังไม่มีข้อมูลความมั่งคั่ง · เพิ่มกระเป๋าเงินและรายการเพื่อเริ่มติดตาม</p>', '', rangeSeg)
       const delta = rows.length >= 2 ? Number(rows[rows.length - 1].net || 0) - Number(rows[0].net || 0) : null
       heroFigure = `${neg(ab.netWorth)}${money(Math.abs(ab.netWorth))}`
       html += rptSummary({
-        label: 'มูลค่าสุทธิ',
+        label: 'สินทรัพย์สุทธิ',
         hero: heroFigure,
         caption: delta === null ? '' : `<span class="${delta >= 0 ? 'cm-in' : 'cm-out'}">${delta >= 0 ? 'เพิ่มขึ้น' : 'ลดลง'} ${money(Math.abs(delta))}</span> จากต้นช่วง`,
         stats: [['สินทรัพย์', money(ab.assets)], ['หนี้สิน', money(ab.liabilities)]],
@@ -8349,7 +8406,7 @@ Calc.getUsableMoney = function(wallets, state = null) {
         ['gold', 'ทองคำ', ab.gold],
         ['fcd', 'FCD / เงินตราต่างประเทศ', ab.fcd],
         ['crypto', 'Crypto', ab.crypto],
-        ['loan', 'เงินให้ยืมที่ยังไม่ได้คืน', ab.receivables, 'ไม่นับรวมในมูลค่าสุทธิ'],
+        ['loan', 'เงินให้ยืมที่ยังไม่ได้คืน', ab.receivables, 'ไม่นับรวมในสินทรัพย์สุทธิ'],
         ['card', 'หนี้สินและยอดผูกพัน', ab.liabilities],
       ]
       // Only what the user holds; cash and debt always show so the total adds up
@@ -16789,10 +16846,14 @@ App._pickMerchant = function(name, opts = {}) {
       <span class="cm-row-main"><span class="cm-row-title">Crypto Portfolio</span><span class="cm-row-sub">${crypto.holdings.length ? `${crypto.holdings.length} เหรียญ` : 'ยังไม่มีเหรียญ'}</span></span>
       <span class="cm-row-value">${money(crypto.totalValueTHB)}</span><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`
 
+    // Money accounts cannot really be below zero: something was not recorded.
+    const below = assets.filter(w => Number(w.balance || 0) < -0.005).length
+    const negativeNote = below ? `<button type="button" class="cm-banner warn wallet-negative" onclick="App.openBalanceReconcileScreen()">${I.glyph('warn', 20)}<span>${below} กระเป๋าติดลบ ยอดจริงอาจไม่ตรง</span><b>ปรับยอด</b></button>` : ''
+
     const groups = []
     if (seg === 'all' || seg === 'account') {
       groups.push(label('บัญชีและเงินสด', assets.length ? money(sum(assets)) : null, 'wallet-anchor-assets')
-        + (assets.length ? card(assets) : empty('ยังไม่มีบัญชี', 'เพิ่มกระเป๋า', 'App.openWalletForm(null)')))
+        + (assets.length ? card(assets) : empty('ยังไม่มีบัญชี', 'เพิ่มกระเป๋า', 'App.openWalletForm(null)')) + (reorder ? '' : negativeNote))
     }
     if (seg === 'all' || seg === 'card') {
       groups.push(label('บัตรเครดิต', null, 'wallet-anchor-credits') + (credits.length ? card(credits) : empty('ยังไม่มีบัตรเครดิต', 'เพิ่มบัตรเครดิต', "App.openWalletForm(null);App._selectWalletType?.('credit')")))
@@ -16825,7 +16886,7 @@ App._pickMerchant = function(name, opts = {}) {
       <div class="wallets-calm-head">
         <div class="wallets-title-row"><h1 class="cm-title">กระเป๋าเงิน</h1><div class="wallets-head-actions">${actions}</div></div>
         <div class="wallets-net">
-          <span class="cm-caption">มูลค่าสุทธิ</span>
+          <span class="cm-caption">สินทรัพย์สุทธิ</span>
           <div class="cm-hero md">${hide ? '฿*****' : `${net < 0 ? '-' : ''}<span class="cm-baht">฿</span>${esc(plainMoney(Math.abs(net)).replace(/^-?฿/, ''))}`}</div>
           ${bar}
           <div class="wallets-net-legend"><span><i class="cm-dot assets"></i>สินทรัพย์ ${money(position.assets)}</span><span><i class="cm-dot liab"></i>หนี้สิน ${money(position.liabilities)}</span></div>
@@ -19630,8 +19691,8 @@ App._pickMerchant = function(name, opts = {}) {
     const cycleDebt = r2(Math.max(0, postedOwed - statementDebt))
     const totalDebt = r2(Math.max(0, postedOwed) + committedInstallments)
     const debtPart = (label, value, sub = '') => `<div class="cc-debt-part"><span class="cc-debt-label">${label}${sub ? `<small>${sub}</small>` : ''}</span><b class="cm-num">${money(value)}</b></div>`
-    const debtBreakdown = totalDebt > 0 ? `<details class="cm-card cc-debt">
-        <summary class="cm-row"><span class="cm-row-main"><span class="cm-row-sub">หนี้บัตรทั้งหมด</span><span class="cm-row-title cm-num">${money(totalDebt)}</span></span><span class="cc-debt-hint">ที่มาของยอด</span><span class="cm-chev cc-debt-chev">${I.glyph('chevD', 18)}</span></summary>
+    const debtBreakdown = totalDebt > 0 ? `<details class="${limit ? '' : 'cm-card '}cc-debt">
+        <summary class="cm-row"><span class="cm-row-main"><span class="cc-debt-hint">${limit && Math.abs(totalDebt - owed) < 0.005 ? 'ที่มาของยอดที่ใช้ไป' : `หนี้บัตรทั้งหมด <b class="cm-num">${money(totalDebt)}</b>`}</span></span><span class="cm-chev cc-debt-chev">${I.glyph('chevD', 18)}</span></summary>
         <div class="cc-debt-body">
           ${debtPart('ใบแจ้งยอดที่ยังค้าง', statementDebt, 'ยอดที่ต้องชำระตามรอบที่ตัดแล้ว')}
           ${debtPart('ใช้จ่ายรอบนี้', cycleDebt, 'ยังไม่ตัดรอบ จะรวมในใบแจ้งยอดถัดไป')}
@@ -19641,13 +19702,13 @@ App._pickMerchant = function(name, opts = {}) {
       </details>` : ''
     const meterCls = usedPct > 80 ? 'over' : usedPct > 50 ? 'warn' : 'ok'
     const usage = limit
-      ? `<div class="cm-card cc-usage"><div class="cc-usage-head">${App._cmRing(hide ? 0 : usedPct, { size: 64, stroke: 6, label: hide ? '*****' : `${usedPct.toFixed(0)}%`, aria: hide ? 'ใช้วงเงิน' : `ใช้วงเงิน ${usedPct.toFixed(0)}%`, tone: { over: 'expense', warn: 'amber', ok: 'primary' }[meterCls], key: `cc-usage:${cardId}:${usedPct.toFixed(0)}` })}<span class="cm-caption">ใช้วงเงิน</span>${overBadge}</div><div class="cm-stats"><div class="cm-stat"><span class="cm-stat-label">ใช้ไป</span><b class="cm-num">${money(owed)}</b></div><div class="cm-stat"><span class="cm-stat-label">คงเหลือ</span><b class="cm-num">${money(Math.max(0, limit - owed))}</b></div></div>${committedInstallments > 0 ? `<p class="cm-caption cc-usage-note">${installmentDueMode
+      ? `<div class="cc-usage"><div class="cc-usage-head">${App._cmRing(hide ? 0 : usedPct, { size: 64, stroke: 6, label: hide ? '*****' : `${usedPct.toFixed(0)}%`, aria: hide ? 'ใช้วงเงิน' : `ใช้วงเงิน ${usedPct.toFixed(0)}%`, tone: { over: 'expense', warn: 'amber', ok: 'primary' }[meterCls], key: `cc-usage:${cardId}:${usedPct.toFixed(0)}` })}<span class="cm-caption">ใช้วงเงิน</span>${overBadge}</div><div class="cm-stats"><div class="cm-stat"><span class="cm-stat-label">ใช้ไป</span><b class="cm-num">${money(owed)}</b></div><div class="cm-stat"><span class="cm-stat-label">คงเหลือ</span><b class="cm-num">${money(Math.max(0, limit - owed))}</b></div></div>${committedInstallments > 0 ? `<p class="cm-caption cc-usage-note">${installmentDueMode
         ? `${limitHold > 0 ? `รวมงวดผ่อนรอบบิลนี้ ${money(limitHold)} · ` : ''}ผ่อนที่เหลือทั้งหมด ${money(committedInstallments)} นับในยอดหนี้`
         : `รวมผ่อนที่กันวงเงิน ${money(committedInstallments)}`}</p>` : ''}</div>`
       : ''
     const instRows = installments.length
       ? installments.map(g => `<div class="cm-row cc-inst-row" role="button" tabindex="0" onclick="App.openEditInstallmentGroup(${jsArg(g.id)}, ${jsArg(cardId)})"><div class="cm-row-main"><span class="cm-row-title">${esc(g.merchant)}</span><span class="cm-row-sub">${g.next ? `งวด ${g.next.installmentNo}/${g.next.installmentMonths} · ${thaiDate(g.next.date)}` : 'ครบแล้ว'}</span></div><b class="cm-num">${money(g.remaining || 0)}</b></div>`).join('')
-      : '<p class="cm-caption cc-inst-empty">ยังไม่มีรายการผ่อน</p>'
+      : ''
     App.openSubScreen(`<div class="sub-header cm-subhead"><button type="button" class="btn-icon" aria-label="กลับ" onclick="App.closeSubScreen()">${I.glyph('chevL', 22)}</button><h2>${esc(card.name)}</h2><button type="button" class="cm-btn text sm" onclick="App.openWalletForm(${jsArg(cardId)})">แก้ไข</button></div>
       <div class="sub-scroll cc-detail-screen cc-detail-calm" data-card-id="${esc(cardId)}">
         <section class="cc-ink" aria-label="ยอดที่ต้องชำระ">
@@ -19658,11 +19719,10 @@ App._pickMerchant = function(name, opts = {}) {
           <button type="button" class="cm-btn cc-ink-pay" onclick="App.openCCPay(${jsArg(cardId)}, '', ${jsArg(due?.statementId || '')})">ชำระบัตร</button>
           <span class="cc-ink-cycle">ตัดรอบวันที่ ${esc(statementText)}</span>
         </section>
-        ${usage}
-        ${debtBreakdown}
+        ${limit ? `<div class="cm-card cc-limit">${usage}${debtBreakdown}</div>` : debtBreakdown}
         <div class="cc-cycle-swipe-zone" data-card-id="${esc(cardId)}">${cycleContentHtml}</div>
-        <div class="cm-label"><span>ผ่อนชำระ</span><button type="button" class="cm-btn text sm" onclick="App.openInstallmentCenter(${jsArg(cardId)})">ดูทั้งหมด</button></div>
-        <div class="cm-card cc-inst">${instRows}</div>
+        ${instRows ? `<div class="cm-label"><span>ผ่อนชำระ</span><button type="button" class="cm-btn text sm" onclick="App.openInstallmentCenter(${jsArg(cardId)})">ดูทั้งหมด</button></div>
+        <div class="cm-card cc-inst">${instRows}</div>` : `<button type="button" class="cm-card cm-row cc-inst-none" onclick="App.openInstallmentCenter(${jsArg(cardId)})">${I.tile('installment', { size: 'sm' })}<span class="cm-row-main"><span class="cm-row-title">ผ่อนชำระ</span><span class="cm-row-sub">ยังไม่มีรายการผ่อน</span></span><span class="cm-chev">${I.glyph('chevR', 18)}</span></button>`}
         <div class="cm-label"><span>รายการล่าสุด</span><span>${txns.length} รายการ</span></div>
         <div class="cm-card wallet-detail-history"><div class="wallet-detail-history-inner">${txns.length ? txns.map(tx => App._txRow(tx, { showDate: true })).join('') : App._emptyState('clipboard', 'ยังไม่มีรายการ', '')}</div></div>
       </div>`)
@@ -23403,9 +23463,9 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const trend = (ctx.firstNet !== null && ctx.lastNet !== null)
         ? Number(ctx.lastNet) - Number(ctx.firstNet)
         : null
-      return ans('invest', 'มูลค่าสุทธิ',
+      return ans('invest', 'สินทรัพย์สุทธิ',
         trend === null
-          ? 'ยังไม่มี snapshot เพียงพอสำหรับดูแนวโน้มมูลค่าสุทธิ'
+          ? 'ยังไม่มี snapshot เพียงพอสำหรับดูแนวโน้มสินทรัพย์สุทธิ'
           : `ล่าสุด ${signedMoneyFmt(Math.round(ctx.lastNet))}<br>เปลี่ยนแปลงจาก snapshot แรก ${signedMoneyFmt(Math.round(trend), { plus: true })}`
             + `<br>มี snapshot ${ctx.netSnapshots.length} จุดสำหรับติดตามแนวโน้ม`)
     }
