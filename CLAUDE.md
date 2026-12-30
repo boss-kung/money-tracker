@@ -14,7 +14,7 @@ python3 -m http.server 8765
 # Then open http://localhost:8765/index.html
 ```
 
-The app is a static GitHub Pages site — no build step, no bundler, no npm.
+The app is a static GitHub Pages site: no bundler, no npm. The one generated file is `app_v2.js`: **edit `src/app/*.js`, never `app_v2.js`**, then run `node scripts/build-app.js` and commit both (`tests/app_parts.test.js` fails when they differ).
 
 ## Running Tests
 
@@ -65,9 +65,11 @@ To add a collection, add its descriptor (`key`, `state`, `defaultValue`, and opt
 
 ### `app_v2.js` Structure
 
+`app_v2.js` is the 46 files of `src/app/` joined in name order by `scripts/build-app.js` (the number is the load order). `node scripts/build-app.js --locate <line>` turns a line of `app_v2.js`, for example from a stack trace, into the part and its line. It is served as one file because the app starts in the middle of it (`04_bootstrap.js`) and must not draw before the last part has run; do not turn the parts into separate `<script>` tags.
+
 The file is ~27,800 lines of vanilla JS organised as sequential IIFE blocks separated by `/* === ... === */` banners. Each block monkey-patches or extends `window.App`. **There is no module system** — everything is global.
 
-Line numbers move with every release, so find a section by name:
+Line numbers move with every release, so find a section by name (`grep -rn ... src/app`):
 
 | Section | Search for |
 |---|---|
@@ -108,7 +110,7 @@ All satellite modules check `typeof App !== 'undefined'` and `typeof S !== 'unde
 When adding a new wallet type (e.g. `bnpl`), grep for **every** one of these and update:
 
 ```bash
-grep -n "credit.*ewallet\|type.*credit\|'credit'\|\"credit\"\|credit.*type" app_v2.js
+grep -rn "credit.*ewallet\|type.*credit\|'credit'\|\"credit\"\|credit.*type" src/app
 ```
 
 Specifically check:
