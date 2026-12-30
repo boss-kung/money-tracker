@@ -56,6 +56,7 @@
     conflict: null,        // { version, pausedAt } from detection until the user picks a copy
     retryTimer: null,
     retryCount: 0,         // failed background attempts in a row
+    retryAt: 0,            // when the next background attempt runs (0 = none planned)
   }
 
   try { document.documentElement.classList.add('mt-auth-gated') } catch (_) {}
@@ -144,6 +145,7 @@
     clearTimeout(state.retryTimer)
     state.retryTimer = null
     state.retryCount = 0
+    state.retryAt = 0
   }
 
   // While the device is offline nothing is scheduled: 'online' wakes it.
@@ -151,13 +153,17 @@
     clearTimeout(state.retryTimer)
     state.retryTimer = null
     state.retryCount++
-    if (deviceOffline()) return
+    state.retryAt = 0
+    if (deviceOffline()) return refreshSyncStatus()
     let delay = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** (state.retryCount - 1))
     if (error?.status === 401 || error?.status === 403) delay = Math.max(delay, RETRY_AUTH_MIN_MS)
+    delay += Math.floor(Math.random() * delay * 0.2)
+    state.retryAt = Date.now() + delay
     state.retryTimer = setTimeout(() => {
       state.retryTimer = null
       resumeBackgroundWork()
-    }, delay + Math.floor(Math.random() * delay * 0.2))
+    }, delay)
+    refreshSyncStatus()
   }
 
   // Back online, back in the foreground, or a retry is due.
@@ -260,6 +266,19 @@
     } catch (_) {
       return `mt_session_${Date.now().toString(36)}`
     }
+  }
+
+  // "iPhone" / "iPad" for the sync conflict dialog. It travels inside the
+  // encrypted payload only, never as a plain column.
+  function deviceLabel() {
+    const nav = root.navigator || {}
+    const ua = String(nav.userAgent || '')
+    if (/iPhone/.test(ua)) return 'iPhone'
+    if (/iPad/.test(ua) || (/Macintosh/.test(ua) && Number(nav.maxTouchPoints) > 1)) return 'iPad'
+    if (/Android/.test(ua)) return 'Android'
+    if (/Macintosh/.test(ua)) return 'Mac'
+    if (/Windows/.test(ua)) return 'Windows'
+    return ''
   }
 
   function authHeaders(session = state.session) {
@@ -935,6 +954,17 @@
     return Number.isFinite(version) && version > 0 ? version : 0
   }
 
+  // The last time this device and the cloud were known to hold the same data.
+  function rememberSyncedNow() {
+    storageSave({ lastSync: { userId: state.user?.id || '', at: Date.now() } })
+  }
+
+  function lastSyncedAt() {
+    const last = storageLoad().lastSync
+    const at = last?.at && String(last.userId) === String(state.user?.id || '') ? Number(last.at) : 0
+    return Math.max(at, new Date(state.vaultMeta?.updated_at || 0).getTime() || 0) || ''
+  }
+
   function rememberAppliedVaultVersion(value) {
     const version = vaultVersion(value)
     if (version > 0) storageSave({ lastAppliedVaultVersion: version })
@@ -1185,6 +1215,7 @@
       state.locked = !state.dataKey
       // Mark that we have a confirmed network answer — safe to create a new vault if row is null.
       state.vaultConfirmedEmpty = !row
+      if (row && !state.dirty && vaultVersion(row) === vaultVersion(Number(storageLoad().lastAppliedVaultVersion || 0))) rememberSyncedNow()
       console.debug('[MTAuthSync] pullRemoteVault', { hasVault: !!row, vaultConfirmedEmpty: state.vaultConfirmedEmpty, version: row?.data_version })
       if (!silent) render()
       return row
@@ -1233,7 +1264,7 @@
       }
     }
     if (!wrapped.wrappedKey || !wrapped.iv) wrapped = await cryptoVault.wrapDataKey(dataKey, await recoveryKeyMaterial())
-    const encrypted = await cryptoVault.encryptVault(payload, dataKey)
+    const encrypted = await cryptoVault.encryptVault({ ...payload, savedOn: deviceLabel() }, dataKey)
     assertAuthGeneration(generation)
     state.dataKey = dataKey
     return {
@@ -1615,6 +1646,7 @@
     state.dirty = !uploadCompleted
     acknowledgeDurableRevision(uploadRevision, { dirty: !uploadCompleted })
     rememberAppliedVaultVersion(state.vaultMeta)
+    if (uploadCompleted) rememberSyncedNow()
     render()
     return state.vaultMeta
   }
@@ -1637,6 +1669,7 @@
     state.conflict = null
     state.dirty = false
     acknowledgeDurableRevision(state.dirtyRevision)
+    rememberSyncedNow()
     state.locked = false
     render()
     return remote
@@ -1658,21 +1691,33 @@
     return error
   }
 
+  // "iPhone · 47 รายการ · วันนี้ 09:38": enough to tell the two copies apart.
+  function copySummary(device, payload, when) {
+    const count = Array.isArray(payload?.transactions) ? `${payload.transactions.length.toLocaleString('th-TH')} รายการ` : ''
+    return [device, count, when].filter(Boolean).join(' · ')
+  }
+
   async function handleRemoteConflictCalm(remote) {
     const localWhen = formatWhen(typeof S !== 'undefined' ? S?.settings?.storageMeta?.lastSavedAt : '')
     const remoteWhen = formatWhen(remote?.updated_at)
+    // Read the cloud copy first, only to describe it. If it does not open, the
+    // dialog still shows the time, and picking a copy reports the error.
+    let remoteCopy = null
+    try { if (state.dataKey) remoteCopy = await root.MTCryptoVault.decryptVault(remote.ciphertext, state.dataKey, remote.iv, remote.checksum) } catch (_) {}
+    const remoteDevice = remote?.device_id && remote.device_id === deviceId() ? 'เครื่องนี้' : (remoteCopy?.savedOn || 'อีกเครื่อง')
     const pick = await root.App.askChoice({
-      title: 'มีข้อมูลใหม่กว่าบน cloud',
-      body: 'อีกเครื่องบันทึกหลังจากเครื่องนี้ เลือกชุดที่จะใช้ต่อ',
+      title: 'ข้อมูลสองเครื่องไม่ตรงกัน',
+      body: 'ทั้งสองชุดยังอยู่ครบ จะยังไม่ส่งอะไรขึ้น cloud จนกว่าคุณจะเลือก',
       icon: 'cloud',
       choices: [
-        { value: 'cloud', label: 'ข้อมูลบน cloud', sub: remoteWhen ? `บันทึก${remoteWhen}` : '' },
-        { value: 'local', label: 'ข้อมูลในเครื่องนี้', sub: localWhen ? `แก้ล่าสุด${localWhen}` : '' },
-        { value: 'merge', label: 'รวมทั้งสองชุด', sub: 'เก็บรายการใหม่จากทั้งสองเครื่อง ถ้าแก้รายการเดียวกันจะใช้ของเครื่องนี้' },
+        { value: 'merge', label: 'รวมทั้งสองชุด', sub: 'แนะนำ · เก็บทุกรายการจากทั้งคู่ รายการที่แก้ทั้งสองเครื่องใช้ของเครื่องนี้' },
+        { value: 'cloud', label: 'ใช้ชุดบน cloud', sub: copySummary(remoteDevice, remoteCopy, remoteWhen) },
+        { value: 'local', label: 'ใช้ชุดในเครื่องนี้', sub: copySummary(deviceLabel(), typeof S !== 'undefined' ? S : null, localWhen) },
       ],
-      choice: 'cloud',
-      note: 'ชุดที่ถูกแทนที่หรือรวม ระบบดาวน์โหลดไฟล์สำรองไว้ให้ก่อน',
-      confirmLabel: 'ใช้ข้อมูลที่เลือก',
+      choice: 'merge',
+      note: 'แอปเก็บไฟล์สำรองของชุดที่ถูกแทนที่หรือรวมไว้ให้ก่อน',
+      confirmLabel: 'ใช้ตัวเลือกนี้',
+      cancelLabel: 'ตัดสินใจทีหลัง',
     })
     // Nothing is written anywhere until a copy is picked.
     if (!pick) throw conflictPaused()
@@ -1783,7 +1828,8 @@
       } else {
         await pushEncryptedVault(recoveryKey)
       }
-      const shouldToastSuccess = !silent && direction !== 'pull'
+      // The open status sheet already says it.
+      const shouldToastSuccess = !silent && direction !== 'pull' && !document.querySelector?.('#mt-action-sheet .sync-sheet')
       if (shouldToastSuccess) toastSafe('บันทึกข้อมูลแล้ว', 'success')
       return true
     } catch (error) {
@@ -1793,7 +1839,7 @@
       state.syncing = false
       render()
       if (!failure) {
-        if (direction === 'push') clearRetry()
+        if (direction === 'push') { clearRetry(); refreshSyncStatus() }
         // Edits made while this run was in flight go up in the next one.
         if (state.dirty && !state.locked && state.dataKey && !state.creatingVault) setTimeout(autoSyncIfReady, 0)
       } else if (state.dirty && !state.conflict?.pausedAt && !isTokenRejectedError(failure)) {
@@ -1862,7 +1908,7 @@
 
   function render() {
     renderAuthGate()
-    try { refreshAccountScreen() } catch (_) {}
+    refreshSyncStatus()
     try { if (root.App?.renderMore && root.App?._cloudState?.()?.page === 'more') root.App.renderMore() } catch (_) {}
   }
 
@@ -1984,42 +2030,59 @@
     return `${date.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })} ${time}`
   }
 
+  // ── One sync status for the whole app ──────────────────────────────────
+  // The avatar badge, the home strip, the account screen and the status sheet
+  // all read this, so they can never disagree. tone: ok | busy | warn.
+  // `strip` marks the states worth a line on the home screen; null = signed out.
+  function syncStatus() {
+    if (!state.session?.access_token && !state.localAccess) return null
+    const saving = state.syncing || state.creatingVault
+    if (deviceOffline()) {
+      // Never claim "synced" while the device cannot reach the cloud.
+      return { key: 'offline', tone: 'warn', glyph: 'wifiOff', tile: 'cloud', strip: true, title: 'ออฟไลน์อยู่',
+        detail: state.dirty ? 'ข้อมูลใหม่อยู่ในเครื่องนี้แล้ว จะขึ้น cloud เองเมื่อกลับมาออนไลน์' : 'ดูและจดรายการได้ตามปกติ' }
+    }
+    if (state.vaultMeta && (state.locked || !state.dataKey)) {
+      return { key: 'locked', tone: 'warn', glyph: 'key', tile: 'key', strip: true, title: 'ยังไม่ได้ปลดล็อกข้อมูลบน cloud',
+        detail: 'ใส่รหัสกู้ข้อมูลเพื่อซิงก์กับเครื่องนี้', action: 'unlock', actionLabel: 'ใส่รหัส' }
+    }
+    if (state.conflict?.pausedAt) {
+      return { key: 'conflict', tone: 'warn', glyph: 'warn', tile: 'warn', strip: true, title: 'ข้อมูลสองเครื่องไม่ตรงกัน',
+        detail: 'หยุดซิงก์ไว้ก่อน ทั้งสองชุดยังอยู่ครบ', action: 'sync', actionLabel: 'เลือกชุด' }
+    }
+    if (!state.vaultMeta && !state.vaultConfirmedEmpty && !saving) {
+      // Not reached the cloud in this run, so say nothing about what it holds.
+      return connecting
+        ? { key: 'connecting', tone: 'busy', tile: 'cloud', title: 'กำลังเชื่อมต่อ cloud', detail: 'ข้อมูลในเครื่องนี้ใช้งานได้ตามปกติ' }
+        : { key: 'unreachable', tone: 'warn', glyph: 'warn', tile: 'cloud', strip: true, title: 'ยังเชื่อมต่อ cloud ไม่ได้',
+          detail: 'ข้อมูลใหม่เก็บในเครื่องนี้ก่อน', action: 'reconnect', actionLabel: 'ลองใหม่' }
+    }
+    if (saving) return { key: 'saving', tone: 'busy', tile: 'cloud', title: 'กำลังซิงก์', detail: 'เข้ารหัสในเครื่องก่อนส่ง' }
+    if (!state.vaultMeta) return { key: 'empty', tone: 'busy', tile: 'cloud', title: 'ยังไม่มีข้อมูลบน cloud', detail: 'บันทึกให้เองเมื่อเพิ่มรายการแรก' }
+    if (state.dirty && state.retryCount > 0) {
+      const soon = !state.retryAt || state.retryAt - Date.now() < 60000
+      // One failed try is often a passing glitch: badge now, home strip from the second.
+      return { key: 'error', tone: 'warn', glyph: 'warn', tile: 'warn', strip: state.retryCount > 1, title: 'ซิงก์ไม่สำเร็จ',
+        detail: `ข้อมูลอยู่ครบในเครื่องนี้ จะลองใหม่เอง${soon ? '' : formatWhen(state.retryAt)}`, action: 'sync', actionLabel: 'ลองใหม่' }
+    }
+    if (state.dirty) return { key: 'pending', tone: 'busy', tile: 'cloud', title: 'มีข้อมูลที่ยังไม่ขึ้น cloud', detail: 'แอปจะส่งขึ้นให้เอง', action: 'sync', actionLabel: 'ส่งตอนนี้' }
+    const when = formatWhen(lastSyncedAt())
+    return { key: 'ok', tone: 'ok', tile: 'cloudok', title: 'ซิงก์แล้ว', detail: `${when ? `${when} · ` : ''}เข้ารหัสในเครื่องก่อนส่ง`, action: 'sync', actionLabel: 'ซิงก์ตอนนี้' }
+  }
+
+  const statusTitleHtml = st => st.tone === 'busy' && ['saving', 'connecting'].includes(st.key) ? `<span class="cm-shiny">${esc(st.title)}</span>` : esc(st.title)
+
   function accountScreenBody() {
     const I = root.MTIcons
     const email = state.user?.email || storageLoad().email || 'Google'
     const recoverySaved = Boolean(readDeviceRecoveryKey())
-    const saving = state.syncing || state.creatingVault
-    const savedAt = formatWhen(state.vaultMeta?.updated_at)
     const row = (lead, title, sub, extra = '') => `${lead}<div class="cm-row-main"><div class="cm-row-title">${esc(title)}</div>${sub ? `<div class="cm-row-sub">${esc(sub)}</div>` : ''}</div>${extra}`
-    const offline = typeof navigator !== 'undefined' && navigator.onLine === false
-    let status
-    if (offline) {
-      // Never claim "saved" while the device cannot reach the cloud.
-      status = `<div class="cm-banner acct-calm-banner">${I.glyph('wifiOff', 20)}<span>${state.dirty ? 'ออฟไลน์อยู่ · ข้อมูลใหม่จะขึ้น cloud เมื่อกลับมาออนไลน์' : 'ออฟไลน์อยู่ · ยังเช็กสถานะบน cloud ไม่ได้'}</span></div>`
-    } else if (state.vaultMeta && (state.locked || !state.dataKey)) {
-      status = `<div class="cm-banner acct-calm-banner">${I.glyph('key', 20)}<span>ยังไม่ได้ปลดล็อกข้อมูลบน cloud ในเครื่องนี้</span><button type="button" data-mt-auth-action="unlock">ใส่รหัส</button></div>`
-    } else if (state.conflict?.pausedAt) {
-      status = `<div class="cm-banner acct-calm-banner">${I.glyph('warn', 20)}<span>ข้อมูลในเครื่องนี้กับบน cloud ไม่ตรงกัน · ยังไม่บันทึกขึ้น cloud จนกว่าจะเลือกชุดที่จะใช้</span><button type="button" data-mt-auth-action="sync">เลือก</button></div>`
-    } else if (!state.vaultMeta && !state.vaultConfirmedEmpty && !saving) {
-      // Not reached the cloud in this run, so say nothing about what it holds.
-      status = connecting
-        ? `<div class="cm-card"><div class="cm-row" role="status">${I.tile('cloud')}<div class="cm-row-main"><div class="cm-row-title"><span class="cm-shiny">กำลังเชื่อมต่อ cloud</span></div><div class="cm-row-sub">ข้อมูลในเครื่องนี้ใช้งานได้ตามปกติ</div></div></div></div>`
-        : `<div class="cm-banner acct-calm-banner">${I.glyph('wifiOff', 20)}<span>ยังเชื่อมต่อ cloud ไม่ได้ · ข้อมูลใหม่เก็บในเครื่องนี้ก่อน</span><button type="button" data-mt-auth-action="reconnect">ลองใหม่</button></div>`
-    } else if (!state.vaultMeta && !saving) {
-      status = `<div class="cm-banner info acct-calm-banner">${I.glyph('upload', 20)}<span>ยังไม่มีข้อมูลบน cloud · บันทึกให้อัตโนมัติเมื่อเพิ่มรายการแรก</span></div>`
-    } else if (saving) {
-      // Animated Shiny Text (spec §6.1) is the one moving thing while it saves.
-      status = `<div class="cm-card"><div class="cm-row" role="status">${I.tile('cloud')}<div class="cm-row-main"><div class="cm-row-title"><span class="cm-shiny">กำลังบันทึกขึ้น cloud</span></div><div class="cm-row-sub">เข้ารหัสในเครื่องก่อนส่ง</div></div></div></div>`
-    } else if (state.dirty) {
-      status = `<div class="cm-banner acct-calm-banner">${I.glyph('upload', 20)}<span>มีข้อมูลที่ยังไม่ขึ้น cloud</span><button type="button" data-mt-auth-action="sync">บันทึกตอนนี้</button></div>`
-    } else {
-      status = `<div class="cm-card"><div class="cm-row">${row(I.tile('success'), 'บันทึกขึ้น cloud แล้ว', `${savedAt ? `ล่าสุด${savedAt} · ` : ''}เข้ารหัสในเครื่องก่อนส่ง`)}</div></div>`
-    }
+    const chev = `<span class="cm-chev">${I.glyph('chevR', 18)}</span>`
+    const st = syncStatus()
     return `
       <div class="cm-card"><div class="cm-row">${row(`<span class="acct-calm-avatar" aria-hidden="true">${esc(accountInitial(email))}</span>`, email, 'เข้าสู่ระบบด้วย Google')}</div></div>
-      ${status}
-      <div class="cm-card"><button type="button" class="cm-row" data-mt-auth-action="show-recovery-key">${row(I.tile('key'), 'รหัสกู้ข้อมูล', recoverySaved ? 'ดูและคัดลอกรหัสของเครื่องนี้' : 'ยังไม่มีรหัสบนเครื่องนี้', `<span class="cm-chev">${I.glyph('chevR', 18)}</span>`)}</button></div>
-      ${state.dirty || saving || offline || !state.vaultMeta || state.locked ? '' : `<button type="button" class="cm-btn ghost" data-mt-auth-action="sync">${I.glyph('upload', 20)}บันทึกข้อมูลตอนนี้</button>`}
+      ${st ? `<div class="cm-card"><button type="button" class="cm-row sync-row is-${st.tone}" data-mt-auth-action="open-sync">${I.tile(st.tile)}<div class="cm-row-main" role="status"><div class="cm-row-title">${statusTitleHtml(st)}</div><div class="cm-row-sub">${esc(st.detail)}</div></div>${chev}</button></div>` : ''}
+      <div class="cm-card"><button type="button" class="cm-row" data-mt-auth-action="show-recovery-key">${row(I.tile('key'), 'รหัสกู้ข้อมูล', recoverySaved ? 'ดูและคัดลอกรหัสของเครื่องนี้' : 'ยังไม่มีรหัสบนเครื่องนี้', chev)}</button></div>
       <div class="acct-calm-foot">
         <button type="button" class="cm-btn ghost" data-mt-auth-action="confirm-sign-out">ออกจากระบบ</button>
         <button type="button" class="cm-btn text danger" data-mt-auth-action="delete-account">ลบบัญชีถาวร</button>
@@ -2031,14 +2094,66 @@
     root.App.openSubScreen(`<div class="sub-header cm-subhead"><button class="btn-icon" type="button" onclick="App.closeSubScreen()" aria-label="กลับ">${I.glyph('chevL', 22)}</button><h2>บัญชีและการกู้ข้อมูล</h2></div><div class="sub-scroll acct-calm">${accountScreenBody()}</div>`)
   }
 
-  function refreshAccountScreen() {
-    const body = document.querySelector?.('#sub-screen .acct-calm')
-    if (body) body.innerHTML = accountScreenBody()
+  function syncSheetBody() {
+    const I = root.MTIcons
+    const st = syncStatus()
+    if (!st) return ''
+    const exported = typeof S !== 'undefined' ? S?.settings?.storageMeta?.lastExportedAt : ''
+    const facts = [
+      ['ซิงก์ล่าสุด', formatWhen(lastSyncedAt()) || 'ยังไม่เคย'],
+      ['รอส่งขึ้น cloud', state.dirty ? 'มีข้อมูลใหม่' : 'ไม่มี'],
+      ['ไฟล์สำรองล่าสุด', formatWhen(exported) || 'ยังไม่เคย'],
+    ]
+    const main = st.action
+      ? `<button type="button" class="cm-btn" data-mt-auth-action="${st.action}">${esc(st.actionLabel)}</button>`
+      : `<button type="button" class="cm-btn" disabled>${st.key === 'offline' ? 'รออินเทอร์เน็ต' : esc(st.title)}</button>`
+    return `<div class="sync-sheet-hero" role="status">${I.tile(st.tile, { size: 'lg' })}<b>${statusTitleHtml(st)}</b><p>${esc(st.detail)}</p></div>
+      <dl class="cm-card sync-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      <div class="sync-sheet-actions">${main}<button type="button" class="cm-btn text" data-mt-auth-action="export-backup">บันทึกไฟล์สำรอง</button></div>`
   }
 
+  function openSyncSheet() {
+    if (syncStatus()) root.App?.openActionSheet?.({ title: 'สถานะข้อมูล', bodyHtml: `<div class="sync-sheet">${syncSheetBody()}</div>` })
+  }
+
+  function closeSyncSheet() {
+    document.querySelector?.('#mt-action-sheet .sync-sheet')?.closest('#mt-action-sheet')?.remove()
+  }
+
+  // The avatar carries the status as a badge: a plain dot when all is well, a
+  // glyph when not, and always in words for VoiceOver.
   function accountMenuHtml() {
     const email = state.user?.email || storageLoad().email || 'Google'
-    return `<button class="mt-account-button acct-calm-button" type="button" aria-label="บัญชีและการกู้ข้อมูล" data-mt-auth-action="open-account"><span>${esc(accountInitial(email))}</span></button>`
+    const st = syncStatus()
+    const badge = st ? `<i class="sync-badge is-${st.tone}" aria-hidden="true">${st.glyph ? root.MTIcons?.glyph(st.glyph, 12) || '' : ''}</i>` : ''
+    return `<button class="mt-account-button acct-calm-button" type="button" aria-label="บัญชีและการกู้ข้อมูล${st ? ` · ${esc(st.title)}` : ''}" data-mt-auth-action="open-account"><span>${esc(accountInitial(email))}</span>${badge}</button>`
+  }
+
+  // One line under the home header, only while something needs knowing.
+  function syncStripHtml() {
+    const st = syncStatus()
+    if (!st?.strip) return ''
+    const I = root.MTIcons
+    return `<button type="button" class="cm-banner sync-strip" data-mt-auth-action="open-sync">${I.glyph(st.glyph, 20)}<span>${esc(st.title)} · ${esc(st.detail)}</span>${I.glyph('chevR', 18)}</button>`
+  }
+
+  // Redraws only what changed, so a save in the background never disturbs a tap.
+  function setHtml(el, html) {
+    if (!el || el._mtSyncHtml === html) return
+    // Keep keyboard and VoiceOver focus on the same control across the swap.
+    const action = el.contains?.(document.activeElement) ? document.activeElement?.dataset?.mtAuthAction : ''
+    el.innerHTML = html
+    el._mtSyncHtml = html
+    if (action) (el.querySelector(`[data-mt-auth-action="${action}"]`) || el.querySelector('button:not([disabled])'))?.focus?.({ preventScroll: true })
+  }
+
+  function refreshSyncStatus() {
+    try {
+      setHtml(document.querySelector?.('#sub-screen .acct-calm'), accountScreenBody())
+      setHtml(document.querySelector?.('#mt-action-sheet .sync-sheet'), syncSheetBody())
+      setHtml(document.getElementById('mt-sync-strip'), syncStripHtml())
+      document.querySelectorAll?.('.mt-account-slot').forEach(slot => setHtml(slot, accountMenuHtml()))
+    } catch (error) { console.warn('[MTAuthSync] status refresh failed', error?.message || error) }
   }
 
   async function promptUnlock() {
@@ -2315,9 +2430,17 @@
       }
       if (action === 'toggle-account-menu') toggleAccountMenu()
       if (action === 'open-account') showAccountScreen()
-      if (action === 'unlock') promptUnlock()
+      if (action === 'open-sync') openSyncSheet()
+      if (action === 'export-backup') {
+        // Straight from the tap: iOS opens the share sheet only then.
+        root.App?.exportData?.()
+        closeSyncSheet()
+      }
+      if (action === 'unlock') { closeSyncSheet(); promptUnlock() }
       if (action === 'sync') {
         closeAccountMenu()
+        // The conflict dialog opens next; two stacked sheets would hide it.
+        if (state.conflict) closeSyncSheet()
         syncNow({ direction: 'push' }).catch(error => {
           toastSafe(syncFailureMessage(error, 'บันทึกข้อมูลล้มเหลว'), error?.code === 'SYNC_CONFLICT_PAUSED' ? 'warn' : 'error')
         })
@@ -2399,10 +2522,10 @@
     bindUi()
     showPendingFlash()
     window.addEventListener('online', () => {
-      refreshAccountScreen()
+      refreshSyncStatus()
       resumeBackgroundWork({ wake: true })
     }, { passive: true })
-    window.addEventListener('offline', refreshAccountScreen, { passive: true })
+    window.addEventListener('offline', refreshSyncStatus, { passive: true })
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') resumeBackgroundWork({ wake: true })
     }, { passive: true })
@@ -2433,6 +2556,9 @@
   const api = {
     createVaultFromLocalData,
     accountMenuHtml,
+    syncStatus,
+    syncStripHtml,
+    openSyncSheet,
     ensureFirstRunBackup,
     ensureFreshSession,
     initAuthSync,
