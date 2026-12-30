@@ -16,7 +16,7 @@ const AskMyMoneyCore = (() => {
     if (/ช่วยทำอะไรได้บ้าง|เสนอให้ทำ|action ที่ควรทำ/.test(q)) return 'actions'
     if (/ช่วย(ฉัน|เรา)?(ได้)?อะไรบ้าง|ถามอะไรได้บ้าง|ทำอะไรได้บ้าง|^help$/.test(q)) return 'help'
     if (/เหตุการณ์เดือนนี้|บันทึกอะไรไว้|บริบทเดือนนี้/.test(q)) return 'memory'
-    if (/คะแนนสุขภาพ|health score|สุขภาพการเงินละเอียด/.test(q)) return 'health_score'
+    if (/คะแนนสุขภาพ|health score|สุขภาพการเงิน/.test(q)) return 'health_score'
     if (/แผนอัตโนมัติ|autopilot|ต้นเดือนควรทำอะไร|สิ้นเดือนควรดูอะไร/.test(q)) return 'autopilot'
     if (/พฤติกรรม|นิสัยการใช้เงิน|ใช้เงินแบบไหน/.test(q)) return 'behavior'
     if (/ควรกังวล|ต้องระวัง|เสี่ยงอะไร|อะไรสำคัญที่สุด|recommend|แนะนำ/.test(q)) return 'priorities'

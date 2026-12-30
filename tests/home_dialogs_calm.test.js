@@ -8,9 +8,9 @@ const vm = require('node:vm')
 const root = path.join(__dirname, '..')
 const app = fs.readFileSync(path.join(root, 'app_v2.js'), 'utf8')
 const css = fs.readFileSync(path.join(root, 'ui_v2.css'), 'utf8')
-const start = app.indexOf('  // Calm Minimal (spec §3.9 dialog): score + three metric rows, one button.')
-const end = app.indexOf('  App._showHealthyBreakdown = function() {')
-assert.ok(start > 0 && end > start, 'Calm home dialog helpers exist before _showHealthyBreakdown')
+const start = app.indexOf('  // Calm Minimal (spec §3.9 dialog): score + one row per part, one button.')
+const end = app.indexOf('  App._showHealthBreakdown = function() {')
+assert.ok(start > 0 && end > start, 'Calm home dialog helpers exist before _showHealthBreakdown')
 const EMOJI = /\p{Extended_Pictographic}/u
 
 function load () {
@@ -26,21 +26,23 @@ function load () {
   return App
 }
 
-test('healthy breakdown: big score, level badge, meter, three icon rows, no emoji', () => {
-  const html = load()._healthyBreakdownCalmHtml({ raw: 43.2, savingsScore: 0, debtScore: 77, bufferScore: 100, savingsRate: -0.1 })
-  assert.match(html, /<b class="cm-num">43<\/b><span>จาก 100<\/span><span class="cm-badge amber">ควรปรับ<\/span>/)
-  assert.match(html, /class="cm-meter hb-meter warn"[^>]*style="--v:43%"/)
-  for (const k of ['target', 'card', 'shield']) assert.match(html, new RegExp(`\\[tile:${k}\\]`))
-  assert.match(html, /อัตราออม<\/span><span class="hb-sub">รายจ่ายมากกว่ารายรับ · เกณฑ์ดี ≥ 20% · น้ำหนัก 50%<\/span><\/span><b class="hb-value is-expense">0%<\/b>/)
-  assert.match(html, /<b class="hb-value is-income">100%<\/b>/)
+const parts = { liquidity: 100, savings: 0, debt: 77, discipline: 50, goals: 60, resilience: 100 }
+
+test('health breakdown: score out of 100, level badge, meter, six icon rows, no emoji', () => {
+  const html = load()._healthBreakdownCalmHtml({ total: 64.5, level: { label: 'ควรปรับ', tone: 'amber' }, components: parts })
+  assert.match(html, /<b class="cm-num">65<\/b><span>จาก 100<\/span><span class="cm-badge amber">ควรปรับ<\/span>/)
+  assert.match(html, /class="cm-meter hb-meter warn"[^>]*style="--v:65%"/)
+  for (const k of ['cash', 'target', 'card', 'budget', 'invest', 'shield']) assert.match(html, new RegExp(`\\[tile:${k}\\]`))
+  assert.match(html, /การออม<\/span>.*?<b class="hb-value is-expense">0<\/b>/s)
+  assert.equal((html.match(/class="hb-row"/g) || []).length, 6)
   assert.doesNotMatch(html, EMOJI)
   assert.doesNotMatch(html, /Savings Rate|Debt Burden|style="font/)
 })
 
-test('healthy breakdown levels: good and risky', () => {
+test('health breakdown levels: good and risky', () => {
   const App = load()
-  assert.match(App._healthyBreakdownCalmHtml({ raw: 82, savingsScore: 100, debtScore: 60, bufferScore: 50, savingsRate: 0.3 }), /cm-badge income">ดี<.*cm-meter hb-meter ok/s)
-  assert.match(App._healthyBreakdownCalmHtml({ raw: 12, savingsScore: 0, debtScore: 20, bufferScore: 10, savingsRate: 0 }), /cm-badge expense">ต้องระวัง</)
+  assert.match(App._healthBreakdownCalmHtml({ total: 82, level: { label: 'ดี', tone: 'income' }, components: parts }), /cm-badge income">ดี<.*cm-meter hb-meter ok/s)
+  assert.match(App._healthBreakdownCalmHtml({ total: 12, level: { label: 'ต้องระวัง', tone: 'expense' }, components: parts }), /cm-badge expense">ต้องระวัง</)
 })
 
 test('monthly summary: stat row, lines, top categories without icons, over-budget badge', () => {
@@ -67,7 +69,7 @@ test('monthly summary deficit and empty categories', () => {
 })
 
 test('wiring: Calm healthy dialog has one action; monthly summary uses the Calm body; dialog supports hideCancel', () => {
-  assert.match(app, /title: 'สุขภาพการเงิน', bodyHtml: true, body: App\._healthyBreakdownCalmHtml\(b\), confirmLabel: 'เข้าใจแล้ว', hideCancel: true/)
+  assert.match(app, /title: 'สุขภาพการเงิน', bodyHtml: true, body: App\._healthBreakdownCalmHtml\(h\), confirmLabel: 'เข้าใจแล้ว', hideCancel: true/)
   assert.match(app, /body: calmBody,\n/)
   assert.doesNotMatch(app, /body: calmBody \|\|/, 'no legacy fallback body')
   assert.match(app, /\$\{hideCancel \? '' : `<button type="button" class="cm-btn ghost v23-cancel-btn">/)

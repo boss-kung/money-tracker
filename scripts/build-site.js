@@ -5,13 +5,13 @@
 'use strict'
 const fs = require('node:fs')
 const path = require('node:path')
+const crypto = require('node:crypto')
 const release = require('../release_manifest.js')
 
 const root = path.join(__dirname, '..')
 const EXTRA_FILES = [
   'service-worker_v2.js',
   'privacy.html',
-  'rescue.html',
   // Linked from the iPhone Shortcut screen (shortcut_profiles.js).
   'outputs/money-tracker-shortcut-simple-setup-th.md',
 ]
@@ -37,6 +37,20 @@ function siteFiles() {
   return [...files].sort()
 }
 
+// The published release manifest carries a hash of everything that is served
+// (the generated config included): installed apps update when any file changed.
+function stampBuild(output, files) {
+  const hash = crypto.createHash('sha256')
+  for (const file of files) hash.update(file).update('\0').update(fs.readFileSync(path.join(output, file))).update('\0')
+  const build = hash.digest('hex').slice(0, 10)
+  const manifest = path.join(output, 'release_manifest.js')
+  const source = fs.readFileSync(manifest, 'utf8')
+  const stamped = source.replace("const build = ''", `const build = '${build}'`)
+  if (stamped === source) throw new Error('release_manifest.js has no build field to fill in')
+  fs.writeFileSync(manifest, stamped)
+  return build
+}
+
 function buildSite(outputDir = path.join(root, '_site')) {
   const output = path.resolve(outputDir)
   if (output === root || root.startsWith(output + path.sep)) throw new Error(`Refusing to build into ${output}`)
@@ -49,12 +63,12 @@ function buildSite(outputDir = path.join(root, '_site')) {
     fs.mkdirSync(path.dirname(target), { recursive: true })
     fs.copyFileSync(path.join(root, file), target)
   }
-  return { output, files }
+  return { output, files, build: stampBuild(output, files) }
 }
 
 module.exports = { buildSite, siteFiles }
 
 if (require.main === module) {
-  const { output, files } = buildSite(process.argv[2])
-  console.log(`Copied ${files.length} files to ${output}`)
+  const { output, files, build } = buildSite(process.argv[2])
+  console.log(`Copied ${files.length} files to ${output} (build ${build})`)
 }

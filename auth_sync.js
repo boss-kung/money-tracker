@@ -1644,7 +1644,7 @@
 
   function downloadBackup(payload, name) {
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-    appStorage()?.triggerDownload?.(blob, `${name}-${new Date().toISOString().slice(0, 10)}.json`)
+    return appStorage()?.triggerDownload?.(blob, `${name}-${new Date().toISOString().slice(0, 10)}.json`)
   }
 
   // Calm: pick which copy to keep, or merge both. Whichever copy is replaced
@@ -1652,6 +1652,12 @@
   // needs the cloud copy to decrypt with the current key, then writes over
   // exactly that revision. A merge keeps every row from both copies; a row
   // edited on both keeps this device's version.
+  function conflictPaused() {
+    const error = new Error('ยังไม่ได้เลือกชุดข้อมูล รายการในเครื่องนี้ยังไม่ขึ้น cloud')
+    error.code = 'SYNC_CONFLICT_PAUSED'
+    return error
+  }
+
   async function handleRemoteConflictCalm(remote) {
     const localWhen = formatWhen(typeof S !== 'undefined' ? S?.settings?.storageMeta?.lastSavedAt : '')
     const remoteWhen = formatWhen(remote?.updated_at)
@@ -1668,12 +1674,8 @@
       note: 'ชุดที่ถูกแทนที่หรือรวม ระบบดาวน์โหลดไฟล์สำรองไว้ให้ก่อน',
       confirmLabel: 'ใช้ข้อมูลที่เลือก',
     })
-    if (!pick) {
-      // Nothing is written anywhere until a copy is picked.
-      const error = new Error('ยังไม่ได้เลือกชุดข้อมูล รายการในเครื่องนี้ยังไม่ขึ้น cloud')
-      error.code = 'SYNC_CONFLICT_PAUSED'
-      throw error
-    }
+    // Nothing is written anywhere until a copy is picked.
+    if (!pick) throw conflictPaused()
     await waitForStorageBridge()
     if (pick === 'cloud') {
       try { downloadBackup(currentPayload(), 'local-before-cloud') } catch (_) {}
@@ -1682,7 +1684,20 @@
     if (!state.dataKey) throw new Error('ต้องกรอกรหัสกู้ข้อมูลก่อนบันทึก')
     const cryptoVault = root.MTCryptoVault
     const cloudPayload = await cryptoVault.decryptVault(remote.ciphertext, state.dataKey, remote.iv, remote.checksum)
-    downloadBackup(cloudPayload, pick === 'merge' ? 'cloud-before-merge' : 'cloud-before-local')
+    const backup = downloadBackup(cloudPayload, pick === 'merge' ? 'cloud-before-merge' : 'cloud-before-local')
+    // Keeping this device's data removes the cloud copy, and the file is the
+    // only one left of it. (A merge keeps the rows, "cloud" keeps a local backup.)
+    if (pick === 'local' && ['cancelled', 'failed'].includes(await backup)) {
+      const goOn = await askConfirm({
+        title: 'ยังไม่ได้เก็บไฟล์สำรองของ cloud',
+        body: 'ถ้าใช้ข้อมูลในเครื่องนี้ต่อ ข้อมูลชุดบน cloud จะหายและกู้คืนไม่ได้',
+        icon: 'warn',
+        confirmLabel: 'ใช้ข้อมูลในเครื่องนี้',
+        cancelLabel: 'ยังไม่ทำ',
+        danger: true,
+      }, false)
+      if (!goOn) throw conflictPaused()
+    }
     if (pick === 'merge') {
       // iOS opens one share sheet per tap, so a second download here would be
       // lost. A merge keeps every local row anyway; keep the local copy as an

@@ -43,10 +43,3 @@ test('release manifest keeps deferred modules offline-cacheable', () => {
     assert.doesNotMatch(html, /<script\s+defer[^>]+(?:notifications_v2|quick_capture|split_bill|loans_v2|onboarding)\.js/)
   }
 })
-
-test('immutable release assets use cache-first with background revalidation', () => {
-  assert.match(worker, /cacheFirstImmutable/)
-  assert.match(worker, /background.*revalidat/i)
-  assert.match(worker, /isImmutableAsset/)
-  assert.match(worker, /cacheFirstImmutable\(request(?:,\s*event)?\)/)
-})

@@ -5,10 +5,14 @@
   if (root) root.MT_RELEASE = manifest
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict'
-  const version = '2026.12.29-calm-r266'
+  const version = '2026.12.30-calm-r267'
+  // Filled with a hash of the published files by scripts/build-site.js, so a
+  // deploy that forgot to change the version still reaches installed apps.
+  const build = ''
   const coreAssets = Object.freeze([
     './',
     './index.html',
+    './rescue.html',
     './release_manifest.js',
     './feature_loader.js',
     './style_v2.css',
@@ -78,11 +82,7 @@
     './statement_import_core.js',
     './statement_import.js',
   ])
-  const networkFirstFiles = Object.freeze(coreAssets
-    .map(asset => asset.split('/').pop())
-    .filter(name => /\.(?:js|css|ttf|woff2)$/.test(name)))
-  const immutableFiles = Object.freeze(coreAssets
-    .map(asset => asset.split('/').pop())
-    .filter(name => /\.(?:ttf|woff2)$/.test(name)))
-  return Object.freeze({ version, coreAssets, deferredAssets, networkFirstFiles, immutableFiles })
+  // One id per published set of files. The Service Worker keeps one cache per id.
+  const id = build ? `${version}-${build}` : version
+  return Object.freeze({ version, build, id, coreAssets, deferredAssets })
 })

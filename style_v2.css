@@ -60,7 +60,7 @@
   stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
 }
 
-/* ── FAB (fixed bottom-right, dashboard only) ────────────── */
+/* ── FAB (beside the tab bar, on every tab) ────────────── */
 #fab {
   cursor: pointer;
 }
@@ -1157,29 +1157,8 @@ html.dark #bottom-nav {
   transform: translate3d(0,0,0) !important;
 }
 
-#fab.hidden {
-  opacity: 0 !important;
-  pointer-events: none !important;
-  transform: translate3d(0, 8px, 0) scale(.9) !important;
-}
-
-body.is-dashboard #fab,
-body.is-transactions #fab,
-body.is-wallets #fab,
-body.is-reports #fab,
-body.is-more #fab {
-  opacity: 1 !important;
-  pointer-events: auto !important;
-  transform: translate3d(0,0,0) !important;
-}
-
-body.is-dashboard #fab:active,
-body.is-transactions #fab:active,
-body.is-wallets #fab:active,
-body.is-reports #fab:active,
-body.is-more #fab:active {
+#fab:active {
   transform: translate3d(0,1px,0) scale(.96) !important;
-  box-shadow: 0 10px 22px rgba(37, 99, 235, .28) !important;
 }
 
 #fab svg {
@@ -4226,13 +4205,6 @@ h6,
 @keyframes mt-bar-grow {
   from { transform: scaleY(0); opacity: 0; }
   to   { transform: scaleY(1); opacity: 1; }
-}
-
-/* ── W11: Magnetic FAB via CSS vars ──────────────────────────── */
-body.is-dashboard #fab.mt-magnetic:not(.hidden),
-body.is-transactions #fab.mt-magnetic:not(.hidden) {
-  transform: translate3d(var(--mt-fab-tx,0px), var(--mt-fab-ty,0px), 0) !important;
-  transition: transform .18s cubic-bezier(.34, 1.56, .64, 1) !important;
 }
 
 /* ── W12: Save-success checkmark overlay ────────────────────── */

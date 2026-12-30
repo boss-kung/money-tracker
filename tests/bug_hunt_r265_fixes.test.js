@@ -24,10 +24,11 @@ test('service worker install fails when a core asset cannot be cached', async ()
   const code = src.slice(src.indexOf('async function putIfUsable('), src.indexOf('async function matchCached('))
   const deleted = []
   const ctx = {
-    STATIC_ASSETS: ['./a.js', './b.js'], CACHE_NAME: 'c1',
+    STATIC_ASSETS: ['./a.js', './b.js'], CACHE_NAME: 'c1', APP_VERSION: 'v1', URL,
+    self: { location: { href: 'https://mt.example/service-worker_v2.js' }, MT_RELEASE: { id: 'v1' } },
     Request: class { constructor(url) { this.url = url } },
-    fetch: async req => req.url === './b.js' ? { ok: false, status: 503 } : { ok: true, type: 'basic', clone() { return this } },
-    caches: { open: async () => ({ put: async () => {} }), delete: async name => { deleted.push(name); return true } },
+    fetch: async req => req.url.includes('/b.js') ? { ok: false, status: 503 } : { ok: true, type: 'basic', clone() { return this } },
+    caches: { open: async () => ({ put: async () => {}, match: async () => null }), delete: async name => { deleted.push(name); return true } },
   }
   vm.createContext(ctx)
   vm.runInContext(code + '\nthis.precache = precache', ctx)

@@ -44,7 +44,7 @@ test('bills list: one action per row, the rest in the row menu', () => {
   assert.match(row, /role="button" tabindex="0" data-bill-id="\$\{esc\(bill\.id\)\}"[^>]*onclick="App\.openUpcomingBillActions\(\$\{jsArg\(bill\.id\)\}\)"/)
   assert.match(row, /<div class="bill-row-end"><div class="cm-row-value">\$\{money\(bill\.amount\)\}<\/div>\$\{pay\}<\/div>/)
   const screen = slice(bills, 'function openBillsScreenCalm(filter, animate) {', '// Row tap menu')
-  for (const label of ['รายการรอจ่าย', 'ต้องจ่ายอีก', 'ใช้ได้จริงหลังจ่าย', 'แตะที่แถวเพื่อเลื่อน แก้ไข หรือยกเลิก', 'ไม่มีบิลรอจ่าย']) assert.ok(screen.includes(label), label)
+  for (const label of ['รายการรอจ่าย', 'ต้องจ่ายอีก', 'เงินพร้อมใช้หลังกันบิล', 'แตะที่แถวเพื่อเลื่อน แก้ไข หรือยกเลิก', 'ไม่มีบิลรอจ่าย']) assert.ok(screen.includes(label), label)
   assert.match(screen, /class="cm-seg scroll bills-seg" role="group"/)
   assert.match(screen, /aria-label="ปฏิทินบิล" onclick="App\.openUpcomingScreen\(\)"/)
   assert.match(screen, /aria-label="เพิ่มบิล" onclick="App\.openUpcomingBillForm\(\)"/)

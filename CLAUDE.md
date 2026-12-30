@@ -30,7 +30,7 @@ Tests use Node.js built-in `node:test` + `node:assert/strict`. No Jest, no Vites
 
 ## Bumping Script Versions
 
-`release_manifest.js` is the single release contract for the app and Service Worker. Change its `version`, then run `node scripts/update-release-version.js` to update local JS/CSS cache keys in both production and demo HTML. Add new production dependencies to `coreAssets` so offline startup remains complete.
+`release_manifest.js` is the single release contract for the app and Service Worker. Change its `version`, then run `node scripts/update-release-version.js` to update local JS/CSS cache keys in both production and demo HTML. Add new production dependencies to `coreAssets` so offline startup remains complete. The Service Worker keeps one cache per release and serves core files only from it, so an edited file reaches installed apps only as part of a new release. `build` stays `''` in the repository; `scripts/build-site.js` stamps it with a hash of the published files.
 
 ## Deploying
 

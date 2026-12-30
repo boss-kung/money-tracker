@@ -98,3 +98,23 @@ for (const [name, call] of [
     assert.ok(h.Storage.loadCollection('financialMemory', []).some(row => row.id === 'from-file'))
   })
 }
+
+// C-17: categories had no tombstone, so a deleted one came back after every merge.
+test('merge: a deleted category stays deleted, unless the other copy still uses it', () => {
+  const h = setup()
+  const { S, App } = h.context
+  const cat = id => ({ id, label: id })
+  S.categories = { expense: [cat('food'), cat('gym'), cat('pets')], income: [cat('salary')] }
+  assert.equal(h.persist(), true)
+  const other = JSON.parse(JSON.stringify(h.Storage.buildExportPayload(S)))
+  other.transactions.push({ id: 'theirs', type: 'expense', amount: 5, walletId: 'cash', categoryId: 'pets', date: '2026-12-03' })
+
+  S.categories.expense = [cat('food')]
+  assert.equal(h.persist(), true)
+  assert.deepEqual(Object.keys(S.deletedRows.categories).sort(), ['gym', 'pets'])
+
+  assert.ok(App._applyImportMergePayload(h.Storage.normalizeBackupPayload(other)))
+  assert.deepEqual(S.categories.expense.map(c => c.id).sort(), ['food', 'pets'])
+  assert.deepEqual(S.categories.income.map(c => c.id), ['salary'])
+  assert.deepEqual(Object.keys(S.deletedRows.categories), ['gym'])
+})

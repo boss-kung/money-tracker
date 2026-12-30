@@ -26,6 +26,7 @@ function load() {
   const context = {
     S,
     getTODAY: () => '2026-12-04',
+    signedMoneyFmt: n => `${n < 0 ? '−' : ''}฿${Math.abs(Number(n)).toLocaleString('en-US')}`,
     Calc: { fmt: n => '฿' + Math.round(Number(n)).toLocaleString('en-US') },
     MTSafeRender: require('../safe_render.js'),
     App: {

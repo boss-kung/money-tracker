@@ -115,12 +115,28 @@
     if (bar) bar.style.setProperty('--left', String(Math.max(0, it.left / it.life)))
   }
 
+  // A tall sheet puts its title, save and close buttons where a top toast sits.
+  // Then the toast goes just below that header instead of over it.
+  function headerDrop (c, height) {
+    if (!c.classList?.contains?.('cm-toast-top') || !document.querySelectorAll || typeof getComputedStyle !== 'function') return 0
+    const head = [...document.querySelectorAll('.overlay.open:not(.mt-closing) .sheet-header')].pop()?.getBoundingClientRect?.()
+    const bottom = parseFloat(getComputedStyle(c).top)
+    if (!head?.height || !Number.isFinite(bottom)) return 0
+    const top = bottom - height
+    return head.top < bottom && head.bottom > top ? Math.round(head.bottom + 8 - top) : 0
+  }
+
   function layout () {
     const n = order.length
     // Toasts behind the front one take its height, so only their edge peeks out.
     const front = items.get(order[0])
     const c = host()
-    if (c && front) c.style.setProperty('--front-h', front.el.offsetHeight + 'px')
+    if (c && front) {
+      // Behind toasts are held at --front-h: measure it as the front one.
+      front.el.classList.add('is-front')
+      c.style.setProperty('--front-h', front.el.offsetHeight + 'px')
+      c.style.setProperty('--toast-drop', headerDrop(c, front.el.offsetHeight) + 'px')
+    }
     order.forEach((id, k) => {
       const it = items.get(id)
       if (!it) return

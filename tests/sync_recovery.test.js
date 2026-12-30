@@ -48,12 +48,12 @@ function cloudServer(vault = null) {
 const SIGNED_IN = { accessToken: 'a', refreshToken: 'r', userId: 'owner', email: 'o@example.test', localAccessUserId: 'owner', lastAppliedVaultVersion: 1 }
 
 // One launch of the app. Pass `disk` from an earlier launch to relaunch it.
-function launch(server, { disk = new Map(), saved = null, rows = ['base'], answer = null, online = true, expired = false, applyFails = false } = {}) {
+function launch(server, { disk = new Map(), saved = null, rows = ['base'], answer = null, online = true, expired = false, applyFails = false, download = 'saved', confirm = false } = {}) {
   let now = 1_800_000_000_000 + Number(disk.get('clock') || 0)
   let nextId = 0
   let encryptions = 0
   const timers = new Map(), docListeners = new Map(), winListeners = new Map(), elements = new Map(), classes = new Set()
-  const asked = [], toasts = [], downloads = []
+  const confirms = [], asked = [], toasts = [], downloads = []
   if (saved || !disk.has('mt_auth_sync_state')) disk.set('mt_auth_sync_state', JSON.stringify({ ...SIGNED_IN, ...saved, expiresAt: expired ? 1 : now / 1000 + 3000 }))
   disk.set('mt_auth_sync_recovery_key', JSON.stringify({ userId: 'owner', key: 'KEY' }))
   if (!disk.has('rows')) disk.set('rows', JSON.stringify(rows))
@@ -84,9 +84,10 @@ function launch(server, { disk = new Map(), saved = null, rows = ['base'], answe
       _cloudApplyPayload: payload => applyFails ? null : disk.set('rows', JSON.stringify(payload.transactions)),
       _cloudMergePayload: payload => { disk.set('rows', JSON.stringify([...new Set([...read(), ...payload.transactions])])); context.MTAuthSync.markDirty(); return {} },
       _looksLikeDemoData: () => false,
+      askConfirm: options => { confirms.push(options.title); return Promise.resolve(confirm) },
       askChoice: options => { asked.push(options); return typeof answer === 'function' ? answer(options) : Promise.resolve(answer) },
     },
-    MTStorage: { buildExportPayload() {}, normalizeBackupPayload() {}, reset() {}, createLocalBackup() {}, triggerDownload: (_blob, name) => downloads.push(name) },
+    MTStorage: { buildExportPayload() {}, normalizeBackupPayload() {}, reset() {}, createLocalBackup() {}, triggerDownload: (_blob, name) => { downloads.push(name); return Promise.resolve(download) } },
     MTCryptoVault: {
       DEFAULT_KDF_PARAMS: {}, randomBytes: () => new Uint8Array(16), bytesToBase64: () => 's',
       deriveKey: async () => ({}), generateDataKey: async () => ({}), wrapDataKey: async () => ({ wrappedKey: 'w', iv: 'wi' }), unwrapDataKey: async () => ({}),
@@ -99,7 +100,7 @@ function launch(server, { disk = new Map(), saved = null, rows = ['base'], answe
   vm.runInContext(source, context)
   const flush = async () => { for (let i = 0; i < 60; i++) await Promise.resolve() }
   const app = {
-    api: context.MTAuthSync, state: context.MTAuthSync.state, disk, asked, toasts, downloads, flush,
+    api: context.MTAuthSync, state: context.MTAuthSync.state, disk, asked, confirms, toasts, downloads, flush,
     rows: read, encryptions: () => encryptions,
     gated: () => classes.has('mt-auth-gated'), gate: () => elements.get('mt-auth-gate')?.innerHTML || '',
     account: () => { let html = ''; context.App.openSubScreen = h => { html = h }; context.MTAuthSync.showAccountScreen(); return html },
@@ -439,4 +440,16 @@ test('cloud data that cannot be stored on this device is not recorded as applied
   assert.equal(server.count('PATCH'), 0)
   assert.equal(JSON.parse(a.disk.get('mt_auth_sync_state')).lastAppliedVaultVersion, 1)
   assert.deepEqual(a.rows(), ['base', 'from-A'])
+})
+
+test('keeping this device without a file of the cloud copy needs a second yes', async () => {
+  for (const [confirm, version] of [[false, 2], [true, 3]]) {
+    const server = cloudServer(row(['base'], 1, 'B'))
+    const a = await launch(server, { answer: 'local', download: 'cancelled', confirm })
+    server.vault = row(['base', 'from-B'], 2, 'B')
+    await a.add('from-A')
+    await a.wait(MIN)
+    assert.equal(a.confirms.length, 1)
+    assert.equal(server.vault.data_version, version)
+  }
 })
