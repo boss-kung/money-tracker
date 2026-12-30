@@ -5,7 +5,7 @@
   if (root) root.MT_RELEASE = manifest
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict'
-  const version = '2026.12.30-calm-r268'
+  const version = '2026.12.30-calm-r269'
   // Filled with a hash of the published files by scripts/build-site.js, so a
   // deploy that forgot to change the version still reaches installed apps.
   const build = ''

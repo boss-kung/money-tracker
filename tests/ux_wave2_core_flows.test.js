@@ -44,8 +44,8 @@ test('Wave 2: Transactions list keeps filter panel mounted when updating amount/
 
 test('Wave 2: Add Transaction numpad and calculator support keyboard/screen-reader click activation (event.detail === 0)', () => {
   const bind = app.slice(app.indexOf('  App._bindAddTxAmountEvents = function() {'), app.indexOf('  App._padPreset = function'))
+  assert.match(bind, /closest\?\.\('\[data-numpad-key\], \[data-calc-op\]'\)/, 'digits and operators share one listener')
   assert.match(bind, /numpad\.addEventListener\('click', \(event\) => \{\s*\n\s*if \(event\.detail !== 0\) return/)
-  assert.match(bind, /calcOpRow\.addEventListener\('click', \(event\) => \{\s*\n\s*if \(event\.detail !== 0\) return/)
 })
 
 test('Wave 2: postRecurringNow persists undo rollback and refreshes active sub-screen; App.insightAct closes Reports AI Coach sheet', () => {

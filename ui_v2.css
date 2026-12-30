@@ -1576,7 +1576,8 @@ html.ui-v2.dark {
 /* ════════════════════════════════════════════════════════════════════════════
    Calm Minimal — Add / edit transaction (spec §4.3; calculator + reward logic untouched)
    ════════════════════════════════════════════════════════════════════════════ */
-.ui-v2 .add-amount-calm { display: flex; flex-direction: column; height: 100%; }
+.ui-v2 .add-amount-calm { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.ui-v2 .add-amount-calm.is-picking .numpad { display: none; }
 .ui-v2 #add-tx-content .tx-type-seg { margin: 0 16px; padding: 3px !important; gap: 2px !important; }
 .ui-v2 #add-tx-content .tx-type-seg > .type-tab { flex: 1 1 0; min-height: 38px; border-radius: 10px; background: transparent; color: var(--muted); font-size: 14px; font-weight: 400; box-shadow: none; }
 .ui-v2 #add-tx-content .tx-type-seg > .type-tab.active { background: var(--thumb); font-weight: 700; box-shadow: var(--shadow-sm); }
@@ -1626,6 +1627,40 @@ html.ui-v2.dark {
 .ui-v2 .add-amount-calm .calc-expr-hint { color: var(--muted-2); font-size: 13px; min-height: 18px; }
 .ui-v2 .add-amount-calm .calc-op-btn { background: var(--elevated); color: var(--text); border: 0; box-shadow: none; }
 .ui-v2 .add-amount-calm .calc-op-btn.active { background: var(--ink); color: var(--on-ink); }
+.ui-v2 .add-amount-pad > .numpad { grid-template-columns: repeat(4, 1fr); padding: 0 !important; }
+.ui-v2 .add-amount-calm .numpad > .calc-op-btn { position: relative; width: auto; height: auto; min-height: 44px; border-radius: 14px; background: transparent; color: var(--muted); font-size: 24px !important; font-weight: 400; }
+.ui-v2 .add-amount-calm .numpad > .calc-op-btn.active { background: var(--ink); color: var(--on-ink); }
+.ui-v2 .pad-assist { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; }
+.ui-v2 .pad-repeats { display: flex; gap: 8px; width: calc(100% + 32px); margin: 0 -16px; padding: 4px 16px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.ui-v2 .pad-repeats::-webkit-scrollbar { display: none; }
+.ui-v2 .pad-repeats > .cm-chip { flex: none; white-space: nowrap; }
+.ui-v2 .pad-repeats > .cm-chip:first-child { margin-left: auto; }
+.ui-v2 .pad-repeats > .cm-chip:last-child { margin-right: auto; }
+.ui-v2 .pad-repeats b { font-weight: 700; font-variant-numeric: tabular-nums; }
+/* One sheet: the middle scrolls if it must; the pad and save stay put. */
+.ui-v2 .is-one-sheet .add-amount-stage { justify-content: flex-start; padding: 8px 16px 6px; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.ui-v2 .is-one-sheet .tx-amount-display-wrap { flex: none; }
+.ui-v2 .is-one-sheet .numpad-key { height: 50px; }
+.ui-v2 .is-one-sheet .pad-assist { flex: none; }
+.ui-v2 .pad-cats, .ui-v2 .pad-transfer { width: 100%; }
+.ui-v2 #add-tx-content .cat-grid-calm { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; grid-auto-columns: calc((100% - 32px) / 4.35); gap: 2px 4px; width: calc(100% + 32px); margin: 0 -16px; padding: 2px 16px; box-sizing: border-box; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 16px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.ui-v2 #add-tx-content .cat-grid-calm.is-few { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ui-v2 #add-tx-content .cat-grid-calm::-webkit-scrollbar { display: none; }
+.ui-v2 #add-tx-content .cat-grid-calm > .cat-btn { display: grid; grid-template-rows: auto auto; align-content: start; justify-items: center; gap: 4px; min-width: 0; padding: 6px 2px; border: 0; border-radius: 14px; background: transparent; box-shadow: none; color: var(--muted); font-size: 12px; font-weight: 400; scroll-snap-align: start; }
+.ui-v2 #add-tx-content .cat-grid-calm .cat-icon { display: block; font-size: 0; }
+.ui-v2 #add-tx-content .cat-grid-calm .cm-tile { width: 44px; height: 44px; border-radius: 14px; }
+.ui-v2 #add-tx-content .cat-grid-calm .cat-label { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-align: center; text-wrap: balance; line-height: 1.3; }
+.ui-v2 #add-tx-content .cat-grid-calm > .cat-btn.active { background: var(--elevated); color: var(--text); box-shadow: inset 0 0 0 2px var(--ink); }
+.ui-v2 #add-tx-content .cat-grid-calm.input-error .cm-tile { box-shadow: 0 0 0 1.5px var(--expense); }
+.ui-v2 .pad-cats > .field-error-msg { margin-top: 2px; text-align: center; }
+.ui-v2 .pad-picks { display: flex; gap: 8px; min-width: 0; }
+.ui-v2 .pad-picks > .cm-chip { flex: none; min-height: 44px; border-radius: 14px; white-space: nowrap; }
+.ui-v2 .pad-picks > .is-wallet { flex: 1 1 0; min-width: 0; }
+.ui-v2 .pad-picks > .pad-more { max-width: 38%; }
+.ui-v2 .pad-pick-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ui-v2 .pad-pick .cm-dot { flex: none; margin: 0; }
+.ui-v2 .pad-pick > select, .ui-v2 .pad-pick > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; cursor: pointer; }
+.ui-v2 .pad-pick:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
 .ui-v2 .add-amount-pad { display: grid; gap: 10px; padding: 0 16px calc(12px + var(--app-bottom-gap, 0px)); }
 .ui-v2 .add-amount-calm .numpad { gap: 8px; padding: 0; margin: 0; }
 .ui-v2 .add-amount-calm .numpad-key { height: 58px; font-size: 24px; font-weight: 700; background: var(--elevated); }

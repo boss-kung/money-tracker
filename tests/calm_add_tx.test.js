@@ -18,15 +18,17 @@ function slice (src, startMarker, endMarker) {
 
 const sync = slice(app, 'function syncAddTxAmountUI() {', 'function initRecurringDefaults()')
 const amount = slice(app, 'App._renderAddTxAmount = function() {', 'App._calcOp = function(op)')
+const pad = slice(app, '  // ── One-sheet add (spec §4.3)', 'function initRecurringDefaults()')
 const calmAmount = amount.slice(amount.indexOf('const I = window.MTIcons'))
 const detail = slice(app, 'App._renderAddTxDetail = function() {', 'App._fetchJsonp = function')
 
 test('the amount step is Calm and keeps the calculator hooks', () => {
   assert.ok(!/isCalmAddTx/.test(app), 'no Calm check left')
-  for (const hook of ['data-role="tx-amount-display"', 'data-role="tx-amount-clear"', 'data-role="calc-expr-hint"', 'data-role="tx-next-btn"', 'class="numpad"', 'class="calc-op-row"', 'data-calc-eval="1"', 'data-numpad-key="${esc(k)}"', 'onclick="App._goToDetail()"', 'onclick="App._clearTxAmount()"']) {
+  for (const hook of ['data-role="tx-amount-display"', 'data-role="tx-amount-clear"', 'data-role="tx-next-btn"', 'class="numpad"', 'data-role="pad-assist"', 'id="cat-grid"', 'data-numpad-key="${esc(k)}"', 'onclick="App._padSubmit()"', 'onclick="App._clearTxAmount()"']) {
     assert.ok(calmAmount.includes(hook), hook)
   }
-  assert.match(calmAmount, /data-calc-op="\$\{op\}"/, 'operators keep their raw value for the calculator')
+  assert.match(pad, /data-role="calc-expr-hint"/)
+  assert.match(calmAmount, /data-calc-op="\$\{k\}"/, 'operators keep their raw value for the calculator')
   assert.match(calmAmount, /class="type-tab type-\$\{v\}\$\{S\.tx\.type === v \? ' active' : ''\}" aria-pressed="\$\{S\.tx\.type === v\}" onclick="App\._setTxType\('\$\{v\}'\)"/)
   assert.match(calmAmount, /App\._bindAddTxAmountEvents\(\)\n\s*\}\s*$/)
   assert.doesNotMatch(amount, /<span aria-hidden="true">\$\{i\}<\/span> \$\{l\}<\/button>/, 'legacy tabs removed')
@@ -43,7 +45,8 @@ test('amounts use the spec sign; the Calm next button has no inline colour', () 
 test('detail: category tiles keep their handler and a label hook; no emoji', () => {
   assert.doesNotMatch(detail, /const calm = /, 'no Calm check left')
   assert.match(detail, /id="cat-grid" class="cat-strip-calm"/)
-  assert.match(detail, /onclick="App\._selectCat\(\$\{MTSafeRender\.jsArg\(c\.id\)\}\)"><span class="cat-icon">\$\{CI\.tile\(CI\.iconFor\(c, 'other'\)\)\}<\/span><span class="cat-label">/)
+  const cats = slice(app, '  App._catButtonsHtml = function (type) {', '\n  }\n')
+  assert.match(cats, /onclick="App\._selectCat\(\$\{MTSafeRender\.jsArg\(c\.id\)\}\)"><span class="cat-icon">\$\{I\.tile\(I\.iconFor\(c, 'other'\)\)\}<\/span><span class="cat-label">/)
   assert.equal((app.match(/querySelector\('\.cat-label'\) \|\| /g) || []).length, 2, 'the "อื่น" ordering hook reads the label, not the tile')
   assert.doesNotMatch(detail, /optIcon/, 'wallet option emoji helper removed')
   assert.match(detail, /\$\{CI\.glyph\('refresh', 16\)\}/)
@@ -87,8 +90,8 @@ test('amount pad: typed digit springs in, ghost decimals, presets, shake on refu
   assert.equal(ctx.amountFreshIndex('1,20'.replace(',', ''), '1205', '1,205'), 4)
   assert.equal(ctx.amountFreshIndex('0', '7', '7'), 0)
   assert.equal(ctx.amountFreshIndex('120', '12', '12'), -1, 'backspace does not animate')
-  assert.match(calmAmount, /onclick="App\._padPreset\(\$\{n\}\)">฿\$\{n\}<\/button>/)
-  assert.match(calmAmount, /\[50, 100, 500\]/)
+  assert.match(pad, /onclick="App\._padPreset\(\$\{n\}\)">฿\$\{n\}<\/button>/)
+  assert.match(pad, /\[50, 100, 500\]/)
   const numpad = slice(app, '  _numpad(key) {', '  _goToDetail() {')
   assert.equal((numpad.match(/App\._padReject\?\.\(\)/g) || []).length, 3, 'a second dot, a digit over the limit, backspace on nothing')
   assert.match(app, /MTScreenHooks\.register\('transactionSave', 'addtx\.saved-check'[\s\S]{0,120}if \(context\.result !== true\) return/)
