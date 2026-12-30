@@ -87,6 +87,7 @@
   let last = { key: '', at: 0 }
 
   const host = () => document.getElementById('toast-container')
+  const lockOpen = () => !!document.querySelector?.('#mt-app-lock.open:not(.unlocked):not(.unlocking)')
   const touch = () => { state.touchedAt = Date.now() }
 
   function startTicker () {
@@ -271,8 +272,12 @@
     // the answer, so a success toast from the same handler is dropped.
     if (toneOf(type) === 'ok' && globalThis.__MT_PERSIST_FAILED_TICK === true) return null
     if (!c) { console[type === 'error' ? 'error' : 'log'](raw); return null }
+    // Behind the app lock a message could show an amount and cover the PIN
+    // keys. Only the lock's own messages are shown, at the top.
+    const locked = lockOpen()
+    if (locked && !opts.lock) { opts.onDone?.('lock', null); return null }
     bindHost(c)
-    c.classList?.toggle('cm-toast-top', !!document.querySelector?.('.overlay.open:not(.mt-closing), .v23-confirm-overlay, #mt-action-sheet, .cm-rk-layer.is-sheet'))
+    c.classList?.toggle('cm-toast-top', locked || !!document.querySelector?.('.overlay.open:not(.mt-closing), .v23-confirm-overlay, #mt-action-sheet, .cm-rk-layer.is-sheet'))
     const now = Date.now()
     const key = type + '|' + raw
     if (!opts.action && !opts.force) {

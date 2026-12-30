@@ -40,7 +40,7 @@
   }
   function notify(msg, type = 'info') {
     try {
-      if (typeof toast === 'function') toast(msg, type)
+      if (typeof toast === 'function') toast(msg, type, { lock: true })
       else console[type === 'error' ? 'error' : 'log'](msg)
     } catch (_) {}
   }
@@ -179,6 +179,7 @@
       document.documentElement.classList.add('mt-app-lock-open')
       document.body.classList.add('mt-app-lock-open')
       setBackgroundInert(true)
+      if (!alreadyOpen) window.MTToast?.clear?.()
       setTimeout(() => overlay.classList.remove('locking'), 280)
       return
     }

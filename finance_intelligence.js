@@ -659,7 +659,7 @@ const FinanceIntelligence = (() => {
   }
 
   function sharedFinance(state = {}) {
-    const bills = state.splitBills || []
+    const bills = (state.splitBills || []).filter(bill => bill && !bill.archived)
     const peopleList = state.splitPeople || []
     const people = new Map(peopleList.map(p => [p.id, p]))
     const defaultSelfId = String(peopleList.find(p => p && (p.isSelf || p.isOwner))?.id || '')
@@ -692,6 +692,19 @@ const FinanceIntelligence = (() => {
       if (v > 0.005) receivable += v
       if (v < -0.005) payable += Math.abs(v)
     })
+    // For the app's own data the shared-bill screen's ledger is the one formula:
+    // it also takes off refunds and pay-backs that are already recorded.
+    const ledger = typeof S !== 'undefined' && state === S && typeof SplitBillCalc !== 'undefined' ? SplitBillCalc.sharedLedger?.() : null
+    if (ledger) {
+      return {
+        billCount:ledger.billCount,
+        receivable:round2(ledger.waiting),
+        payable:round2(ledger.owe),
+        netSettlement:round2(ledger.net),
+        sharedExpense:round2(sharedExpense),
+        balances:ledger.people.filter(p => Math.abs(p.net) > 0.005).map(p => ({ id:p.id, name:p.name, net:round2(p.net) })),
+      }
+    }
     const rows = Object.entries(balances).map(([id, net]) => ({
       id, name:people.get(id)?.name || 'ไม่ทราบชื่อ', net:round2(net),
     })).sort((a,b)=>Math.abs(b.net)-Math.abs(a.net))

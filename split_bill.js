@@ -358,7 +358,7 @@
     return { personResults, transfers, finalTotal, calcTotal, warnings }
   }
 
-  window.SplitBillCalc = { calcResult, runPipeline, itemSubtotal, calcShares, validateDraft }
+  window.SplitBillCalc = { calcResult, runPipeline, itemSubtotal, calcShares, validateDraft, sharedLedger: () => sharedLedgerCalm() }
   window.SbStore = SbStore
 
   function findTx(id) {

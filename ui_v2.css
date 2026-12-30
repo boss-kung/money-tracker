@@ -1068,7 +1068,7 @@ html.ui-v2.dark {
    ════════════════════════════════════════════════════════════════════════════ */
 /* Clears the top of the bottom nav and of the + button (same baseline), whatever the safe area (P1-11). */
 .ui-v2 #toast-container { top: auto !important; bottom: calc(var(--cm-nav-b, 12px) + var(--app-bottom-gap) + max(var(--cm-fab, 64px), var(--nav-h)) + 12px) !important; width: min(380px, calc(100% - 32px)) !important; max-width: calc(100% - 32px) !important; display: block !important; height: 0; overflow: visible; }
-.ui-v2 #toast-container { position: fixed !important; z-index: 9500 !important; }
+.ui-v2 #toast-container { position: fixed !important; z-index: 9500 !important; } /* also above the app lock: toast_v2.js shows only the lock's own messages there */
 .ui-v2 #toast-container.cm-toast-top { top: calc(var(--safe-t, 0px) + 28px + var(--front-h, 56px)) !important; bottom: auto !important; }
 /* Set by toast_v2.js when the front toast would cover the header of a tall sheet. */
 .ui-v2 #toast-container.cm-toast-top { margin-top: var(--toast-drop, 0px); }

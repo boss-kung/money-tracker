@@ -64,3 +64,32 @@ test('C-27, C-38: a pull asks for the revision first and reports failures to its
   assert.match(sync, /VAULT_HEAD_COLUMNS = 'user_id,data_version,iv,checksum,updated_at'/)
   assert.match(sync, /pullRemoteVault\(\{ silent: true, throwOnError: true, quiet: true, light: true \}\)/)
 })
+
+test('C-39: editing a row without changing it leaves the budget line as it is', () => {
+  const tx = { id: 't1', type: 'expense', categoryId: 'food', amount: 165, date: '2026-12-10' }
+  const S = { settings: {}, transactions: [tx], budgets: [], categories: {}, txMode: 'edit', editingTxId: 't1' }
+  const App = {}
+  vm.runInNewContext(between(app, '  App._budgetImpact = function (catId, amount) {', '  function _injectBudgetChip() {'), {
+    App, S, Math, getTHISMONTH: () => '2026-12',
+    Calc: { isPostedTx: () => true, getExpenseLedgerAmount: t => t.amount, getBudgetProgress: () => [{ categoryId: 'food', label: 'อาหาร', monthlyLimit: 8000, spent: 1310 }] },
+  })
+  assert.equal(App._budgetImpact('food', 165).text, 'งบ อาหาร คงเหลือ ฿6,690')
+  S.txMode = 'add'
+  assert.equal(App._budgetImpact('food', 165).text, 'งบ อาหาร คงเหลือ ฿6,525')
+})
+
+test('C-39: the over-budget toast uses the real percentage', () => {
+  const src = between(app, 'function checkBudgetAlerts (month) {', '\n  }\n')
+  assert.match(src, /const used = Number\(b\.rawPct \?\? b\.pct\)/)
+  assert.doesNotMatch(src, /Math\.round\(b\.pct\)/)
+})
+
+test('C-28: a deleted legacy benefit rule is not rebuilt', () => {
+  assert.match(app, /\[`benefitRuleRemoved:\$\{ruleId\}`\]: true/)
+  assert.match(between(app, 'function ensureCCBenefitRulesState() {', '\n  }\n'), /S\.migrations\[`benefitRuleRemoved:\$\{rule\.id\}`\]\) return/)
+})
+
+test('C-37: behind the app lock only the lock itself may show a message', () => {
+  assert.match(read('toast_v2.js'), /if \(locked && !opts\.lock\) \{ opts\.onDone\?\.\('lock', null\); return null \}/)
+  assert.match(read('app_lock.js'), /MTToast\?\.clear\?\.\(\)/)
+})

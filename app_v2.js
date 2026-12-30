@@ -11650,8 +11650,12 @@ App._pickMerchant = function(name, opts = {}) {
       confirmLabel: 'ลบ',
       onConfirm() {
         const previousRules = (S.ccBenefitRules || []).slice()
+        const previousMigrations = S.migrations
         S.ccBenefitRules = (S.ccBenefitRules || []).filter(row => row.id !== ruleId)
-        if (!persist()) { S.ccBenefitRules = previousRules; return }
+        // Rules made from the old S.ccBenefits data are rebuilt on every read,
+        // so a deleted one has to be remembered (flat key: imports merge keys).
+        if (String(ruleId).startsWith('legacy-')) S.migrations = { ...(S.migrations || {}), [`benefitRuleRemoved:${ruleId}`]: true }
+        if (!persist()) { S.ccBenefitRules = previousRules; S.migrations = previousMigrations; return }
         App.openCCBenefitScreen(rule.cardId)
         notify('ลบกฎสิทธิประโยชน์แล้ว', 'success')
       },
@@ -17980,7 +17984,7 @@ App._pickMerchant = function(name, opts = {}) {
     })
     Object.keys(S.ccBenefits || {}).forEach(cardId => {
       buildLegacyBenefitRules(cardId, S.ccBenefits?.[cardId] || {}).forEach(rule => {
-        if (existingIds.has(String(rule.id))) return
+        if (existingIds.has(String(rule.id)) || S.migrations[`benefitRuleRemoved:${rule.id}`]) return
         next.push(rule)
         existingIds.add(String(rule.id))
       })
@@ -23168,7 +23172,11 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const items = Calc.getBudgetProgress(S.transactions||[], S.budgets||[], S.categories||[], getTHISMONTH()) || []
     const b = items.find(row => row.categoryId === catId)
     if (!b || !b.monthlyLimit) return null
-    const after = b.monthlyLimit - b.spent - amount
+    // While editing, the saved row is already inside b.spent: take it out first.
+    const editing = S.txMode === 'edit' && S.editingTxId ? (S.transactions || []).find(t => t.id === S.editingTxId) : null
+    const counted = editing && editing.type === 'expense' && editing.categoryId === catId
+      && String(editing.date || '').startsWith(getTHISMONTH()) && Calc.isPostedTx(editing) ? Calc.getExpenseLedgerAmount(editing) : 0
+    const after = Math.round((b.monthlyLimit - b.spent + counted - amount) * 100) / 100
     const exceeds = after < 0
     return {
       exceeds,
@@ -23306,8 +23314,9 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
   }
 
   function askEvidence(ctx, label) {
-    const txCount = Calc.getMonthlyTransactions?.(ctx.txs, ctx.range.month)?.length || 0
-    return `<br><span style="font-size:12px;color:var(--muted)">อิงจาก ${esc(label || mlbl(ctx.range.month))} · ${txCount} รายการที่บันทึกแล้ว</span>`
+    const months = ctx.range.kind === 'window' ? ctx.range.months || [] : [ctx.range.month]
+    const txCount = months.reduce((n, m) => n + (Calc.getMonthlyTransactions?.(ctx.txs, m)?.length || 0), 0)
+    return `<br><span style="font-size:12px;color:var(--muted)">อิงจาก ${esc(label || (ctx.range.kind === 'window' ? ctx.range.label : mlbl(ctx.range.month)))} · ${txCount} รายการที่บันทึกแล้ว</span>`
   }
 
   function askFindCategory(q, cats) {
@@ -23416,7 +23425,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     const ctx = buildAskContext(query)
     const { q, cats, gls, txs, wals, expCats, range, payload } = ctx
     const mo      = range.month || now()
-    const ml      = mlbl(mo)
+    const windowed = range.kind === 'window'
+    // What every answer calls the period it added up: one month, or "3 เดือนล่าสุด".
+    const per     = windowed ? range.label : 'เดือน' + mlbl(mo)
+    const inPer   = windowed ? 'ใน ' + per : 'ใน' + per
     const income  = Number(ctx.current.income)  || 0
     const expense = Number(ctx.current.expense) || 0
     const net     = income - expense
@@ -23632,10 +23644,12 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           `${mlbl(now())}: ${fmt(cur)}<br>${mlbl(prevM(now()))}: ${fmt(prev)}<br>`
           + `${d>=0?'เพิ่ม':'ลด'} ${fmt(d)}${prev > 0 ? ` (${Math.abs(d/prev*100).toFixed(0)}%)` : ''}`)
       }
-      const d = expense - Number(ctx.previous.expense || 0)
+      const thisMonth = Number(Calc.getMonthlyIncomeExpense(txs, now(), S.loans, S.wallets)?.expense || 0)
+      const lastMonth = Number(Calc.getMonthlyIncomeExpense(txs, prevM(now()), S.loans, S.wallets)?.expense || 0)
+      const d = thisMonth - lastMonth
       return ans('review', 'เทียบเดือนก่อน',
-        `รายจ่ายเดือน${mlbl(now())} ${fmt(expense)} เทียบกับ ${fmt(ctx.previous.expense || 0)} ในเดือน${mlbl(prevM(now()))}<br>`
-        + `${d>=0?'เพิ่ม':'ลด'} ${fmt(d)}${ctx.previous.expense > 0 ? ` (${Math.abs(d/ctx.previous.expense*100).toFixed(0)}%)` : ''}`)
+        `รายจ่ายเดือน${mlbl(now())} ${fmt(thisMonth)} เทียบกับ ${fmt(lastMonth)} ในเดือน${mlbl(prevM(now()))}<br>`
+        + `${d>=0?'เพิ่ม':'ลด'} ${fmt(d)}${lastMonth > 0 ? ` (${Math.abs(d/lastMonth*100).toFixed(0)}%)` : ''}`)
     }
 
     if (intent === 'budget_forecast') {
@@ -23667,8 +23681,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     // ── Expense ──────────────────────────────────────────────────
     if (intent === 'expense') {
       const top = expCats[0]
-      return ans('cash', 'รายจ่ายเดือน'+ml,
-        `ใช้จ่ายไป <strong>${fmt(expense)}</strong> ในเดือน${ml}`
+      return ans('cash', 'รายจ่าย'+(windowed ? ' ' : '')+per,
+        `ใช้จ่ายไป <strong>${fmt(expense)}</strong> ${inPer}`
         + (top ? `<br>หมวดสูงสุด: ${esc(top.label)} ${fmt(top.amount)}` : '')
         + (income > 0 ? `<br>คิดเป็น ${(expense/income*100).toFixed(0)}% ของรายรับ` : '')
         + askEvidence(ctx))
@@ -23676,8 +23690,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
     // ── Income ───────────────────────────────────────────────────
     if (intent === 'income') {
-      return ans('salary', 'รายรับเดือน'+ml,
-        `รายรับทั้งหมด <strong>${fmt(income)}</strong> ในเดือน${ml}`
+      return ans('salary', 'รายรับ'+(windowed ? ' ' : '')+per,
+        `รายรับทั้งหมด <strong>${fmt(income)}</strong> ${inPer}`
         + (net >= 0 ? `<br>หักรายจ่ายแล้วเหลือ ${fmt(net)}` : `<br>รายจ่ายเกินรายรับ ${fmt(Math.abs(net))}`))
     }
 
@@ -23713,8 +23727,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
           + (net < 0 ? '<br>รายจ่ายเกินรายรับ ควรทบทวนรายจ่าย'
             : (sr||0) >= 20 ? '<br>อัตราออมอยู่ในเกณฑ์ดี'
             : '<br>เป้าหมายออม 20%+ ต่อเดือน')
-        : 'ยังไม่มีรายรับในเดือนนี้'
-      return ans('wallet', 'การออมเดือน'+ml, msg)
+        : `ยังไม่มีรายรับ${inPer}`
+      return ans('wallet', 'การออม'+(windowed ? ' ' : '')+per, msg)
     }
 
     // ── Budget ───────────────────────────────────────────────────
@@ -23723,7 +23737,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const totS = ctx.budget.reduce((s,b) => s+(b.spent||0), 0)
       const over = ctx.budget.filter(b => (b.monthlyLimit||0)>0 && (b.spent||0)>(b.monthlyLimit||0))
       if (!totL) return ans('budget', 'งบประมาณ', 'ยังไม่ได้ตั้งงบประมาณ — ไปตั้งได้ที่เมนูงบประมาณ')
-      return ans('budget', 'งบประมาณเดือน'+ml,
+      return ans('budget', 'งบประมาณเดือน'+mlbl(now()),
         `ใช้ไป <strong>${fmt(totS)}</strong> / ${fmt(totL)}<br>เหลือ ${fmt(Math.max(0,totL-totS))}`
         + (over.length ? `<br>เกินงบ: ${over.map(b=>esc(b.label)).join(', ')}` : '<br>ทุกหมวดอยู่ในงบ'))
     }
@@ -23742,9 +23756,17 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     // ── Top merchant ─────────────────────────────────────────────
     if (intent === 'merchant') {
       let ms = []
-      try { ms = Calc.getMerchantBreakdown?.(txs, mo) || [] } catch(_) {}
-      if (!ms.length) return ans('store', 'ร้านค้า', 'ยังไม่มีข้อมูลร้านค้าในเดือนนี้')
-      return ans('store', 'ร้านค้าที่ใช้เงินมากสุด',
+      try {
+        const byName = new Map()
+        ;(windowed ? range.months || [] : [mo]).forEach(m => (Calc.getMerchantBreakdown?.(txs, m) || []).forEach(row => {
+          const cur = byName.get(row.merchant) || { merchant: row.merchant, amount: 0 }
+          cur.amount = Math.round((cur.amount + Number(row.amount || 0)) * 100) / 100
+          byName.set(row.merchant, cur)
+        }))
+        ms = [...byName.values()].sort((a, b) => b.amount - a.amount)
+      } catch(_) {}
+      if (!ms.length) return ans('store', 'ร้านค้า', `ยังไม่มีข้อมูลร้านค้า${inPer}`)
+      return ans('store', 'ร้านค้าที่ใช้เงินมากสุด'+(windowed ? ' '+per : ''),
         ms.slice(0,5).map((m,i) => `${i+1}. ${esc(m.merchant||m.name||'')}: <strong>${fmt(m.amount||0)}</strong>`).join('<br>'))
     }
 
@@ -23757,13 +23779,13 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         const prevHit = (ctx.prevExpCats || []).find(c => c.id === ctx.category.id)
         const prevAmt = Number(prevHit?.amount || 0)
         const diffLine = prevAmt > 0 ? `<br>เดือนก่อน ${fmt(prevAmt)} (${amt >= prevAmt ? '+' : '−'}${fmt(Math.abs(amt - prevAmt))})` : ''
-        return ans('other', `หมวด${ctx.category.label} · ${ml}`,
+        return ans('other', `หมวด${ctx.category.label} · ${windowed ? per : mlbl(mo)}`,
           amt > 0
-            ? `ใช้ไป <strong>${fmt(amt)}</strong> ในเดือน${ml} (${share}% ของรายจ่ายทั้งหมด)${diffLine}${askEvidence(ctx)}`
-            : `ยังไม่มีรายจ่ายหมวด${esc(ctx.category.label)} ในเดือน${ml}${diffLine}`)
+            ? `ใช้ไป <strong>${fmt(amt)}</strong> ${inPer} (${share}% ของรายจ่ายทั้งหมด)${diffLine}${askEvidence(ctx)}`
+            : `ยังไม่มีรายจ่ายหมวด${esc(ctx.category.label)} ${inPer}${diffLine}`)
       }
-      if (!expCats.length) return ans('other', 'หมวดรายจ่าย', 'ยังไม่มีข้อมูลในเดือนนี้')
-      return ans('other', 'หมวดรายจ่ายสูงสุดเดือน'+ml,
+      if (!expCats.length) return ans('other', 'หมวดรายจ่าย', `ยังไม่มีข้อมูล${inPer}`)
+      return ans('other', 'หมวดรายจ่ายสูงสุด'+(windowed ? ' ' : '')+per,
         expCats.slice(0,5).map((c,i) => `${i+1}. ${esc(c.label)}: <strong>${fmt(c.amount)}</strong>`).join('<br>'))
     }
 
@@ -23787,10 +23809,10 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
       const g = income > 0 || expense > 0
       const h = App._healthNow()
       const emergencyMonths = h?.liquidMonths ?? (ctx.avgExpense > 0 ? ctx.liquid / ctx.avgExpense : null)
-      const fixedRatio = income > 0 ? Number(payload?.monthlyRecurringTotal || 0) / income * 100 : null
+      const fixedRatio = income > 0 ? Number(payload?.monthlyRecurringTotal || 0) * (windowed ? (range.months || []).length || 1 : 1) / income * 100 : null
       const obligationCover = Number(payload?.upcomingCommitted || 0) > 0 ? ctx.liquid / Number(payload.upcomingCommitted || 1) : null
       const memories = FinanceIntelligence.memoryForMonth(now())
-      return ans('invest', 'ภาพรวมเดือน'+ml,
+      return ans('invest', 'ภาพรวม'+(windowed ? ' ' : '')+per,
         g ? (h ? `สุขภาพการเงินตอนนี้ <strong class="ask-grade ${h.level.tone}">${Math.round(h.total)}/100 · ${esc(h.level.label)}</strong><br>` : '')
             + `รายรับ ${fmt(income)} · รายจ่าย ${fmt(expense)}<br>`
             + `สุทธิ ${signedMoneyFmt(Math.round(net), { plus: true })}`
@@ -23800,7 +23822,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
             + ` · รายจ่ายประจำ ${fixedRatio === null ? 'ยังไม่มีข้อมูล' : fixedRatio.toFixed(0)+'%'}`
             + (memories.length ? `<br>บริบทเดือนนี้: ${esc(memories[0].title)}` : '')
             + (ctx.topInsights.length ? `<br>ประเด็นเด่น: ${esc(ctx.topInsights[0].title)}` : '')
-          : 'ยังไม่มีข้อมูลในเดือนนี้')
+          : `ยังไม่มีข้อมูล${inPer}`)
     }
 
     const chatIcon = 'chat'
@@ -26215,12 +26237,13 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     let anyNew = false
     progress.forEach(b => {
       const sent = S.settings.budgetAlertSent[month][b.categoryId] || []
-      if (b.pct >= 100 && !sent.includes(100)) {
-        toast(`${b.label} เกินงบแล้ว (${Math.round(b.pct)}%)`, 'error')
+      const used = Number(b.rawPct ?? b.pct) || 0   // b.pct stops at 100 for the bar
+      if (used >= 100 && !sent.includes(100)) {
+        toast(b.over === false ? `${b.label} ใช้งบครบแล้ว` : `${b.label} เกินงบแล้ว (ใช้ไป ${Math.round(used)}%)`, b.over === false ? 'warn' : 'error')
         S.settings.budgetAlertSent[month][b.categoryId] = [...sent, 100]
         anyNew = true
-      } else if (b.pct >= 80 && !sent.includes(80)) {
-        toast(`${b.label} ใช้งบไปแล้ว ${Math.round(b.pct)}%`, 'warn')
+      } else if (used >= 80 && used < 100 && !sent.includes(80)) {
+        toast(`${b.label} ใช้งบไปแล้ว ${Math.round(used)}%`, 'warn')
         S.settings.budgetAlertSent[month][b.categoryId] = [...sent, 80]
         anyNew = true
       }
