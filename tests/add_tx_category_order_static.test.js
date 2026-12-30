@@ -15,12 +15,18 @@ function functionBody(name) {
 }
 
 test('add transaction category grid moves the active category to the front on rerender', () => {
-  const body = functionBody('App._renderAddTxDetail')
-
-  assert.match(body, /_activeCatId\s*=\s*S\.tx\.categoryId\s*\|\|\s*''/)
-  assert.match(body, /_frontCatId\s*=\s*_suggestedCatId\s*\|\|\s*_activeCatId/)
-  assert.match(body, /allCats\.find\(c\s*=>\s*c\.id\s*===\s*_frontCatId\)/)
-  assert.match(body, /allCats\.filter\(c\s*=>\s*c\.id\s*!==\s*_frontCatId\)/)
+  assert.match(functionBody('App._renderAddTxDetail'), /App\._catButtonsHtml\(type\)/)
+  const vm = require('node:vm')
+  const src = functionBody('App._catButtonsHtml')
+  const S = { tx: { categoryId: 'c' }, categories: {} }
+  const App = {}
+  vm.runInNewContext(src, { App, S, window: { MTIcons: { tile: () => '', iconFor: () => '' } }, MTSafeRender: { jsArg: JSON.stringify }, esc: String, getFrequentCategories: () => [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' }] })
+  const order = () => [...App._catButtonsHtml('expense').matchAll(/data-catid="(\w)"/g)].map(m => m[1]).join('')
+  assert.equal(order(), 'cab')
+  S.tx.txSuggestedFields = { categoryId: 'b' }
+  assert.equal(order(), 'bac', 'a suggestion leads')
+  S.tx = {}
+  assert.equal(order(), 'abc')
 })
 
 test('add transaction keeps other category last unless other is the active category', () => {

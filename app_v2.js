@@ -100,11 +100,19 @@ function nextTransactionCreationSequence() {
     target.addEventListener('touchmove', cancelMultiTouch, captureNonPassive)
   })
 
+  // Double-tap zoom needs two taps on one spot. Two quick taps on different
+  // controls (a digit, then save) are both meant, so only the first case is
+  // cancelled: cancelling a touchend also drops its click.
   let lastTouchEndAt = 0
+  let lastTouchPoint = null
   document.addEventListener('touchend', function(event){
     const now = Date.now()
-    if (now - lastTouchEndAt <= 320) cancelZoomEvent(event)
+    const touch = event.changedTouches?.[0]
+    const point = touch ? { x: touch.clientX, y: touch.clientY } : null
+    const sameSpot = !point || !lastTouchPoint || Math.hypot(point.x - lastTouchPoint.x, point.y - lastTouchPoint.y) < 30
+    if (now - lastTouchEndAt <= 320 && sameSpot) cancelZoomEvent(event)
     lastTouchEndAt = now
+    lastTouchPoint = point
   }, captureNonPassive)
 
   document.addEventListener('dblclick', cancelZoomEvent, captureNonPassive)
@@ -1906,7 +1914,8 @@ const App = {
   },
 
   _txField(field, val) { S.tx[field] = val },
-  _backToAmount()      { S.tx.step = 'amount'; App._renderAddTxAmount() },
+  // From the full form only the amount is edited; the rest stays there.
+  _backToAmount()      { S.tx.step = 'amount'; S.tx._amountOnly = true; App._renderAddTxAmount() },
 
   // ─────────────────────────────────────────────────────────
   // TRANSACTION DETAIL
@@ -3699,7 +3708,6 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const clearBtn = box.querySelector('[data-role="tx-amount-clear"]')
     const nextBtn = box.querySelector('[data-role="tx-next-btn"]')
     const typeLabelEl = box.querySelector('[data-role="tx-type-label"]')
-    const exprHint = box.querySelector('[data-role="calc-expr-hint"]')
     if (!displayEl || !nextBtn) return false
     const amount = String(S.tx.amount || '')
     const num = numericAmount(amount)
@@ -3714,11 +3722,6 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     displayEl.innerHTML = amountPadHtml(prefix, display, fresh)
     displayEl.dataset.raw = amount
     displayEl.dataset.fit = amountFit(displayEl.textContent)
-    if (exprHint) {
-      exprHint.textContent = S.tx.calcOp
-        ? `฿${formatDraftAmount(S.tx.calcLeft || '0')} ${S.tx.calcOp}`
-        : ''
-    }
     box.querySelectorAll('[data-calc-op]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.calcOp === S.tx.calcOp)
     })
@@ -3727,9 +3730,149 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       clearBtn.disabled = !canNext
     }
     if (typeLabelEl) typeLabelEl.textContent = typeLabel(S.tx.type)
-    nextBtn.textContent = canNext ? 'ถัดไป' : 'ใส่จำนวนเงิน'
+    padSetHtml(box.querySelector('[data-role="pad-assist"]'), padAssistHtml())
+    padSetHtml(box.querySelector('[data-role="pad-transfer"]'), padTransferHtml())
+    padSetHtml(box.querySelector('[data-role="pad-picks"]'), padPicksHtml())
+    // Choosing a transfer wallet needs the room the keypad takes.
+    box.querySelector('.add-amount-calm')?.classList.toggle('is-picking', S.tx.type === 'transfer' && !!S.tx._transferPick)
+    box.querySelectorAll('#cat-grid .cat-btn').forEach(btn => {
+      const on = btn.dataset.catid === S.tx.categoryId
+      btn.classList.toggle('active', on)
+      btn.setAttribute('aria-pressed', String(on))
+    })
+    const action = padAction()
+    nextBtn.textContent = action.label
+    nextBtn.disabled = !!action.blocked
     nextBtn.classList.toggle('is-empty', !canNext)
     return true
+  }
+
+  // ── One-sheet add (spec §4.3) ──────────────────────────────────────────
+  // A new record is amount → category → save on this one sheet; "เพิ่มเติม"
+  // opens the full form. A draft that already carries more than that (shared,
+  // instalments, a linked bill, or an amount edited from the full form) only
+  // edits its amount here and goes on to the full form, where the rest shows.
+  function isOneSheet() {
+    const t = S.tx || {}
+    return !(t._amountOnly || t.isInstallment || t.isRecurring || t.sharedExpense?.enabled || t.splitBillId
+      || t.splitBillPaybackId || t.externalCapture || t.reimbursesSharedExpenseTxId)
+  }
+
+  function padSetHtml(el, html) {
+    if (!el || el._mtHtml === html) return
+    el.innerHTML = html
+    el._mtHtml = html
+  }
+
+  // What the amount will be once a pending "40 + 25" is worked out.
+  function pendingAmount() {
+    if (!S.tx.calcOp) return numericAmount(S.tx.amount)
+    return calcResult(numericAmount(S.tx.calcLeft), S.tx.calcOp, numericAmount(S.tx.amount))
+  }
+
+  const padMoney = n => Calc.fmt(Math.round(n * 100) / 100)
+
+  function padAction() {
+    const value = pendingAmount()
+    if (!(value > 0)) return { label: 'ใส่จำนวนเงิน' }
+    if (!isOneSheet()) return { label: 'ใช้จำนวนนี้' }
+    if (S.tx.type === 'transfer') {
+      return (App._addTxWallets?.('transfer') || []).length >= 2 ? { label: `บันทึก ${padMoney(value)}` } : { label: 'ต้องมีอย่างน้อย 2 กระเป๋า', blocked: true }
+    }
+    const cat = S.tx.categoryId ? App._findCat?.(S.tx.categoryId) : null
+    return { label: `บันทึก ${padMoney(value)}${cat?.label ? ` · ${cat.label}` : ''}` }
+  }
+
+  // Purchases made the same way at least twice in the last 60 days: one tap
+  // records today's. Anything that is more than a plain expense is left out.
+  App._padRepeats = function (limit = 5) {
+    const from = new Date(`${txToday()}T00:00:00`)
+    from.setDate(from.getDate() - 60)
+    const since = from.toLocaleDateString('sv-SE')
+    const wallets = new Set((App._addTxWallets?.('expense') || []).filter(w => w.type !== 'bnpl').map(w => w.id))
+    const cats = new Map((S.categories?.expense || []).filter(c => !c.archived).map(c => [c.id, c]))
+    const groups = new Map()
+    for (const t of S.transactions || []) {
+      if (t.type !== 'expense' || String(t.date || '') < since || String(t.date || '') > txToday()) continue
+      if (t.installmentGroupId || t.isInstallment || t.isRecurring || t.sourceRecurringId || t.splitBillId || t.splitBillPaybackId || t.sharedExpense?.enabled) continue
+      if (!wallets.has(t.walletId) || !cats.has(t.categoryId)) continue
+      const amount = Number(t.benefitBaseAmount || t.amount || 0)
+      const name = String(t.merchant || '').trim()
+      if (!(amount > 0)) continue
+      const key = `${(name || t.categoryId).toLowerCase()}|${amount}`
+      const g = groups.get(key)
+      if (!g) groups.set(key, { name: name || cats.get(t.categoryId).label, amount, count: 1, last: t })
+      else { g.count++; if (String(t.date) > String(g.last.date)) g.last = t }
+    }
+    return [...groups.values()].filter(g => g.count >= 2)
+      .sort((a, b) => b.count - a.count || String(b.last.date).localeCompare(String(a.last.date)))
+      .slice(0, limit)
+  }
+
+  App._padRepeat = function (index) {
+    const pick = (App._padRepeatList || [])[index]
+    if (!pick) return
+    const t = pick.last
+    Object.assign(S.tx, {
+      type: 'expense', amount: String(pick.amount), calcOp: '', calcLeft: '', walletId: t.walletId, categoryId: t.categoryId,
+      merchant: t.merchant || '', channel: t.channel || '', note: '', rewardRuleIds: [], rewardRulesTouched: false, _repeat: true,
+    })
+    App._syncAddTxAmountUI()
+    App.saveTx()
+  }
+
+  // The line under the amount keeps its height, so nothing moves while typing:
+  // repeat chips (or presets) → the running sum → what the budget will say.
+  function padAssistHtml() {
+    if (S.tx.calcOp) {
+      const right = numericAmount(S.tx.amount)
+      return `<span class="calc-expr-hint" data-role="calc-expr-hint">฿${formatDraftAmount(S.tx.calcLeft || '0')} ${S.tx.calcOp === '-' ? '\u2212' : S.tx.calcOp}${right ? ` ${formatDraftAmount(S.tx.amount)} = ${padMoney(pendingAmount())}` : ''}</span>`
+    }
+    if (!numericAmount(S.tx.amount)) {
+      const list = isOneSheet() && S.tx.type === 'expense' ? (App._padRepeatList ||= App._padRepeats()) : []
+      if (list.length) return `<div class="pad-repeats" role="group" aria-label="จดซ้ำ">${list.map((g, i) => `<button type="button" class="cm-chip" aria-label="จดซ้ำ ${esc(g.name)} ${esc(moneyFmt(g.amount))}" onclick="App._padRepeat(${i})">${window.MTIcons.glyph('refresh', 16)}<span>${esc(g.name)}</span>${S.settings?.hideMoney ? '' : `<b>${esc(padMoney(g.amount))}</b>`}</button>`).join('')}</div>`
+      return `<div class="amount-presets" role="group" aria-label="จำนวนที่ใช้บ่อย">${[50, 100, 500].map(n => `<button type="button" class="amount-preset" onclick="App._padPreset(${n})">฿${n}</button>`).join('')}</div>`
+    }
+    const impact = isOneSheet() && S.tx.type === 'expense' ? App._budgetImpact?.(S.tx.categoryId, numericAmount(S.tx.amount)) : null
+    return impact ? `<span class="cm-badge ${impact.tone}">${impact.exceeds ? window.MTIcons.glyph('warn', 14) : ''}<span>${esc(impact.text)}</span></span>` : ''
+  }
+
+  function padTransferHtml() {
+    return S.tx.type === 'transfer' ? App._transferPairHtml?.(App._addTxWallets?.('transfer') || [], pendingAmount()) || '' : ''
+  }
+
+  function padDateLabel(value) {
+    const days = Math.round((new Date(`${txToday()}T00:00:00`) - new Date(`${value}T00:00:00`)) / 86400000)
+    if (days === 0) return 'วันนี้'
+    if (days === 1) return 'เมื่อวาน'
+    return new Date(`${value}T00:00:00`).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })
+  }
+
+  // Wallet and date are the system pickers, laid invisibly over a chip. A shop
+  // already in the draft (a copy, a repeat not confirmed) shows on the last one.
+  function padPicksHtml() {
+    const I = window.MTIcons
+    const shop = S.tx.type === 'transfer' ? '' : String(S.tx.merchant || '').trim()
+    const wallets = App._addTxWallets?.(S.tx.type) || []
+    const wallet = wallets.find(w => w.id === S.tx.walletId)
+    const label = padDateLabel(S.tx.date || txToday())
+    const walletChip = S.tx.type === 'transfer' ? '' : `<label class="cm-chip pad-pick is-wallet"><span class="cm-dot" style="--wallet-color:${esc(wallet?.color || 'var(--muted)')}"></span><span class="pad-pick-text">${esc(wallet?.name || 'เลือกกระเป๋า')}</span><select id="tx-wallet" aria-label="กระเป๋าที่ใช้" onchange="App._txField('walletId',this.value);App._syncAddTxAmountUI()">${wallet ? '' : '<option value="">เลือกกระเป๋า</option>'}${wallets.map(w => `<option value="${esc(w.id)}"${w.id === S.tx.walletId ? ' selected' : ''}>${esc(w.name)}</option>`).join('')}</select></label>`
+    return `${walletChip}<label class="cm-chip pad-pick">${I.glyph('cal', 17)}<span class="pad-pick-text">${esc(label)}</span><input type="date" id="tx-date" aria-label="วันที่ ${esc(label)}" value="${esc(S.tx.date || txToday())}" onclick="try{this.showPicker?.()}catch(_){}" onchange="if(this.value){App._txField('date',this.value);App._syncAddTxAmountUI()}"></label>
+      <button type="button" class="cm-chip pad-more"${shop ? ` aria-label="เพิ่มเติม ร้าน ${esc(shop)}"` : ''} onclick="App._goToDetail()">${I.glyph('dots', 18)}${shop ? `<span class="pad-pick-text">${esc(shop)}</span>` : 'เพิ่มเติม'}</button>`
+  }
+
+  App._padSubmit = function () {
+    App._evalCalc()
+    if (!numericAmount(S.tx.amount)) { App._padReject(); toast('กรุณาระบุจำนวนเงิน', 'error'); return false }
+    if (!isOneSheet()) { App._goToDetail(); return false }
+    return App.saveTx()
+  }
+
+  // The category and transfer handlers are shared by this sheet and the full
+  // form: redraw whichever one is showing.
+  App._refreshAddTx = function () {
+    if (document.querySelector('#add-tx-content .add-amount-calm')) App._syncAddTxAmountUI()
+    else App._renderAddTxDetail?.()
   }
 
   function initRecurringDefaults() {
@@ -3768,41 +3911,23 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const box = document.getElementById('add-tx-content')
     if (!box) return
     const numpad = box.querySelector('.numpad')
-    if (numpad && !numpad.dataset.boundFastTap) {
-      numpad.dataset.boundFastTap = '1'
-      numpad.addEventListener('pointerdown', (event) => {
-        const btn = event.target.closest('[data-numpad-key]')
-        if (!btn) return
-        handleFastTap(event, () => App._numpad(btn.dataset.numpadKey || ''))
-      })
-      numpad.addEventListener('click', (event) => {
-        if (event.detail !== 0) return
-        const btn = event.target.closest('[data-numpad-key]')
-        if (!btn) return
-        App._numpad(btn.dataset.numpadKey || '')
-      })
+    if (!numpad || numpad.dataset.boundFastTap) return
+    numpad.dataset.boundFastTap = '1'
+    const press = target => {
+      const btn = target.closest?.('[data-numpad-key], [data-calc-op]')
+      if (!btn) return null
+      return () => btn.dataset.calcOp ? App._calcOp(btn.dataset.calcOp) : App._numpad(btn.dataset.numpadKey || '')
     }
-    const calcOpRow = box.querySelector('.calc-op-row')
-    if (calcOpRow && !calcOpRow.dataset.boundFastTap) {
-      calcOpRow.dataset.boundFastTap = '1'
-      calcOpRow.addEventListener('pointerdown', (event) => {
-        const evalBtn = event.target.closest('[data-calc-eval]')
-        if (evalBtn) { handleFastTap(event, () => App._evalCalc()); return }
-        const btn = event.target.closest('[data-calc-op]')
-        if (!btn) return
-        handleFastTap(event, () => App._calcOp(btn.dataset.calcOp))
-      })
-      calcOpRow.addEventListener('click', (event) => {
-        if (event.detail !== 0) return
-        const evalBtn = event.target.closest('[data-calc-eval]')
-        if (evalBtn) { App._evalCalc(); return }
-        const btn = event.target.closest('[data-calc-op]')
-        if (!btn) return
-        App._calcOp(btn.dataset.calcOp)
-      })
-    }
+    numpad.addEventListener('pointerdown', (event) => {
+      const run = press(event.target)
+      if (run) handleFastTap(event, run)
+    })
+    // Keyboard and VoiceOver send a click without a pointer (detail 0).
+    numpad.addEventListener('click', (event) => {
+      if (event.detail !== 0) return
+      press(event.target)?.()
+    })
   }
-
 
   App._padPreset = function(n) {
     const value = String(Math.max(0, Number(n) || 0))
@@ -3835,9 +3960,19 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     const box = document.getElementById('add-tx-content')
     if (!box) return
     const I = window.MTIcons
+    const one = isOneSheet()
+    const isTransfer = S.tx.type === 'transfer'
+    if (one && isTransfer) App._normalizeTransferDraft?.()
+    App._padRepeatList = null
     const sign = S.tx.type === 'income' ? '+' : S.tx.type === 'expense' ? '\u2212' : ''
     const labels = { expense: 'รายจ่าย', income: 'รายรับ', transfer: 'โอน' }
-    box.innerHTML = `<div class="add-amount-calm">
+    const keys = ['7','8','9','÷','4','5','6','×','1','2','3','-','.','0','⌫','+']
+    const opNames = { '÷': 'หาร', '×': 'คูณ', '-': 'ลบ', '+': 'บวก' }
+    const keyHtml = k => opNames[k]
+      ? `<button type="button" class="calc-op-btn${S.tx.calcOp === k ? ' active' : ''}" data-calc-op="${k}" aria-label="${opNames[k]}">${k === '-' ? '\u2212' : k}</button>`
+      : `<button type="button" class="numpad-key${k === '⌫' ? ' del' : ''}" data-numpad-key="${esc(k)}"${k === '⌫' ? ' aria-label="ลบตัวเลข"' : ''}>${k === '⌫' ? I.glyph('bs', 22) : k}</button>`
+    const action = padAction()
+    box.innerHTML = `<div class="add-amount-calm${one ? ' is-one-sheet' : ''}">
       <div class="sheet-header"><h2>${esc(title)}</h2><button type="button" class="btn-icon" onclick="App.closeAddTx()" aria-label="ปิด">${I.glyph('x', 20)}</button></div>
       <div class="type-tabs cm-seg tx-type-seg" role="group" aria-label="ประเภทรายการ">${tabs.map(v => `<button type="button" class="type-tab type-${v}${S.tx.type === v ? ' active' : ''}" aria-pressed="${S.tx.type === v}" onclick="App._setTxType('${v}')">${labels[v]}</button>`).join('')}</div>
       <div class="add-amount-stage">
@@ -3845,15 +3980,16 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
           <div class="amount-display" data-role="tx-amount-display" data-raw="${esc(amount)}" data-fit="${amountFit(`${sign}฿${display}${display.includes('.') ? '' : '.00'}`)}" style="color:${canNext ? color : 'var(--border-strong)'}">${amountPadHtml(`${sign}฿`, display, -1)}</div>
           <button type="button" class="tx-amount-clear" data-role="tx-amount-clear" aria-label="ล้างจำนวนเงิน" onclick="App._clearTxAmount()"${canNext ? '' : ' hidden disabled'}>${I.glyph('x', 18)}</button>
         </div>
-        <div class="amount-presets" role="group" aria-label="จำนวนที่ใช้บ่อย">${[50, 100, 500].map(n => `<button type="button" class="amount-preset" onclick="App._padPreset(${n})">฿${n}</button>`).join('')}</div>
-        <div class="calc-expr-hint" data-role="calc-expr-hint">${S.tx.calcOp ? `฿${formatDraftAmount(S.tx.calcLeft || '0')} ${S.tx.calcOp}` : ''}</div>
-        <div class="calc-op-row">${['+','-','×','÷'].map(op => `<button type="button" class="calc-op-btn${S.tx.calcOp === op ? ' active' : ''}" data-calc-op="${op}" aria-label="${op === '-' ? 'ลบ' : op}">${op === '-' ? '\u2212' : op}</button>`).join('')}<button type="button" class="calc-op-btn calc-eval-btn${S.tx.calcOp ? ' ready' : ''}" data-calc-eval="1">=</button></div>
+        <div class="pad-assist" data-role="pad-assist" aria-live="polite">${padAssistHtml()}</div>
+        ${!one ? '' : isTransfer ? `<div class="pad-transfer" data-role="pad-transfer">${padTransferHtml()}</div>` : `<div class="pad-cats"><div id="cat-grid" class="cat-grid-calm${(S.categories?.[S.tx.type] || []).filter(c => !c.archived).length > 8 ? '' : ' is-few'}" role="group" aria-label="หมวดหมู่">${App._catButtonsHtml?.(S.tx.type) || ''}</div></div>`}
       </div>
       <div class="add-amount-pad">
-        <div class="numpad">${['7','8','9','4','5','6','1','2','3','.','0','⌫'].map(k => `<button type="button" class="numpad-key${k === '⌫' ? ' del' : ''}" data-numpad-key="${esc(k)}"${k === '⌫' ? ' aria-label="ลบตัวเลข"' : ''}>${k === '⌫' ? I.glyph('bs', 22) : k}</button>`).join('')}</div>
-        <button type="button" class="cm-btn tx-next-btn${canNext ? '' : ' is-empty'}" data-role="tx-next-btn" onclick="App._goToDetail()">${canNext ? 'ถัดไป' : 'ใส่จำนวนเงิน'}</button>
+        ${one ? `<div class="pad-picks" data-role="pad-picks">${padPicksHtml()}</div>` : ''}
+        <div class="numpad">${keys.map(keyHtml).join('')}</div>
+        <button type="button" class="cm-btn tx-next-btn${one ? ' tx-save-btn' : ''}${canNext ? '' : ' is-empty'}" data-role="tx-next-btn"${action.blocked ? ' disabled' : ''} onclick="App._padSubmit()">${esc(action.label)}</button>
       </div>
     </div>`
+    App._orderOtherCategoryLast?.()
     App._bindAddTxAmountEvents()
   }
 
@@ -3870,24 +4006,20 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     if (!App._syncAddTxAmountUI?.()) App._renderAddTxAmount()
   }
 
+  function calcResult(left, op, right) {
+    let result = left
+    if (right !== 0) {
+      if (op === '+') result = left + right
+      else if (op === '-') result = left - right
+      else if (op === '×') result = left * right
+      else if (op === '÷') result = left / right
+    }
+    return Math.max(0, Math.round(result * 100) / 100)
+  }
+
   App._evalCalc = function() {
     if (!S.tx.calcOp || !S.tx.calcLeft) return
-    const left = numericAmount(S.tx.calcLeft)
-    const right = numericAmount(S.tx.amount)
-    let result
-    if (right === 0) {
-      result = left
-    } else {
-      switch (S.tx.calcOp) {
-        case '+': result = left + right; break
-        case '-': result = left - right; break
-        case '×': result = left * right; break
-        case '÷': result = right !== 0 ? left / right : left; break
-        default:  result = left
-      }
-    }
-    result = Math.max(0, Math.round(result * 100) / 100)
-    S.tx.amount = String(result)
+    S.tx.amount = String(calcResult(numericAmount(S.tx.calcLeft), S.tx.calcOp, numericAmount(S.tx.amount)))
     S.tx.calcOp = ''
     S.tx.calcLeft = ''
     if (!App._syncAddTxAmountUI?.()) App._renderAddTxAmount()
@@ -4687,8 +4819,27 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
   }
   App._selectCat = function(id) {
     S.tx.categoryId = id
+    const grid = document.getElementById('cat-grid')
     document.querySelectorAll('#cat-grid .cat-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.catid === id))
-    App._renderAddTxDetail?.()
+    grid?.classList.remove('input-error')
+    grid?.parentElement?.querySelector('.field-error-msg')?.remove()
+    App._refreshAddTx()
+  }
+
+  // Wallets the add form can use for a type (the transfer list has its own rule).
+  App._addTxWallets = function (type) {
+    if (type === 'transfer') return getTransferableWallets()
+    const invest = new Set(['gold', 'crypto', 'fcd'])
+    return (S.wallets || []).filter(w => !w.archived && !invest.has(w.type) && (BNPL_FEATURE_ENABLED ? (type !== 'income' || w.type !== 'bnpl') : w.type !== 'bnpl'))
+  }
+
+  // Category buttons, most used first; the suggested or picked one leads.
+  App._catButtonsHtml = function (type) {
+    const I = window.MTIcons
+    const all = getFrequentCategories(type === 'income' ? 'income' : 'expense')
+    const front = S.tx.txSuggestedFields?.categoryId || S.tx.categoryId || ''
+    const ordered = front ? [all.find(c => c.id === front), ...all.filter(c => c.id !== front)].filter(Boolean) : all
+    return ordered.map(c => `<button type="button" data-catid="${esc(c.id)}" class="cat-btn${S.tx.categoryId === c.id ? ' active' : ''}" aria-pressed="${S.tx.categoryId === c.id}" onclick="App._selectCat(${MTSafeRender.jsArg(c.id)})"><span class="cat-icon">${I.tile(I.iconFor(c, 'other'))}</span><span class="cat-label">${esc(c.label)}</span></button>`).join('')
   }
 
   App._updateBNPLInstallmentPreview = function() {
@@ -4741,7 +4892,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
   }
   App._pickTransferSlot = function(role) {
     S.tx._transferPick = S.tx._transferPick === role ? '' : role
-    App._renderAddTxDetail()
+    App._refreshAddTx()
   }
   App._chooseTransferWallet = function(id) {
     const role = S.tx._transferPick
@@ -4749,7 +4900,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     else if (role === 'to') S.tx.toWalletId = id
     S.tx._transferPick = ''
     normalizeTransferDraft()
-    App._renderAddTxDetail()
+    App._refreshAddTx()
   }
   App._swapTransfer = function() {
     if (!S.tx.walletId || !S.tx.toWalletId) return
@@ -4759,7 +4910,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
     S.tx._transferPick = ''
     S.tx._transferTurns = Number(S.tx._transferTurns || 0) + 1
     S.tx._transferSwapped = true
-    App._renderAddTxDetail()
+    App._refreshAddTx()
     S.tx._transferSwapped = false
     // The new rows start where the old ones were, then spring into place.
     const pair = document.querySelector('#add-tx-content .transfer-pair.swap-in')
@@ -4771,28 +4922,16 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
 
   App._renderAddTxDetail = function() {
     const type = S.tx.type
-    const typeKey = type === 'income' ? 'income' : 'expense'
-    const allCats = getFrequentCategories(typeKey)
     const needsCat = type !== 'transfer'
-    const _suggestedCatId = S.tx.txSuggestedFields?.categoryId || ''
-    const _activeCatId = S.tx.categoryId || ''
-    const _frontCatId = _suggestedCatId || _activeCatId
-    const orderedCats = _frontCatId
-      ? [allCats.find(c => c.id === _frontCatId), ...allCats.filter(c => c.id !== _frontCatId)].filter(Boolean)
-      : allCats
     const display = Calc.fmtNum(Number(String(S.tx.amount || '0').replace(/,/g, '') || 0))
     const color = typeColor(type)
-    const INVEST_TYPES = new Set(['gold','crypto','fcd'])
     const isTransfer = type === 'transfer'
-    const activeWallets = S.wallets.filter(w => !w.archived)
 
     if (isTransfer) normalizeTransferDraft()
     const transferWallets = getTransferableWallets()
     const hasEnoughForTransfer = !isTransfer || transferWallets.length >= 2
 
-    const pickableWallets = isTransfer
-      ? transferWallets
-      : activeWallets.filter(w => !INVEST_TYPES.has(w.type) && (BNPL_FEATURE_ENABLED ? (type !== 'income' || w.type !== 'bnpl') : w.type !== 'bnpl'))
+    const pickableWallets = App._addTxWallets(type)
     const walletOptions = pickableWallets.map(w => `<option value="${esc(w.id)}"${S.tx.walletId === w.id ? ' selected' : ''}>${esc(w.name)}</option>`).join('')
     const toWalletOptions = transferWallets.filter(w => w.id !== S.tx.walletId).map(w => `<option value="${esc(w.id)}"${S.tx.toWalletId === w.id ? ' selected' : ''}>${esc(w.name)}</option>`).join('')
     const isExpense = type === 'expense'
@@ -4807,7 +4946,7 @@ App._investmentValueTHB = App._investmentValueTHB || function earlyInvestmentVal
       <div class="add-detail-shell">
         <div class="add-detail-scroll">
           <div class="amount-summary-card ${type === 'income' ? 'income' : type === 'transfer' ? 'transfer' : 'expense'}" onclick="App._backToAmount()"><div><small><b>${type === 'income' ? 'รายรับ' : type === 'transfer' ? 'โอนเงิน' : 'รายจ่าย'}</b><span> · แตะเพื่อแก้ไข</span></small><strong>${sign}฿${display}</strong></div>${`<span class="amount-summary-edit" aria-hidden="true">${CI.glyph('edit', 20)}</span>`}</div>
-          ${needsCat ? `<div class="form-group"><label class="form-label">หมวดหมู่ที่ใช้บ่อย</label><div id="cat-grid" class="cat-strip-calm" role="group" aria-label="หมวดหมู่">${orderedCats.map(c => `<button type="button" data-catid="${esc(c.id)}" class="cat-btn${S.tx.categoryId === c.id ? ' active' : ''}" aria-pressed="${S.tx.categoryId === c.id}" onclick="App._selectCat(${MTSafeRender.jsArg(c.id)})"><span class="cat-icon">${CI.tile(CI.iconFor(c, 'other'))}</span><span class="cat-label">${esc(c.label)}</span></button>`).join('')}</div></div>` : ''}
+          ${needsCat ? `<div class="form-group"><label class="form-label">หมวดหมู่ที่ใช้บ่อย</label><div id="cat-grid" class="cat-strip-calm" role="group" aria-label="หมวดหมู่">${App._catButtonsHtml(type)}</div></div>` : ''}
           ${isExpense ? `<div class="form-group"><label class="form-label">ช่องทางการใช้จ่าย</label><select class="form-input" id="tx-channel" onchange="App._txField('channel',this.value);App._renderAddTxDetail()">${(App.getBenefitChannelOptions?.() || [['','ไม่ระบุ'],['online','ออนไลน์'],['offline','หน้าร้าน / ออฟไลน์']]).map(([value,label]) => `<option value="${esc(value)}"${S.tx.channel === value ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></div>` : ''}
           ${type === 'transfer'
   ? `<div class="form-group transfer-pair-group">
@@ -6939,6 +7078,17 @@ Calc.getUsableMoney = function(wallets, state = null) {
     return merged
   }
 
+  // Undo of a one-tap repeat: the row goes, balances and rewards follow.
+  App._undoSavedTx = function (id) {
+    const before = S.transactions || []
+    if (!before.some(row => row.id === id)) return
+    S.transactions = before.filter(row => row.id !== id)
+    App.refreshTransactionRewardEstimates?.()
+    App.recalculateWalletBalances?.({ save:false, recordSnapshot:true })
+    persist('transaction-undo')
+    App.render?.()
+  }
+
   App.saveTx = function(forceSkipDuplicateCheck) {
     if (typeof MT_BOOT_FAST_LEDGER !== 'undefined') MT_BOOT_FAST_LEDGER = false
     // Keep the rapid double-submit and duplicate warning at the transaction
@@ -7014,6 +7164,9 @@ Calc.getUsableMoney = function(wallets, state = null) {
     try {
       const err = App.validateTransactionDraft(draft, { isEdit, editingTxId: S.editingTxId })
       if (err) {
+        // Nothing was saved, so the next tap (right after picking the category
+        // that was missing) is a new attempt, not a double submit.
+        App._txSaveInProgress = false
         // A missing category is shown on the category row itself, which is
         // scrolled into view, instead of only in a toast.
         if (!draft.categoryId && /หมวดหมู่/.test(err) && document.getElementById('cat-grid')) {
@@ -7183,14 +7336,17 @@ Calc.getUsableMoney = function(wallets, state = null) {
         App.render()
         App.openWalletDetail?.(walletScreenId, false)
       } else {
-        App.showPage('transactions')
-        App._syncPageChrome?.('transactions')
+        // Stay on the page the + was tapped on. Jumping to the transactions
+        // page was undone a moment later by the sheet's own step back in the
+        // history, which also closed the undo bar.
+        App.render()
       }
       if (createdRecurring) toast('บันทึกรายการและสร้างรายการประจำแล้ว', 'success')
       else {
         // P1-11: say where it went (the row flashes) and offer a way back in.
         const savedId = tx.id
-        toast(isEdit ? 'แก้ไขรายการแล้ว' : 'บันทึกรายการแล้ว', 'success', {
+        if (draft._repeat && !isEdit) App._withUndo(`จดแล้ว ${tx.merchant || App._findCat?.(tx.categoryId)?.label || ''} ${money(draft.amount)}`, () => App._undoSavedTx(savedId), () => {})
+        else toast(isEdit ? 'แก้ไขรายการแล้ว' : 'บันทึกรายการแล้ว', 'success', {
           action: { label: 'แก้ไข', run: () => App.openEditTx?.(savedId) },
         })
         App._flashTxRow?.(savedId)
@@ -22714,33 +22870,33 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
     _injectBudgetChip()
   }, { priority: 60 })
 
+  // What a spend would leave of its category's budget this month.
+  App._budgetImpact = function (catId, amount) {
+    if (!catId || !(amount > 0)) return null
+    const items = Calc.getBudgetProgress(S.transactions||[], S.budgets||[], S.categories||[], getTHISMONTH()) || []
+    const b = items.find(row => row.categoryId === catId)
+    if (!b || !b.monthlyLimit) return null
+    const after = b.monthlyLimit - b.spent - amount
+    const exceeds = after < 0
+    return {
+      exceeds,
+      tone: exceeds ? 'expense' : after < b.monthlyLimit * 0.15 ? 'amber' : 'income',
+      text: S.settings?.hideMoney ? `${exceeds ? 'เกินงบ' : 'อยู่ในงบ'} ${b.label}`
+        : exceeds ? `เกินงบ ${b.label} ฿${Math.round(Math.abs(after)).toLocaleString('en-US')}` : `งบ ${b.label} คงเหลือ ฿${Math.round(after).toLocaleString('en-US')}`,
+    }
+  }
+
   function _injectBudgetChip() {
     try {
       if (!S.tx || S.tx.type !== 'expense') return
-      const catId  = S.tx.categoryId
       const grossAmount = Number(S.tx.amount || 0)
       const shared = App._normalizeSharedExpenseDraft?.(S.tx)
-      const amount = shared?.enabled ? Number(shared.myShare || 0) : grossAmount
-      if (!catId || !amount) return
-
-      const month = getTHISMONTH()
-      const bItems = Calc.getBudgetProgress(S.transactions||[], S.budgets||[], S.categories||[], month) || []
-      const b = bItems.find(b => b.categoryId === catId)
-      if (!b || !b.monthlyLimit) return
-
+      const impact = App._budgetImpact(S.tx.categoryId, shared?.enabled ? Number(shared.myShare || 0) : grossAmount)
+      if (!impact) return
       const box = document.getElementById('add-tx-content')
       if (!box) return
       box.querySelector('.ins-budget-chip')?.remove()
-
-      const remaining   = b.monthlyLimit - b.spent
-      const afterSpend  = remaining - amount
-      const willExceed  = afterSpend < 0
-      const nearLimit   = !willExceed && afterSpend < b.monthlyLimit * 0.15
-
-      const tone = willExceed ? 'expense' : nearLimit ? 'amber' : 'income'
-      const text  = willExceed
-        ? `เกินงบ ${b.label} ฿${Math.round(Math.abs(afterSpend)).toLocaleString('en-US')}`
-        : `งบ ${b.label} คงเหลือ ฿${Math.round(afterSpend).toLocaleString('en-US')}`
+      const { tone, text, exceeds: willExceed } = impact
 
       const chip = document.createElement('div')
       chip.className = `ins-budget-chip cm-badge ${tone}`
@@ -24783,7 +24939,7 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
 
   // "อื่น" stays last in the add-tx category strip unless it is the
   // suggested or active category (ordering, not motion).
-  MTScreenHooks.register('addTransactionDetail', 'categories.other-last', function () {
+  App._orderOtherCategoryLast = function () {
     try {
       const grid = document.getElementById('cat-grid')
       if (!grid) return
@@ -24798,7 +24954,8 @@ try { window.__mountUpcomingBillsFeature?.() } catch (err) { console.error('Upco
         if (otherBtn) grid.appendChild(otherBtn)
       }
     } catch (_) {}
-  }, { priority: 120 })
+  }
+  MTScreenHooks.register('addTransactionDetail', 'categories.other-last', () => App._orderOtherCategoryLast(), { priority: 120 })
 
   // Deleting a transaction: its row plays out (Animated List), then the delete runs.
   App.registerDeleteTxMiddleware?.('confirm', 'delete-row-animation', ctx => {

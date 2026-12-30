@@ -95,6 +95,8 @@ test('closing a reviewed Shortcut draft releases it but keeps it in the Inbox', 
     closeOverlay: () => { context.closed = (context.closed || 0) + 1 },
     closeAddTx() { this.closeOverlay('overlay-add-tx') },
     getBenefitChannelOptions: () => [['', 'ไม่ระบุ']],
+    _addTxWallets: () => state.wallets,
+    _catButtonsHtml: () => '',
   }
 
   vm.runInContext(hooksSource, context)
